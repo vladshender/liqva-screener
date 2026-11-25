@@ -1,6 +1,6 @@
 #### Контрольна точка — Repository Structure & Git Hygiene Review
 
-`chore/repository-hygiene`, parent DEV-03 `b2492d2`. [Review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), [Git audit](../07-Implementation/repository-hygiene.json), [structure regression](../07-Implementation/repository-structure-checks.json). Package/test layout узгоджено, paths/manifests/locks перевірені, primary research/runtime/secrets поза index/history. Два зайві DEV-01 installer logs прибрані з index зі збереженням локальних файлів і історії. DEV-01–03 не перевиконувались. Наступна ready — DEV-04; продуктових змін DEV-04 ще немає. Точний review commit буде додано після commit.
+`chore/repository-hygiene`, parent DEV-03 `b2492d2`. [Review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), [Git audit](../07-Implementation/repository-hygiene.json), [structure regression](../07-Implementation/repository-structure-checks.json). Package/test layout узгоджено, paths/manifests/locks перевірені, primary research/runtime/secrets поза index/history. Два зайві DEV-01 installer logs прибрані з index зі збереженням локальних файлів і історії. DEV-01–03 не перевиконувались. Наступна ready — DEV-04; продуктових змін DEV-04 ще немає. Review commit: `07aab41` (07aab41b2d5f1e8adeae13dfa15b21d146170681); checkpoint фіксація окремим commit. Git hygiene PASS: 16 ignore probes, 40 portable links, manifests/locks, index/history.
 
 #### Попередня контрольна точка — DEV-03 PASS, 25.11.2026
 

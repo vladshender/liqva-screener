@@ -1,10 +1,10 @@
 {
   "pass": true,
   "branch": "chore/repository-hygiene",
-  "head_before_review_commit": "b2492d25abe00bd270532441b87254b7d697f416",
+  "head_before_review_commit": "07aab41b2d5f1e8adeae13dfa15b21d146170681",
   "tracked_files": 172,
-  "tracked_bytes": 994324,
-  "history_commits": "4",
+  "tracked_bytes": 993725,
+  "history_commits": "5",
   "tracked_prohibited": [],
   "tracked_over_1MiB": [],
   "secret_paths": [],

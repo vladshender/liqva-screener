@@ -1,6 +1,6 @@
 #### Repository Structure & Git Hygiene Review — PASS
 
-Гілка `chore/repository-hygiene`, parent `b2492d2` (DEV-03). DEV-01 `e4f730d`, DEV-02 `36e3bb3`, DEV-03 `b2492d2` не перевиконувались. Qualification, dependency install, реальний archive parser/research/import не запускались повторно. Scope — структура, Git hygiene та regression після перенесення файлів. Implementation SHA буде записано у CHECKPOINT після commit.
+Гілка `chore/repository-hygiene`, parent `b2492d2` (DEV-03). DEV-01 `e4f730d`, DEV-02 `36e3bb3`, DEV-03 `b2492d2` не перевиконувались. Qualification, dependency install, реальний archive parser/research/import не запускались повторно. Scope — структура, Git hygiene та regression після перенесення файлів. Implementation commit: `07aab41b2d5f1e8adeae13dfa15b21d146170681`; точна контрольна точка в `documents/00-Project/CHECKPOINT.md`.
 
 #### Структура та зміни
 
