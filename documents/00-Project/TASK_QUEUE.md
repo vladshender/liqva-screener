@@ -4,7 +4,8 @@
 |---|---|---|
 | TD01–TD07 | Decision/design complete; independent revalidated with limitations | [Final Pre-Development Audit](FINAL_PRE_DEVELOPMENT_AUDIT.md) і audit amendments |
 | DEV-01 | PASS local / self-reviewed | `feat/dev-01-foundation`, base c891f47; [receipt](../07-Implementation/DEV-01.md), locks, fresh Windows checks, exact roundtrip; no remote/merge |
-| DEV-02 | READY after DEV-01 PASS | Independent golden fixtures і canonical types; наступна авторизована задача |
+| DEV-02 | PASS local / self-reviewed | `feat/dev-02-canonical-golden`; [receipt](../07-Implementation/DEV-02.md), 18 pytest, hashed independent oracle |
+| DEV-03 | READY | Bounded parser/catalogue та qualification spans; залежність DEV-02 PASS |
 | DEV-02–05 | Planned · залежності DEV-01…04 | Golden oracle → bounded parser/coverage → atomic store → exact bars |
 | DEV-07/08 | Planned · після DEV-05 | Secured subset/OpenAPI → tiny dataset-to-screen, paired semantics/chart checks |
 | DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |

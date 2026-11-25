@@ -1,0 +1,8 @@
+{
+  "scope": "future DEV-10 expectation; no VP", "from_us": "1794873600000000", "to_us": "1794873660000000", "bin_ticks": 1,
+  "rows": [
+    {"lower": "100", "upper": "101", "buy": "0.1", "sell": "0", "volume": "0.1", "delta": "0.1"},
+    {"lower": "101", "upper": "102", "buy": "0", "sell": "0.2", "volume": "0.2", "delta": "-0.2"},
+    {"lower": "102", "upper": "103", "buy": "0.4", "sell": "0", "volume": "0.4", "delta": "0.4"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": "golden-v1",
+  "profile": "synthetic_fixture",
+  "files": {
+    "expected_bars.json": "d31c621c2b18fbd8907ed70b8c476a4548d561c5a4ec2ba34c7ed92a5d567d17",
+    "expected_clusters.json": "62aa291aab712fef1a098f92373fcd0b69b56c05af21326b4917846336943025",
+    "expected_e1.json": "fc93ecb43864a3c77f586094231790b55356d7ee3c0847a2a060103a086bba33",
+    "expected_quality.json": "a53e9e9d2ac3253c9284607c5f4cf2f9faba8c11825e75fdcb0f02cc406819da",
+    "instrument_metadata.json": "b42e0a13f5ca3bda8d4f92ff376afd9baf73e01179e1d8e06892e6d7135d6a4a",
+    "source_perp_agg.csv": "0b0b88e9a7b99f3dda058d868866d8c9652b0b407a9c15a902117e7ba7c2101d",
+    "source_perp_raw.csv": "db76d01705a4d518495e077210e53773ff51417cc2402ea2c1da6082cd43cc78",
+    "source_spot_raw.csv": "169337e83787f2aa49494089a992dcabb24785c653e78dc65ca24b6f63d06de1"
+  },
+  "review": "manual arithmetic cross-checked independently using Fraction; no product-generated oracle"
+}

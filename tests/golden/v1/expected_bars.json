@@ -1,0 +1,13 @@
+{
+  "start_us": "1794873600000000", "tf_seconds": 60,
+  "spot": [
+    {"offset": 0, "coverage": "complete", "buy": "0.50000000", "sell": "0.20000000", "volume": "0.70000000", "delta": "0.30000000", "quote": "71.0000000000000000", "delta_percent": "42.857142857143", "open": "100.00000000", "high": "102.00000000", "low": "100.00000000", "close": "102.00000000", "execution_count": "3", "cvd": "0.30000000", "segment_offset": 0},
+    {"offset": 1, "coverage": "complete", "buy": "0.00000000", "sell": "0.00000000", "volume": "0.00000000", "delta": "0.00000000", "quote": "0.0000000000000000", "delta_percent": null, "open": null, "high": null, "low": null, "close": null, "execution_count": "0", "cvd": "0.30000000", "segment_offset": 0},
+    {"offset": 2, "coverage": "unknown", "buy": null, "sell": null, "volume": null, "delta": null, "quote": null, "delta_percent": null, "open": null, "high": null, "low": null, "close": null, "execution_count": null, "cvd": null, "segment_offset": null},
+    {"offset": 3, "coverage": "complete", "buy": "0.00000000", "sell": "0.10000000", "volume": "0.10000000", "delta": "-0.10000000", "quote": "9.9000000000000000", "delta_percent": "-100.000000000000", "open": "99.00000000", "high": "99.00000000", "low": "99.00000000", "close": "99.00000000", "execution_count": "1", "cvd": "-0.10000000", "segment_offset": 3},
+    {"offset": 4, "coverage": "complete", "buy": "0.20000000", "sell": "0.00000000", "volume": "0.20000000", "delta": "0.20000000", "quote": "20.0000000000000000", "delta_percent": "100.000000000000", "open": "100.00000000", "high": "100.00000000", "low": "100.00000000", "close": "100.00000000", "execution_count": "1", "cvd": "0.10000000", "segment_offset": 3}
+  ],
+  "perp_raw_first": {"buy": "0.10000000", "sell": "0.30000000", "volume": "0.40000000", "delta": "-0.20000000", "quote": "40.1000000000000000", "execution_count": "2", "aggregate_event_count": null},
+  "perp_agg_first": {"buy": "0.50000000", "sell": "0.00000000", "volume": "0.50000000", "delta": "0.50000000", "quote": "50.0000000000000000", "execution_count": null, "aggregate_event_count": "1"},
+  "spot_5m": {"coverage": "unknown", "volume": null, "open": null, "cvd": null}
+}

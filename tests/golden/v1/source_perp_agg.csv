@@ -1,0 +1,2 @@
+agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker
+9007199254740993,100.00000000,0.50000000,9007199254740993,9007199254740995,1794873600000,false

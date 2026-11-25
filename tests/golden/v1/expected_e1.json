@@ -1,0 +1,8 @@
+{
+  "scope": "future DEV-06 expectation", "N": 2, "k": "2", "floor": "0",
+  "volumes": ["1", "3", "4", "8"], "expected": [null, null, true, true],
+  "medians": [null, null, "2", "3.5"], "thresholds": [null, null, "4", "7"],
+  "with_gap": ["1", null, "4", "8"], "gap_expected": [null, null, null, null],
+  "zero_baseline": {"volumes": ["0", "0", "1"], "expected": null, "reason": "zero_baseline"},
+  "post_exclusion_N60_first_start": {"60": "2026-11-16T16:13:00Z", "300": "2026-11-16T20:15:00Z", "900": "2026-11-17T06:15:00Z"}
+}

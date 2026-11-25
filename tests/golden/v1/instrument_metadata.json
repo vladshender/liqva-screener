@@ -1,0 +1,5 @@
+{
+  "version": "fixture-v1", "symbol": "BTCUSDT", "base": "BTC", "quote": "USDT",
+  "tick_size": "1.00000000", "step_size": "0.00000001", "grid_status": "assumed_grid",
+  "source_profile": "synthetic_fixture", "date": "2026-11-17"
+}

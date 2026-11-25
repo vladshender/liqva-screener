@@ -1,4 +1,8 @@
-#### Контрольна точка — DEV-01 PASS, 25.11.2026
+#### Контрольна точка — DEV-02 PASS, 25.11.2026
+
+DEV-02: `feat/dev-02-canonical-golden`, parent `e4f730d`, [receipt](../07-Implementation/DEV-02.md). Canonical exact types і hashed independent fixtures; 18 pytest PASS, strict mypy PASS. Наступна ready DEV-03. Implementation SHA через `git log --grep=DEV-02`. Gates M1/API/release ще відкриті.
+
+#### Попередня контрольна точка — DEV-01
 
 DEV-01 завершено локально на `feat/dev-01-foundation`; curated base `c891f47`, implementation commit у `git log --grep=DEV-01`. [Виміряний receipt](../07-Implementation/DEV-01.md), [fresh checks](../07-Implementation/dev-01-fresh-checks.json), [versions](../07-Implementation/versions.json). Exact DuckDB roundtrip PASS; Python 3.13 x64/Node24, locks/notices, health/build/browser smoke PASS. Remote/PR/merge відсутні. Наступна ready — DEV-02; прямий PO запит авторизує послідовний M1 slice після gates. Попередній audit нижче — історія.
 

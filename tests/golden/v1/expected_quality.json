@@ -1,0 +1,15 @@
+{
+  "source_profile": "synthetic_fixture", "validation_method": "hand-reviewed-synthetic-v1",
+  "complete_spans": [["1794873600000000", "1794873720000000"], ["1794873780000000", "1794873960000000"]],
+  "excluded_spans": [],
+  "unknown_span": ["1794873720000000", "1794873780000000"],
+  "pair_cases": [
+    {"spot": "0.3", "perp": "-0.2", "opposite_delta": true},
+    {"spot": "0", "perp": "-0.2", "opposite_delta": false},
+    {"spot": null, "perp": "-0.2", "opposite_delta": null}
+  ],
+  "perp_mask": ["1794840600000000", "1794841980000000"],
+  "mask_rule": "Perp excluded; standalone Spot unchanged; paired union excludes both",
+  "zone": {"mode": "manual_prospective", "lower": "100", "upper": "101", "known_at_us": "1794873780000000", "created_at_us": "1794873780000000", "first_touch_us": "1794873840000000", "first_touch_id": "9007199254740998"},
+  "zone_reject": {"created_at_us": "1794873840000000", "claimed_known_at_us": "1794873780000000", "reason": "retrospective_not_causal"}
+}
