@@ -2,6 +2,8 @@
 
 Windows x64: Python 3.13 і Node 24 LTS. Лише offline historical research; не live, не trading advice. Runtime і research originals не входять у Git.
 
+Operator fixture setup: `.venv/Scripts/python scripts/provision_fixture.py` створює tiny synthetic ZIPs та qualification у `data/inbox`. Catalogue CLI: `$env:PYTHONPATH='backend'; .venv/Scripts/python -m liqva.catalogue data/inbox`. Для startup catalogue встановити `$env:LIQVA_INBOX="$PWD/data/inbox"`. Existing research trees автоматично не скануються. `sources.json` та qualification створюються оператором до browser import; schema прикладу — generated synthetic config. Real coverage вимагає окремого matching hash/method/evidence, а не successful CSV parse.
+
 ```powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install --only-binary=:all: -r requirements.lock

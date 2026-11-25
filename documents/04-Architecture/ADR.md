@@ -36,4 +36,6 @@ ADR-005/006: transport profile is part of series identity; paired masks and hist
 
 #### Cross-record acceptance and review conditions
 
+DEV-03 adapter amendment: bounded existing Spot raw archive спростував literal lowercase-only boolean claim. Дозволено exact `True`/`False` лише для Spot `vision_archive` разом із already specified lowercase; unknown strings не coerce. Perp і synthetic lower-only. DATA_MODEL уточнено в тій самій issue; це не зміна side semantics або coverage qualification.
+
 Dependency qualification includes exact Parquet roundtrip, Decimal overflow/ratio tests, installed licence notices, Windows launch and migration, bounded query/import measurement. Future container/server adds TLS/auth/source-rights/backup capacity ADR amendment. Feature expansion must preserve normalized fact identity and repro manifests. Product implementation permission in VS Code is governed by root handoff; these ADRs do not authorize Work product coding.

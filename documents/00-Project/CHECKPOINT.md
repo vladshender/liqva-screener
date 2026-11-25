@@ -1,4 +1,8 @@
-#### Контрольна точка — DEV-02 PASS, 25.11.2026
+#### Контрольна точка — DEV-03 PASS, 25.11.2026
+
+`feat/dev-03-managed-parser`, parent `36e3bb3`; [receipt](../07-Implementation/DEV-03.md). Catalogue і bounded parser, qualification spans, safety guards; real32×2 parser без import. Spot archive boolean mismatch узгоджено DATA_MODEL/ADR. Наступна ready DEV-04. SHA через `git log --grep=DEV-03`.
+
+#### Попередня контрольна точка — DEV-02
 
 DEV-02: `feat/dev-02-canonical-golden`, parent `e4f730d`, [receipt](../07-Implementation/DEV-02.md). Canonical exact types і hashed independent fixtures; 18 pytest PASS, strict mypy PASS. Наступна ready DEV-03. Implementation SHA через `git log --grep=DEV-02`. Gates M1/API/release ще відкриті.
 

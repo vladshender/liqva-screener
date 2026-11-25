@@ -1,0 +1,24 @@
+[
+  {
+    "source": "documents\\06-Data-Evidence\\Raw\\Binance\\Spot\\BTCUSDT\\2026-11-17\\BTCUSDT-trades-2026-11-17.zip",
+    "sha256": "6d8839accf57d9ec51deeb8839c9ad54fefcd9d2ee9558798b9792b3c830d4da",
+    "csv_ordinal_first": 1,
+    "csv_ordinal_last": 32,
+    "accepted": 32,
+    "rejected": 0,
+    "conflict": "DEV-04",
+    "precision": "us",
+    "coverage": "unknown; bounded parser check is not qualification"
+  },
+  {
+    "source": "documents\\06-Data-Evidence\\Raw\\Binance\\USD-M-Perpetual\\BTCUSDT\\2026-11-17\\BTCUSDT-trades-2026-11-17.zip",
+    "sha256": "04446a9787c7404faf37bd84ebc35cf2347a39a5e9af603a06e7d124b93b4685",
+    "csv_ordinal_first": 2,
+    "csv_ordinal_last": 33,
+    "accepted": 32,
+    "rejected": 0,
+    "conflict": "DEV-04",
+    "precision": "ms",
+    "coverage": "unknown; bounded parser check is not qualification"
+  }
+]

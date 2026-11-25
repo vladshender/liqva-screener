@@ -88,6 +88,8 @@ Reproducibility manifest: source sha256+schema/normalizer version; metadata/grid
 
 #### Архівні adapter profiles
 
+DEV-03 уточнення за bounded read існуючого Spot raw 17.11: `vision_archive` Spot має exact literals `True`/`False` у flags (у fixture `true`/`false`). Для цього конкретного профілю adapter приймає обидві названі пари, без casefold/truthiness; Perp і synthetic лишаються strict lowercase. Це уточнює попередню загальну фразу «тільки literal true/false». SHA/row-range evidence: `../07-Implementation/dev-03-real-parser.json`. Raw originals не змінюються.
+
 | Profile | Column order | T |
 |---|---|---|
 | Spot raw, headerless | id, price, qty, quoteQty, time, isBuyerMaker, isBestMatch | µs |

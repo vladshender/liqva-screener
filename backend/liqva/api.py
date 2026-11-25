@@ -2,13 +2,25 @@
 
 from pathlib import Path
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
+from liqva.ingest import catalogue
 
-app = FastAPI(docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    root = os.environ.get("LIQVA_INBOX")
+    application.state.sources = catalogue(Path(root)) if root else []
+    yield
+
+
+app = FastAPI(docs_url=None, redoc_url=None, lifespan=lifespan)
 ORIGIN = "http://127.0.0.1:8765"
 
 
