@@ -2,12 +2,13 @@
 
 | ID | Статус | Доказ / наступна дія |
 |---|---|---|
-| TD01–TD07 | Decision/design complete; independent revalidated with limitations | [Final Pre-Development Audit](FINAL_PRE_DEVELOPMENT_AUDIT.md) і audit amendments |
+| TD01–TD07 | Decision/design complete; independent revalidated with limitations | Final Pre-Development Audit (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT.md`) і audit amendments |
 | DEV-01 | PASS local / self-reviewed | `feat/dev-01-foundation`, base c891f47; [receipt](../07-Implementation/DEV-01.md), locks, fresh Windows checks, exact roundtrip; no remote/merge |
 | DEV-02 | PASS local / self-reviewed | `feat/dev-02-canonical-golden`; [receipt](../07-Implementation/DEV-02.md), 18 pytest, hashed independent oracle |
 | DEV-03 | PASS local / self-reviewed | `feat/dev-03-managed-parser`; [receipt](../07-Implementation/DEV-03.md), 27 pytest, bounded real32×2, contract amendment |
+| Repository Structure & Git Hygiene | PASS local / self-reviewed | `chore/repository-hygiene`, parent b2492d2; [review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), no history rewrite |
 | DEV-04 | READY | Atomic immutable snapshot, dedup/admission/job lifecycle; DEV-03 PASS |
-| DEV-02–05 | Planned · залежності DEV-01…04 | Golden oracle → bounded parser/coverage → atomic store → exact bars |
+| DEV-05 | Planned · після DEV-04 PASS | Exact bars/CVD; не починати до atomic storage gate |
 | DEV-07/08 | Planned · після DEV-05 | Secured subset/OpenAPI → tiny dataset-to-screen, paired semantics/chart checks |
 | DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |
 | DEV-17A/18A/19A | Open release checkpoints | Performance → PO historical utility → A acceptance |

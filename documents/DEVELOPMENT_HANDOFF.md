@@ -1,6 +1,8 @@
 #### Liqva Screener — Development Handoff
 
-25.11.2026 · **READY WITH LIMITATIONS для початку DEV-01** за прямим [launch prompt](CODEX_START_PROMPT.md) у VS Code. [Незалежний аудит](00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md), [CHECKPOINT](00-Project/CHECKPOINT.md), [TASK_QUEUE](00-Project/TASK_QUEUE.md). Немає продуктового коду, встановленого стеку чи release approval. Попередній G1 пройдено за [PO authorization](02-Decisions/2026-11-25_Technical_Design_Authorization.md).
+25.11.2026 · **DEV-01/02/03 PASS local**, parent DEV-03 `b2492d2`; [receipts](07-Implementation/DEV-03.md), [checkpoint](00-Project/CHECKPOINT.md). Repository Structure & Git Hygiene Review — PASS перед DEV-04; receipt у documents/07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md. Поточний layout: packages `backend/liqva/{api,domain,ingest}`, `tests/{unit,integration,golden/v1}`, browser E2E у `frontend/e2e` поруч із npm lock. Future storage/services/features додаються тільки за issue. Primary research/evidence/import/backups збережені локально поза Git; локальні посилання позначені plain paths. Наведений нижче audit status — історичний стан Work до launch, не поточна відсутність продуктового коду.
+
+25.11.2026 · **READY WITH LIMITATIONS для початку DEV-01** за прямим [launch prompt](CODEX_START_PROMPT.md) у VS Code. Незалежний аудит (локальне джерело поза Git: `00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md`), [CHECKPOINT](00-Project/CHECKPOINT.md), [TASK_QUEUE](00-Project/TASK_QUEUE.md). Немає продуктового коду, встановленого стеку чи release approval. Попередній G1 пройдено за [PO authorization](02-Decisions/2026-11-25_Technical_Design_Authorization.md).
 
 #### Вхід у конкретну задачу
 
@@ -9,9 +11,9 @@
 | DEV-01 | [Backlog](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) DEV-01; [ADR](04-Architecture/ADR.md) 001–004 та audit amendments; [Data Model](04-Architecture/DATA_MODEL.md) canonical schema; [Operations](04-Architecture/DEPLOYMENT_AND_OPERATIONS.md) local/Git; [Testing](04-Architecture/TESTING_AND_VALIDATION.md) before-component gates |
 | DEV-02–06 | Issue + Data Model + потрібні [формули](03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md) й golden/coverage tests; qualification evidence тільки для потрібного source |
 | DEV-07–13 | Issue + [API](04-Architecture/API_SPECIFICATION.md), [UX](03-PRD/UX_UI_DESIGN.md), [MVP Scope](03-PRD/MVP_SCOPE.md), відповідні [Architecture](04-Architecture/SYSTEM_ARCHITECTURE.md)/testing/ops sections |
-| B-S після A | Issue + Architecture B-S, API B-S, [Economics/Rights](03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md), current official endpoint contracts і відповідні source-specific proofs |
+| B-S після A | Issue + Architecture B-S, API B-S, Economics/Rights (локальне джерело поза Git: `03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md`), current official endpoint contracts і відповідні source-specific proofs |
 
-Root `AGENTS.md` застосовується до всього проєкту. Не перечитувати R1–R8 для кожної Issue. Scope встановлює MVP_SCOPE. Чинні API/Data Model конкретизують representation та quality; формули в Indicator Spec із технічними уточненнями. [Decision Register](02-Decisions/CURRENT_DECISION_REGISTER.md) індексує чинні рішення.
+Root `AGENTS.md` застосовується до всього проєкту. Не перечитувати R1–R8 для кожної Issue. Scope встановлює MVP_SCOPE. Чинні API/Data Model конкретизують representation та quality; формули в Indicator Spec із технічними уточненнями. Decision Register (локальне джерело поза Git: `02-Decisions/CURRENT_DECISION_REGISTER.md`) індексує чинні рішення.
 
 #### Найближчий результат
 

@@ -1,4 +1,8 @@
-#### Контрольна точка — DEV-03 PASS, 25.11.2026
+#### Контрольна точка — Repository Structure & Git Hygiene Review
+
+`chore/repository-hygiene`, parent DEV-03 `b2492d2`. [Review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), [Git audit](../07-Implementation/repository-hygiene.json), [structure regression](../07-Implementation/repository-structure-checks.json). Package/test layout узгоджено, paths/manifests/locks перевірені, primary research/runtime/secrets поза index/history. Два зайві DEV-01 installer logs прибрані з index зі збереженням локальних файлів і історії. DEV-01–03 не перевиконувались. Наступна ready — DEV-04; продуктових змін DEV-04 ще немає. Точний review commit буде додано після commit.
+
+#### Попередня контрольна точка — DEV-03 PASS, 25.11.2026
 
 `feat/dev-03-managed-parser`, parent `36e3bb3`; [receipt](../07-Implementation/DEV-03.md). Catalogue і bounded parser, qualification spans, safety guards; real32×2 parser без import. Spot archive boolean mismatch узгоджено DATA_MODEL/ADR. Наступна ready DEV-04. SHA через `git log --grep=DEV-03`.
 
@@ -12,7 +16,7 @@ DEV-01 завершено локально на `feat/dev-01-foundation`; curate
 
 #### Попередня контрольна точка — незалежний аудит
 
-**READY WITH LIMITATIONS для початку DEV-01.** Audit → evidence → remediation → re-validation виконано в Work. [Аудит](FINAL_PRE_DEVELOPMENT_AUDIT.md), [receipt](FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json), [чинна черга](TASK_QUEUE.md), [handoff](../DEVELOPMENT_HANDOFF.md).
+**READY WITH LIMITATIONS для початку DEV-01.** Audit → evidence → remediation → re-validation виконано в Work. Аудит (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT.md`), receipt (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`), [чинна черга](TASK_QUEUE.md), [handoff](../DEVELOPMENT_HANDOFF.md).
 
 Перший крок у VS Code — [CODEX_START_PROMPT](../CODEX_START_PROMPT.md). Branch/commit відсутні; Work не ініціалізував git. Почати DEV-01: curated Git, Windows Python3.13 x64/Node24 LTS, pinned dependencies, exact DuckDB Parquet DECIMAL й int64 roundtrip, minimal health/UI build і licence notices. Локальний pypi.org DNS failure залишає roundtrip open до фактичного bootstrap. Невдача блокує залежні issues, дозволений compatible fallback через ADR amendment.
 

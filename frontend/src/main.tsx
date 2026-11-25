@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
-import { healthLabel } from './status';
+import { healthLabel } from './api/status';
 import './style.css';
 
 function App() {

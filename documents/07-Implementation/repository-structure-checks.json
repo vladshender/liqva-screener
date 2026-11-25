@@ -1,0 +1,169 @@
+{
+  "pass": true,
+  "scope": "Repository structure regression only; no DEV-01-03 requalification, real-source reads, dependency installs or market requests",
+  "index_export_golden_hashes": "PASS",
+  "index_export_cleaned": true,
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "17 files already formatted\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 6 source files\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/integration/test_foundation.py::test_health_boundary",
+        "tests/integration/test_ingest.py::test_catalogue_canonical_and_provenance",
+        "tests/unit/test_domain.py::test_golden_hashes_and_independent_arithmetic_review"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "...                                                                      [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n3 passed, 1 warning in 0.66s\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\nvite v8.3.8 building client environment for production...\ntransforming...\nвњ“ 16 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB в”‚ gzip:  0.26 kB\ndist/assets/index-B7jnaQwe.css    0.26 kB в”‚ gzip:  0.22 kB\ndist/assets/index-BwkAQCJK.js   220.33 kB в”‚ gzip: 69.13 kB\n\nвњ“ built in 205ms\n",
+      "stderr": "npm notice\nnpm notice New major version of npm available! 11.19.1 -> 12.2.3\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\nnpm notice To update run: npm install -g npm@12.2.3\nnpm notice\n"
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n RUN  v5.1.2 D:/projects/liqva screener/frontend\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  23:59:44\n   Duration  395ms (transform 46%, import 39%, worker 11%, tests 4%)\n\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 1 test using 1 worker\n\n  ok 1 e2e\\foundation.spec.ts:3:1 вЂє local build reaches backend health (436ms)\n\n  1 passed (1.1s)\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "INFO:     Started server process [7028]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)\n(node:25508) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "command": [
+        "git",
+        "checkout-index",
+        "--all",
+        "--prefix=D:/projects/liqva screener/tmp/hygiene-export-r522svkv/"
+      ],
+      "cwd": "D:\\projects\\liqva screener",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "--collect-only",
+        "-q"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv",
+      "exit_code": 0,
+      "stdout": "tests/integration/test_foundation.py::test_health_boundary\ntests/integration/test_foundation.py::test_exact_parquet_roundtrip\ntests/integration/test_foundation.py::test_duckdb_overwidth\ntests/integration/test_foundation.py::test_checked_precision_and_ratio\ntests/integration/test_ingest.py::test_catalogue_canonical_and_provenance\ntests/integration/test_ingest.py::test_zip_path_guards[../trade.csv]\ntests/integration/test_ingest.py::test_zip_path_guards[/trade.csv]\ntests/integration/test_ingest.py::test_zip_path_guards[a/trade.csv]\ntests/integration/test_ingest.py::test_zip_path_guards[a\\\\trade.csv]\ntests/integration/test_ingest.py::test_zip_path_guards[C:trade.csv]\ntests/integration/test_ingest.py::test_zip_path_guards[trade.txt]\ntests/integration/test_ingest.py::test_zip_bomb_corruption_line_limit_and_links\ntests/integration/test_ingest.py::test_schema_flags_date_and_scale\ntests/unit/test_domain.py::test_canonical_types_and_isolation\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes0]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes1]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes2]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes3]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes4]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes5]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes6]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes7]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes8]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes9]\ntests/unit/test_domain.py::test_malformed_trade_rejected[changes10]\ntests/unit/test_domain.py::test_precision_time_and_half_open\ntests/unit/test_domain.py::test_golden_hashes_and_independent_arithmetic_review\n\n============================== warnings summary ===============================\n..\\..\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n27 tests collected in 0.61s\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "scripts/provision_fixture.py",
+        "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv\\data\\inbox"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv",
+      "exit_code": 0,
+      "stdout": "Provisioned synthetic fixture catalogue; originals untouched\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "liqva.ingest",
+        "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv\\data\\inbox"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv",
+      "exit_code": 0,
+      "stdout": "[\n  {\n    \"source_file_id\": \"d9b88b1e-1bde-5e9e-8161-87a33b9dd73e\",\n    \"sha256\": \"a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af\",\n    \"market\": \"spot\",\n    \"feed\": \"raw\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"spot-raw-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"697\"\n  },\n  {\n    \"source_file_id\": \"22aef168-382b-5a19-b7a8-3d936e8ed2e3\",\n    \"sha256\": \"a9c1b7c0025cb23ec2254d47fe2677590d7b71c8ad143a9c7d47afa57775d207\",\n    \"market\": \"usd_m_perpetual\",\n    \"feed\": \"raw\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"usd_m_perpetual-raw-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"324\"\n  },\n  {\n    \"source_file_id\": \"d2ed1e2f-8ff3-5543-ad02-1cedc2cf3ef0\",\n    \"sha256\": \"633dcedde5515d790cd4c191412dfc4960c97ee9b314e9f811cc637c00d07a42\",\n    \"market\": \"usd_m_perpetual\",\n    \"feed\": \"agg\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"usd_m_perpetual-agg-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"317\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "liqva.catalogue",
+        "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv\\data\\inbox"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv",
+      "exit_code": 0,
+      "stdout": "[\n  {\n    \"source_file_id\": \"d9b88b1e-1bde-5e9e-8161-87a33b9dd73e\",\n    \"sha256\": \"a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af\",\n    \"market\": \"spot\",\n    \"feed\": \"raw\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"spot-raw-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"697\"\n  },\n  {\n    \"source_file_id\": \"22aef168-382b-5a19-b7a8-3d936e8ed2e3\",\n    \"sha256\": \"a9c1b7c0025cb23ec2254d47fe2677590d7b71c8ad143a9c7d47afa57775d207\",\n    \"market\": \"usd_m_perpetual\",\n    \"feed\": \"raw\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"usd_m_perpetual-raw-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"324\"\n  },\n  {\n    \"source_file_id\": \"d2ed1e2f-8ff3-5543-ad02-1cedc2cf3ef0\",\n    \"sha256\": \"633dcedde5515d790cd4c191412dfc4960c97ee9b314e9f811cc637c00d07a42\",\n    \"market\": \"usd_m_perpetual\",\n    \"feed\": \"agg\",\n    \"profile\": \"synthetic_fixture\",\n    \"schema_id\": \"usd_m_perpetual-agg-v1\",\n    \"date\": \"2026-11-17\",\n    \"size_bytes\": \"317\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\.venv\\Scripts\\python.exe",
+        "-c",
+        "from liqva.api import app; from fastapi.testclient import TestClient\nwith TestClient(app, base_url=\"http://127.0.0.1:8765\") as client:\n assert len(app.state.sources)==3\n assert client.get(\"/api/v1/health\").status_code==200\nprint(\"PASS startup catalogue from index export\")"
+      ],
+      "cwd": "D:\\projects\\liqva screener\\tmp\\hygiene-export-r522svkv",
+      "exit_code": 0,
+      "stdout": "PASS startup catalogue from index export\n",
+      "stderr": "D:\\projects\\liqva screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n  from starlette.testclient import TestClient as TestClient  # noqa\n"
+    }
+  ]
+}

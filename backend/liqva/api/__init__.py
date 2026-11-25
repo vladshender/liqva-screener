@@ -40,6 +40,6 @@ def health() -> dict[str, str]:
     return {"status": "ok", "mode": "historical_research", "version": "0.1.0"}
 
 
-assets = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+assets = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 if assets.is_dir():
     app.mount("/", StaticFiles(directory=assets, html=True), name="ui")

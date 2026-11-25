@@ -18,6 +18,8 @@ DEV-01 → DEV-02 → DEV-03 → DEV-04 → DEV-05 → DEV-07 → DEV-08 — н�
 
 #### Спільні входи, layout і виходи
 
+Уточнення фактичного DEV-03 layout після repository review: `backend/liqva/{api,domain,ingest}` — Python packages; `tests/{unit,integration,golden/v1}`. Playwright E2E живе в `frontend/e2e` для resolution locked npm dependencies. Root `liqva.catalogue` — compatibility CLI до `liqva.ingest`. Storage/services/UI feature directories створювати лише при реалізації відповідної issue, без порожнього skeleton.
+
 На старті сесії прочитати AGENTS.md, DEVELOPMENT_HANDOFF і CHECKPOINT. Для наступної Issue читати її rows/AC та лише названі contract sections. Дослідження відкривати за конкретним claim/trace. Future layout: `backend/liqva/{api,domain,ingest,storage,services}`, `frontend/src/{features,components,api}`, `tests/{golden,integration,e2e,performance}`, `scripts`. Якщо handoff зафіксував уточнення layout, оновити цей backlog у тому самому PR.
 
 Кожна Issue: branch `feat/dev-NN-short-name` або `fix/dev-NN-*`, implementation+meaningful tests+doc delta, self-review, PR description problem/result/validation/limits. Після checks агент переходить до наступної дозволеної Issue без повторного погодження дрібниць; merge/deployment правила успадковує актуальний VS Code запит. Без user secrets, платних сервісів, orders, публічного hosting або зміни первинних research inputs.

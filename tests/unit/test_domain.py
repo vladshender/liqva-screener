@@ -22,7 +22,7 @@ from liqva.domain import (
     integer_value,
 )
 
-GOLDEN = Path(__file__).parent / "golden/v1"
+GOLDEN = Path(__file__).resolve().parents[1] / "golden/v1"
 
 
 def trade() -> Trade:

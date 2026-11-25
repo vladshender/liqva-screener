@@ -1,12 +1,31 @@
 # Local data, original research and personal configuration
 /data/
 /imports/
+/import/
 /backups/
+/research/
+/datasets/
+# Historical workspace inputs; only selected current contracts belong in Git.
+/documents/01-Research/
+/documents/06-Data-Evidence/
+/documents/00-Project/*
+!/documents/00-Project/CHECKPOINT.md
+!/documents/00-Project/TASK_QUEUE.md
+/documents/02-Decisions/*
+!/documents/02-Decisions/2026-11-25_Technical_Design_Authorization.md
+/documents/03-PRD/*
+!/documents/03-PRD/MVP_SCOPE.md
+!/documents/03-PRD/UX_UI_DESIGN.md
+!/documents/03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md
+/documents/04-Architecture/TECHNOLOGY_RESEARCH.md
+/documents/05-Roadmap-Backlog/MVP_ROADMAP_BACKLOG_PROPOSED.md
 **/Raw/
 **/Original-Report-Packages/
 /.codex/
 /.agents/
 /.aws/
+/.vscode/
+/.idea/
 .env
 .env.*
 *.local
@@ -16,6 +35,7 @@
 *.db
 *.parquet
 *.zip
+*.log
 # Toolchain and generated output
 .venv*/
 __pycache__/
