@@ -1,0 +1,40 @@
+name: Tiny offline qualification
+on: [push, pull_request]
+jobs:
+  checks:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m venv .venv
+      - name: Locked Python install
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python; else PY=.venv/bin/python; fi
+          "$PY" -m pip install --only-binary=:all: -r requirements.lock
+      - run: npm ci --prefix frontend
+      - name: Browser runtime
+        shell: bash
+        run: PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.cache/ms-playwright" npx --prefix frontend playwright install --with-deps chromium
+      - name: Tiny checks
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python; else PY=.venv/bin/python; fi
+          "$PY" scripts/check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks-${{ matrix.os }}
+          path: |
+            documents/07-Implementation/checks.json
+            frontend/test-results/

@@ -1,4 +1,8 @@
-#### Контрольна точка — незалежний аудит, 25.11.2026
+#### Контрольна точка — DEV-01 PASS, 25.11.2026
+
+DEV-01 завершено локально на `feat/dev-01-foundation`; curated base `c891f47`, implementation commit у `git log --grep=DEV-01`. [Виміряний receipt](../07-Implementation/DEV-01.md), [fresh checks](../07-Implementation/dev-01-fresh-checks.json), [versions](../07-Implementation/versions.json). Exact DuckDB roundtrip PASS; Python 3.13 x64/Node24, locks/notices, health/build/browser smoke PASS. Remote/PR/merge відсутні. Наступна ready — DEV-02; прямий PO запит авторизує послідовний M1 slice після gates. Попередній audit нижче — історія.
+
+#### Попередня контрольна точка — незалежний аудит
 
 **READY WITH LIMITATIONS для початку DEV-01.** Audit → evidence → remediation → re-validation виконано в Work. [Аудит](FINAL_PRE_DEVELOPMENT_AUDIT.md), [receipt](FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json), [чинна черга](TASK_QUEUE.md), [handoff](../DEVELOPMENT_HANDOFF.md).
 

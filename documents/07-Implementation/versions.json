@@ -1,0 +1,16 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "architecture": "AMD64",
+  "bits": 64,
+  "node": "v24.22.3",
+  "npm": "11.19.1",
+  "packages": {
+    "duckdb": "1.4.5",
+    "fastapi": "0.165.0",
+    "pydantic": "2.14.4",
+    "uvicorn": "0.34.2",
+    "pytest": "8.3.5",
+    "ruff": "0.11.9",
+    "mypy": "1.15.0"
+  }
+}
