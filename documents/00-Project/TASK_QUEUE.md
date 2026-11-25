@@ -1,0 +1,15 @@
+#### Черга — після незалежного аудиту, 25.11.2026
+
+| ID | Статус | Доказ / наступна дія |
+|---|---|---|
+| TD01–TD07 | Decision/design complete; independent revalidated with limitations | [Final Pre-Development Audit](FINAL_PRE_DEVELOPMENT_AUDIT.md) і audit amendments |
+| DEV-01 | READY TO START after VS Code launch | Local Git curated bootstrap, locked deps, exact Windows DuckDB roundtrip, minimal smoke/build, notices |
+| DEV-02–05 | Planned · залежності DEV-01…04 | Golden oracle → bounded parser/coverage → atomic store → exact bars |
+| DEV-07/08 | Planned · після DEV-05 | Secured subset/OpenAPI → tiny dataset-to-screen, paired semantics/chart checks |
+| DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |
+| DEV-17A/18A/19A | Open release checkpoints | Performance → PO historical utility → A acceptance |
+| DEV-11 | Optional · після DEV-18A і evidence | VP only if justified; no release dependency |
+| DEV-14–16 | Planned · після DEV-19A | B offline engineering/capture rights gates → recovery → session UI/revisions |
+| DEV-17B/18B/19B | Open release checkpoints | Actual live qualification → lawful PO utility → separate B-S acceptance |
+
+[Backlog і AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) — чинна черга. Записувати per issue status/commit/tests/evidence, окремий статус DEV-17/18/19 для A/B. Release facts не позначати PASS до вимірювання.

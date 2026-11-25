@@ -1,0 +1,26 @@
+#### Liqva Screener — Development Handoff
+
+25.11.2026 · **READY WITH LIMITATIONS для початку DEV-01** за прямим [launch prompt](CODEX_START_PROMPT.md) у VS Code. [Незалежний аудит](00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md), [CHECKPOINT](00-Project/CHECKPOINT.md), [TASK_QUEUE](00-Project/TASK_QUEUE.md). Немає продуктового коду, встановленого стеку чи release approval. Попередній G1 пройдено за [PO authorization](02-Decisions/2026-11-25_Technical_Design_Authorization.md).
+
+#### Вхід у конкретну задачу
+
+| Задача | Мінімальний контекст |
+|---|---|
+| DEV-01 | [Backlog](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) DEV-01; [ADR](04-Architecture/ADR.md) 001–004 та audit amendments; [Data Model](04-Architecture/DATA_MODEL.md) canonical schema; [Operations](04-Architecture/DEPLOYMENT_AND_OPERATIONS.md) local/Git; [Testing](04-Architecture/TESTING_AND_VALIDATION.md) before-component gates |
+| DEV-02–06 | Issue + Data Model + потрібні [формули](03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md) й golden/coverage tests; qualification evidence тільки для потрібного source |
+| DEV-07–13 | Issue + [API](04-Architecture/API_SPECIFICATION.md), [UX](03-PRD/UX_UI_DESIGN.md), [MVP Scope](03-PRD/MVP_SCOPE.md), відповідні [Architecture](04-Architecture/SYSTEM_ARCHITECTURE.md)/testing/ops sections |
+| B-S після A | Issue + Architecture B-S, API B-S, [Economics/Rights](03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md), current official endpoint contracts і відповідні source-specific proofs |
+
+Root `AGENTS.md` застосовується до всього проєкту. Не перечитувати R1–R8 для кожної Issue. Scope встановлює MVP_SCOPE. Чинні API/Data Model конкретизують representation та quality; формули в Indicator Spec із технічними уточненнями. [Decision Register](02-Decisions/CURRENT_DECISION_REGISTER.md) індексує чинні рішення.
+
+#### Найближчий результат
+
+DEV-01: Python 3.13 x64, Node 24 LTS; мінімальні pinned FastAPI/DuckDB та React/TS/Vite, exact DuckDB writer→Parquet→reader roundtrip, license notices, локальний smoke на Windows, без market network calls. У Work ці wheels не вдалося отримати, shell DNS до PyPI недоступний. Це стартова qualification задача. Якщо exact roundtrip fail — діагностика compatibility/ADR fallback перед залежними DEV-02…05; no silent downgrade. Git не ініціалізований у Work. DEV-01 готує ignore й curated local base/branch; доступ до remote чи merge не надано.
+
+DEV-02→03→04→05→07→08: reviewed golden sample → managed source → immutable commit → exact bars API → UI. M1 acceptance допускає одну functional panel та empty counterpart, fixtures доводять isolation/pairs. Після M1 E1, manual zone/interval, compact price bins, journal/export та restore. Default A Spot raw + Perp raw; agg source профіль окремий. A не використовує live; B-S research/actual live release має окремі gates. DEV-11 optional, не dependency будь-якого першого релізу.
+
+#### Контроль релізів
+
+A: A01–A08, independent math/gaps/atomic failure tests, security, local performance, restore та PO E-Utility на offline research. B-S: права на конкретне використання і source/access, фактичні recovery, restart, 2h/endurance, rotation, revisions/freshness та PO validation. Майбутній cap $20/міс для infrastructure; A не потребує нових paid services. Work audit measured archive scan, six minute checks and reference arithmetic; product benchmarks and chart interaction ще не виміряні.
+
+Runtime state у gitignored `data/`; documents, Raw evidence, imports і backups не переміщувати. Не stage research data або backup ZIP. Release evidence ведеться окремо по A/B; current audit receipt — `00-Project/FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`.

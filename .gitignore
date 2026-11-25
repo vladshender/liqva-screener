@@ -1,0 +1,31 @@
+# Local data, original research and personal configuration
+/data/
+/imports/
+/backups/
+**/Raw/
+**/Original-Report-Packages/
+/.codex/
+/.agents/
+/.aws/
+.env
+.env.*
+*.local
+*.key
+*.pem
+*.sqlite*
+*.db
+*.parquet
+*.zip
+# Toolchain and generated output
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+node_modules/
+dist/
+playwright-report/
+test-results/
+/tmp/
