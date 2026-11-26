@@ -10,7 +10,7 @@ import tomllib
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "documents/07-Implementation/repository-hygiene.json"
+REPORT = ROOT / "tmp/repository-hygiene.json"
 FORBIDDEN_ROOTS = (
     "backups/",
     "imports/",
@@ -109,6 +109,8 @@ def main() -> None:
                 historical_secrets.append(oid)  # never expose matched values
     links = []
     broken = []
+    archive_links = []
+    archive_root = (ROOT.parent / "research").resolve()
     for path in sorted(tracked):
         if not path.endswith(".md"):
             continue
@@ -120,6 +122,26 @@ def main() -> None:
             if parsed.scheme or target.startswith("#"):
                 continue
             destination = ((ROOT / path).parent / unquote(parsed.path)).resolve()
+            if destination.is_relative_to(archive_root):
+                available = destination.is_file()
+                archive_links.append(
+                    {
+                        "source": path,
+                        "target": target,
+                        "available": available,
+                        "required_for_build": False,
+                    }
+                )
+                if archive_root.is_dir() and not available:
+                    broken.append(
+                        {
+                            "source": path,
+                            "target": target,
+                            "portable": False,
+                            "reason": "declared archive exists but target is missing",
+                        }
+                    )
+                continue
             valid = destination.is_relative_to(ROOT) and destination.is_file()
             relative = (
                 destination.relative_to(ROOT).as_posix()
@@ -219,6 +241,7 @@ def main() -> None:
         "historical_secret_blobs": historical_secrets,
         "historical_installer_logs": sorted(p for p in historical_paths if p.endswith(".log")),
         "portable_links_checked": len(links),
+        "optional_archive_links": archive_links,
         "broken_links": broken,
         "manifest_errors": manifest_errors,
         "ignore_probes": len(probes),
@@ -236,6 +259,7 @@ def main() -> None:
         "limits": "High-confidence secret patterns only; no universal secret-detection claim. Historical receipts preserve original commands. Workspace-only research references are plain paths, not portable links.",
     }
     if "--check" not in sys.argv:
+        REPORT.parent.mkdir(parents=True, exist_ok=True)
         REPORT.write_text(
             json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
         )

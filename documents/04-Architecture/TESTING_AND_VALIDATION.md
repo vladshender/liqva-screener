@@ -1,6 +1,8 @@
 #### Testing & Validation Strategy
 
-25.11.2026 · Technical design. Цей документ задає перевірки майбутньої реалізації; не оголошує їх виконаними. Наявні reference experiments з `06-Data-Evidence/Processed` залишаються дослідницькими доказами, а не тестами ще не створеного продукту.
+26.11.2026 · Фактичні M1 результати:53 pytest,16 Vitest,4 Playwright у перенесеному app і standalone source export без research, strict type/build/lint PASS — [migration report](../REPOSITORY_MIGRATION_REPORT.md). Research references нижче є archived evidence, не dependency standard CI. Generated output за замовчуванням у ignored `tmp/` та `frontend/test-results`; historical DEV receipts не переписуються. Окремий frontend ESLint не налаштований; виконуються existing strict tsc та додаткові noUnused checks без нових залежностей.
+
+25.11.2026 · Technical design baseline. Перевірки поза завершеним M1 зберігають відкриті gates. Наявні reference experiments з `../../../research/documents/06-Data-Evidence/Processed` залишаються дослідницькими доказами, не новим продуктовим тестом.
 
 #### Рівні та незалежність oracle
 

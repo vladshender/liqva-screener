@@ -1,12 +1,53 @@
-#### Liqva Screener — локальна розробка
+#### Liqva Screener — продуктовий repository
 
-Windows x64: Python 3.13 і Node 24 LTS. Лише offline historical research; не live, не trading advice. Runtime і research originals не входять у Git.
+Windows x64 · Python3.13 · Node24 LTS · offline historical research. Git root — цей `app/`; sibling `../research` зберігає історичні дослідження, datasets, imports/backups і Work. **Єдина чинна документація — `app/documents`.** Після DEV-08 та workspace migration STOP для незалежного Technical Review і окремого UI Design у Penpot.
 
-DEV-01–05/07/08 реалізовані локально. Є managed import → immutable snapshot → exact bars API → функціональний Data/Lab UI, незалежні Spot/Perpetual та paired mask/CVD. [Поточний CHECKPOINT](documents/00-Project/CHECKPOINT.md). Після DEV-08 роботу зупинено для незалежного Technical Review. E1, zones, journal/export, backup/restore і live ще не входять у цей slice; release gates відкриті.
+Працює managed import → immutable Parquet/SQLite snapshot → exact1m/5m/15m bars API → Data/Lab з незалежними Spot/Perpetual, segmented CVD, paired masks та tri-state comparison. DEV-08 `2152fc5`, checkpoint `6bad9aa`; [актуальний статус](documents/00-Project/PROJECT_STATUS.md), [CHECKPOINT](documents/00-Project/CHECKPOINT.md), [migration report](documents/REPOSITORY_MIGRATION_REPORT.md).
 
-#### Локальний запуск demo
+#### Структура
 
-У корені проєкту, у вже підготовленому environment (install нижче):
+```text
+liqva screener/
+├── app/                        # цей існуючий Git repository, history збережено
+│   ├── .git/                   # перенесено, не створено заново
+│   ├── backend/liqva/          # api/domain/ingest/storage/services
+│   ├── frontend/               # React/TS/Vite, API DTO, Data/Lab, Playwright
+│   ├── tests/                  # unit/integration та tiny synthetic golden/v1
+│   ├── scripts/                # checks/smoke/provision/notices/hygiene
+│   ├── documents/              # current PRD/contracts/control/receipts
+│   ├── data/                   # app-owned runtime/inbox, ignored
+│   ├── .venv/                  # заново відтворене за lock, ignored
+│   ├── .cache/                 # portable browser cache, ignored
+│   ├── .codex/                 # local config, ignored, no additional roots
+│   └── tmp/                    # нові local check receipts, ignored
+└── research/                   # frozen history/evidence/Work, поза app Git
+    ├── documents/              # повний початковий documents snapshot
+    ├── imports/                # обидва ZIP збережені
+    ├── backups/legacy/         # початкові backups без змін
+    ├── backups/workspace-separation-20261126/
+    ├── scratch/                # старий tmp
+    └── toolchains/old-root/     # старі venvs як історія
+```
+
+App збирається і стандартно тестується без research. Докази й посилання на архів: [Archive Traceability](documents/ARCHIVE_TRACEABILITY.md). Current documentation index: [Project control](documents/00-Project/README.md). Research files, archives, local configs/secrets не stage; тільки explicit `git add --dry-run -- <allowlist>`. Git history не переписувати; remote/push/merge/deploy потребують прямого дозволу PO.
+
+#### Locked install
+
+У terminal з CWD `app`:
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python -m pip install --only-binary=:all: -r requirements.lock
+npm.cmd ci --prefix frontend
+Set-Location frontend
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Split-Path $PWD -Parent) '.cache/ms-playwright'
+npx.cmd playwright install chromium
+Set-Location ..
+```
+
+Потрібен саме Python3.13 x64. Після перенесення використовувати відтворене `app/.venv`, не старі activation scripts з archive. Lockfiles: `requirements.lock`, `frontend/package-lock.json`; точні direct pins у manifests. [Licences/attribution](NOTICE.md). Повний DEV-08 checks збережений як історія; нові checks його не переписують.
+
+#### Локальний запуск synthetic demo
 
 ```powershell
 if (-not (Test-Path data/demo-inbox/sources.json)) {
@@ -19,78 +60,21 @@ $env:LIQVA_DATA_ROOT = Join-Path $PWD 'data/research-runtime'
 .venv/Scripts/python -m liqva --open
 ```
 
-Launcher відкриває `http://127.0.0.1:8765/bootstrap#token=…`, UI одразу прибирає fragment і створює локальну session cookie. У terminal без `--open` одноразове посилання показується лише інтерактивному оператору. Не копіювати його в logs/документи. Дані → Імпортувати Spot raw → Lab; потім імпортувати Perpetual raw для paired comparison. Спочатку обрати UTC interval 17.11.2026 00:00–00:05, TF1m. У fixture 00:01 — covered zero, 00:02 — unknown, від 00:03 — новий CVD segment. Це synthetic correctness demo, не ринкове свідчення.
+Launcher відкриває одноразове `http://127.0.0.1:8765/bootstrap#token=…`; UI прибирає fragment перед fetch і створює HttpOnly cookie. Без `--open` URL показується лише інтерактивному оператору; не копіювати token у logs/docs. Дані → імпортувати Spot raw → Lab → UTC17.11.2026 [00:00,00:05), TF1m; потім Perpetual raw для paired comparison.00:01 covered zero,00:02 unknown,00:03 новий CVD segment. Це synthetic correctness demo, не ринкове свідчення.
 
-Зупинка Ctrl+C; повторний запуск з тими самими paths зберігає committed snapshots і перевіряє їхні hashes. Після очищення cookie/закінчення session потрібен новий запуск launcher. Host/Origin лише `127.0.0.1:8765`; не змішувати з `localhost`. Перезапуск не змінює старі snapshots; unfinished jobs стають interrupted. `data/research-runtime` — app-owned metadata/artifacts, не research originals.
+Port8765 має бути вільним. Зупинка Ctrl+C. Restart з тими самими paths зберігає та перевіряє committed artifacts; cleared/expired cookie потребує нового launcher bootstrap. Exact Host/Origin127.0.0.1:8765, не `localhost`. Health — liveness процесу, не qualification даних. Private keys/orders/live adapters відсутні.
 
-Operator fixture setup: `.venv/Scripts/python scripts/provision_fixture.py` створює tiny synthetic ZIPs та qualification у `data/inbox`. Catalogue CLI: `$env:PYTHONPATH='backend'; .venv/Scripts/python -m liqva.ingest data/inbox`. Старий `-m liqva.catalogue` лишається сумісним із DEV-03 receipts. Для startup catalogue встановити `$env:LIQVA_INBOX="$PWD/data/inbox"`. Existing research trees автоматично не скануються. `sources.json` та qualification створюються оператором до browser import; schema прикладу — generated synthetic config. Real coverage вимагає окремого matching hash/method/evidence, а не successful CSV parse.
-
-#### Фактична структура після DEV-08
-
-```text
-liqva screener/
-├── backend/liqva/
-│   ├── api/                    # FastAPI app, local boundary, static build
-│   ├── domain/                 # exact canonical types, без HTTP/storage
-│   ├── ingest/                 # bounded parser, catalogue, operator CLI
-│   ├── storage/                # SQLite control, immutable snapshot manifests
-│   ├── services/               # bounded jobs, exact bars, shared-mask pairs
-│   └── catalogue.py            # сумісний CLI entry point DEV-03
-├── frontend/
-│   ├── src/api/                # strict runtime DTO/client та tests
-│   ├── src/features/           # import/Data та markets/Lab/chart
-│   ├── src/main.tsx            # local session bootstrap і navigation
-│   ├── e2e/                   # Playwright поруч із npm toolchain
-│   ├── dist/                  # generated build, ignored
-│   └── node_modules/          # installed packages, ignored
-├── tests/
-│   ├── unit/                  # pure domain та independent oracle review
-│   ├── integration/           # route, precision, parser, containment
-│   └── golden/v1/             # лише tiny synthetic input/expected/hash manifest
-├── scripts/                   # checks, smoke, notices, fixture provisioning, hygiene
-├── documents/
-│   ├── 00-Project/            # Git: CHECKPOINT/TASK_QUEUE; решта локальна історія
-│   ├── 01-Research/           # первинні дослідження, ignored
-│   ├── 02-Decisions/          # Git: чинна technical authorization
-│   ├── 03-PRD/                # Git: scope, UX, indicator contracts
-│   ├── 04-Architecture/       # Git: поточні implementation contracts
-│   ├── 05-Roadmap-Backlog/     # Git: DEVELOPMENT_BACKLOG
-│   ├── 06-Data-Evidence/      # originals/processed research, ignored
-│   └── 07-Implementation/     # safe receipts, screenshot, license inventory/notices
-├── data/inbox/                # provisioned synthetic runtime ZIP/config, ignored
-├── backups/                   # збережені оригінальні резервні копії, ignored
-├── imports/                   # збережені первинні import packages, ignored
-├── .codex/                    # локальні agent settings, ignored
-├── .cache/ms-playwright/      # browser runtime, ignored
-├── .venv/                     # development toolchain, ignored
-├── .venv-fresh/               # qualification environment, ignored
-├── .mypy_cache/               # ignored
-├── .pytest_cache/             # ignored
-├── .ruff_cache/               # ignored
-├── tmp/                       # тимчасові audit/export inputs, ignored
-├── .github/workflows/         # підготовлений offline CI, remote відсутній
-└── .git/                      # лише локальна історія
-```
-
-Нові features додаються тільки у відповідних issues. Browser tests навмисно поруч із frontend package/lock. `data/` — окремий application-owned root, не research. У Git входять лише продукт, tooling, вибрані поточні контракти, synthetic fixtures та safe evidence/notices. Локальні research-посилання в контрактах позначені простими paths «поза Git»; вони не є залежністю fresh checkout checks. Documents/imports/backups/.codex не переміщувались.
-
-#### Git hygiene
-
-`.venv/Scripts/python scripts/repository_hygiene.py` перевіряє фактичний index, усю локальну історію, заборонені paths/file types, великі blobs, high-confidence secret patterns, portable Markdown links і golden/license manifests; пише `documents/07-Implementation/repository-hygiene.json`. Перед commit використовувати explicit allowlist і `git add --dry-run -- <paths>`. Не використовувати `git add .`. Первинні research/import/backups не переміщувати й не видаляти. Два історичні installer logs лишаються в старому DEV-01 commit і локально, але прибрані з поточного index; історія не переписується.
-
-Для перевірки без зміни receipt: `.venv/Scripts/python scripts/repository_hygiene.py --check`. LF checkout policy у `.gitattributes` зберігає golden fixture hashes між Windows/Linux. `frontend/test-results/` — ignored browser output. Фактична inventory каталогів і висновок review: [repository review](documents/07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md).
+#### Перевірки
 
 ```powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install --only-binary=:all: -r requirements.lock
-npm.cmd ci --prefix frontend
-Set-Location frontend
-$env:PLAYWRIGHT_BROWSERS_PATH = "$PWD/../.cache/ms-playwright"
-npx.cmd playwright install chromium
-Set-Location ..
 .venv/Scripts/python scripts/check.py
+.venv/Scripts/python scripts/repository_hygiene.py --check
 ```
 
-Для роботи з UI використовувати session launcher вище. Порт має бути вільний. Health означає працездатність процесу, не кваліфікацію даних. Backend не має market network adapters. `.venv/Scripts/python scripts/check.py --receipt documents/07-Implementation/dev-08-checks.json` запускає перевірки; browser harness має власні isolated store/inbox, передає token у пам’яті й завершує/reaps тільки свій child. 1440-row/market synthetic chart fixture не є full-day market benchmark.
+Check runner: pip check, Ruff lint/format, strict mypy, pytest, frontend tsc/Vite, Vitest і actual loopback Playwright. За замовчуванням receipt `tmp/checks.json`; browser evidence `frontend/test-results/evidence`, без mutation DEV receipts. Для нового окремого receipt є `--receipt`; `LIQVA_E2E_EVIDENCE` може задати окремий evidence directory. Harness має isolated synthetic inbox/store, token передається в пам’яті/stdin, owned child завершується/reaps у finally. Research не потрібен. Optional real parser tool приймає explicit `--research-root`, не входить у standard checks і не запускається автоматично.
 
-Lockfiles: `requirements.lock` (всі Python transitive versions), `frontend/package-lock.json` (npm versions/integrity). `requirements.in` та `pyproject.toml` фіксують прямі залежності. `scripts/check.py` пише receipt команд/stdout; `scripts/notices.py` збирає встановлені notices. Див. [NOTICE](NOTICE.md).
+#### VS Code та Work
+
+VS Code: File → Open Folder → `D:\projects\liqva screener\app`, потім нова Codex session; [start instructions](documents/CODEX_START_PROMPT.md). Work: відкрити `D:\projects\liqva screener\research` окремо. Container parent не використовувати як постійний product workspace. Local `.codex` не додає writable roots; global config, trust settings і Windows permissions не змінювались. Нові session CWD/permissions перевірити після reopen; налаштування поточної container-сесії не змінюються заднім числом.
+
+E1/config, zones/bins, journal/export, backup/restore/retention і live — наступні задачі, не авторизовані migration. Full-day performance/reconciliation, restore/utility та release gates відкриті. Міграція не змінює продуктову мету, формули або технологічний стек.

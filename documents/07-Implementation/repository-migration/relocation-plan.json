@@ -1,0 +1,283 @@
+{
+  "root": "D:\\projects\\liqva screener",
+  "head": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+  "backup_verified": "D:\\projects\\liqva screener\\research\\backups\\workspace-separation-20261126\\backup-verification.json",
+  "moves": [
+    {
+      "source": ".cache",
+      "target": "app/.cache"
+    },
+    {
+      "source": ".github",
+      "target": "app/.github"
+    },
+    {
+      "source": ".mypy_cache",
+      "target": "app/.mypy_cache"
+    },
+    {
+      "source": ".pytest_cache",
+      "target": "app/.pytest_cache"
+    },
+    {
+      "source": ".ruff_cache",
+      "target": "app/.ruff_cache"
+    },
+    {
+      "source": "backend",
+      "target": "app/backend"
+    },
+    {
+      "source": "data",
+      "target": "app/data"
+    },
+    {
+      "source": "frontend",
+      "target": "app/frontend"
+    },
+    {
+      "source": "scripts",
+      "target": "app/scripts"
+    },
+    {
+      "source": "tests",
+      "target": "app/tests"
+    },
+    {
+      "source": ".gitattributes",
+      "target": "app/.gitattributes"
+    },
+    {
+      "source": ".gitignore",
+      "target": "app/.gitignore"
+    },
+    {
+      "source": "AGENTS.md",
+      "target": "app/AGENTS.md"
+    },
+    {
+      "source": "NOTICE.md",
+      "target": "app/NOTICE.md"
+    },
+    {
+      "source": "pyproject.toml",
+      "target": "app/pyproject.toml"
+    },
+    {
+      "source": "README.md",
+      "target": "app/README.md"
+    },
+    {
+      "source": "requirements.in",
+      "target": "app/requirements.in"
+    },
+    {
+      "source": "requirements.lock",
+      "target": "app/requirements.lock"
+    },
+    {
+      "source": "documents",
+      "target": "research/documents"
+    },
+    {
+      "source": "backups",
+      "target": "research/backups/legacy"
+    },
+    {
+      "source": "imports",
+      "target": "research/imports"
+    },
+    {
+      "source": "tmp",
+      "target": "research/scratch"
+    },
+    {
+      "source": ".venv",
+      "target": "research/toolchains/old-root/.venv"
+    },
+    {
+      "source": ".venv-fresh",
+      "target": "research/toolchains/old-root/.venv-fresh"
+    },
+    {
+      "source": ".codex",
+      "target": "research/.codex"
+    },
+    {
+      "source": ".git",
+      "target": "app/.git"
+    }
+  ],
+  "app_documents": [
+    "documents/00-Project/CHECKPOINT.md",
+    "documents/00-Project/PROJECT_STATUS.md",
+    "documents/00-Project/README.md",
+    "documents/00-Project/TASK_QUEUE.md",
+    "documents/02-Decisions/2026-11-25_Technical_Design_Authorization.md",
+    "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+    "documents/02-Decisions/CURRENT_DECISION_REGISTER.md",
+    "documents/03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md",
+    "documents/03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md",
+    "documents/03-PRD/MVP_PRODUCT_DEFINITION_PROPOSED.md",
+    "documents/03-PRD/MVP_SCOPE.md",
+    "documents/03-PRD/UX_UI_DESIGN.md",
+    "documents/03-PRD/wireframes.svg",
+    "documents/04-Architecture/ADR.md",
+    "documents/04-Architecture/API_SPECIFICATION.md",
+    "documents/04-Architecture/DATA_MODEL.md",
+    "documents/04-Architecture/DEPLOYMENT_AND_OPERATIONS.md",
+    "documents/04-Architecture/SYSTEM_ARCHITECTURE.md",
+    "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+    "documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md",
+    "documents/07-Implementation/DEV-01.md",
+    "documents/07-Implementation/DEV-02.md",
+    "documents/07-Implementation/DEV-03.md",
+    "documents/07-Implementation/DEV-04-08-CONSOLIDATED.md",
+    "documents/07-Implementation/DEV-04.md",
+    "documents/07-Implementation/DEV-05.md",
+    "documents/07-Implementation/DEV-07.md",
+    "documents/07-Implementation/DEV-08.md",
+    "documents/07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md",
+    "documents/07-Implementation/checks.json",
+    "documents/07-Implementation/dev-01-checks.json",
+    "documents/07-Implementation/dev-01-fresh-checks.json",
+    "documents/07-Implementation/dev-01.png",
+    "documents/07-Implementation/dev-02-checks.json",
+    "documents/07-Implementation/dev-03-checks.json",
+    "documents/07-Implementation/dev-03-real-parser.json",
+    "documents/07-Implementation/dev-04-artifacts.json",
+    "documents/07-Implementation/dev-04-checks.json",
+    "documents/07-Implementation/dev-05-bars.json",
+    "documents/07-Implementation/dev-05-checks.json",
+    "documents/07-Implementation/dev-07-checks.json",
+    "documents/07-Implementation/dev-07-openapi.json",
+    "documents/07-Implementation/dev-07-sample-bars.json",
+    "documents/07-Implementation/dev-08-checks.json",
+    "documents/07-Implementation/dev-08-git-hygiene.json",
+    "documents/07-Implementation/dev-08-license-sources.json",
+    "documents/07-Implementation/dev-08-openapi.json",
+    "documents/07-Implementation/dev-08-pairs.json",
+    "documents/07-Implementation/dev-08/chart-1280-dpr1.png",
+    "documents/07-Implementation/dev-08/chart-1280-dpr2.png",
+    "documents/07-Implementation/dev-08/chart-1600-dpr1.png",
+    "documents/07-Implementation/dev-08/chart-1600-dpr2.png",
+    "documents/07-Implementation/dev-08/chart-smoke.json",
+    "documents/07-Implementation/dev-08/data-catalogue.png",
+    "documents/07-Implementation/dev-08/one-market.png",
+    "documents/07-Implementation/dev-08/paired-lab.png",
+    "documents/07-Implementation/dev-08/stacked-1000.png",
+    "documents/07-Implementation/fresh-install.json",
+    "documents/07-Implementation/license-inventory.json",
+    "documents/07-Implementation/licenses/npm-node_modules_@jridgewell_resolve-uri-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@jridgewell_sourcemap-codec-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@jridgewell_trace-mapping-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@oxc-project_types-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@playwright_test-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@playwright_test-NOTICE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@rolldown_pluginutils-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@types_chai-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@types_deep-eql-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@types_estree-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@types_react-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@types_react-dom-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@typescript_typescript-win32-x64-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@typescript_typescript-win32-x64-NOTICE.txt.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@vitest_mocker-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_@vitest_spy-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_assertion-error-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_chai-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_csstype-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_detect-libc-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_es-module-lexer-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_estree-walker-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_expect-type-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_fdir-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_lightningcss-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_lightningcss-win32-x64-msvc-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_lightweight-charts-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_magic-string-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_nanoid-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_obug-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_picocolors-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_picomatch-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-NOTICE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-ThirdPartyNotices.txt.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-core-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-core-NOTICE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_playwright-core-ThirdPartyNotices.txt.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_postcss-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_react-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_react-dom-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_rolldown-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_rolldown-THIRD-PARTY-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_scheduler-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_source-map-js-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_tinybench-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_tinyexec-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_tinyglobby-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_typescript-LICENSE.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_typescript-NOTICE.txt.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_vite-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_vitest-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/npm-node_modules_why-is-node-running-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-annotated-doc-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-annotated-types-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-anyio-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-build-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-certifi-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-click-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/python-colorama-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/python-duckdb-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-fastapi-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-h11-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/python-httpcore-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-httpx-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-idna-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-iniconfig-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-mypy-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-mypy_extensions-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-opentelemetry-api-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-packaging-LICENSE.APACHE.txt",
+    "documents/07-Implementation/licenses/python-packaging-LICENSE.BSD.txt",
+    "documents/07-Implementation/licenses/python-packaging-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pip-COPYING.txt",
+    "documents/07-Implementation/licenses/python-pip-LICENSE.APACHE.txt",
+    "documents/07-Implementation/licenses/python-pip-LICENSE.BSD.txt",
+    "documents/07-Implementation/licenses/python-pip-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-pip-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pip-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/python-pip-tools-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pluggy-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pydantic-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pydantic_core-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pyproject_hooks-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-pytest-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-ruff-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-setuptools-LICENSE.APACHE.txt",
+    "documents/07-Implementation/licenses/python-setuptools-LICENSE.BSD.txt",
+    "documents/07-Implementation/licenses/python-setuptools-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-setuptools-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/python-starlette-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-typing-inspection-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-typing_extensions-LICENSE.txt",
+    "documents/07-Implementation/licenses/python-uvicorn-LICENSE.md.txt",
+    "documents/07-Implementation/licenses/python-wheel-LICENSE.txt.txt",
+    "documents/07-Implementation/licenses/upstream-fancy-canvas-2.1.0-LICENSE.txt",
+    "documents/07-Implementation/licenses/upstream-lightweight-charts-5.3.0-NOTICE.txt",
+    "documents/07-Implementation/repository-hygiene.json",
+    "documents/07-Implementation/repository-structure-checks.json",
+    "documents/07-Implementation/versions.json",
+    "documents/CODEX_START_PROMPT.md",
+    "documents/DEVELOPMENT_HANDOFF.md"
+  ],
+  "additional_current_documents": [
+    "documents/00-Project/PROJECT_STATUS.md",
+    "documents/00-Project/README.md",
+    "documents/02-Decisions/CURRENT_DECISION_REGISTER.md",
+    "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+    "documents/03-PRD/MVP_PRODUCT_DEFINITION_PROPOSED.md",
+    "documents/03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md",
+    "documents/03-PRD/wireframes.svg"
+  ]
+}

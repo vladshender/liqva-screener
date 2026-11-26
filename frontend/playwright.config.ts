@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { resolve } from 'node:path';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH = resolve('..', '.cache', 'ms-playwright');
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve('..', '.cache', 'ms-playwright');
 
 export default defineConfig({
   testDir: './e2e',

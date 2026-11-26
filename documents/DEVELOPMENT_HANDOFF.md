@@ -1,10 +1,12 @@
 #### Liqva Screener — Development Handoff
 
+26.11.2026 · **Product Git root тепер `app/`**, historical/Work sibling `../research/`. [Migration report](REPOSITORY_MIGRATION_REPORT.md), [current document index](00-Project/README.md), [archive traceability](ARCHIVE_TRACEABILITY.md). Original Git history/refs збережені. Standard checks не потребують research. Наступна дія — незалежний Technical Review та окремий UI Design у Penpot; DEV-06/09 не авторизовані.
+
 26.11.2026 · **DEV-04/05/07/08 PASS local**, після DEV-08 **STOP для незалежного Technical Review** за прямим PO. [DEV-08](07-Implementation/DEV-08.md), [актуальний CHECKPOINT](00-Project/CHECKPOINT.md), [черга](00-Project/TASK_QUEUE.md), [локальний запуск](../README.md). UI функціональний, фінальний дизайн Penpot окремо. Нижчі launch/readiness записи збережені як історія; DEV-01–03 не повторювати, наступний функціональний issue автоматично не починати.
 
 25.11.2026 · **DEV-01/02/03 PASS local**, parent DEV-03 `b2492d2`; [receipts](07-Implementation/DEV-03.md), [checkpoint](00-Project/CHECKPOINT.md). Repository Structure & Git Hygiene Review — PASS перед DEV-04; receipt у documents/07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md. Поточний layout: packages `backend/liqva/{api,domain,ingest}`, `tests/{unit,integration,golden/v1}`, browser E2E у `frontend/e2e` поруч із npm lock. Future storage/services/features додаються тільки за issue. Primary research/evidence/import/backups збережені локально поза Git; локальні посилання позначені plain paths. Наведений нижче audit status — історичний стан Work до launch, не поточна відсутність продуктового коду.
 
-25.11.2026 · **READY WITH LIMITATIONS для початку DEV-01** за прямим [launch prompt](CODEX_START_PROMPT.md) у VS Code. Незалежний аудит (локальне джерело поза Git: `00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md`), [CHECKPOINT](00-Project/CHECKPOINT.md), [TASK_QUEUE](00-Project/TASK_QUEUE.md). Немає продуктового коду, встановленого стеку чи release approval. Попередній G1 пройдено за [PO authorization](02-Decisions/2026-11-25_Technical_Design_Authorization.md).
+25.11.2026 · **READY WITH LIMITATIONS для початку DEV-01** за прямим [launch prompt](CODEX_START_PROMPT.md) у VS Code. Незалежний аудит (локальне джерело поза Git: `../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md`), [CHECKPOINT](00-Project/CHECKPOINT.md), [TASK_QUEUE](00-Project/TASK_QUEUE.md). Немає продуктового коду, встановленого стеку чи release approval. Попередній G1 пройдено за [PO authorization](02-Decisions/2026-11-25_Technical_Design_Authorization.md).
 
 #### Вхід у конкретну задачу
 
@@ -27,4 +29,4 @@ DEV-02→03→04→05→07→08: reviewed golden sample → managed source → i
 
 A: A01–A08, independent math/gaps/atomic failure tests, security, local performance, restore та PO E-Utility на offline research. B-S: права на конкретне використання і source/access, фактичні recovery, restart, 2h/endurance, rotation, revisions/freshness та PO validation. Майбутній cap $20/міс для infrastructure; A не потребує нових paid services. Work audit measured archive scan, six minute checks and reference arithmetic; product benchmarks and chart interaction ще не виміряні.
 
-Runtime state у gitignored `data/`; documents, Raw evidence, imports і backups не переміщувати. Не stage research data або backup ZIP. Release evidence ведеться окремо по A/B; current audit receipt — `00-Project/FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`.
+Runtime state у gitignored `data/`; documents, Raw evidence, imports і backups не переміщувати. Не stage research data або backup ZIP. Release evidence ведеться окремо по A/B; current audit receipt — `../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`.

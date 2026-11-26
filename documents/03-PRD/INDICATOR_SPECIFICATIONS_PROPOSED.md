@@ -10,7 +10,7 @@
 
 #### Джерела і рівні доказів
 
-Локальні джерела: `../01-Research/Phase-2/P2-W2/P2-W2_Frozen_Rules_2026-11-17_Validation.md`, `P2-W2_Accepted_Exclusion_and_Working_Model_2026-11-25.md`, чинні `../02-Decisions/2026-11-25_Working_Decisions_Addendum.md`, `CURRENT_DATA_QUALIFICATION_CARDS.md`. Назви без повного шляху в цьому абзаці означають файли тієї самої P2-W2 папки. Дані, наведені там, не перераховані цим документом.
+Локальні джерела: `../../../research/documents/01-Research/Phase-2/P2-W2/P2-W2_Frozen_Rules_2026-11-17_Validation.md`, `../../../research/documents/01-Research/Phase-2/P2-W2/P2-W2_Accepted_Exclusion_and_Working_Model_2026-11-25.md`, чинні `../02-Decisions/2026-11-25_Working_Decisions_Addendum.md`, `../../../research/documents/01-Research/Phase-2/P2-W2/CURRENT_DATA_QUALIFICATION_CARDS.md`. Назви без повного шляху в цьому абзаці означають файли тієї самої P2-W2 папки. Дані, наведені там, не перераховані цим документом.
 
 **Підтверджено в описаній історичній вибірці:** контроль raw/Kline 17.11; Spot raw/agg E1 parity 48/48; Perpetual 42/48, з одним minute Delta sign flip. **Перевірено синтетично тут:** арифметичні інваріанти й граничні випадки. Статус за чинним scope: configurable E1 defaults approved, compact bins і manual zone delegated; VP та automatic swing/divergence — future. **Не доведено:** exact raw/live agg parity, довгий live lifecycle, usefulness/edge.
 
@@ -82,7 +82,7 @@ Acceptance: усічення даних у будь-який момент не �
 
 #### Виконана синтетична перевірка і межі
 
-`../06-Data-Evidence/Processed/specs_reference_validation.py` виконано Python 3.13 локально. JSON `specs_reference_validation.json`: 10/10 cases PASS — conservation, ручний VP/VA приклад, VA tie, POC tie, E1 очікувані events та prefix replay, gap dependency, zero median, raw/agg boundary counterexample із рівною daily Delta й різним знаком minute Delta, sparse/empty VP та causal pivot confirmation/prefix-invariance. Джерела історії не змінені, нові дати не завантажені.
+`../../../research/documents/06-Data-Evidence/Processed/specs_reference_validation.py` виконано Python 3.13 локально. JSON `../../../research/documents/06-Data-Evidence/Processed/specs_reference_validation.json`: 10/10 cases PASS — conservation, ручний VP/VA приклад, VA tie, POC tie, E1 очікувані events та prefix replay, gap dependency, zero median, raw/agg boundary counterexample із рівною daily Delta й різним знаком minute Delta, sparse/empty VP та causal pivot confirmation/prefix-invariance. Джерела історії не змінені, нові дати не завантажені.
 
 Це reference math experiments, не незалежна повна сертифікація, не реалізація/тест продукту. Повний revision engine, реальний charting/UX і довгий live досі потрібні до приймання відповідних функцій. Перед розробкою обраного MVP команда має перетворити ці Acceptance Criteria на незалежні fixtures для фактичного продуктового implementation; повторення формули в тесті саме по собі недостатнє.
 

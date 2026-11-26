@@ -1,0 +1,24 @@
+{
+  "pass": true,
+  "config_toml_valid": true,
+  "research_only_changed_additional_roots": true,
+  "app_only_additional_roots_empty": true,
+  "global_config_modified": false,
+  "windows_acl_or_execution_policy_modified": false,
+  "current_session_cwd": "D:\\projects\\liqva screener",
+  "current_session_policy_not_reconfigured": true,
+  "new_session_scope_requires_reopen": true,
+  "filesystem_probes": [
+    {
+      "workspace": "app",
+      "resolved": "D:\\projects\\liqva screener\\app",
+      "mkdir_write_read_delete_pass": true
+    },
+    {
+      "workspace": "research",
+      "resolved": "D:\\projects\\liqva screener\\research",
+      "mkdir_write_read_delete_pass": true
+    }
+  ],
+  "official_config_docs": "https://learn.chatgpt.com/docs/config-file/config-advanced"
+}

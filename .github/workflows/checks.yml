@@ -36,5 +36,5 @@ jobs:
         with:
           name: checks-${{ matrix.os }}
           path: |
-            documents/07-Implementation/checks.json
+            tmp/checks.json
             frontend/test-results/

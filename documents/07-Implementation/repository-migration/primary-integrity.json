@@ -1,0 +1,11 @@
+{
+  "pass": true,
+  "research_files_unchanged": 9798,
+  "research_failures": [],
+  "backend_frontend_src_golden_locks_unchanged": true,
+  "protected_files_checked": 56,
+  "protected_failures": [],
+  "runtime_sqlite_logical_state_equal": true,
+  "runtime_sqlite_integrity": "ok",
+  "archive_imports_deleted": false
+}

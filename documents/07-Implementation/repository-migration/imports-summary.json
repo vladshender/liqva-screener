@@ -1,0 +1,34 @@
+[
+  {
+    "file": "Liqva-Screener_Raw_Data_2026-11-15_16.zip",
+    "sha256": "1ef74a2071106853d66ec625e15868a9af6b592441104dac47d7028c12299092",
+    "whole_file_matches": [
+      "backups/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Raw_Data_2026-11-15_16.zip",
+      "documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Raw_Data_2026-11-15_16.zip"
+    ],
+    "all_member_bytes_duplicated": true,
+    "retained": true,
+    "matches_scope": "pre-migration container-relative paths",
+    "current_file": "../research/imports/Liqva-Screener_Raw_Data_2026-11-15_16.zip",
+    "current_whole_file_matches": [
+      "../research/backups/legacy/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Raw_Data_2026-11-15_16.zip",
+      "../research/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Raw_Data_2026-11-15_16.zip"
+    ]
+  },
+  {
+    "file": "Liqva-Screener_Research_Archive_2026-11-25.zip",
+    "sha256": "c3921946a84da70f79ad6747b0af95b24d16754a440afc9803cb8e6662dd9a45",
+    "whole_file_matches": [
+      "backups/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Research_Archive_2026-11-25.zip",
+      "documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Research_Archive_2026-11-25.zip"
+    ],
+    "all_member_bytes_duplicated": true,
+    "retained": true,
+    "matches_scope": "pre-migration container-relative paths",
+    "current_file": "../research/imports/Liqva-Screener_Research_Archive_2026-11-25.zip",
+    "current_whole_file_matches": [
+      "../research/backups/legacy/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Research_Archive_2026-11-25.zip",
+      "../research/documents/06-Data-Evidence/Original-Report-Packages/Liqva-Screener_Research_Archive_2026-11-25.zip"
+    ]
+  }
+]

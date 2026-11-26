@@ -1,0 +1,132 @@
+{
+  "head": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+  "branch": "feat/dev-08-historical-lab",
+  "refs": {
+    "refs/codex/turn-diffs/captures/1795674482257/b3a8edac-b4a0-4d98-a4f5-e3bbfec6eadd/base": "3a82dd236aa2c198c1d53cd402dd2c6c68ffa792",
+    "refs/codex/turn-diffs/captures/1795690826813/c5961c5e-0d93-40c5-afa0-2e385c014913/base": "8126db0cf4a31a957e291a0d9d0048857b42708c",
+    "refs/codex/turn-diffs/checkpoints/08bfbdbdc6b7b6534684a7b268536fc2/f9fc1f3535d9015bc084905ac810cb17/1795644305303/101ce4da-5041-4706-84a5-f3bdbb8c0616": "3a82dd236aa2c198c1d53cd402dd2c6c68ffa792",
+    "refs/codex/turn-diffs/checkpoints/ceae041207617386bac832193d7c9bf5/5961505322dc5167cbea422abbb200e2/1795678321872/dc46d075-62c7-43e0-971e-ae939e73b54f": "8126db0cf4a31a957e291a0d9d0048857b42708c",
+    "refs/heads/chore/repository-hygiene": "7ab0a972d35c85a9b45bcab11b5392fb821a4b09",
+    "refs/heads/feat/dev-01-foundation": "e4f730d9cd41e6551e8561faeb73de681396fe8a",
+    "refs/heads/feat/dev-02-canonical-golden": "36e3bb3b83c6b2d713f8308f1d15ac75c6552964",
+    "refs/heads/feat/dev-03-managed-parser": "b2492d25abe00bd270532441b87254b7d697f416",
+    "refs/heads/feat/dev-04-atomic-snapshots": "b2492d25abe00bd270532441b87254b7d697f416",
+    "refs/heads/feat/dev-04-atomic-storage": "bef01eb2246e3558203ef7af4cfad1eeb84b9bc8",
+    "refs/heads/feat/dev-05-exact-bars": "098048ab18559cae32bf6f0d2fda6ba053817d6c",
+    "refs/heads/feat/dev-07-versioned-api": "6d50d967f462be570f566c2b043a9384d73cb3c0",
+    "refs/heads/feat/dev-08-historical-lab": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+    "refs/heads/main": "c891f479bdbe71bd9e75aca3e3802852b6f24f7c"
+  },
+  "tags": "",
+  "remotes": "",
+  "git_config_sha256": "05becdb83bb897f6103c8d91439e2e9092144edf5b3955a746fce4975c12bfdc",
+  "git_commit_count_all": "12",
+  "file_count": 13553,
+  "bytes": 2958528880,
+  "stats": {
+    ".cache": {
+      "files": 606,
+      "bytes": 778840337
+    },
+    ".codex": {
+      "files": 1,
+      "bytes": 211
+    },
+    ".git": {
+      "files": 483,
+      "bytes": 2212561
+    },
+    ".gitattributes": {
+      "files": 1,
+      "bytes": 32
+    },
+    ".github": {
+      "files": 1,
+      "bytes": 1391
+    },
+    ".gitignore": {
+      "files": 1,
+      "bytes": 1015
+    },
+    ".mypy_cache": {
+      "files": 1025,
+      "bytes": 32130576
+    },
+    ".pytest_cache": {
+      "files": 6,
+      "bytes": 6519
+    },
+    ".ruff_cache": {
+      "files": 7,
+      "bytes": 2484
+    },
+    ".venv": {
+      "files": 4586,
+      "bytes": 148553404
+    },
+    ".venv-fresh": {
+      "files": 4609,
+      "bytes": 148565258
+    },
+    "AGENTS.md": {
+      "files": 1,
+      "bytes": 4266
+    },
+    "backend": {
+      "files": 31,
+      "bytes": 269180
+    },
+    "backups": {
+      "files": 184,
+      "bytes": 770720422
+    },
+    "data": {
+      "files": 9,
+      "bytes": 36322
+    },
+    "documents": {
+      "files": 372,
+      "bytes": 773729762
+    },
+    "frontend": {
+      "files": 1538,
+      "bytes": 105432093
+    },
+    "imports": {
+      "files": 2,
+      "bytes": 197381359
+    },
+    "NOTICE.md": {
+      "files": 1,
+      "bytes": 1913
+    },
+    "pyproject.toml": {
+      "files": 1,
+      "bytes": 419
+    },
+    "README.md": {
+      "files": 1,
+      "bytes": 9686
+    },
+    "requirements.in": {
+      "files": 1,
+      "bytes": 126
+    },
+    "requirements.lock": {
+      "files": 1,
+      "bytes": 568
+    },
+    "scripts": {
+      "files": 10,
+      "bytes": 32331
+    },
+    "tests": {
+      "files": 30,
+      "bytes": 381935
+    },
+    "tmp": {
+      "files": 45,
+      "bytes": 214710
+    }
+  }
+}

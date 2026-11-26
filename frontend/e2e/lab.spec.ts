@@ -6,7 +6,7 @@ test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
 let page: Page;
 const uiErrors: string[] = [];
-const evidence = resolve('..', 'documents', '07-Implementation', 'dev-08');
+const evidence = resolve(process.env.LIQVA_E2E_EVIDENCE ?? 'test-results/evidence');
 test.beforeAll(async ({ browser }) => {
   mkdirSync(evidence, { recursive: true });
   context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

@@ -1,6 +1,6 @@
 #### Architecture Decision Records — 25.11.2026
 
-Status **Accepted (delegated technical decision)** means chosen under explicit PO autonomy for design. It is not measured product readiness, legal clearance or permission to implement product code in Work. Source comparisons/licences and benchmark limits: TECHNOLOGY_RESEARCH (локальне джерело поза Git: `TECHNOLOGY_RESEARCH.md`). Defaults configurable; no paid service.
+Status **Accepted (delegated technical decision)** means chosen under explicit PO autonomy for design. It is not measured product readiness, legal clearance or permission to implement product code in Work. Source comparisons/licences and benchmark limits: TECHNOLOGY_RESEARCH (локальне джерело поза Git: `../../../research/documents/04-Architecture/TECHNOLOGY_RESEARCH.md`). Defaults configurable; no paid service.
 
 #### ADR-001 — Modular monolith and local-first
 

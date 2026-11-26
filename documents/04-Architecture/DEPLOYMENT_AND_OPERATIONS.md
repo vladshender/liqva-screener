@@ -1,5 +1,7 @@
 #### Deployment & Operations
 
+26.11.2026 · Current runtime root — продуктовий `app/`; paths нижче `<project>/data` означають `<app>/data`. Робочі launch/check commands у [README](../../README.md), стан DEV-08/migration у [CHECKPOINT](../00-Project/CHECKPOINT.md). `LIQVA_INBOX` і `LIQVA_DATA_ROOT` конфігуровані, default runtime `data/runtime` app-owned, original research лише sibling `../research`. `.venv` відтворено з lock у app, browser cache переносний, node_modules відтворено npm ci. Full product backup/restore/retention — ще DEV-13; спеціальний verified migration backup не означає прийняття release restore gate. [Archive mapping](../ARCHIVE_TRACEABILITY.md).
+
 25.11.2026 · Обраний design: local-first single-user monolith. Нових платних сервісів не використовувати. Продуктові launchers/manifests ще не створені: нижче специфікація для Codex, а не інструкція запуску вже наявного застосунку.
 
 #### Локальний режим

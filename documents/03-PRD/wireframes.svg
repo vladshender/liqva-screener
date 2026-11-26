@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1140" viewBox="0 0 1600 1140" role="img" aria-labelledby="title desc">
+<title id="title">Liqva functional wireframes A Lab and later B analysis</title>
+<desc id="desc">Schematic functional design with synthetic placeholders, not market data or implemented UI.</desc>
+<defs><style>text{font-family:Arial,sans-serif;fill:#253042;font-size:15px}.title{font-size:24px;font-weight:700}.head{font-size:17px;font-weight:700}.small{font-size:12px;fill:#58677a}.mono{font-family:monospace;font-size:13px}.box{fill:#fff;stroke:#a7b3c3;stroke-width:1.3}.soft{fill:#edf2f7;stroke:#b8c3d0}.accent{fill:#e3eefc;stroke:#6489b7}.line{fill:none;stroke:#6b7e95;stroke-width:2}.muted{fill:#f4f6f9;stroke:#c8d0db}</style><pattern id="gap" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#abb5c2"/></pattern></defs>
+<rect width="1600" height="1140" fill="#f5f7fa"/>
+<text x="30" y="38" class="title">LIQVA / functional wireframes</text><text x="1050" y="36" class="small">Synthetic placeholders • UTC • implementation target</text>
+<rect x="25" y="58" width="1550" height="608" rx="8" class="box"/>
+<rect x="25" y="58" width="1550" height="46" rx="8" class="soft"/>
+<text x="45" y="87" class="head">A / Historical Trade Lab</text><text x="420" y="87">Lab</text><text x="490" y="87">Journal</text><text x="580" y="87">Data</text><text x="650" y="87">Settings</text><text x="1290" y="87" class="small">Offline research</text>
+<rect x="43" y="117" width="1200" height="39" class="soft"/>
+<text x="55" y="142" class="mono">BTCUSDT | 1m [5m] [15m] | UTC day | E1 N60 k2 F0 | revisions s1/p1 | Paired view: off</text>
+<rect x="43" y="171" width="590" height="277" class="box"/><rect x="651" y="171" width="592" height="277" class="box"/>
+<text x="57" y="196" class="head">Spot / raw</text><text x="365" y="195" class="small">coverage: reconciled • BTC</text>
+<text x="665" y="196" class="head">USD-M Perpetual / raw</text><text x="1010" y="195" class="small">separate series • BTC</text>
+<path d="M57 277H617M665 277H1227M57 332H617M665 332H1227M57 386H617M665 386H1227" stroke="#d5dce5"/>
+<text x="57" y="222" class="small">PRICE CANDLES</text><text x="665" y="222" class="small">PRICE CANDLES</text>
+<path d="M93 233V265M93 246H107M138 226V257M131 241H145M182 234V270M175 256H189M230 225V253M223 238H237M282 228V258M275 244H289M335 219V246M328 232H342M385 230V267M378 249H392M438 224V253M431 241H445M488 216V246M481 230H495M540 228V257M533 246H547" class="line"/>
+<path d="M700 238V263M693 251H707M750 228V251M743 238H757M800 235V270M793 254H807M850 225V254M843 238H857M900 220V250M893 236H907M950 229V264M943 248H957M1100 226V258M1093 242H1107M1160 218V248M1153 232H1167" class="line"/>
+<text x="57" y="298" class="small">VOLUME / BUY + SELL</text><text x="665" y="298" class="small">VOLUME / BUY + SELL</text>
+<path d="M100 324V309M150 324V313M200 324V302M250 324V314M300 324V310M350 324V305M400 324V313M450 324V301M500 324V309M550 324V312M710 324V305M760 324V310M810 324V303M860 324V312M910 324V308M960 324V298M1110 324V307M1160 324V310" stroke="#8c9fb7" stroke-width="13"/>
+<text x="57" y="352" class="small">DELTA / SIGNED BTC</text><text x="665" y="352" class="small">DELTA / SIGNED BTC</text>
+<path d="M100 370V359M150 370V378M200 370V357M250 370V376M300 370V361M350 370V379M400 370V359M450 370V376M500 370V359M550 370V381M710 370V379M760 370V360M810 370V377M860 370V362M910 370V380M960 370V358M1110 370V380M1160 370V357" stroke="#7b8fa9" stroke-width="12"/>
+<text x="57" y="407" class="small">CVD / UTC SESSION + SEGMENTS</text><text x="665" y="407" class="small">CVD / NO CROSS-MARKET SUM</text>
+<path d="M90 430L140 425L190 432L240 420L290 423L340 417L390 423L440 415L490 419L550 410M700 427L750 434L800 422L850 427L900 416L960 423M1100 429L1150 418L1200 422" class="line"/>
+<rect x="999" y="210" width="62" height="228" fill="url(#gap)"/><text x="1006" y="234" class="small" transform="rotate(90 1006 234)">EXCLUDED • no dependent E1</text>
+<path d="M450 210V438M1055 210V438" stroke="#527cae" stroke-dasharray="4 4"/>
+<rect x="1260" y="117" width="295" height="331" class="soft"/>
+<text x="1276" y="142" class="head">E1 events / completed</text><text x="1276" y="170" class="small">Market • bar-end • ratio • quality</text>
+<rect x="1270" y="181" width="275" height="48" class="accent"/><text x="1280" y="202" class="mono">Spot | 10:21 | 2.4×</text><text x="1280" y="220" class="small">V ≥ 2 × previous median • eligible</text>
+<text x="1280" y="258" class="mono">Perp | 10:18 | 2.1×</text><text x="1280" y="279" class="small">raw archive • not a trading signal</text><text x="1280" y="321" class="small">No events ≠ no eligible windows</text><text x="1280" y="345" class="small">Event reason + revision always visible</text>
+<rect x="43" y="463" width="590" height="181" class="box"/><text x="57" y="488" class="head">Selected interval / compact footprint</text><text x="57" y="510" class="small">Sell BTC | Price USDT/BTC | Buy BTC | Delta BTC • h = grid multiple</text>
+<text x="70" y="540" class="mono">0.80         64 890         1.20        +0.40</text><text x="70" y="564" class="mono">1.30         64 880         0.70        −0.60</text><text x="70" y="588" class="mono">0.50         64 870         0.90        +0.40</text><text x="57" y="624" class="small">14:12–14:13 UTC • Spot raw • Sell 2.60 | Buy 2.80 | Δ +0.20 BTC</text>
+<rect x="651" y="463" width="904" height="181" class="box"/>
+<text x="666" y="489" class="head">Observation / evidence</text><text x="666" y="514" class="small">Zone [L,U] • known_at • retrospective • Spot raw • revision s1</text>
+<rect x="668" y="527" width="627" height="61" class="muted"/><text x="681" y="553">Conclusion: aligned / contradicts / uncertain</text><text x="681" y="575" class="small">User note — never an automatic absorption verdict</text>
+<rect x="1320" y="527" width="213" height="35" class="accent"/><text x="1336" y="550">Save observation</text><rect x="1320" y="575" width="213" height="34" class="soft"/><text x="1336" y="597">Export CSV / JSON</text><text x="668" y="624" class="small">Immutable snapshot • current revisions do not silently rewrite prior evidence</text>
+<text x="30" y="704" class="title">B enhancement / selected interval detail</text><text x="1010" y="703" class="small">Later, after A utility review — outside A Must</text>
+<rect x="25" y="720" width="1005" height="302" class="box"/><text x="45" y="748" class="head">Multi-bar Footprint / bounded grid</text><text x="45" y="774" class="small">Sell | Buy at price • Agg source-limited badge when appropriate • max cells / zoom</text>
+<path d="M45 803H1000M45 843H1000M45 883H1000M45 923H1000M45 963H1000M230 790V979M420 790V979M610 790V979M800 790V979" stroke="#c3cdd9"/>
+<text x="55" y="829" class="mono">Price rows</text><text x="260" y="829" class="mono">0.2 | 0.4</text><text x="450" y="829" class="mono">0.4 | 0.1</text><text x="830" y="829" class="mono">0.5 | 0.8</text>
+<text x="55" y="869" class="mono">h = n × tick</text><text x="260" y="869" class="mono">0.5 | 0.9</text><text x="450" y="869" class="mono">0.1 | 0.3</text><text x="830" y="869" class="mono">0.2 | 0.4</text>
+<text x="260" y="909" class="mono">0.9 | 0.1</text><text x="450" y="909" class="mono">0.2 | 0.6</text><text x="830" y="909" class="mono">0.1 | 0.2</text><text x="260" y="949" class="mono">0.3 | 0.2</text><text x="450" y="949" class="mono">0.6 | 0.2</text><text x="830" y="949" class="mono">0.4 | 0.1</text>
+<rect x="611" y="790" width="188" height="189" fill="url(#gap)"/><text x="655" y="876">Unavailable</text><text x="50" y="1003" class="small">Numeric table fallback • explicit interval/source/quality • no imbalance labels</text>
+<rect x="1048" y="720" width="527" height="302" class="box"/><text x="1067" y="748" class="head">Volume Profile / same selected interval</text><text x="1067" y="775" class="small">Executed BTC • α0.70 • deterministic VA ties</text>
+<rect x="1080" y="813" width="455" height="129" fill="#e9eff7"/>
+<path d="M1080 803H1180M1080 833H1280M1080 863H1460M1080 893H1370M1080 923H1240M1080 953H1150" stroke="#8b9fb8" stroke-width="18"/>
+<path d="M1070 813H1540M1070 942H1540" stroke="#627fa3" stroke-dasharray="5 3"/><text x="1470" y="833" class="small">VAH</text><text x="1470" y="930" class="small">VAL</text><text x="1470" y="867" class="small">POC</text><text x="1067" y="1003" class="small">Window, h, algorithm version and coverage visible</text>
+<text x="30" y="1063" class="head">Data and settings states</text><text x="30" y="1091" class="small">Import preview → validate → normalize → aggregate → commit | Failed/cancelled jobs never publish partial datasets</text><text x="30" y="1117" class="small">Unknown ≠ zero • E1 warm-up ≠ false • revised ≠ silent overwrite • no realtime claims in A</text>
+</svg>

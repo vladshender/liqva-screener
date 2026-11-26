@@ -4,6 +4,8 @@
 
 #### Старт сесії
 
+Продуктовий Git root — цей каталог `app/`; container parent не є репозиторієм. `app/documents` — єдине джерело чинних вимог. Sibling `../research` — історичний архів, originals/imports/backups і Work; не обов'язкова залежність стандартних tests/build. Traceability: `documents/ARCHIVE_TRACEABILITY.md`. Після workspace migration STOP для незалежного Technical Review; DEV-06/09 та наступні features не починати без нового PO launch prompt. Не переносити архівні datasets або локальні `.codex` у Git.
+
 1. Відкрий `documents/DEVELOPMENT_HANDOFF.md` і `documents/00-Project/CHECKPOINT.md`.
 2. У `documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md` знайди конкретну ready задачу. Бери її AC і тільки потрібні секції контрактів з handoff.
 3. Нові прямі рішення PO → PO authorization → MVP_SCOPE для scope → Architecture/Data/API для implementation → Indicator Specifications для формул. Старі Proposed/Research/receipts відкривай за конкретним claim. Суперечність, що впливає на correctness, узгодь у документах/ADR в тому самому issue.

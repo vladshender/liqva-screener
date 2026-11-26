@@ -6,7 +6,7 @@ Status: selected technical design під делегованою автономі
 
 Один користувач працює у локальному браузері поруч із TradingView. TradingView інтеграції/API немає: ручні zone bounds/час/нотатка. Binance archive ZIP — вхід A, публічні WS/REST — майбутній B. ПК користувача містить усі market/journal дані, немає зовнішнього сервісу, SaaS чи telemetry.
 
-Обрано Python3.13, FastAPI/Pydantic, один Uvicorn worker/process; React+TypeScript+Vite, Lightweight Charts для time series, вузька price-bin таблиця для A, custom Canvas повний footprint лише later. Immutable Parquet+DuckDB embedded analytical queries, SQLite metadata/jobs/journal. Exact math Python Decimal context100, bounded scale storage. Рішення та альтернативи: [ADR](ADR.md), Technology Research (локальне джерело поза Git: `TECHNOLOGY_RESEARCH.md`). Залежності спершу кваліфікуються на Windows і pin у lockfiles; наявність документації не доказ локальної сумісності.
+Обрано Python3.13, FastAPI/Pydantic, один Uvicorn worker/process; React+TypeScript+Vite, Lightweight Charts для time series, вузька price-bin таблиця для A, custom Canvas повний footprint лише later. Immutable Parquet+DuckDB embedded analytical queries, SQLite metadata/jobs/journal. Exact math Python Decimal context100, bounded scale storage. Рішення та альтернативи: [ADR](ADR.md), Technology Research (локальне джерело поза Git: `../../../research/documents/04-Architecture/TECHNOLOGY_RESEARCH.md`). Залежності спершу кваліфікуються на Windows і pin у lockfiles; наявність документації не доказ локальної сумісності.
 
 #### Компоненти та межі
 
@@ -25,7 +25,7 @@ flowchart TD
 
 Pure domain не імпортує HTTP/DB/React. Ingest adapters перевіряють schema та нормалізують дані; storage adapters реалізують atomic publication; services координують jobs/query/journal. FastAPI валідовує contract, не дублює математичні формули. Frontend не обчислює authoritative Delta/CVD/E1; formatting/cursor/rendering є клієнтськими.
 
-Proposed repository layout для Codex: `backend/liqva/{api,domain,ingest,storage,services}`, `backend/tests/{unit,golden,integration}`, `frontend/src/{api,features,components}`, `frontend/tests`, root `tests/e2e`, `data` gitignored. Research scripts documents не стають продуктом копіюванням без review/tests.
+Фактичний repository layout після DEV-08 та workspace separation: root `app/`, `backend/liqva/{api,domain,ingest,storage,services}`, `tests/{unit,integration,golden/v1}`, `frontend/src/{features,api}`, browser tests `frontend/e2e`, `scripts`, `data` gitignored. Historical research/evidence/scripts у sibling `../research`, не входять у standard app tests/build і не стають продуктом копіюванням без review/tests.
 
 #### Ingestion A та publication
 

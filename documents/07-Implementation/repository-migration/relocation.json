@@ -1,0 +1,16 @@
+{
+  "pass": true,
+  "files_accounted": 13553,
+  "failures": [],
+  "curated_document_copies": 161,
+  "document_failures": [],
+  "all_original_refs_equal": true,
+  "git_config_equal": true,
+  "allowed_git_metadata_changes": [
+    ".git/HEAD",
+    ".git/index",
+    ".git/logs/HEAD"
+  ],
+  "original_head": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+  "head_after_move": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f"
+}

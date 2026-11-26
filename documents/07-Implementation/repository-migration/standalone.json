@@ -1,0 +1,45 @@
+{
+  "pass": true,
+  "source_files": 222,
+  "export_outside_container": true,
+  "sibling_research_present": false,
+  "app_source_import_fallback": false,
+  "dependency_environment": "new app venv from requirements.lock",
+  "npm_modules": "fresh npm ci in export",
+  "browser_binary": "shared portable app cache; no market/research data",
+  "source_sha256": "4b361ad3298ef5653f7a973225f5b947ad0be4d91053242737d673de8716ccc1",
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-c",
+        "import liqva; print(liqva.__file__)"
+      ],
+      "exit_code": 0,
+      "stdout": "C:\\Users\\shend\\AppData\\Local\\Packages\\sandbox.{a4df5230-353f-4e04-bf34-e14593ab3742}\\AC\\Temp\\liqva-standalone-3fyzrmw4\\backend\\liqva\\__init__.py\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "ci",
+        "--prefix",
+        "frontend"
+      ],
+      "exit_code": 0,
+      "stdout": "\nadded 48 packages, and audited 49 packages in 6s\n\n12 packages are looking for funding\n  run `npm fund` for details\n\nfound 0 vulnerabilities\n",
+      "stderr": "npm notice\nnpm notice New major version of npm available! 11.19.1 -> 12.2.3\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\nnpm notice To update run: npm install -g npm@12.2.3\nnpm notice\n"
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "scripts/check.py",
+        "--receipt",
+        "tmp/standalone-checks.json"
+      ],
+      "exit_code": 0,
+      "stdout": "['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'pip', 'check']: 0\n['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'ruff', 'check', 'backend', 'scripts', 'tests']: 0\n['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'ruff', 'format', '--check', 'backend', 'scripts', 'tests']: 0\n['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'mypy', 'backend']: 0\n['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'pytest', '-q']: 0\n['npm.cmd', 'run', 'build']: 0\n['npm.cmd', 'test']: 0\n['D:\\\\projects\\\\liqva screener\\\\app\\\\.venv\\\\Scripts\\\\python.exe', 'scripts/smoke.py', '--browser']: 0\n",
+      "stderr": ""
+    }
+  ]
+}

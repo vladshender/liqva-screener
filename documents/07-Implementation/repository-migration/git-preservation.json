@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "head_before": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+  "head_before_migration_commit": "6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f",
+  "all_original_refs_unchanged": true,
+  "original_ref_count": 14,
+  "original_branch_count": 10,
+  "tags_unchanged": true,
+  "git_config_sha256_unchanged": true,
+  "remotes": "",
+  "history_rewritten": false,
+  "new_branch": "chore/workspace-separation",
+  "git_reinitialized": false
+}

@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument("--receipt", default="documents/07-Implementation/checks.json")
+parser.add_argument("--receipt", default="tmp/checks.json")
 arguments = parser.parse_args()
 commands = [
     ([sys.executable, "-m", "pip", "check"], ROOT),
@@ -43,5 +43,6 @@ receipt = {
     "pass": all(item["exit_code"] == 0 for item in results),
 }
 out = ROOT / arguments.receipt
+out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 sys.exit(0 if receipt["pass"] else 1)

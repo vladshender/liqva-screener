@@ -1,4 +1,12 @@
-#### Контрольна точка — DEV-08 PASS local, STOP для Technical Review, 26.11.2026
+#### Контрольна точка — Repository / Research Workspace Separation, 26.11.2026
+
+Branch `chore/workspace-separation`, before HEAD `6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f`; migration commit: `git log --grep='separate app and research'`. Product Git та актуальні контракти в `app`, frozen archive/Work у sibling `research`. [Report](../REPOSITORY_MIGRATION_REPORT.md), [checks](../07-Implementation/repository-migration/checks.json), [integrity](../07-Implementation/repository-migration/primary-integrity.json), [backup](../07-Implementation/repository-migration/backup.json), [configuration probes](../07-Implementation/repository-migration/config-and-permissions.json).
+
+53 pytest /16 Vitest /4 Playwright, Ruff/mypy/build та TypeScript strict/noUnused PASS у новому app environment; той самий full pipeline PASS у standalone source export без research. Full backup13553 files/2958528880 bytes, Git bundle restore14 refs, relocation verification і 9798 research hashes PASS. [Git hygiene PASS](../07-Implementation/repository-migration/git-hygiene.json):188 portable links,9 optional archive links,16 ignore probes. Original backend/frontend source, golden fixtures/locks та SQLite logical state збережені. Imports/backups не видалялись, global config/Windows permissions не змінювались. Вердикт **PASS local**, повні докази у report.
+
+**STOP для незалежного Technical Review та окремого UI Design у Penpot.** У VS Code відкрити folder `D:\projects\liqva screener\app`, Work — `D:\projects\liqva screener\research`, почати нові session і перевірити actual CWD/permissions. DEV-06/09 чи нові product features не починати. Remote/push/merge відсутні.
+
+#### Попередня контрольна точка — DEV-08 PASS local, STOP для Technical Review, 26.11.2026
 
 `feat/dev-08-historical-lab`, implementation commit `2152fc5` (`2152fc5956be5085d78ff0b65843e60158787f09`), parent DEV-07 `6d50d96`. [Консолідований звіт](../07-Implementation/DEV-04-08-CONSOLIDATED.md), [receipt](../07-Implementation/DEV-08.md), [53 pytest / 16 Vitest / 4 Playwright та full checks](../07-Implementation/dev-08-checks.json), [OpenAPI](../07-Implementation/dev-08-openapi.json), [pair JSON](../07-Implementation/dev-08-pairs.json), [chart smoke](../07-Implementation/dev-08/chart-smoke.json), [working UI](../07-Implementation/dev-08/paired-lab.png). Data→actual import→immutable series→exact API→functional Lab, independent markets і paired union mask/CVD PASS. Локальні commits/self-review; remote/PR/merge відсутні. Documents/imports/backups/.codex не переміщувались і не видалялись. Фінальний дизайн Penpot не виконувався.
 
@@ -34,7 +42,7 @@ DEV-01 завершено локально на `feat/dev-01-foundation`; curate
 
 #### Попередня контрольна точка — незалежний аудит
 
-**READY WITH LIMITATIONS для початку DEV-01.** Audit → evidence → remediation → re-validation виконано в Work. Аудит (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT.md`), receipt (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`), [чинна черга](TASK_QUEUE.md), [handoff](../DEVELOPMENT_HANDOFF.md).
+**READY WITH LIMITATIONS для початку DEV-01.** Audit → evidence → remediation → re-validation виконано в Work. Аудит (локальне джерело поза Git: `../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md`), receipt (локальне джерело поза Git: `../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT_ARTIFACTS.json`), [чинна черга](TASK_QUEUE.md), [handoff](../DEVELOPMENT_HANDOFF.md).
 
 Перший крок у VS Code — [CODEX_START_PROMPT](../CODEX_START_PROMPT.md). Branch/commit відсутні; Work не ініціалізував git. Почати DEV-01: curated Git, Windows Python3.13 x64/Node24 LTS, pinned dependencies, exact DuckDB Parquet DECIMAL й int64 roundtrip, minimal health/UI build і licence notices. Локальний pypi.org DNS failure залишає roundtrip open до фактичного bootstrap. Невдача блокує залежні issues, дозволений compatible fallback через ADR amendment.
 

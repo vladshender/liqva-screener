@@ -1,0 +1,13 @@
+{
+  "pass": true,
+  "files": 13553,
+  "bytes": 2958528880,
+  "directories": 1852,
+  "source_unchanged": true,
+  "bundle_verified": true,
+  "sqlite_integrity": [
+    "ok"
+  ],
+  "manifest_sha256": "da5ba4eff5e2eb51d1079ce380b9987e97114c09b1fd56452626e1ea63897426",
+  "bundle_sha256": "31f8f0d39d2754965530e20438f8c9f2f3d3bd18d8bcf4dd86d581cc18f93576"
+}

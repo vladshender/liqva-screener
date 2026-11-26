@@ -2,11 +2,12 @@
 
 | ID | Статус | Доказ / наступна дія |
 |---|---|---|
-| TD01–TD07 | Decision/design complete; independent revalidated with limitations | Final Pre-Development Audit (локальне джерело поза Git: `FINAL_PRE_DEVELOPMENT_AUDIT.md`) і audit amendments |
+| TD01–TD07 | Decision/design complete; independent revalidated with limitations | Final Pre-Development Audit (локальне джерело поза Git: `../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md`) і audit amendments |
 | DEV-01 | PASS local / self-reviewed | `feat/dev-01-foundation`, base c891f47; [receipt](../07-Implementation/DEV-01.md), locks, fresh Windows checks, exact roundtrip; no remote/merge |
 | DEV-02 | PASS local / self-reviewed | `feat/dev-02-canonical-golden`; [receipt](../07-Implementation/DEV-02.md), 18 pytest, hashed independent oracle |
 | DEV-03 | PASS local / self-reviewed | `feat/dev-03-managed-parser`; [receipt](../07-Implementation/DEV-03.md), 27 pytest, bounded real32×2, contract amendment |
 | Repository Structure & Git Hygiene | PASS local / self-reviewed | `chore/repository-hygiene`, review commit 07aab41; [review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), no history rewrite |
+| Repository / Research Workspace Separation | PASS local · STOP for review | `chore/workspace-separation`, before `6bad9aa`; [report](../REPOSITORY_MIGRATION_REPORT.md), SHA verification, locked installs, app checks; next незалежний Technical Review / Penpot |
 | DEV-04 | PASS local / self-reviewed | `feat/dev-04-atomic-storage`; SHA `git log --grep="complete DEV-04"`; [receipt](../07-Implementation/DEV-04.md), 38 pytest + full checks |
 | DEV-05 | PASS local / self-reviewed | `feat/dev-05-exact-bars`, `098048a`; [receipt](../07-Implementation/DEV-05.md), 42 pytest + full checks |
 | DEV-07 | PASS local / self-reviewed | `feat/dev-07-versioned-api`; SHA `git log --grep='complete DEV-07'`; [receipt](../07-Implementation/DEV-07.md), 48 pytest + full checks |

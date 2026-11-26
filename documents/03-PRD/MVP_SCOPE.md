@@ -1,6 +1,6 @@
 #### Liqva MVP Scope — чинний delivery contract
 
-25.11.2026. Напрям A → B-S та вихідні обмеження **Approved PO** прямим дорученням Autonomous Technical Design & Development Readiness. Деталі нижче **Decided — delegated reversible design**; реалізація продукту виконується окремо Codex у VS Code, не в Work. Цей документ уточнює попередній Proposed PRD; математичні формули — `INDICATOR_SPECIFICATIONS_PROPOSED.md`, API/дані — `../04-Architecture/API_SPECIFICATION.md` і `DATA_MODEL.md`.
+25.11.2026. Напрям A → B-S та вихідні обмеження **Approved PO** прямим дорученням Autonomous Technical Design & Development Readiness. Деталі нижче **Decided — delegated reversible design**; реалізація продукту виконується окремо Codex у VS Code, не в Work. Цей документ уточнює попередній Proposed PRD; математичні формули — `INDICATOR_SPECIFICATIONS_PROPOSED.md`, API/дані — `../04-Architecture/API_SPECIFICATION.md` і `../04-Architecture/DATA_MODEL.md`.
 
 #### A — Historical Trade Lab: початковий реліз
 
