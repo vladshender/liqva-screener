@@ -10,7 +10,7 @@
 | DEV-04 | PASS local / self-reviewed | `feat/dev-04-atomic-storage`; SHA `git log --grep="complete DEV-04"`; [receipt](../07-Implementation/DEV-04.md), 38 pytest + full checks |
 | DEV-05 | PASS local / self-reviewed | `feat/dev-05-exact-bars`, `098048a`; [receipt](../07-Implementation/DEV-05.md), 42 pytest + full checks |
 | DEV-07 | PASS local / self-reviewed | `feat/dev-07-versioned-api`; SHA `git log --grep='complete DEV-07'`; [receipt](../07-Implementation/DEV-07.md), 48 pytest + full checks |
-| DEV-08 | PASS local / self-reviewed · STOP | `feat/dev-08-historical-lab`; SHA `git log --grep='complete DEV-08'`; [receipt](../07-Implementation/DEV-08.md), 53 pytest / 16 Vitest / 4 Playwright, screenshots; незалежний Technical Review наступний |
+| DEV-08 | PASS local / self-reviewed · STOP | `feat/dev-08-historical-lab`, `2152fc5`; [receipt](../07-Implementation/DEV-08.md), 53 pytest / 16 Vitest / 4 Playwright, screenshots; незалежний Technical Review наступний |
 | DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |
 | DEV-17A/18A/19A | Open release checkpoints | Performance → PO historical utility → A acceptance |
 | DEV-11 | Optional · після DEV-18A і evidence | VP only if justified; no release dependency |

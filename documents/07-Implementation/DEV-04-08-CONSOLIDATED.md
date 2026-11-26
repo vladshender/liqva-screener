@@ -9,7 +9,7 @@
 | DEV-04 | Immutable Parquet snapshots, SQLite atomic job/pointer, bounded disk-backed dedup/sort, cross-date conflicts, queue/cancel/restart/admission | `bef01eb` |
 | DEV-05 | Exact1m/5m/15m OHLC/Buy/Sell/V/Delta/quote, quality propagation, segmented prefix CVD | `098048a` |
 | DEV-07 | Secured versioned M1 API, bootstrap/session/CSRF, bound cursors/limits, native cancellation | `6d50d96` |
-| DEV-08 | Functional Data/Lab, actual import→API→screen, independent markets, shared cursor, paired masks/CVD/tri-state comparison | `git log --grep='complete DEV-08'` |
+| DEV-08 | Functional Data/Lab, actual import→API→screen, independent markets, shared cursor, paired masks/CVD/tri-state comparison | `2152fc5` |
 
 Додатковий documentation commit `281fbce` виправляє UTF-8 CHECKPOINT і фіксує SHA DEV-04/05. Після implementation DEV-08 окремий checkpoint commit записує його фактичний SHA.
 

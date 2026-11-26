@@ -1,6 +1,6 @@
 #### DEV-08 — Dataset-to-screen vertical slice, 26.11.2026
 
-Branch `feat/dev-08-historical-lab`, parent DEV-07 `6d50d96`. Implementation SHA: `git log --grep='complete DEV-08'`. Локальний self-review; remote/PR/merge відсутні. Після цієї задачі STOP для незалежного Technical Review.
+Branch `feat/dev-08-historical-lab`, parent DEV-07 `6d50d96`. Implementation SHA `2152fc5` (`2152fc5956be5085d78ff0b65843e60158787f09`). Локальний self-review; remote/PR/merge відсутні. Після цієї задачі STOP для незалежного Technical Review.
 
 #### Реалізація
 
