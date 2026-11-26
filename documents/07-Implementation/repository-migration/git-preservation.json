@@ -10,5 +10,7 @@
   "remotes": "",
   "history_rewritten": false,
   "new_branch": "chore/workspace-separation",
-  "git_reinitialized": false
+  "git_reinitialized": false,
+  "migration_implementation_commit": "de1a8cfe75e4bd7f285b898c06686aaae2fd1e79",
+  "all_original_refs_still_unchanged_after_commit": true
 }

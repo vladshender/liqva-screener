@@ -2,7 +2,7 @@
 
 **Вердикт: PASS local.** Міграція фізично виконана, дані та Git history збережені, стандартні перевірки пройдено у новому app environment та незалежному source export без research. Після локального commit — **STOP для незалежного Technical Review та окремого UI Design у Penpot**. Наступні product features не починалися.
 
-Branch `chore/workspace-separation`. HEAD до міграції `6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f`; implementation commit після міграції — `git log --grep='separate app and research'`. Кінцевий SHA фіксується в CHECKPOINT після commit. [PO authorization](02-Decisions/2026-11-26_Workspace_Separation_Authorization.md).
+Branch `chore/workspace-separation`. HEAD до міграції `6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f`; HEAD після implementation міграції **`de1a8cfe75e4bd7f285b898c06686aaae2fd1e79`**. Наступний documentation-only checkpoint commit записує цей SHA; поточний HEAD — `git rev-parse HEAD`. [PO authorization](02-Decisions/2026-11-26_Workspace_Separation_Authorization.md), [CHECKPOINT](00-Project/CHECKPOINT.md).
 
 #### До та після
 

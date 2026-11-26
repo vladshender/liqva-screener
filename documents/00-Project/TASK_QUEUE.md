@@ -7,7 +7,7 @@
 | DEV-02 | PASS local / self-reviewed | `feat/dev-02-canonical-golden`; [receipt](../07-Implementation/DEV-02.md), 18 pytest, hashed independent oracle |
 | DEV-03 | PASS local / self-reviewed | `feat/dev-03-managed-parser`; [receipt](../07-Implementation/DEV-03.md), 27 pytest, bounded real32×2, contract amendment |
 | Repository Structure & Git Hygiene | PASS local / self-reviewed | `chore/repository-hygiene`, review commit 07aab41; [review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), no history rewrite |
-| Repository / Research Workspace Separation | PASS local · STOP for review | `chore/workspace-separation`, before `6bad9aa`; [report](../REPOSITORY_MIGRATION_REPORT.md), SHA verification, locked installs, app checks; next незалежний Technical Review / Penpot |
+| Repository / Research Workspace Separation | PASS local · STOP for review | `chore/workspace-separation`, `de1a8cf`, before `6bad9aa`; [report](../REPOSITORY_MIGRATION_REPORT.md), SHA verification, locked installs, app/standalone checks; next незалежний Technical Review / Penpot |
 | DEV-04 | PASS local / self-reviewed | `feat/dev-04-atomic-storage`; SHA `git log --grep="complete DEV-04"`; [receipt](../07-Implementation/DEV-04.md), 38 pytest + full checks |
 | DEV-05 | PASS local / self-reviewed | `feat/dev-05-exact-bars`, `098048a`; [receipt](../07-Implementation/DEV-05.md), 42 pytest + full checks |
 | DEV-07 | PASS local / self-reviewed | `feat/dev-07-versioned-api`; SHA `git log --grep='complete DEV-07'`; [receipt](../07-Implementation/DEV-07.md), 48 pytest + full checks |
