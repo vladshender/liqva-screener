@@ -1,0 +1,167 @@
+"""Immutable derived bar artifacts and bounded pinned-prefix reads."""
+
+from collections.abc import Iterator
+import csv
+from datetime import date
+from pathlib import Path
+from threading import Timer
+from typing import Any
+
+import duckdb
+
+from liqva.domain import Span
+from liqva.domain.indicators import (
+    ALGORITHM,
+    Bar,
+    DAY,
+    FIELDS,
+    aggregate_minutes,
+    resample,
+    with_cvd,
+)
+from liqva.ingest import Source
+from liqva.storage import Store, StorageError, canonical
+
+BAR_SCHEMA = {
+    "tf_seconds": "INTEGER",
+    "start_us": "BIGINT",
+    "end_us": "BIGINT",
+    "coverage": "VARCHAR",
+    "reasons": "VARCHAR",
+    **{
+        field: "BIGINT"
+        if field.endswith("count")
+        else "DECIMAL(38,16)"
+        if field == "quote_volume"
+        else "DECIMAL(38,8)"
+        for field in FIELDS
+    },
+}
+
+
+def materialize(
+    connection: duckdb.DuckDBPyConnection, source: Source, directory: Path, check_cancel: Any
+) -> Path:
+    day_us = (date.fromisoformat(source.day) - date(1970, 1, 1)).days * DAY
+    cursor = connection.execute(
+        "SELECT trade_time_us,source_event_id,price,qty_base,buyer_is_maker "
+        "FROM semantic ORDER BY trade_time_us,source_event_id"
+    )
+
+    def facts() -> Iterator[Any]:
+        while rows := cursor.fetchmany(4096):
+            check_cancel()
+            for t, event_id, price, qty, maker in rows:
+                yield t, int(event_id), price, qty, maker
+
+    minutes = aggregate_minutes(
+        facts(),
+        day_us,
+        source.identity.feed,
+        source.identity.market,
+        source.complete,
+        source.excluded,
+    )
+    scratch = directory / "bars.csv"
+    with scratch.open("w", newline="", encoding="ascii") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(BAR_SCHEMA)
+        for tf in (60, 300, 900):
+            for bar in resample(minutes, tf):
+                values = bar.payload()
+                writer.writerow([tf] + [values[key] for key in list(BAR_SCHEMA)[1:]])
+    output = directory / "bars.parquet"
+    connection.execute(
+        "COPY (SELECT * FROM read_csv($input, columns=$schema, header=true, "
+        "auto_detect=false, nullstr='')) TO $output (FORMAT PARQUET)",
+        {"input": str(scratch), "schema": BAR_SCHEMA, "output": str(output)},
+    )
+    return output
+
+
+def bar_from_row(row: tuple[Any, ...]) -> Bar:
+    # tf_seconds is selected separately by the query.
+    return Bar(*row)
+
+
+class Bars:
+    def __init__(self, store: Store) -> None:
+        self.store = store
+
+    def read(
+        self,
+        series_id: str,
+        start: int,
+        end: int,
+        tf: int,
+        revision: str | None = None,
+        anchor: int | None = None,
+    ) -> tuple[dict[str, Any], list[dict[str, object]]]:
+        Span(start, end)
+        width = tf * 1000000
+        if tf not in (60, 300, 900) or start % width or end % width or end - start > 31 * DAY:
+            raise StorageError("invalid_parameters")
+        prefix = start // DAY * DAY if anchor is None else anchor
+        if prefix > start or prefix % width or end - prefix > 32 * DAY:
+            raise StorageError("invalid_anchor")
+        if anchor is not None and end - prefix > 31 * DAY:
+            raise StorageError("invalid_anchor")
+        if not self.store.heavy.acquire(blocking=False):
+            raise StorageError("capacity_busy")
+        connection = None
+        timer = None
+        try:
+            snapshot = self.store.snapshot(series_id, revision)
+            for day, part in snapshot["partitions"].items():
+                day_index = (date.fromisoformat(day) - date(1970, 1, 1)).days
+                if prefix // DAY <= day_index <= (end - 1) // DAY and not any(
+                    f.get("kind") == "bars" for f in part["files"]
+                ):
+                    raise StorageError("revision_unavailable")
+            paths = [
+                str(self.store.artifact(f["path"]))
+                for day, part in snapshot["partitions"].items()
+                if prefix // DAY
+                <= (date.fromisoformat(day) - date(1970, 1, 1)).days
+                < (end - 1) // DAY + 1
+                for f in part["files"]
+                if f.get("kind") == "bars"
+            ]
+            selected: dict[int, Bar] = {}
+            if paths:
+                connection = duckdb.connect(
+                    config={
+                        "memory_limit": self.store.limits.memory,
+                        "threads": 2,
+                        "max_temp_directory_size": "0B",
+                    }
+                )
+                timer = Timer(30, connection.interrupt)
+                timer.start()
+                cursor = connection.execute(
+                    "SELECT start_us,end_us,coverage,coalesce(reasons,''), "
+                    + ",".join(FIELDS)
+                    + " FROM read_parquet(?) WHERE tf_seconds=? "
+                    "AND start_us>=? AND start_us<? ORDER BY start_us",
+                    [paths, tf, prefix, end],
+                )
+                for row in cursor.fetchall():
+                    selected[row[0]] = bar_from_row(row)
+            bars = [
+                selected.get(t, Bar(t, t + width, "unknown", "unknown"))
+                for t in range(prefix, end, width)
+            ]
+            scope = canonical(
+                [series_id, snapshot["revision_id"], tf, ALGORITHM, "standalone", anchor]
+            )
+            payload = with_cvd(bars, scope, anchor)
+            return snapshot, [b for b in payload if int(str(b["start_us"])) >= start]
+        except duckdb.Error:
+            raise StorageError("query_failed") from None
+        finally:
+            if timer:
+                timer.cancel()
+                timer.join()
+            if connection:
+                connection.close()
+            self.store.heavy.release()

@@ -17,6 +17,8 @@ import duckdb
 
 from liqva.ingest import Source, contained_open, digest
 from liqva.storage import Store, StorageError, canonical, file_hash, series_key
+from liqva.services.bars import materialize
+from liqva.domain.indicators import ALGORITHM
 
 SCHEMA = {
     "source_event_id": "DECIMAL(38,0)",
@@ -156,6 +158,7 @@ class Jobs:
                     old_part
                     and old_part["source_sha256"] == source.sha256
                     and old_part["quality"] == qualification
+                    and old_part.get("bar_algorithm") == ALGORITHM
                 ):
                     self.publish_success(job_id, previous["revision_id"])
                     return
@@ -242,7 +245,11 @@ class Jobs:
                     raise StorageError("empty_source")
                 for part in previous["partitions"].values():
                     if int(part["min_id"]) <= int(maximum) and int(part["max_id"]) >= int(minimum):
-                        paths = [str(self.store.artifact(f["path"])) for f in part["files"]]
+                        paths = [
+                            str(self.store.artifact(f["path"]))
+                            for f in part["files"]
+                            if f.get("kind", "trades") == "trades"
+                        ]
                         comparison = " OR ".join(f"n.{c} IS DISTINCT FROM p.{c}" for c in PAYLOAD)
                         if connection.execute(
                             "SELECT 1 FROM semantic n JOIN read_parquet(?) p "
@@ -264,6 +271,9 @@ class Jobs:
                         "output": str(output),
                     },
                 )
+                bar_output = materialize(
+                    connection, source, stage, lambda: self.check_cancel(job_id)
+                )
                 with self.native_gate:
                     self.native, self.active_job = None, None
                     connection.close()
@@ -273,11 +283,13 @@ class Jobs:
                 publish_dir = stage / "publish"
                 publish_dir.mkdir()
                 output.rename(publish_dir / output.name)
+                bar_output.rename(publish_dir / bar_output.name)
                 relative = f"normalized/{series_id}/{source.day}/{partition_id}"
                 part = {
                     "partition_id": partition_id,
                     "source_id": source.source_file_id,
                     "source_sha256": source.sha256,
+                    "bar_algorithm": ALGORITHM,
                     "schema_id": source.schema_id,
                     "quality": qualification,
                     "rows": str(count),
@@ -287,9 +299,15 @@ class Jobs:
                     "max_id": str(maximum),
                     "files": [
                         {
+                            "kind": "trades",
                             "path": relative + "/part-0.parquet",
                             "sha256": file_hash(publish_dir / "part-0.parquet"),
-                        }
+                        },
+                        {
+                            "kind": "bars",
+                            "path": relative + "/bars.parquet",
+                            "sha256": file_hash(publish_dir / "bars.parquet"),
+                        },
                     ],
                 }
                 manifest = {
