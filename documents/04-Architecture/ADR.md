@@ -36,6 +36,8 @@ ADR-005/006: transport profile is part of series identity; paired masks and hist
 
 #### Cross-record acceptance and review conditions
 
+DEV-04 / ADR-003 уточнення, 26.11.2026: SQLite v1 тримає immutable canonical snapshot manifest одним hash-checked JSON record. Map dates→partitions→explicit file hashes і qualification/provenance не дублюються поки що в окремі relational projections; KISS, без зміни snapshot semantics. Readers pin цей record, active pointer + job succeeded atomic. Startup перевіряє всі referenced artifacts; corrupt revision unavailable без fallback. One process lock, max1 import executor, max4 pending, shared heavy lock; native interrupt не звільняє slot до close. Scratch cleanup лише під app-owned staging UUID; orphan immutable revisions після crash зберігаються до DEV-13. Process-exit tests доводять restart behavior, не power-loss durability.
+
 DEV-03 adapter amendment: bounded existing Spot raw archive спростував literal lowercase-only boolean claim. Дозволено exact `True`/`False` лише для Spot `vision_archive` разом із already specified lowercase; unknown strings не coerce. Perp і synthetic lower-only. DATA_MODEL уточнено в тій самій issue; це не зміна side semantics або coverage qualification.
 
 Dependency qualification includes exact Parquet roundtrip, Decimal overflow/ratio tests, installed licence notices, Windows launch and migration, bounded query/import measurement. Future container/server adds TLS/auth/source-rights/backup capacity ADR amendment. Feature expansion must preserve normalized fact identity and repro manifests. Product implementation permission in VS Code is governed by root handoff; these ADRs do not authorize Work product coding.

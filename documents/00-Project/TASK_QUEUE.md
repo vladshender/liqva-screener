@@ -7,7 +7,7 @@
 | DEV-02 | PASS local / self-reviewed | `feat/dev-02-canonical-golden`; [receipt](../07-Implementation/DEV-02.md), 18 pytest, hashed independent oracle |
 | DEV-03 | PASS local / self-reviewed | `feat/dev-03-managed-parser`; [receipt](../07-Implementation/DEV-03.md), 27 pytest, bounded real32×2, contract amendment |
 | Repository Structure & Git Hygiene | PASS local / self-reviewed | `chore/repository-hygiene`, review commit 07aab41; [review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), no history rewrite |
-| DEV-04 | READY | Atomic immutable snapshot, dedup/admission/job lifecycle; DEV-03 PASS |
+| DEV-04 | PASS local / self-reviewed | `feat/dev-04-atomic-storage`; SHA `git log --grep="complete DEV-04"`; [receipt](../07-Implementation/DEV-04.md), 38 pytest + full checks |
 | DEV-05 | Planned · після DEV-04 PASS | Exact bars/CVD; не починати до atomic storage gate |
 | DEV-07/08 | Planned · після DEV-05 | Secured subset/OpenAPI → tiny dataset-to-screen, paired semantics/chart checks |
 | DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |

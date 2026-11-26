@@ -1,6 +1,7 @@
 """Deterministic tiny checks; capture actual commands and stdout in a review receipt."""
 
 import json
+import argparse
 import platform
 from pathlib import Path
 import struct
@@ -8,6 +9,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--receipt", default="documents/07-Implementation/checks.json")
+arguments = parser.parse_args()
 commands = [
     ([sys.executable, "-m", "pip", "check"], ROOT),
     ([sys.executable, "-m", "ruff", "check", "backend", "scripts", "tests"], ROOT),
@@ -38,6 +42,6 @@ receipt = {
     "results": results,
     "pass": all(item["exit_code"] == 0 for item in results),
 }
-out = ROOT / "documents/07-Implementation/checks.json"
+out = ROOT / arguments.receipt
 out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 sys.exit(0 if receipt["pass"] else 1)

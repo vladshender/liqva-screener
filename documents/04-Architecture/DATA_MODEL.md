@@ -65,6 +65,8 @@ Dedup key `(series_id,source_event_id)`. Same key+same semantic payload (T,p,q,m
 
 #### SQLite control schema
 
+DEV-04 уточнення реалізації (26.11.2026): migration v1 матеріалізує `series`, `import_jobs`, `dataset_revisions`. Immutable canonical JSON у `dataset_revisions` містить повну map date→partition, hashes файлів, qualification і provenance джерела; SHA256 покриває саме цей JSON. Це authoritative представлення запланованих нижче `partition_revisions`/`snapshot_partitions`/`revision_files`. Окремі relational projections відкладаються до конкретної потреби query/retention; per-event SQLite ledger немає. Active pointer і succeeded job записуються в одній FULL SQLite transaction. Research originals ніколи не є cleanup targets.
+
 Migration-versioned SQLite; WAL, foreign_keys ON, busy_timeout=5000, один writer. UUID primary IDs. Таблиці: instruments/metadata_versions, series, source_files, import_jobs, dataset_revisions, revision_files, quality_intervals, indicator_configs, zones, observations, observation_snapshots, audit_events; B додає sessions/checkpoints/recovery_attempts. Dates INT64 epoch_us; money/price/config numeric decimal strings у canonical JSON, не SQLite REAL.
 
 Додаткові таблиці `partition_revisions` та `snapshot_partitions(dataset_revision_id,date,partition_revision_id)` задають згадану series-snapshot map. Unique(snapshot,date). Revision_files належать partition_revision; dataset_revisions зберігає canonical map/hash і active pointer одного series. Snapshot зі старими part files лишається відтворюваним; retention обчислює reference closure по snapshot→parts→files.

@@ -1,0 +1,155 @@
+[
+  {
+    "job_id": "ce5a28d8-876d-4c60-bd49-8c6b8dc1a88a",
+    "revision_id": "613ab7ed-b7ec-4245-9066-2a555afbb7c9",
+    "snapshot": {
+      "identity": {
+        "feed": "raw",
+        "market": "spot",
+        "metadata_version": "fixture-v1",
+        "normalizer_version": "v1",
+        "profile": "synthetic_fixture"
+      },
+      "observed_at_us": "1795674938632112",
+      "partitions": {
+        "2026-11-17": {
+          "duplicates": "0",
+          "files": [
+            {
+              "path": "normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/6d8c191f-1291-417f-b0c3-1fe0874160c7/part-0.parquet",
+              "sha256": "56b09886f690fd75204916be4a37f5b64d5c2880a8595cbfb6c90d45726253e9"
+            }
+          ],
+          "input_rows": "7",
+          "max_id": "9007199254740999",
+          "min_id": "9007199254740993",
+          "partition_id": "6d8c191f-1291-417f-b0c3-1fe0874160c7",
+          "quality": {
+            "complete": [
+              [
+                "1794873600000000",
+                "1794873720000000"
+              ],
+              [
+                "1794873780000000",
+                "1794873960000000"
+              ]
+            ],
+            "evidence_ref": "tests/golden/v1/manifest.json",
+            "excluded": [],
+            "method": "hand-reviewed-synthetic-v1"
+          },
+          "rows": "7",
+          "schema_id": "spot-raw-v1",
+          "source_id": "d9b88b1e-1bde-5e9e-8161-87a33b9dd73e",
+          "source_sha256": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af"
+        }
+      },
+      "revision_id": "613ab7ed-b7ec-4245-9066-2a555afbb7c9",
+      "series_id": "7841822b-59c0-5fc1-beb6-b4e5ac2256e1",
+      "version": "snapshot-v1"
+    }
+  },
+  {
+    "job_id": "d7b07880-8c3a-47ba-b148-9847a261f6b9",
+    "revision_id": "c143c426-c2a2-42b9-a090-dc996a14be47",
+    "snapshot": {
+      "identity": {
+        "feed": "raw",
+        "market": "usd_m_perpetual",
+        "metadata_version": "fixture-v1",
+        "normalizer_version": "v1",
+        "profile": "synthetic_fixture"
+      },
+      "observed_at_us": "1795674938755120",
+      "partitions": {
+        "2026-11-17": {
+          "duplicates": "0",
+          "files": [
+            {
+              "path": "normalized/f27bb8dd-adb5-5564-afef-c058e1e02476/2026-11-17/9a2c2057-74be-4639-8b45-9f90377135ab/part-0.parquet",
+              "sha256": "5d01cd9d12ade27e82448c2fe33155fb21e1a652b5e0a64ba0471beaadf1346b"
+            }
+          ],
+          "input_rows": "2",
+          "max_id": "9007199254740994",
+          "min_id": "9007199254740993",
+          "partition_id": "9a2c2057-74be-4639-8b45-9f90377135ab",
+          "quality": {
+            "complete": [
+              [
+                "1794873600000000",
+                "1794873720000000"
+              ],
+              [
+                "1794873780000000",
+                "1794873960000000"
+              ]
+            ],
+            "evidence_ref": "tests/golden/v1/manifest.json",
+            "excluded": [],
+            "method": "hand-reviewed-synthetic-v1"
+          },
+          "rows": "2",
+          "schema_id": "usd_m_perpetual-raw-v1",
+          "source_id": "22aef168-382b-5a19-b7a8-3d936e8ed2e3",
+          "source_sha256": "a9c1b7c0025cb23ec2254d47fe2677590d7b71c8ad143a9c7d47afa57775d207"
+        }
+      },
+      "revision_id": "c143c426-c2a2-42b9-a090-dc996a14be47",
+      "series_id": "f27bb8dd-adb5-5564-afef-c058e1e02476",
+      "version": "snapshot-v1"
+    }
+  },
+  {
+    "job_id": "85701cbe-6c07-4f5e-89b9-fc4c2784b651",
+    "revision_id": "51c6d4f1-ea70-419a-9c5c-dab4b89fb0fe",
+    "snapshot": {
+      "identity": {
+        "feed": "agg",
+        "market": "usd_m_perpetual",
+        "metadata_version": "fixture-v1",
+        "normalizer_version": "v1",
+        "profile": "synthetic_fixture"
+      },
+      "observed_at_us": "1795674938865724",
+      "partitions": {
+        "2026-11-17": {
+          "duplicates": "0",
+          "files": [
+            {
+              "path": "normalized/02d58d24-ecb3-5d06-ae09-f7390d6ad5eb/2026-11-17/917efe50-8054-47fa-8956-770ab2447b62/part-0.parquet",
+              "sha256": "6eba47d0a5f8e742e92cd596110706e102327c109c46d0549f84b1a951dfa7d6"
+            }
+          ],
+          "input_rows": "1",
+          "max_id": "9007199254740993",
+          "min_id": "9007199254740993",
+          "partition_id": "917efe50-8054-47fa-8956-770ab2447b62",
+          "quality": {
+            "complete": [
+              [
+                "1794873600000000",
+                "1794873720000000"
+              ],
+              [
+                "1794873780000000",
+                "1794873960000000"
+              ]
+            ],
+            "evidence_ref": "tests/golden/v1/manifest.json",
+            "excluded": [],
+            "method": "hand-reviewed-synthetic-v1"
+          },
+          "rows": "1",
+          "schema_id": "usd_m_perpetual-agg-v1",
+          "source_id": "d2ed1e2f-8ff3-5543-ad02-1cedc2cf3ef0",
+          "source_sha256": "633dcedde5515d790cd4c191412dfc4960c97ee9b314e9f811cc637c00d07a42"
+        }
+      },
+      "revision_id": "51c6d4f1-ea70-419a-9c5c-dab4b89fb0fe",
+      "series_id": "02d58d24-ecb3-5d06-ae09-f7390d6ad5eb",
+      "version": "snapshot-v1"
+    }
+  }
+]
