@@ -10,6 +10,8 @@ Fonts: Penpot Inter Tight / Roboto Mono; CSS використовує ці ло�
 
 Чинні source/series DTO не містять explicit original-precision field або повного qualification manifest/evidence_ref. Data показує фактичні schema/profile/hash/validation_method, Lab — canonical µs, versions/criterion/observed time; original precision не вгадується за market. Повний manifest лишається операторським джерелом. Це documented design/API limitation; backend не розширювався заради макета.
 
+#### Історичний функціональний дизайн — 25.11.2026
+
 25.11.2026 · Decided under delegated design authority. Авторитет scope: `MVP_SCOPE.md`; формули й source semantics: `INDICATOR_SPECIFICATIONS_PROPOSED.md`; технічні ресурси: `../04-Architecture/API_SPECIFICATION.md`. Це дизайн для реалізації Codex, не реалізований або протестований користувачем інтерфейс. Макет: `wireframes.svg`, schematic fixture data only. Сильні сторони потрібного workflow виведені з P2-W1 job і наявного TradingView: швидкий перехід від контексту до доказу, стабільні часові межі, явна якість, відтворюваний журнал. Конкурентні screens не копіювалися.
 
 #### Принципи та інформаційна архітектура

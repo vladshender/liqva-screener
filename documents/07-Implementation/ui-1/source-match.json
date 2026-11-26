@@ -1,0 +1,11 @@
+{
+  "implementation_commit": "146bf386255a81a567d842f24b09d58f90510d0d",
+  "source_files_checked": 16,
+  "raw_byte_mismatches": [
+    "frontend/src/api/client.test.ts",
+    "frontend/src/features/markets/plot.ts"
+  ],
+  "LF_normalized_mismatches": [],
+  "pass": true,
+  "method": "Reviewed working SHA-256 retained; compare Git blobs with CRLF-to-LF normalization only. Two unchanged baseline files have checkout CRLF; no unrelated files rewritten."
+}
