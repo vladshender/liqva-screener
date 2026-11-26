@@ -95,6 +95,12 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     const box = (await canvas.boundingBox())!;
     await p.mouse.move(box.x + box.width * .5, box.y + 100);
     await p.mouse.wheel(0, -150);
+    // wheel() dispatches without waiting for chart handlers; finish that gesture before dragging.
+    await expect.poll(async () => {
+      const left = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
+      const right = await p.getByTestId('chart-usd_m_perpetual').locator('.chart').getAttribute('data-range-from');
+      return left !== null && right !== null && Math.abs(Number(left) - Number(right)) < .05;
+    }).toBe(true);
     await p.mouse.down(); await p.mouse.move(box.x + box.width * .6, box.y + 100, { steps: 15 }); await p.mouse.up();
     await expect.poll(async () => {
       const left = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
