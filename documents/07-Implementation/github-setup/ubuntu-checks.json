@@ -1,0 +1,96 @@
+{
+  "python": "3.13.17 (main, Oct 22 2026, 02:41:26) [GCC 15.2.0]",
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "32 files already formatted\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 15 source files\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": ".....................................................................    [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.13/site-packages/fastapi/testclient.py:1\n  /home/runner/work/liqva-screener/liqva-screener/.venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n69 passed, 1 warning in 26.11s\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\n\u001b[36mvite v8.3.8 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\ntransforming...\n✓ 27 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB │ gzip:   0.26 kB\ndist/assets/index-DhhJ3A-C.css    4.16 kB │ gzip:   1.64 kB\ndist/assets/index-BaOPpMs9.js   425.23 kB │ gzip: 135.58 kB\n\n\u001b[32m✓ built in 242ms\u001b[39m\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.1.2 \u001b[39m\u001b[90m/home/runner/work/liqva-screener/liqva-screener/frontend\u001b[39m\n\n \u001b[32m✓\u001b[39m src/api/client.test.ts \u001b[2m(\u001b[22m\u001b[2m17 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 12\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/api/status.test.ts \u001b[2m(\u001b[22m\u001b[2m1 test\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 3\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m2 passed\u001b[39m\u001b[22m\u001b[90m (2)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m18 passed\u001b[39m\u001b[22m\u001b[90m (18)\u001b[39m\n\u001b[2m   Start at \u001b[22m 17:13:15\n\u001b[2m   Duration \u001b[22m 365ms\u001b[2m (transform 62%, import 19%, tests 13%, worker 7%)\u001b[22m\n\n",
+      "stderr": ""
+    }
+  ],
+  "pass": true
+}

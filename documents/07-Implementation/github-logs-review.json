@@ -1,0 +1,14 @@
+[
+  {
+    "path": "documents/07-Implementation/fresh-npm-install.log",
+    "encoding": "UTF-16",
+    "secret_candidates": [],
+    "classification": "dependency install progress, versions, update notices and local toolchain path; no credentials found"
+  },
+  {
+    "path": "documents/07-Implementation/fresh-python-install.log",
+    "encoding": "UTF-16",
+    "secret_candidates": [],
+    "classification": "dependency install progress, versions, update notices and local toolchain path; no credentials found"
+  }
+]

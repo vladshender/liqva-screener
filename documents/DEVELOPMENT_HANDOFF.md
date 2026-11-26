@@ -1,3 +1,9 @@
+#### Private GitHub handoff — 26.11.2026
+
+26.11.2026 · Private GitHub setup завершено: [vladshender/liqva-screener](https://github.com/vladshender/liqva-screener), visibility PRIVATE, origin `https://github.com/vladshender/liqva-screener.git`, default remote branch `main`. Code HEAD **`d9039116ef2c74a06a58ebd8a995880ff4c08721`**, [actual CI SUCCESS Windows+Linux](https://github.com/vladshender/liqva-screener/actions/runs/45865672038): Windows69pytest/18Vitest/4Playwright/actual startup+cleanup; Linux portable69pytest/18Vitest; lint/format/type/build PASS. Фінальний doc-only HEAD: `git log -1 --grep='record private GitHub'`; commit `[skip ci]` не змінює перевірений executable source/workflow/locks. Локальна гілка `chore/github-setup`; локальний main збережений наc891f479bdbe71bd9e75aca3e3802852b6f24f7c, інші refs/history збережені.
+
+Accepted3fcf592 focused independent re-review16 PASS за повідомленням PO. Під час CI виправлені platform guards, cancellation commit-before-interrupt та harness shutdown/UTF-8/gesture ordering; [setup receipt](07-Implementation/GITHUB-SETUP.md), обидва історичні installer logs перевірені: credentials не знайдено, history не переписано. Ручний PO smoke **відкладений**, performance/full restore/utility/release gates відкриті; це не завершений реліз Historical Trade Lab. Наступний етап **Penpot за окремим launch**, після setup **STOP**. DEV-06/09+, redesign/deployment не починати.
+
 #### Liqva Screener — Development Handoff
 
 26.11.2026 · **M1 review F1–F8 remediated local**, implementation `228f198` на `fix/m1-review-remediation`; [receipt](07-Implementation/M1-REVIEW-REMEDIATION.md). Full Windows export без research:69 pytest/18 Vitest/4 Playwright PASS. **STOP для focused independent re-review**; нові DEV-06/09+ не авторизовані. Нижче попередні checkpoints — історія.
