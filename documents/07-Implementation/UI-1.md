@@ -1,0 +1,43 @@
+#### UI-1 — затверджений Penpot M1 у React
+
+27.11.2026 · [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1`, baseline `5800c61dcd22c0e1970525c4a09e92143f113767` із перевіреного `origin/main`. Прямий PO launch затвердив D3.2 та дозволив curated commits/push/PR. Локальний main `c891f479bdbe71bd9e75aca3e3802852b6f24f7c` збережено. Merge/public visibility/deployment не авторизовані.
+
+##### Design → implementation → evidence
+
+Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`, page `8f6bbfb6-f3e1-8036-8009-0187f5e53454`, read-only MCP. [Tokens, fonts і geometry](ui-1/design.json). Previews frames10/11/12/13/14/15 прочитані в цій сесії; frame16 handoff прочитано як фактичні texts/layout. Frames00–08 не використовувалися як target.
+
+| Frame | Реалізовано | Evidence |
+|---|---|---|
+| 11 Lab1440 `8f6bbfb6-f3e1-8036-8009-01b119236eec` | Compact shell/UTC controls, independent panels, actual four-pane charts, paired row | [1440 DPR1](ui-1/ui-1-lab-1440-dpr1.png), [DPR2](ui-1/ui-1-lab-1440-dpr2.png) |
+| 12 Data1440 `8f6bbfb6-f3e1-8036-8009-01b119ac269a` | Registered sources/details, import stages/activity/cancel, committed datasets/Open Lab/diagnostics | [Data](ui-1/ui-1-data-1440-dpr1.png), [cancel requested](ui-1/ui-1-import-cancel-requested.png), [committing](ui-1/ui-1-import-committing.png) |
+| 13 Lab1024 `8f6bbfb6-f3e1-8036-8009-01b119b4b0f9` | Stacked, усі controls/panes/details доступні зі scroll | [1024 DPR1](ui-1/ui-1-lab-1024-dpr1.png), [DPR2](ui-1/ui-1-lab-1024-dpr2.png) |
+| 14 Lab1280 `8f6bbfb6-f3e1-8036-8009-01b119baa649` | Рівні adjacent panels, aligned chart starts/scales | [1280 DPR1](ui-1/ui-1-lab-1280-dpr1.png), [DPR2](ui-1/ui-1-lab-1280-dpr2.png) |
+| 15 States `8f6bbfb6-f3e1-8036-8009-01b119c0877d` | Empty/loading/not-selected/zero/unknown/excluded/both; 410/422/429/5xx; import lifecycle/cause-specific retry | [empty](ui-1/ui-1-empty.png), [loading](ui-1/ui-1-loading.png), [zero](ui-1/ui-1-zero.png), [both reasons](ui-1/ui-1-excluded-unknown.png), [422](ui-1/ui-1-numeric-422.png), [5xx](ui-1/ui-1-request-error.png), [410](ui-1/unavailable-recovery-guidance.png) |
+| 16 Handoff `8f6bbfb6-f3e1-8036-8009-01b119c7759d`, 10 Anatomy `8f6bbfb6-f3e1-8036-8009-019e5b24fd69` | Collapsed exact/table/source, keyboard copy, source/revision/config/anchor, actual attribution | [expanded1440](ui-1/ui-1-expanded-1440-dpr1.png), [long exact/fallback](ui-1/precision-fallback.png) |
+
+##### Реалізація та self-review
+
+Frontend отримує чинні API DTO; authoritative Volume/Delta/CVD не перераховує. Candle color за Close/Open, neutral Volume зі zero baseline, signed Delta зі zero line, neutral segmented CVD із фізично окремими series/reset markers. Pan/zoom передає UTC-aligned logical range тільки з chart, який отримав gesture; програмні callback не повертаються у feedback loop. Resize не змінює query/prefix/anchor.
+
+Range coverage рахує verified та union unavailable з фактичних slots; overlapping unknown+excluded збережено, display priority excluded. Новий query ховає попередні metrics/pair. Error410 не пропонує ordinary retry; інструкція new-store без restore workflow. Retry429 очікує фактичний Retry-After. Import cancel-requested/committing не дозволяє новий import; terminal cancelled/interrupted та disk recovery мають відповідні дії. Conflict/validation/410 не мають blind retry.
+
+Backend/domain/storage/security/CSP, dependencies/locks і golden fixtures не змінювалися. Runtime datasets/originals/research не імпортувалися й не додавалися в Git. Усі screenshots — disposable synthetic fixtures. Fault-injected transport/DTO/job states перевіряють presentation; це окремо від фактичного import/API path.
+
+##### Фактична перевірка
+
+`./.venv/Scripts/python.exe scripts/check.py --receipt documents/07-Implementation/ui-1/checks.json` — **PASS**, [actual receipt](ui-1/checks.json): pip check, Ruff check/format, mypy, **69 pytest**, Vite/tsc build, **20 Vitest**, **6 actual-loopback Playwright**, graceful owned-child cleanup. Додатковий `frontend/node_modules/.bin/tsc.cmd --noEmit --noUnusedLocals --noUnusedParameters --project frontend/tsconfig.json` — PASS. [Viewport/keyboard/query identity measurements](ui-1/ui-1-acceptance.json), [1440-slot gesture smoke](ui-1/chart-smoke.json).
+
+Фактично перевірено import golden RAW Spot/Perp та chart fixtures через чинний backend → immutable datasets → API → Lab; TF1m/5m, full-day1440 slots, viewport range, shared cursor/prev-next, independent failed panel, paired true/false/null, exact table/copy/reload.1440/1280/1024×900 при DPR1/2: collapsed/expanded, focus2px, keyboard Enter/copy, input/select arrow isolation, query identity після Kyiv toggle/Open Lab/reload, без horizontal overflow/pageerror. Окремі deterministic route faults перевірили loading без старих metrics,5xx/410/422/429+Retry-After, overlap unknown+excluded, precision fallback і38-digit quote string; import queued/running/validating/cancel-requested/committing/cancelled/interrupted/conflict/validation/disk states. Succeeded path — фактичний import, не mock.
+
+Попередні iterative browser runs виявили asynchronous range feedback і harness races при незавершеному paired request; виправлені gesture ownership та очікування завершення job/query. Sync assertions збережені з допуском0.05 logical slot; old-response, precision і recovery assertions не послаблені. Після першого full PASS visual QA знайшла обрізаний крайній tick у zero-volume pane; штатний `entireTextOnly=true` виправив його. Через цю фактичну visual помилку full pipeline повторено один раз; linked checks/screenshots належать остаточному коду.
+
+Curated `git add --dry-run` → explicit allowlist staging, `git diff --cached --check` — PASS. [Git hygiene](ui-1/git-hygiene.json):315 tracked files,251 portable links,16 ignore probes; broken links/manifest/ignore errors відсутні, index/history high-confidence secret/prohibited-path scan PASS. [Self-review/source hashes](ui-1/self-review.json): protected backend/tests/scripts/workflow/notices/locks не змінені,16 frontend source/test hashes зафіксовано. Scan має задокументовані межі, не є універсальною гарантією. Implementation SHA і PR/CI фіксуються окремим documentation receipt update; це не independent review.
+
+##### Відхилення та відкриті межі
+
+- System font fallback, native datetime/select rendering і фактичний TradingView attribution відрізняються від Penpot. Ринкові ціни/діапазони/ticks не копіювалися з demonstration fixture; synthetic inputs можуть дати пласкі OHLC або іншу scale форму.
+- Source DTO не містить explicit original precision/full manifest; показано schema/profile/hash/criterion і canonical µs, оригінальну precision не вигадано. Деталі в [UX notes](../03-PRD/UX_UI_DESIGN.md).
+- Critical selected reasons розташовані під chart, щоб незалежні panels зберігали aligned chart starts; за малої висоти дозволено scroll. Exact/paired strings не обрізаються заради frame fit.
+- Browser acceptance виконано в Chromium built app. PO manual utility, screen-reader audit/інші browsers, full-day performance/reconciliation, full restore та A/B release gates лишаються OPEN.
+
+Наступна дія — **independent UI/code review, STOP**. DEV-06/09+, merge і deployment не виконувати автоматично.

@@ -1,0 +1,36 @@
+{
+  "issue": "https://github.com/vladshender/liqva-screener/issues/1",
+  "branch": "feat/ui-01-penpot-m1",
+  "baseline": "5800c61dcd22c0e1970525c4a09e92143f113767",
+  "protected_scope_changes": [],
+  "local_main": "c891f479bdbe71bd9e75aca3e3802852b6f24f7c",
+  "source_sha256": {
+    "frontend/e2e/foundation.spec.ts": "8d29fa235948b4780efb41f1dded2e2dc921a68b021acb1869bb6b59667ce17b",
+    "frontend/e2e/lab.spec.ts": "d2c7f6797a9f535d3b12f762bc544f5e26e9cdafbb00f324252742b6f3e303ce",
+    "frontend/src/api/client.test.ts": "3feb7abc56ef110e7f48ac5e3e47d3d4017c81bf6c3c39dda88832c385aee891",
+    "frontend/src/api/client.ts": "a9aec6033f17cc0a4309841f0a94f3caa506eee2f2f230b7f9062f3350813eba",
+    "frontend/src/api/status.test.ts": "251c9e8510756d373df44fe15dde0b581fdc12f12b9b34b262e433ca1e000373",
+    "frontend/src/api/status.ts": "dda0ec6e365def936b83043d0df518e581dd2280513c23fd31e22a4b74cefe81",
+    "frontend/src/features/import/Data.tsx": "f13aa88abfa7689405a759ccf857968cbe8898d64faf595420343e8e6b52ae3c",
+    "frontend/src/features/markets/Chart.tsx": "90f1381f8bc5c7bf101ba0132c5d8b93e16debc4f3749751d1579869dbb5af30",
+    "frontend/src/features/markets/Exact.tsx": "b1d8132a705fcd7d2242f20603f17559775ff1baafb81035e80a55a1f6c69a42",
+    "frontend/src/features/markets/Lab.tsx": "08068d27f08a36e3965e496855a95b883e0f1ae92ff67a5e5e0b50c3e25cfd79",
+    "frontend/src/features/markets/plot.ts": "b83be412bccd1dd96dae000a6f21584b372953cea0f367af9cca38bdd270807c",
+    "frontend/src/features/markets/presentation.test.ts": "fcf412567285762de824ea51ccae71c660006ec9d5e5a70c3a9fc9cac0fc2f09",
+    "frontend/src/features/markets/presentation.ts": "f9d0c3e5f2bb7ebf837a9d46ab4dda0c227260257c7de30985d20dcda7e7fea6",
+    "frontend/src/main.tsx": "a4c1e7c9c3f64490f677abfbcd16887d5e43f0f8ac920f0c737b81f6a4bf2c34",
+    "frontend/src/style.css": "73b2d5fb9bcb4a95fad4f93a05eabfc7f4519deb31ecbaef4a118e531556feb1",
+    "frontend/src/vite-env.d.ts": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+  },
+  "self_review": {
+    "AC": "implemented and checked in UI-1.md",
+    "query_bounds": "existing UTC/TF/alignment/2000-slot guards retained",
+    "numeric": "authoritative DTO strings; Number conversion only in chart adapter; fallback retained",
+    "safety": "same-origin session/CSRF/CSP unchanged; source IDs only; disposable runtime",
+    "provenance": "source/profile/series/revision/config/anchor details; original precision not inferred",
+    "states": "critical reasons visible; range union separate from selected bar; cancelled/committing guarded",
+    "visual": "final screenshots inspected against final Penpot previews; system-font/native-control deviations documented"
+  },
+  "independent_review": "open; next action",
+  "pass": true
+}

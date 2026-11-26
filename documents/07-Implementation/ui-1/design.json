@@ -1,0 +1,1134 @@
+{
+  "read_only": true,
+  "authority": "PO launch UI-1; D3.2 frames11-16 and anatomy10",
+  "file": "e7ca6b81-c0d3-8029-8009-003ba4fb8f8e",
+  "page": "8f6bbfb6-f3e1-8036-8009-0187f5e53454",
+  "tokens": [
+    {
+      "set": "LiqvaM1",
+      "tokens": [
+        {
+          "name": "liqva.color.bg",
+          "type": "color",
+          "value": "#111418"
+        },
+        {
+          "name": "liqva.color.surface",
+          "type": "color",
+          "value": "#191E24"
+        },
+        {
+          "name": "liqva.color.raised",
+          "type": "color",
+          "value": "#232A32"
+        },
+        {
+          "name": "liqva.color.border",
+          "type": "color",
+          "value": "#414C59"
+        },
+        {
+          "name": "liqva.color.text",
+          "type": "color",
+          "value": "#EDF0F4"
+        },
+        {
+          "name": "liqva.color.muted",
+          "type": "color",
+          "value": "#B0BAC6"
+        },
+        {
+          "name": "liqva.color.accent",
+          "type": "color",
+          "value": "#99B6CC"
+        },
+        {
+          "name": "liqva.color.ink",
+          "type": "color",
+          "value": "#111820"
+        },
+        {
+          "name": "liqva.color.positive",
+          "type": "color",
+          "value": "#A6BDAF"
+        },
+        {
+          "name": "liqva.color.negative",
+          "type": "color",
+          "value": "#C7A7A2"
+        },
+        {
+          "name": "liqva.color.warning",
+          "type": "color",
+          "value": "#D9C398"
+        },
+        {
+          "name": "liqva.space.4",
+          "type": "spacing",
+          "value": "4px"
+        },
+        {
+          "name": "liqva.space.8",
+          "type": "spacing",
+          "value": "8px"
+        },
+        {
+          "name": "liqva.space.12",
+          "type": "spacing",
+          "value": "12px"
+        },
+        {
+          "name": "liqva.space.16",
+          "type": "spacing",
+          "value": "16px"
+        },
+        {
+          "name": "liqva.space.24",
+          "type": "spacing",
+          "value": "24px"
+        },
+        {
+          "name": "liqva.space.32",
+          "type": "spacing",
+          "value": "32px"
+        },
+        {
+          "name": "liqva.space.48",
+          "type": "spacing",
+          "value": "48px"
+        },
+        {
+          "name": "liqva.radius.4",
+          "type": "borderRadius",
+          "value": "4px"
+        },
+        {
+          "name": "liqva.radius.6",
+          "type": "borderRadius",
+          "value": "6px"
+        },
+        {
+          "name": "liqva.border.default",
+          "type": "borderWidth",
+          "value": "1px"
+        },
+        {
+          "name": "liqva.type.14",
+          "type": "fontSizes",
+          "value": "14px"
+        },
+        {
+          "name": "liqva.type.16",
+          "type": "fontSizes",
+          "value": "16px"
+        },
+        {
+          "name": "liqva.type.20",
+          "type": "fontSizes",
+          "value": "20px"
+        },
+        {
+          "name": "liqva.type.28",
+          "type": "fontSizes",
+          "value": "28px"
+        },
+        {
+          "name": "liqva.chart.up",
+          "type": "color",
+          "value": "#9FB9AA"
+        },
+        {
+          "name": "liqva.chart.down",
+          "type": "color",
+          "value": "#C4A09E"
+        },
+        {
+          "name": "liqva.chart.volume",
+          "type": "color",
+          "value": "#879BAF"
+        },
+        {
+          "name": "liqva.chart.cvd",
+          "type": "color",
+          "value": "#ADB3D4"
+        },
+        {
+          "name": "liqva.chart.grid",
+          "type": "color",
+          "value": "#29313A"
+        },
+        {
+          "name": "liqva.color.hover",
+          "type": "color",
+          "value": "#313B46"
+        }
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119236eec",
+      "name": "11 · M1 final / Lab v3.2 · 1440×900",
+      "width": 1440,
+      "height": 900,
+      "layout": [
+        {
+          "name": "Compact header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 48
+        },
+        {
+          "name": "Control / Дані",
+          "x": 164,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Lab",
+          "x": 262,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Header rule",
+          "x": 0,
+          "y": 47,
+          "width": 1440,
+          "height": 1
+        },
+        {
+          "name": "Control / Від UTC · 16.11.2026 14:20",
+          "x": 16,
+          "y": 62,
+          "width": 258,
+          "height": 32
+        },
+        {
+          "name": "Control / До UTC · 16.11.2026 14:50",
+          "x": 286,
+          "y": 62,
+          "width": 258,
+          "height": 32
+        },
+        {
+          "name": "Control / TF  1m ▾",
+          "x": 556,
+          "y": 62,
+          "width": 112,
+          "height": 32
+        },
+        {
+          "name": "Control / Застосувати",
+          "x": 680,
+          "y": 62,
+          "width": 164,
+          "height": 32
+        },
+        {
+          "name": "Control / Повний UTC день",
+          "x": 856,
+          "y": 62,
+          "width": 204,
+          "height": 32
+        },
+        {
+          "name": "Control / Повторити запит",
+          "x": 1072,
+          "y": 62,
+          "width": 200,
+          "height": 32
+        },
+        {
+          "name": "Control / ‹",
+          "x": 860,
+          "y": 106,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Control / ›",
+          "x": 1368,
+          "y": 106,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 92,
+          "y": 164,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · обрати серію ▾",
+          "x": 376,
+          "y": 160,
+          "width": 336,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 873,
+          "y": 164,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · обрати серію ▾",
+          "x": 1088,
+          "y": 160,
+          "width": 336,
+          "height": 32
+        },
+        {
+          "name": "Chart module / spot",
+          "x": 16,
+          "y": 234,
+          "width": 696,
+          "height": 560
+        },
+        {
+          "name": "Chart module / perp",
+          "x": 728,
+          "y": 234,
+          "width": 696,
+          "height": 560
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 16,
+          "y": 810,
+          "width": 194.00000000000003,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 222,
+          "y": 810,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело та якість ▸",
+          "x": 376,
+          "y": 810,
+          "width": 254,
+          "height": 32
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 728,
+          "y": 810,
+          "width": 194,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 934,
+          "y": 810,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело та якість ▸",
+          "x": 1088,
+          "y": 810,
+          "width": 254,
+          "height": 32
+        },
+        {
+          "name": "Paired row",
+          "x": 16,
+          "y": 858,
+          "width": 1408,
+          "height": 32
+        }
+      ],
+      "fonts": [
+        "Inter Tight",
+        "Roboto Mono"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119ac269a",
+      "name": "12 · M1 final / Data v3 · 1440×900",
+      "width": 1440,
+      "height": 900,
+      "layout": [
+        {
+          "name": "Compact header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 48
+        },
+        {
+          "name": "Control / Дані",
+          "x": 164,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Lab",
+          "x": 262,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Оновити список",
+          "x": 1208,
+          "y": 66,
+          "width": 216,
+          "height": 32
+        },
+        {
+          "name": "Source header",
+          "x": 16,
+          "y": 114,
+          "width": 1408,
+          "height": 36
+        },
+        {
+          "name": "Committed dataset",
+          "x": 16,
+          "y": 660,
+          "width": 1408,
+          "height": 94
+        },
+        {
+          "name": "Control / Відкрити Lab →",
+          "x": 1180,
+          "y": 688,
+          "width": 228,
+          "height": 32
+        },
+        {
+          "name": "Liqva M1 v3 / Source row",
+          "x": 16,
+          "y": 150,
+          "width": 1408,
+          "height": 60
+        },
+        {
+          "name": "Liqva M1 v3 / Import block",
+          "x": 16,
+          "y": 388,
+          "width": 1408,
+          "height": 184
+        },
+        {
+          "name": "Source row v3 / Perpetual · RAW",
+          "x": 16,
+          "y": 210,
+          "width": 1408,
+          "height": 60
+        },
+        {
+          "name": "Source row v3 / Perpetual · AGG",
+          "x": 16,
+          "y": 270,
+          "width": 1408,
+          "height": 60
+        }
+      ],
+      "fonts": [
+        "Inter Tight",
+        "Roboto Mono"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119b4b0f9",
+      "name": "13 · M1 final / Lab stacked · 1024",
+      "width": 1024,
+      "height": 1620,
+      "layout": [
+        {
+          "name": "Compact header",
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 48
+        },
+        {
+          "name": "Control / Дані",
+          "x": 164,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Lab",
+          "x": 262,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Від UTC · 16.11.2026 14:20",
+          "x": 16,
+          "y": 62,
+          "width": 258,
+          "height": 32
+        },
+        {
+          "name": "Control / До UTC · 16.11.2026 14:50",
+          "x": 286,
+          "y": 62,
+          "width": 258,
+          "height": 32
+        },
+        {
+          "name": "Control / TF  1m ▾",
+          "x": 556,
+          "y": 62,
+          "width": 112,
+          "height": 32
+        },
+        {
+          "name": "Control / Застосувати",
+          "x": 680,
+          "y": 62,
+          "width": 164,
+          "height": 32
+        },
+        {
+          "name": "Control / Повний UTC день",
+          "x": 16,
+          "y": 110,
+          "width": 204,
+          "height": 32
+        },
+        {
+          "name": "Control / Повторити запит",
+          "x": 232,
+          "y": 110,
+          "width": 208,
+          "height": 32
+        },
+        {
+          "name": "Control / ‹",
+          "x": 450,
+          "y": 154,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Control / ›",
+          "x": 972,
+          "y": 154,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 92,
+          "y": 207,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · серія ▾",
+          "x": 376,
+          "y": 203,
+          "width": 632,
+          "height": 32
+        },
+        {
+          "name": "Chart module / spot",
+          "x": 16,
+          "y": 277,
+          "width": 992,
+          "height": 540
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 16,
+          "y": 833,
+          "width": 194,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 222,
+          "y": 833,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело / якість ▸",
+          "x": 376,
+          "y": 833,
+          "width": 632,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 161,
+          "y": 891,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · серія ▾",
+          "x": 376,
+          "y": 887,
+          "width": 632,
+          "height": 32
+        },
+        {
+          "name": "Chart module / perp",
+          "x": 16,
+          "y": 961,
+          "width": 992,
+          "height": 540
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 16,
+          "y": 1517,
+          "width": 194,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 222,
+          "y": 1517,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело / якість ▸",
+          "x": 376,
+          "y": 1517,
+          "width": 632,
+          "height": 32
+        },
+        {
+          "name": "Paired summary",
+          "x": 16,
+          "y": 1565,
+          "width": 992,
+          "height": 32
+        }
+      ],
+      "fonts": [
+        "Inter Tight",
+        "Roboto Mono"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119baa649",
+      "name": "14 · M1 final / Lab fit · 1280×900",
+      "width": 1280,
+      "height": 900,
+      "layout": [
+        {
+          "name": "Compact header",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 48
+        },
+        {
+          "name": "Control / Дані",
+          "x": 164,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Lab",
+          "x": 262,
+          "y": 8,
+          "width": 86,
+          "height": 32
+        },
+        {
+          "name": "Control / Від UTC · 16.11.2026 14:20",
+          "x": 16,
+          "y": 62,
+          "width": 232,
+          "height": 32
+        },
+        {
+          "name": "Control / До UTC · 16.11.2026 14:50",
+          "x": 260,
+          "y": 62,
+          "width": 232,
+          "height": 32
+        },
+        {
+          "name": "Control / TF  1m ▾",
+          "x": 504,
+          "y": 62,
+          "width": 100,
+          "height": 32
+        },
+        {
+          "name": "Control / Застосувати",
+          "x": 616,
+          "y": 62,
+          "width": 148,
+          "height": 32
+        },
+        {
+          "name": "Control / Повний UTC день",
+          "x": 776,
+          "y": 62,
+          "width": 180,
+          "height": 32
+        },
+        {
+          "name": "Control / Повторити запит",
+          "x": 968,
+          "y": 62,
+          "width": 164,
+          "height": 32
+        },
+        {
+          "name": "Control / ‹",
+          "x": 714,
+          "y": 106,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Control / ›",
+          "x": 1228,
+          "y": 106,
+          "width": 36,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 92,
+          "y": 164,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · серія ▾",
+          "x": 376,
+          "y": 160,
+          "width": 256,
+          "height": 32
+        },
+        {
+          "name": "Chart module / spot",
+          "x": 16,
+          "y": 234,
+          "width": 616,
+          "height": 560
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 16,
+          "y": 810,
+          "width": 194,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 222,
+          "y": 810,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело / якість ▸",
+          "x": 376,
+          "y": 810,
+          "width": 256,
+          "height": 32
+        },
+        {
+          "name": "Badge / Liqva M1 / Badge RAW",
+          "x": 793,
+          "y": 164,
+          "width": 80,
+          "height": 28
+        },
+        {
+          "name": "Control / Архів 16.11 · серія ▾",
+          "x": 1008,
+          "y": 160,
+          "width": 256,
+          "height": 32
+        },
+        {
+          "name": "Chart module / perp",
+          "x": 648,
+          "y": 234,
+          "width": 616,
+          "height": 560
+        },
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 648,
+          "y": 810,
+          "width": 194,
+          "height": 32
+        },
+        {
+          "name": "Control / Таблиця ▸",
+          "x": 854,
+          "y": 810,
+          "width": 142,
+          "height": 32
+        },
+        {
+          "name": "Control / Джерело / якість ▸",
+          "x": 1008,
+          "y": 810,
+          "width": 256,
+          "height": 32
+        },
+        {
+          "name": "Paired summary",
+          "x": 16,
+          "y": 858,
+          "width": 1248,
+          "height": 32
+        }
+      ],
+      "fonts": [
+        "Inter Tight",
+        "Roboto Mono"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119c0877d",
+      "name": "15 · M1 final / State sheet",
+      "width": 1600,
+      "height": 1420,
+      "layout": [
+        {
+          "name": "State v3 / Liqva M1 v3 / Status message",
+          "x": 16,
+          "y": 104,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Empty datasets",
+          "x": 808,
+          "y": 104,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Series not selected",
+          "x": 16,
+          "y": 228,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Complete · zero volume",
+          "x": 808,
+          "y": 228,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Pure unknown",
+          "x": 16,
+          "y": 352,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Excluded",
+          "x": 808,
+          "y": 352,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Excluded + unknown",
+          "x": 16,
+          "y": 476,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Capacity busy · 429",
+          "x": 808,
+          "y": 476,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Request failure",
+          "x": 16,
+          "y": 600,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Revision unavailable · 410",
+          "x": 808,
+          "y": 600,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / numeric_out_of_domain · 422",
+          "x": 16,
+          "y": 724,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Precision fallback",
+          "x": 808,
+          "y": 724,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Import failed",
+          "x": 16,
+          "y": 848,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Import cancelled",
+          "x": 808,
+          "y": 848,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Source conflict / quarantine",
+          "x": 16,
+          "y": 972,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Disk / storage error",
+          "x": 808,
+          "y": 972,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Cancel requested",
+          "x": 16,
+          "y": 1096,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Committing",
+          "x": 808,
+          "y": 1096,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Selected bar / range quality",
+          "x": 16,
+          "y": 1220,
+          "width": 776,
+          "height": 112
+        },
+        {
+          "name": "State v3 / Unavailable pair",
+          "x": 808,
+          "y": 1220,
+          "width": 776,
+          "height": 112
+        }
+      ],
+      "fonts": [
+        "Inter Tight"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-01b119c7759d",
+      "name": "16 · M1 final / Components & handoff",
+      "width": 1440,
+      "height": 1720,
+      "layout": [
+        {
+          "name": "Control / Точні значення ▸",
+          "x": 16,
+          "y": 292,
+          "width": 232,
+          "height": 32
+        },
+        {
+          "name": "Control / ▾ Точні значення",
+          "x": 16,
+          "y": 346,
+          "width": 232,
+          "height": 32
+        },
+        {
+          "name": "Control / Hover",
+          "x": 16,
+          "y": 408,
+          "width": 180,
+          "height": 32
+        },
+        {
+          "name": "Control / Keyboard focus",
+          "x": 220,
+          "y": 408,
+          "width": 230,
+          "height": 32
+        },
+        {
+          "name": "Control / Range error",
+          "x": 474,
+          "y": 408,
+          "width": 230,
+          "height": 32
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 930,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 978,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 1026,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 1074,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 1122,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 1170,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "API mapping row",
+          "x": 16,
+          "y": 1218,
+          "width": 1408,
+          "height": 42
+        },
+        {
+          "name": "Import state v3 / Cancel requested",
+          "x": 16,
+          "y": 1594,
+          "width": 704,
+          "height": 94
+        },
+        {
+          "name": "Import state v3 / Committing",
+          "x": 736,
+          "y": 1594,
+          "width": 704,
+          "height": 94
+        }
+      ],
+      "fonts": [
+        "Inter Tight"
+      ]
+    },
+    {
+      "id": "8f6bbfb6-f3e1-8036-8009-019e5b24fd69",
+      "name": "10 · Chart module / Anatomy & exact details",
+      "width": 1600,
+      "height": 1740,
+      "layout": [
+        {
+          "name": "Chart module / Liqva M1 / Chart module D3.1",
+          "x": 32,
+          "y": 148,
+          "width": 760,
+          "height": 600
+        },
+        {
+          "name": "Control / Копіювати exact",
+          "x": 1344,
+          "y": 214,
+          "width": 224.00000000000045,
+          "height": 32
+        },
+        {
+          "name": "Selected tooltip / Perpetual",
+          "x": 300,
+          "y": 208,
+          "width": 252,
+          "height": 144
+        },
+        {
+          "name": "State row / 14:38",
+          "x": 32,
+          "y": 840,
+          "width": 1536,
+          "height": 116
+        },
+        {
+          "name": "State row / 14:32",
+          "x": 32,
+          "y": 972,
+          "width": 1536,
+          "height": 116
+        },
+        {
+          "name": "State row / 14:27",
+          "x": 32,
+          "y": 1104,
+          "width": 1536,
+          "height": 116
+        },
+        {
+          "name": "State row / 14:55",
+          "x": 32,
+          "y": 1236,
+          "width": 1536,
+          "height": 116
+        },
+        {
+          "name": "Control / Фокус: exact details",
+          "x": 32,
+          "y": 1640,
+          "width": 264,
+          "height": 32
+        }
+      ],
+      "fonts": [
+        "Inter Tight",
+        "Roboto Mono"
+      ]
+    }
+  ]
+}

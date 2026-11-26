@@ -1,3 +1,9 @@
+#### UI-1 — Penpot M1 implementation PASS local, PR/CI pending
+
+27.11.2026 · Прямий PO launch затвердив D3.2 frames11–16/anatomy10. [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1` від перевіреного `origin/main5800c61`; локальний main/refs/history збережені. [Єдиний UI-1 receipt](07-Implementation/UI-1.md), [final checks](07-Implementation/ui-1/checks.json):69 pytest/20 Vitest/6 actual-loopback Playwright, pip/Ruff/format/mypy/tsc/build PASS; strict/noUnused PASS. Built app1440/1280/1024 DPR1/2, exact keyboard/copy, query identity/reload, states/gaps/precision перевірено; screenshots і actual/manual межі у receipt.
+
+Shell/Data/Lab/charts/exact integration завершена; backend/API/security/locks/fixtures не змінювалися. Curated commit/push/PR та actual GitHub Actions status фіксуються після delivery. Після цього **STOP для independent UI/code review**. Merge/public/deployment, DEV-06/09+, full-day performance/full restore/PO utility та A/B release gates не закриті. Нижчі checkpoints/receipts — історія.
+
 #### Private GitHub handoff — 26.11.2026
 
 26.11.2026 · Private GitHub setup завершено: [vladshender/liqva-screener](https://github.com/vladshender/liqva-screener), visibility PRIVATE, origin `https://github.com/vladshender/liqva-screener.git`, default remote branch `main`. Code HEAD **`d9039116ef2c74a06a58ebd8a995880ff4c08721`**, [actual CI SUCCESS Windows+Linux](https://github.com/vladshender/liqva-screener/actions/runs/45865672038): Windows69pytest/18Vitest/4Playwright/actual startup+cleanup; Linux portable69pytest/18Vitest; lint/format/type/build PASS. Фінальний doc-only HEAD: `git log -1 --grep='record private GitHub'`; commit `[skip ci]` не змінює перевірений executable source/workflow/locks. Локальна гілка `chore/github-setup`; локальний main збережений наc891f479bdbe71bd9e75aca3e3802852b6f24f7c, інші refs/history збережені.

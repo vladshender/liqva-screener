@@ -1,0 +1,54 @@
+{
+  "input": "disposable synthetic fixtures; actual import and built loopback app",
+  "measurements": [
+    {
+      "width": 1440,
+      "dpr": 1,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "dpr": 2,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "dpr": 1,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "dpr": 2,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    },
+    {
+      "width": 1024,
+      "dpr": 1,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    },
+    {
+      "width": 1024,
+      "dpr": 2,
+      "no_horizontal_overflow": true,
+      "keyboard_copy": true,
+      "query_identity": true,
+      "errors": []
+    }
+  ],
+  "scope": "UI acceptance; full-day performance, restore, utility and release gates remain open"
+}

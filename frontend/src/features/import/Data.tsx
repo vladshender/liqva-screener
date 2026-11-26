@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../api/client';
+import { utc } from '../markets/plot';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
 const terminal = ['succeeded', 'failed', 'cancelled', 'interrupted'];
 const phases: Record<string, string> = { queued: 'У черзі', running: 'Нормалізація', validating: 'Перевірка й агрегація',
   committing: 'Фіксація snapshot', succeeded: 'Імпорт завершено', failed: 'Імпорт не виконано', cancelled: 'Скасовано', interrupted: 'Перервано під час restart' };
-export function Data({ onImported }: { onImported: (job: api.Job, source: api.Source) => Promise<void> }) {
+export function importRecovery(code: string | null): { message: string; retry: boolean } {
+  if (code === 'revision_unavailable') return { message: api.revisionRecovery, retry: false };
+  if (code === 'identity_conflict' || code === 'coverage_regression' || code === 'source_changed') return { message: 'Конфлікт або зміна джерела. Перевірте provenance і зареєстроване джерело; повторення без виправлення не допоможе.', retry: false };
+  if (code?.startsWith('disk_')) return { message: 'Недостатньо місця або помилка сховища. Усуньте причину перед новою спробою.', retry: true };
+  if (code === 'validation_failed') return { message: 'Джерело не пройшло перевірку. Перевірте schema та manifest перед новим імпортом.', retry: false };
+  if (code === 'cancelled' || code === 'interrupted') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
+  return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
+}
+export function Data({ onImported, datasets, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; openLab: (source: api.Series) => void }) {
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Record<string, unknown> | null>(null);
@@ -49,29 +58,45 @@ export function Data({ onImported }: { onImported: (job: api.Job, source: api.So
     catch (e) { setError(api.errorLabel(e)); }
   };
   const busy = pending || !!(active && !terminal.includes(active.job.state));
+  const recovery = importRecovery(active?.job.error_code ?? null);
   return <section aria-labelledby="data-title">
-    <div className="section-heading"><div><h2 id="data-title">Дані та імпорт</h2><p>Оберіть зареєстроване локальне джерело. Оригінали залишаються незмінними.</p></div>
+    <div className="section-heading data-heading"><h2 id="data-title">Зареєстровані джерела</h2>
       <button onClick={refresh} disabled={loading}>Оновити список</button></div>
     {loading && <p role="status">Завантаження каталогу…</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {!loading && !sources.length && !error && <p className="empty">Немає зареєстрованих джерел. Налаштуйте managed inbox локально та перезапустіть застосунок.</p>}
-    <div className="source-grid">{sources.map(source => <article className="source" key={source.file_id}>
-      <h3>{marketName(source.market)} <span className="badge">{source.feed.toUpperCase()}</span></h3>
-      <p>{source.name}</p><dl><dt>UTC день</dt><dd>{source.date}</dd><dt>Джерело</dt><dd>{source.source_profile}</dd>
-        <dt>Schema</dt><dd>{source.schema_id}</dd><dt>Розмір</dt><dd>{source.size} bytes</dd>
-        <dt>Критерій покриття</dt><dd>{source.validation_method}</dd></dl>
-      <details><summary>Provenance</summary><p className="mono break">SHA256 {source.sha256}</p><p className="mono break">File ID {source.file_id}</p></details>
-      <button disabled={busy} onClick={() => start(source)}>Імпортувати {marketName(source.market)} {source.feed}</button>
+    <div className="source-head" aria-hidden="true"><span>Джерело / UTC день</span><span>Ринок / feed</span><span>Профіль / schema</span><span>Дія</span></div>
+    <div className="source-list">{sources.map(source => <article className="source" key={source.file_id}>
+      <div><h3>{source.name} · {source.date}</h3>
+      <details><summary>Джерело / manifest / критерій</summary><dl><dt>Критерій покриття</dt><dd>{source.validation_method}</dd><dt>Schema</dt><dd>{source.schema_id}</dd><dt>Розмір</dt><dd>{source.size} bytes</dd><dt>SHA256</dt><dd>{source.sha256}</dd><dt>File ID</dt><dd>{source.file_id}</dd></dl></details></div>
+      <p>{marketName(source.market)} · <span className="badge">{source.feed.toUpperCase()}</span></p>
+      <p className="source-label">{source.source_profile}<br /><span className="mono">{source.schema_id}</span></p>
+      <button disabled={busy} aria-label={`Імпортувати ${marketName(source.market)} ${source.feed}`} onClick={() => start(source)}>{busy && active?.source.file_id === source.file_id ? 'Обробляється…' : 'Імпортувати'}</button>
     </article>)}</div>
-    {active && <article className="job" aria-live="polite"><h3>{phases[active.job.state]} · {marketName(active.source.market)} {active.source.feed.toUpperCase()}</h3>
-      <p>Оброблено рядків: <strong>{active.job.progress_rows}</strong>{active.job.cancellation_requested && ' · Скасування запитано, очікування завершення worker'}</p>
-      <p className="mono break">Job {active.job.job_id}</p>
-      {active.job.error_code === 'revision_unavailable' && <p role="alert" className="error">{api.revisionRecovery}</p>}
-      {active.job.error_code && <p className="error">Причина: {active.job.error_code}. Попередній committed snapshot збережено.</p>}
+    <p className="muted">AGG: кількість повідомлень ≠ кількість виконань. Незмінні оригінали · provenance у details.</p>
+    {active && <article className="job" aria-live="polite"><div className="section-heading"><h3>{phases[active.job.state]} · {marketName(active.source.market)} / {active.source.feed.toUpperCase()}</h3>
       {!terminal.includes(active.job.state) && <button disabled={active.job.state === 'committing' || active.job.cancellation_requested} onClick={cancel}>Скасувати імпорт</button>}
-      {active.job.error_code !== 'revision_unavailable' && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button onClick={() => { keys.current.delete(active.source.file_id); start(active.source); }}>Нова спроба</button>}
+      </div><div className="import-progress">
+      <ol className="import-stages"><li>Джерело</li><li aria-current={active.job.state === 'running' ? 'step' : undefined}>Нормалізація</li><li aria-current={active.job.state === 'validating' ? 'step' : undefined}>Перевірка / агрегація</li><li aria-current={active.job.state === 'committing' ? 'step' : undefined}>Фіксація</li></ol>
+      <p className="mono">{!terminal.includes(active.job.state) && <span className="activity" aria-hidden="true">● ● ●</span>} Оброблено рядків: <strong>{active.job.progress_rows}</strong>{!terminal.includes(active.job.state) && ' · загальна кількість ще невідома'}</p>
+      {active.job.cancellation_requested && !terminal.includes(active.job.state) && <p className="warning">Скасування запитано, очікування завершення worker. Новий імпорт ще недоступний.</p>}
+      {active.job.state === 'committing' && <p className="warning">Атомарна фіксація dataset. Скасування недоступне; очікуйте результату.</p>}
+      {active.job.error_code && <p role="alert" className="error">{recovery.message} Код: {active.job.error_code}. Попередній committed snapshot збережено.</p>}
+      {!terminal.includes(active.job.state) && <p className="muted">До завершення фіксації dataset недоступний. Попередній готовий набір збережено.</p>}
+      {active.job.state === 'cancelled' && <p>Імпорт скасовано після завершення worker. Частковий dataset не опубліковано.</p>}
+      {active.job.state === 'interrupted' && <p>Попередній процес перервано. Частковий dataset не опубліковано.</p>}
+      {recovery.retry && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button onClick={() => { keys.current.delete(active.source.file_id); start(active.source); }}>Нова спроба</button>}
+      <details><summary>Деталі операції</summary><p className="mono break">Job {active.job.job_id} · {active.job.phase}<br />Revision {active.job.revision_id ?? '—'}</p></details></div>
     </article>}
-    <div className="diagnostics"><button onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Стан локального сервера</button>
-      {diagnostics && <p>Режим: historical research · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</div>
+    <section className="datasets" aria-labelledby="datasets-title"><h2 id="datasets-title">Готові datasets</h2>
+      {!datasets.length && <p className="empty">Готових datasets немає. Імпортуйте зареєстроване джерело.</p>}
+      {datasets.map(s => <article className="dataset" key={s.series_id}><div><h3>BTCUSDT · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
+        <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
+        {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
+        <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
+        <button className="primary" onClick={() => openLab(s)}>Відкрити Lab →</button></article>)}
+    </section>
+    <details className="diagnostics"><summary onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Локальний сервер та сховище</summary>
+      {diagnostics && <p>Режим: історичне дослідження · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</details>
   </section>;
 }
