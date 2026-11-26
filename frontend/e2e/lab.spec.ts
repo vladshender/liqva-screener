@@ -150,7 +150,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
     } else await route.continue();
   });
   await page.getByRole('button', { name: 'Повторити запит' }).click();
-  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('Revision недоступна');
+  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('Повторний імпорт у цей store не відновлює');
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await page.unrouteAll();
   await page.reload();
@@ -185,6 +185,30 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
   await setRange('2026-11-17T00:01', '2026-11-17T00:05', '5m');
   await expect(page.getByRole('alert')).toContainText('на межах TF');
+  await page.route('**/api/v1/series/*/bars?**', async route => {
+    const response = await context.request.get(route.request().url());
+    const body = await response.json();
+    if (route.request().url().includes('/' + spotId + '/bars')) {
+      Object.assign(body.data[0], { open: '1000000000.00000002', high: '1000000001.00000000',
+        low: '999999999.00000000', close: '1000000000.00000001' });
+    }
+    await route.fulfill({ status: response.status(), contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await setRange('2026-11-17T00:03', '2026-11-17T00:05');
+  await expect(page.getByTestId('market-spot').getByRole('status')).toContainText('точність координат');
+  await expect(page.getByTestId('exact-spot')).toContainText('1000000000.00000002');
+  await expect(page.getByTestId('chart-spot')).toHaveCount(0);
+  await page.screenshot({ path: resolve(evidence, 'precision-fallback.png'), fullPage: true });
+  await page.unrouteAll();
+  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await page.route('**/api/v1/imports', route => route.fulfill({ status: 202, contentType: 'application/json',
+    body: JSON.stringify({ data: { job_id: '00000000-0000-4000-8000-000000000001', state: 'failed', phase: 'failed',
+      progress_rows: '0', error_code: 'revision_unavailable', revision_id: null, cancellation_requested: false } }) }));
+  await page.getByRole('button', { name: 'Імпортувати Spot raw' }).first().click();
+  await expect(page.locator('.job').getByRole('alert')).toContainText('окремий новий LIQVA_DATA_ROOT');
+  await expect(page.locator('.job').getByRole('button', { name: 'Нова спроба' })).toHaveCount(0);
+  await page.screenshot({ path: resolve(evidence, 'unavailable-recovery-guidance.png'), fullPage: true });
+  await page.unrouteAll();
   await context.clearCookies();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Потрібна локальна сесія' })).toBeVisible();

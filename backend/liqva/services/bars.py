@@ -10,12 +10,13 @@ from typing import Any
 
 import duckdb
 
-from liqva.domain import Span
+from liqva.domain import Market, PERP_EXCLUSION, Span
 from liqva.domain.indicators import (
     ALGORITHM,
     Bar,
     DAY,
     FIELDS,
+    NumericDomainError,
     aggregate_minutes,
     resample,
     with_cvd,
@@ -119,6 +120,26 @@ class Bars:
         anchor: int | None = None,
         control: QueryControl | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, object]]]:
+        if not self.store.heavy.acquire(blocking=False):
+            raise StorageError("capacity_busy")
+        try:
+            return self._read(series_id, start, end, tf, revision, anchor, control)
+        finally:
+            self.store.heavy.release()
+
+    def _read(
+        self,
+        series_id: str,
+        start: int,
+        end: int,
+        tf: int,
+        revision: str | None = None,
+        anchor: int | None = None,
+        control: QueryControl | None = None,
+        *,
+        calculate_cvd: bool = True,
+    ) -> tuple[dict[str, Any], list[dict[str, object]]]:
+        """Pinned read inside an already owned analytical slot; pair owns the outer lifecycle."""
         try:
             Span(start, end)
         except ValueError:
@@ -131,12 +152,11 @@ class Bars:
             raise StorageError("invalid_anchor")
         if anchor is not None and end - prefix > 31 * DAY:
             raise StorageError("invalid_anchor")
-        if not self.store.heavy.acquire(blocking=False):
-            raise StorageError("capacity_busy")
         connection = None
         timer = None
         control = control or QueryControl()
         try:
+            control.check()
             snapshot = self.store.snapshot(series_id, revision)
             for day, part in snapshot["partitions"].items():
                 day_index = (date.fromisoformat(day) - date(1970, 1, 1)).days
@@ -180,12 +200,29 @@ class Bars:
                 selected.get(t, Bar(t, t + width, "unknown", "unknown"))
                 for t in range(prefix, end, width)
             ]
+            if snapshot["identity"]["market"] == Market.PERP:
+                mask = Span(*PERP_EXCLUSION)
+                bars = [
+                    Bar(
+                        b.start_us,
+                        b.end_us,
+                        "excluded",
+                        ",".join(sorted({r for r in b.reasons.split(",") if r} | {"excluded"})),
+                    )
+                    if Span(b.start_us, b.end_us).overlaps(mask)
+                    else b
+                    for b in bars
+                ]
             scope = canonical(
                 [series_id, snapshot["revision_id"], tf, ALGORITHM, "standalone", anchor]
             )
-            payload = with_cvd(bars, scope, anchor)
+            payload = (
+                with_cvd(bars, scope, anchor) if calculate_cvd else [b.payload() for b in bars]
+            )
             control.check()
             return snapshot, [b for b in payload if int(str(b["start_us"])) >= start]
+        except NumericDomainError:
+            raise StorageError("numeric_out_of_domain") from None
         except duckdb.Error:
             raise StorageError(
                 "query_cancelled" if control.cancelled.is_set() else "query_failed"
@@ -198,4 +235,3 @@ class Bars:
                 control.connection = None
                 if connection:
                     connection.close()
-            self.store.heavy.release()

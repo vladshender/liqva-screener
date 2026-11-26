@@ -189,10 +189,12 @@ export async function pairs(spot: Series, perp: Series, start: string, end: stri
   for (let i = 1; i < data.length; i++) if (data[i].start_us !== data[i - 1].end_us) throw Error('range_incomplete');
   return { data, meta };
 }
+export const revisionRecovery = 'Revision недоступна. Повторний імпорт у цей store не відновлює її. Зупиніть launcher, збережіть старий store без змін і запустіть окремий новий LIQVA_DATA_ROOT; імпортуйте перевірене справне джерело. Старі revision IDs та історія не переносяться. Див. README: «Недоступна revision». Повний restore — DEV-13.';
 export function errorLabel(error: unknown): string {
   if (error instanceof ApiError) {
     const labels: Record<string, string> = { session_required: 'Сесію втрачено. Перезапустіть локальний launcher і відкрийте нове bootstrap-посилання.',
-      capacity_busy: 'Аналітичний worker зайнятий. Повторіть запит після імпорту.', revision_unavailable: 'Revision недоступна. Перевірте джерело і повторіть імпорт.',
+      capacity_busy: 'Аналітичний worker зайнятий. Повторіть запит після імпорту.', revision_unavailable: revisionRecovery,
+      numeric_out_of_domain: 'Точний CVD перевищує підтримуваний числовий діапазон. Це числова помилка, а не відсутність ринкових даних.',
       invalid_parameters: 'Перевірте межі UTC, TF та вибрані джерела.', csrf_forbidden: 'Сесію змінено. Оновіть сторінку.',
       job_busy: 'Черга імпорту заповнена.', query_cancelled: 'Запит скасовано або перевищено час очікування.' };
     return labels[error.code] ?? `Операція не виконана (${error.code}).`;

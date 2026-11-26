@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from liqva.domain import Market
-from liqva.domain.indicators import Bar, DAY, FIELDS, with_cvd
+from liqva.domain.indicators import Bar, DAY, FIELDS, NumericDomainError, with_cvd
 from liqva.services.bars import Bars, QueryControl
 from liqva.storage import StorageError, canonical
 
@@ -92,6 +92,38 @@ def read_pairs(
         or (end - start) // width > 2000
     ):
         raise StorageError("invalid_parameters")
+    if not bars.store.heavy.acquire(blocking=False):
+        raise StorageError("capacity_busy")
+    try:
+        return _read_pairs(
+            bars,
+            spot_id,
+            perp_id,
+            start,
+            end,
+            tf,
+            spot_revision,
+            perp_revision,
+            control or QueryControl(),
+        )
+    except NumericDomainError:
+        raise StorageError("numeric_out_of_domain") from None
+    finally:
+        bars.store.heavy.release()
+
+
+def _read_pairs(
+    bars: Bars,
+    spot_id: str,
+    perp_id: str,
+    start: int,
+    end: int,
+    tf: int,
+    spot_revision: str | None,
+    perp_revision: str | None,
+    control: QueryControl,
+) -> tuple[dict[str, str], list[dict[str, object]]]:
+    control.check()
     identities = {row["id"]: json.loads(row["identity_json"]) for row in bars.store.series()}
     if spot_id not in identities or perp_id not in identities:
         raise StorageError("not_found")
@@ -100,8 +132,12 @@ def read_pairs(
     spot = bars.store.snapshot(spot_id, spot_revision)
     perp = bars.store.snapshot(perp_id, perp_revision)
     prefix = start // DAY * DAY
-    spot, left = bars.read(spot_id, prefix, end, tf, spot["revision_id"], control=control)
-    perp, right = bars.read(perp_id, prefix, end, tf, perp["revision_id"], control=control)
+    spot, left = bars._read(
+        spot_id, prefix, end, tf, spot["revision_id"], control=control, calculate_cvd=False
+    )
+    perp, right = bars._read(
+        perp_id, prefix, end, tf, perp["revision_id"], control=control, calculate_cvd=False
+    )
     scope = canonical(
         [spot_id, perp_id, spot["revision_id"], perp["revision_id"], tf, MASK_VERSION, "utc_day"]
     )

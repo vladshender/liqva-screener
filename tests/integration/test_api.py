@@ -72,7 +72,13 @@ def test_security_bootstrap_csrf_and_error_hygiene(tmp_path: Path) -> None:
         assert client.get("/api/v1/health").json() == {"status": "ok"}
         assert client.get("/api/v1/source-files").status_code == 401
         body = {"startup_token": TOKEN}
-        for origin in ("https://evil.test", ORIGIN + ".evil", "null", "http://localhost:8765"):
+        for origin in (
+            "https://evil.test",
+            ORIGIN + ".evil",
+            "null",
+            "http://localhost:8765",
+            "http://127.0.0.1:5173",
+        ):
             assert (
                 client.post(
                     "/api/v1/session/bootstrap", headers={"Origin": origin}, json=body

@@ -6,11 +6,11 @@ import csv
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import hashlib
-import io
 import json
 import os
 from pathlib import Path, PurePosixPath
 import stat
+import struct
 from typing import BinaryIO
 from uuid import NAMESPACE_URL, uuid5
 import zipfile
@@ -30,6 +30,10 @@ from liqva.domain import (
 MAX_ZIP = 2 * 1024**3
 MAX_EXPANDED = 20 * 1024**3
 MAX_LINE = 64 * 1024
+MAX_REGISTRY_BYTES = 256 * 1024
+MAX_QUALIFICATION_BYTES = 256 * 1024
+MAX_ZIP_DIRECTORY = 64 * 1024
+MAX_SPANS = 1440
 HEADERS = {
     (Market.SPOT, Feed.RAW): (
         "id",
@@ -100,6 +104,85 @@ def contained_open(root: Path, relative: str) -> Iterator[BinaryIO]:
         yield handle
 
 
+def bounded_json(handle: BinaryIO, limit: int) -> object:
+    """Bound actual reads as well as the current opened-handle size."""
+    if os.fstat(handle.fileno()).st_size > limit:
+        raise ValueError("json_byte_limit")
+    raw = handle.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("json_byte_limit")
+    return json.loads(raw.decode("utf-8"))
+
+
+def zip_preflight(handle: BinaryIO) -> None:
+    """Bound single-disk directory metadata before ZipFile allocates ZipInfo objects.
+
+    Accept ordinary ZIP and fixed ZIP64 end records, one central entry, no
+    prepended/trailing data. Extended ZIP64 end records are outside this adapter.
+    Payload/CRC/expanded-byte checks remain the streaming parser's responsibility.
+    """
+    size = os.fstat(handle.fileno()).st_size
+    if size > MAX_ZIP:
+        raise ValueError("zip_size_limit")
+    handle.seek(max(0, size - (65535 + 22)))
+    tail = handle.read(65535 + 22)
+    index = tail.rfind(b"PK\x05\x06")
+    if index < 0 or len(tail) - index < 22:
+        raise zipfile.BadZipFile("missing end record")
+    _, disk, cd_disk, count_disk, count, cd_size, cd_offset, comment = struct.unpack_from(
+        "<4s4H2LH", tail, index
+    )
+    end_offset = size - len(tail) + index
+    if index + 22 + comment != len(tail) or disk or cd_disk:
+        raise ValueError("zip_metadata_limit")
+    metadata_start = end_offset
+    if end_offset >= 20:
+        handle.seek(end_offset - 20)
+        locator = handle.read(20)
+        if locator[:4] == b"PK\x06\x07":
+            _, zip64_disk, zip64_offset, disks = struct.unpack("<4sLQL", locator)
+            if zip64_disk or disks != 1 or zip64_offset + 56 != end_offset - 20:
+                raise ValueError("zip_metadata_limit")
+            handle.seek(zip64_offset)
+            record = handle.read(56)
+            if len(record) != 56:
+                raise zipfile.BadZipFile("short ZIP64 record")
+            signature, record_size, _, _, disk64, cd_disk64, n_disk, n, length, offset = (
+                struct.unpack("<4sQ2H2L4Q", record)
+            )
+            if signature != b"PK\x06\x06" or record_size != 44 or disk64 or cd_disk64:
+                raise ValueError("zip_metadata_limit")
+            if any(
+                old != sentinel and old != new
+                for old, sentinel, new in (
+                    (count_disk, 65535, n_disk),
+                    (count, 65535, n),
+                    (cd_size, 0xFFFFFFFF, length),
+                    (cd_offset, 0xFFFFFFFF, offset),
+                )
+            ):
+                raise ValueError("zip_metadata_limit")
+            count_disk, count, cd_size, cd_offset = n_disk, n, length, offset
+            metadata_start = zip64_offset
+    if count_disk != 1 or count != 1:
+        raise ValueError("zip_single_csv_required")
+    if not 46 <= cd_size <= MAX_ZIP_DIRECTORY or cd_offset + cd_size != metadata_start:
+        raise ValueError("zip_metadata_limit")
+    handle.seek(cd_offset)
+    header = handle.read(46)
+    if len(header) != 46 or header[:4] != b"PK\x01\x02":
+        raise zipfile.BadZipFile("invalid central directory")
+    if struct.unpack_from("<H", header, 34)[0] or struct.unpack_from("<L", header, 42)[0]:
+        raise ValueError("zip_metadata_limit")
+    name_size, extra_size, comment_size = struct.unpack_from("<3H", header, 28)
+    if 46 + name_size + extra_size + comment_size != cd_size:
+        raise ValueError("zip_metadata_limit")
+    handle.seek(0)
+    if handle.read(4) != b"PK\x03\x04":
+        raise zipfile.BadZipFile("invalid local header")
+    handle.seek(0)
+
+
 def flag(text: str, *, spot_archive: bool = False) -> bool:
     if spot_archive and text in ("True", "False"):
         return text == "True"
@@ -145,8 +228,7 @@ def zip_trades(
     handle: BinaryIO, identity: Identity, day: str
 ) -> Generator[tuple[int, Trade], None, None]:
     date.fromisoformat(day)
-    if os.fstat(handle.fileno()).st_size > MAX_ZIP:
-        raise ValueError("zip_size_limit")
+    zip_preflight(handle)
     with zipfile.ZipFile(handle) as archive:
         members = archive.infolist()
         if len(members) != 1:
@@ -205,6 +287,7 @@ class Source:
 
     def trades(self) -> Iterator[tuple[int, Trade]]:
         with contained_open(self.root, self.relative) as handle:
+            zip_preflight(handle)
             if digest(handle) != self.sha256:
                 raise ValueError("source_changed")
             yield from zip_trades(handle, self.identity, self.day)
@@ -214,16 +297,25 @@ class Source:
 
 def catalogue(root: Path) -> list[Source]:
     """Read only operator-controlled sources.json; no recursive disk/research scan."""
-    entries = json.loads((root / "sources.json").read_text(encoding="utf-8"))
+    with contained_open(root, "sources.json") as handle:
+        entries = bounded_json(handle, MAX_REGISTRY_BYTES)
     if not isinstance(entries, list) or len(entries) > 100:
         raise ValueError("invalid_source_registry")
     sources = []
     for entry in entries:
-        if set(entry) != {"file", "market", "feed", "profile", "date", "qualification"}:
+        if not isinstance(entry, dict) or set(entry) != {
+            "file",
+            "market",
+            "feed",
+            "profile",
+            "date",
+            "qualification",
+        }:
             raise ValueError("invalid_source_registry")
         identity = Identity(Market(entry["market"]), Feed(entry["feed"]), Profile(entry["profile"]))
         day = date.fromisoformat(entry["date"])
         with contained_open(root, entry["file"]) as handle:
+            zip_preflight(handle)
             sha256 = digest(handle)
             size = os.fstat(handle.fileno()).st_size
             probe = zip_trades(handle, identity, day.isoformat())
@@ -234,7 +326,9 @@ def catalogue(root: Path) -> list[Source]:
             finally:
                 probe.close()
         with contained_open(root, entry["qualification"]) as handle:
-            qualification = json.load(io.TextIOWrapper(handle, encoding="utf-8"))
+            qualification = bounded_json(handle, MAX_QUALIFICATION_BYTES)
+        if not isinstance(qualification, dict):
+            raise ValueError("qualification_mismatch")
         expected = {
             "source_sha256",
             "schema_id",
@@ -263,12 +357,12 @@ def catalogue(root: Path) -> list[Source]:
             raise ValueError("qualification_evidence_required")
         spans = []
         for key in ("complete_spans", "excluded_spans"):
-            values = tuple(
-                Span(epoch_us(a, "us"), epoch_us(b, "us", endpoint=True))
-                for a, b in qualification[key]
-            )
-            if len(values) > 1440:
+            raw_spans = qualification[key]
+            if not isinstance(raw_spans, list) or len(raw_spans) > MAX_SPANS:
                 raise ValueError("qualification_span_limit")
+            values = tuple(
+                Span(epoch_us(a, "us"), epoch_us(b, "us", endpoint=True)) for a, b in raw_spans
+            )
             for span in values:
                 for time in (span.start_us, span.end_us - 1):
                     if datetime.fromtimestamp(time // 1000000, timezone.utc).date() != day:

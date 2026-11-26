@@ -26,6 +26,10 @@ FIELDS = (
 )
 
 
+class NumericDomainError(ValueError):
+    """Exact cumulative output exceeds the supported decimal(38,8) domain."""
+
+
 def exact_sum(values: Iterable[Decimal], scale: int = 8) -> Decimal:
     with localcontext() as context:
         context.prec = 100
@@ -251,7 +255,10 @@ def with_cvd(
             if segment is None:
                 segment, total = bar.start_us, Decimal(0)
             assert bar.delta_base is not None
-            total = exact_sum((total, bar.delta_base))
+            try:
+                total = exact_sum((total, bar.delta_base))
+            except (ValueError, ArithmeticError) as exc:
+                raise NumericDomainError("numeric_out_of_domain") from exc
             payload.update(
                 cvd_base=format(total, "f"),
                 segment_id=str(uuid5(NAMESPACE_URL, f"{scope}:{segment}")),

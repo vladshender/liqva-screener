@@ -64,6 +64,27 @@ Launcher відкриває одноразове `http://127.0.0.1:8765/bootstra
 
 Port8765 має бути вільним. Зупинка Ctrl+C. Restart з тими самими paths зберігає та перевіряє committed artifacts; cleared/expired cookie потребує нового launcher bootstrap. Exact Host/Origin127.0.0.1:8765, не `localhost`. Health — liveness процесу, не qualification даних. Private keys/orders/live adapters відсутні.
 
+#### Недоступна revision
+
+`410 revision_unavailable` після hash reconciliation означає, що pinned/current artifacts недоступні. Повторний імпорт у цей самий store зараз також завершується `revision_unavailable` і не відновлює dataset. Зупиніть launcher (Ctrl+C), збережіть старий store без змін та використайте окремий **новий порожній** root:
+
+```powershell
+$taskRecoveryRoot = Join-Path $PWD 'data/recovery-m1-new'
+if (Test-Path -LiteralPath $taskRecoveryRoot) {
+    throw 'Оберіть інший новий порожній root; старі stores не видаляйте.'
+}
+$env:PYTHONPATH = 'backend'
+# LIQVA_INBOX має вказувати на перевірене справне managed source + qualification.
+$env:LIQVA_DATA_ROOT = $taskRecoveryRoot
+.venv/Scripts/python -m liqva --open
+```
+
+Імпортуйте справне джерело через Дані, перевірте статус succeeded та exact bars у Lab. Synthetic regression перевіряє corruption → restart →410 → failed reimport у старому store → import/read у новому, зі збереженням старих artifact bytes. Це новий dataset: старі revision IDs, jobs та історія не переносяться; відсутні справні джерела не відновлюються. Не редагуйте artifacts/SQLite на місці. Повний rebuild/backup restore залишається DEV-13.
+
+#### Development startup
+
+Підтримуваний M1 development використовує `npm.cmd --prefix frontend run build` і той самий launcher на `http://127.0.0.1:8765`, як synthetic demo вище. Після зміни frontend повторіть build і reload; backend changes потребують зупинки та нового запуску launcher. Vite dev server/HMR/proxy workflow не налаштований. `--dev` лише додає backend Origin5173 до allowlist, не налаштовує proxy; для наведеного workflow він не потрібний. Host/Origin/session/CSRF/CSP не послаблюються.
+
 #### Перевірки
 
 ```powershell

@@ -100,3 +100,11 @@ DEV-03 уточнення за bounded read існуючого Spot raw 17.11: `
 | USD-M agg | agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker | ms |
 
 A v1 Spot підтримує post-2025 µs schema. Невідомий header/layout → reject; date/market/feed прив'язані до registry, а filename є підказкою. CSV flags тільки literal true/false шаблону. Perp @aggTrade використовує q; nq optional provenance; st, коли присутнє, має позначати USD-M. T кладе весь aggregate в один bar; E і receive clocks окремі. Підтриманий UTC calendar range: 2025-01-01 inclusive до 2100-01-01 exclusive; верхня межа доступна як to_us. Перевіряти після parsing і до Python/JS conversions.
+
+#### M1 review — збереження facts, missing mask та numeric domain
+
+Same-date replacement перед publication виконує disk-backed semantic anti-join для кожного старого verified complete interval. Кожен попередній source_event_id/time/price/qty/side/first-last ID мусить бути присутній; provenance та record ordinal не є semantic equality. Втрата → failed facts_regression. Coverage regression та same/cross-date payload conflicts перевіряються незалежно; pointer/job commit atomic, pinned files незмінні. Correction/deletion workflow не додається.
+
+Відома Perpetual mask накладається й на missing date query placeholders усіх TF; excluded пріоритетний, diagnostics зберігає unknown та excluded одночасно. Метрики/CVD null, paired union переносить mask на Spot; standalone Spot незалежний.
+
+CVD output — signed DECIMAL(38,8), 30 integer digits; exact context100 не змінює цю межу. Перед publication перевіряються trades/products і materialized bar sums для всіх TF. Cumulative values залежать від query anchor та shared mask й перевіряються під час read, включно з prefix перед viewport. Overflow → typed numeric_out_of_domain (HTTP422) усього запиту, без підміни quality або partial data. Pair рахує CVD тільки після union mask; current /pairs anchor UTC-day, standalone service також підтримує bounded manual anchor. Import із валідними окремими bars може успішно публікуватись, навіть якщо певний cumulative read поза доменом.

@@ -13,7 +13,11 @@ from liqva.api import ORIGIN, create_app
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true", help="Open local session in browser")
-    parser.add_argument("--dev", action="store_true", help="Allow exact Vite development origin")
+    parser.add_argument(
+        "--dev",
+        action="store_true",
+        help="Allow exact development origin only; no Vite proxy is configured",
+    )
     args = parser.parse_args()
     token = secrets.token_urlsafe(32)
     url = f"{ORIGIN}/bootstrap#token={token}"

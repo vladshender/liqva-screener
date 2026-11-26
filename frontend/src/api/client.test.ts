@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBar, parseBars, type Bar, type Series } from './client';
+import { ApiError, errorLabel, revisionRecovery, parseBar, parseBars, type Bar, type Series } from './client';
 import { safePlot, segments, seconds, utc } from '../features/markets/plot';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -49,5 +49,20 @@ describe('display-only chart adapter', () => {
     const next = { ...bar, start_us: bar.end_us, segment_id: id.replace(/1$/, '2') };
     expect(segments([bar, next])).toHaveLength(2);
     expect(segments([{ ...bar, cvd_base: null, segment_id: null }])).toHaveLength(0);
+  });
+});
+
+describe('M1 review regressions', () => {
+  it('detects open/close collision even with distinct high and low', () => {
+    expect(safePlot([{ ...bar, open: '1000000000.00000002', high: '1000000001.00000000',
+      low: '999999999.00000000', close: '1000000000.00000001' }])).toBe(false);
+    expect(safePlot([{ ...bar, open: '100', high: '100.00000000', low: '100.0', close: '100.00' }])).toBe(true);
+  });
+  it('directs unavailable revisions to an isolated store and states limitations', () => {
+    expect(errorLabel(new ApiError('revision_unavailable', 410))).toBe(revisionRecovery);
+    expect(revisionRecovery).toContain('Повторний імпорт у цей store не відновлює');
+    expect(revisionRecovery).toContain('окремий новий LIQVA_DATA_ROOT');
+    expect(revisionRecovery).toContain('Старі revision IDs та історія не переносяться');
+    expect(errorLabel(new ApiError('numeric_out_of_domain', 422))).toContain('числова помилка');
   });
 });

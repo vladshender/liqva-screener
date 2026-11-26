@@ -15,7 +15,7 @@ import zipfile
 
 import duckdb
 
-from liqva.ingest import Source, contained_open, digest
+from liqva.ingest import Source, contained_open, digest, zip_preflight
 from liqva.storage import Store, StorageError, canonical, file_hash, series_key
 from liqva.services.bars import materialize
 from liqva.domain.indicators import ALGORITHM
@@ -132,13 +132,12 @@ class Jobs:
                 self.check_cancel(job_id)
                 source = self.sources[self.store.job(job_id)["source_id"]]
                 self.update(job_id, "running")
-                with (
-                    contained_open(source.root, source.relative) as handle,
-                    zipfile.ZipFile(handle) as z,
-                ):
+                with contained_open(source.root, source.relative) as handle:
+                    zip_preflight(handle)
                     if digest(handle) != source.sha256:
                         raise StorageError("source_changed")
-                    projected = max(1024**2, sum(i.file_size for i in z.infolist()) * 8)
+                    with zipfile.ZipFile(handle) as z:
+                        projected = max(1024**2, sum(i.file_size for i in z.infolist()) * 8)
                 self.store.admit(projected)
                 series_id = series_key(source.identity)
                 try:
@@ -257,6 +256,26 @@ class Jobs:
                             [paths],
                         ).fetchone():
                             raise StorageError("identity_conflict")
+                if old_part:
+                    paths = [
+                        str(self.store.artifact(f["path"]))
+                        for f in old_part["files"]
+                        if f.get("kind", "trades") == "trades"
+                    ]
+                    # Disk-backed anti-join, one bounded qualification interval at a time.
+                    # All semantic fields participate; provenance/ordinal may legitimately differ.
+                    for a, b in old_part["quality"]["complete"]:
+                        self.check_cancel(job_id)
+                        if connection.execute(
+                            "SELECT 1 FROM read_parquet(?) p WHERE trade_time_us>=? "
+                            "AND trade_time_us<? AND NOT EXISTS (SELECT 1 FROM semantic n WHERE "
+                            + " AND ".join(
+                                f"n.{c} IS NOT DISTINCT FROM p.{c}" for c in SEMANTIC.split(",")
+                            )
+                            + ") LIMIT 1",
+                            [paths, int(a), int(b)],
+                        ).fetchone():
+                            raise StorageError("facts_regression")
                 output = stage / "part-0.parquet"
                 connection.execute(
                     "COPY (SELECT $series AS series_id, $partition AS partition_revision_id, "

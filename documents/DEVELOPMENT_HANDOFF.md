@@ -15,9 +15,9 @@
 | DEV-01 | [Backlog](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) DEV-01; [ADR](04-Architecture/ADR.md) 001–004 та audit amendments; [Data Model](04-Architecture/DATA_MODEL.md) canonical schema; [Operations](04-Architecture/DEPLOYMENT_AND_OPERATIONS.md) local/Git; [Testing](04-Architecture/TESTING_AND_VALIDATION.md) before-component gates |
 | DEV-02–06 | Issue + Data Model + потрібні [формули](03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md) й golden/coverage tests; qualification evidence тільки для потрібного source |
 | DEV-07–13 | Issue + [API](04-Architecture/API_SPECIFICATION.md), [UX](03-PRD/UX_UI_DESIGN.md), [MVP Scope](03-PRD/MVP_SCOPE.md), відповідні [Architecture](04-Architecture/SYSTEM_ARCHITECTURE.md)/testing/ops sections |
-| B-S після A | Issue + Architecture B-S, API B-S, Economics/Rights (локальне джерело поза Git: `03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md`), current official endpoint contracts і відповідні source-specific proofs |
+| B-S після A | Issue + Architecture B-S, API B-S, [Economics/Rights](03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md), current official endpoint contracts і відповідні source-specific proofs |
 
-Root `AGENTS.md` застосовується до всього проєкту. Не перечитувати R1–R8 для кожної Issue. Scope встановлює MVP_SCOPE. Чинні API/Data Model конкретизують representation та quality; формули в Indicator Spec із технічними уточненнями. Decision Register (локальне джерело поза Git: `02-Decisions/CURRENT_DECISION_REGISTER.md`) індексує чинні рішення.
+Root `AGENTS.md` застосовується до всього проєкту. Не перечитувати R1–R8 для кожної Issue. Scope встановлює MVP_SCOPE. Чинні API/Data Model конкретизують representation та quality; формули в Indicator Spec із технічними уточненнями. [Decision Register](02-Decisions/CURRENT_DECISION_REGISTER.md) індексує чинні рішення.
 
 #### Найближчий результат
 

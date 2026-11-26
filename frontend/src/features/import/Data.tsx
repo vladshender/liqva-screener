@@ -66,9 +66,10 @@ export function Data({ onImported }: { onImported: (job: api.Job, source: api.So
     {active && <article className="job" aria-live="polite"><h3>{phases[active.job.state]} · {marketName(active.source.market)} {active.source.feed.toUpperCase()}</h3>
       <p>Оброблено рядків: <strong>{active.job.progress_rows}</strong>{active.job.cancellation_requested && ' · Скасування запитано, очікування завершення worker'}</p>
       <p className="mono break">Job {active.job.job_id}</p>
+      {active.job.error_code === 'revision_unavailable' && <p role="alert" className="error">{api.revisionRecovery}</p>}
       {active.job.error_code && <p className="error">Причина: {active.job.error_code}. Попередній committed snapshot збережено.</p>}
       {!terminal.includes(active.job.state) && <button disabled={active.job.state === 'committing' || active.job.cancellation_requested} onClick={cancel}>Скасувати імпорт</button>}
-      {['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button onClick={() => { keys.current.delete(active.source.file_id); start(active.source); }}>Нова спроба</button>}
+      {active.job.error_code !== 'revision_unavailable' && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button onClick={() => { keys.current.delete(active.source.file_id); start(active.source); }}>Нова спроба</button>}
     </article>}
     <div className="diagnostics"><button onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Стан локального сервера</button>
       {diagnostics && <p>Режим: historical research · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</div>

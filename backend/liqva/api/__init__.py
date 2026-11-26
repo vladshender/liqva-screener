@@ -54,7 +54,13 @@ ERRORS = {
     409: {"job_busy", "idempotency_conflict", "revision_conflict", "query_cancelled"},
     410: {"revision_unavailable"},
     413: {"payload_too_large"},
-    422: {"invalid_parameters", "unsupported_query", "unsupported_config", "invalid_anchor"},
+    422: {
+        "invalid_parameters",
+        "unsupported_query",
+        "unsupported_config",
+        "invalid_anchor",
+        "numeric_out_of_domain",
+    },
     429: {"capacity_busy"},
 }
 

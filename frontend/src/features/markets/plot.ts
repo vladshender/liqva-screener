@@ -6,7 +6,7 @@ export function seconds(us: string): UTCTimestamp {
   if (n % 1000000n || n < 1735689600000000n || n >= 4102444800000000n) throw Error('plot_time');
   return Number(n / 1000000n) as UTCTimestamp;
 }
-function normalized(value: string): string { return value.replace(/0+$/, '').replace(/\.$/, '').replace(/^-0$/, '0'); }
+function normalized(value: string): string { return (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value).replace(/^-0$/, '0'); }
 export function plotValue(value: string): number {
   const n = Number(value);
   if (!Number.isFinite(n) || Math.abs(n) > 1e30) throw Error('plot_range');
@@ -27,10 +27,11 @@ export function safePlot(rows: Bar[]): boolean {
         }
       }
     }
-    // Adjacent OHLC prices also must remain distinct as display coordinates.
+    // Every OHLC pair, including open/close, must preserve exact distinctions.
     for (const bar of rows) {
       const prices = [bar.open, bar.high, bar.low, bar.close].filter((v): v is string => v !== null);
-      for (let i = 1; i < prices.length; i++) if (plotValue(prices[i]) === plotValue(prices[i - 1]) && normalized(prices[i]) !== normalized(prices[i - 1])) return false;
+      for (let i = 0; i < prices.length; i++) for (let j = i + 1; j < prices.length; j++)
+        if (plotValue(prices[i]) === plotValue(prices[j]) && normalized(prices[i]) !== normalized(prices[j])) return false;
     }
     return true;
   } catch { return false; }
