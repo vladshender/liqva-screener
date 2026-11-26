@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--receipt", default="tmp/checks.json")
+parser.add_argument("--portable", action="store_true", help="Skip platform launcher/browser smoke")
 arguments = parser.parse_args()
 commands = [
     ([sys.executable, "-m", "pip", "check"], ROOT),
@@ -22,6 +23,8 @@ commands = [
     (["npm.cmd" if sys.platform == "win32" else "npm", "test"], ROOT / "frontend"),
     ([sys.executable, "scripts/smoke.py", "--browser"], ROOT),
 ]
+if arguments.portable:
+    commands = commands[:-1]
 results = []
 for command, cwd in commands:
     result = subprocess.run(command, cwd=cwd, text=True, capture_output=True, timeout=180)
