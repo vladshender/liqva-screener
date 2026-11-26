@@ -1,3 +1,11 @@
+#### M1 review remediation — PASS local, STOP для re-review
+
+26.11.2026 · Локальний issue M1-TR-REMEDIATION, branch `fix/m1-review-remediation`; baseline `087b067`, implementation **`228f198816387c06a1c3b7875f747c6e03142ca0`**. Прямо авторизовані F1–F8 виправлені; [єдиний remediation receipt](../07-Implementation/M1-REVIEW-REMEDIATION.md), [checks](../07-Implementation/m1-remediation/checks.json), [export/source match](../07-Implementation/m1-remediation/source-match.json), [Git hygiene](../07-Implementation/m1-remediation/git-hygiene.json). Control/evidence commit: `git log -1 --grep='record M1 remediation'`.
+
+Фінальний Windows full `../venv/Scripts/python.exe scripts/check.py --receipt ../checks.json` у isolated `app/tmp/m1-remediation-20261126/source`: **69 pytest /18 Vitest /4 actual-loopback Playwright**, pip/Ruff/format/mypy/tsc/Vite PASS. Власні runtime/TEMP/cache/output; sibling research відсутній; код відповідає implementation commit. В app виконано focused16 regressions, Vitest18, lint/type/build; той самий full pipeline не дублювався. Curated staging і self-review; remotes/PR/push/merge відсутні.
+
+Межі: CVD typed422 поза signedDECIMAL(38,8), recovery лише new-store reimport без старих IDs/history; RSS/performance/full restore/PO utility/release gates відкриті. Старі receipts — історія. Наступна дія **focused independent re-review F1–F8, STOP**; DEV-06/09+ і UI redesign не починати.
+
 #### Контрольна точка — Repository / Research Workspace Separation, 26.11.2026
 
 Branch `chore/workspace-separation`, before HEAD `6bad9aab6ed91a2b1b42baf6cafe90fb6f10120f`; migration commit **`de1a8cf` (`de1a8cfe75e4bd7f285b898c06686aaae2fd1e79`)**. Product Git та актуальні контракти в `app`, frozen archive/Work у sibling `research`. [Report](../REPOSITORY_MIGRATION_REPORT.md), [checks](../07-Implementation/repository-migration/checks.json), [integrity](../07-Implementation/repository-migration/primary-integrity.json), [backup](../07-Implementation/repository-migration/backup.json), [configuration probes](../07-Implementation/repository-migration/config-and-permissions.json).

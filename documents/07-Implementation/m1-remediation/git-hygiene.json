@@ -1,0 +1,131 @@
+{
+  "pass": true,
+  "branch": "fix/m1-review-remediation",
+  "head_before_review_commit": "228f198816387c06a1c3b7875f747c6e03142ca0",
+  "tracked_files": 265,
+  "tracked_bytes": 5110336,
+  "history_commits": "15",
+  "tracked_prohibited": [],
+  "tracked_over_1MiB": [],
+  "secret_paths": [],
+  "historical_prohibited": [],
+  "historical_large_blobs": [],
+  "historical_secret_blobs": [],
+  "historical_installer_logs": [
+    "documents/07-Implementation/fresh-npm-install.log",
+    "documents/07-Implementation/fresh-python-install.log"
+  ],
+  "portable_links_checked": 210,
+  "optional_archive_links": [
+    {
+      "source": "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+      "target": "../../../research/documents/01-Research/Phase-2/P2-W1/P2-W1_Approval_Record_2026-11-23.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+      "target": "../../../research/documents/02-Decisions/History/03_Decision_Register_v1.1.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/02-Decisions/CURRENT_DECISION_REGISTER.md",
+      "target": "../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/03-PRD/MVP_PRODUCT_DEFINITION_PROPOSED.md",
+      "target": "../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-1/R1-R8/R8%20-%20Product%20Prioritization%20and%20MVP%20Recommendations.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-2/P2-W2/P2-W2_Accepted_Exclusion_and_Working_Model_2026-11-25.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-2/P2-W2/CURRENT_DATA_QUALIFICATION_CARDS.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/04-Architecture/TECHNOLOGY_RESEARCH.md",
+      "available": true,
+      "required_for_build": false
+    }
+  ],
+  "broken_links": [],
+  "manifest_errors": [],
+  "ignore_probes": 16,
+  "ignore_failures": [],
+  "remote_names": [],
+  "root_directories": [
+    ".cache",
+    ".codex",
+    ".git",
+    ".github",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "backend",
+    "data",
+    "documents",
+    "frontend",
+    "scripts",
+    "tests",
+    "tmp"
+  ],
+  "structure": {
+    "backend/liqva": [
+      "api",
+      "domain",
+      "ingest",
+      "services",
+      "storage"
+    ],
+    "frontend": [
+      "dist",
+      "e2e",
+      "node_modules",
+      "src",
+      "test-results"
+    ],
+    "frontend/src": [
+      "api",
+      "features"
+    ],
+    "tests": [
+      "golden",
+      "integration",
+      "unit"
+    ],
+    "documents": [
+      "00-Project",
+      "02-Decisions",
+      "03-PRD",
+      "04-Architecture",
+      "05-Roadmap-Backlog",
+      "07-Implementation"
+    ]
+  },
+  "limits": "High-confidence secret patterns only; no universal secret-detection claim. Historical receipts preserve original commands. Workspace-only research references are plain paths, not portable links."
+}

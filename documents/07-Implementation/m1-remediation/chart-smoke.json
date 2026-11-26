@@ -1,0 +1,34 @@
+{
+  "input": "synthetic-chart-v1",
+  "measurements": [
+    {
+      "width": 1280,
+      "dpr": 1,
+      "elapsed_ms": 2037,
+      "slots_per_market": 1440,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "dpr": 2,
+      "elapsed_ms": 2434,
+      "slots_per_market": 1440,
+      "errors": []
+    },
+    {
+      "width": 1600,
+      "dpr": 1,
+      "elapsed_ms": 1628,
+      "slots_per_market": 1440,
+      "errors": []
+    },
+    {
+      "width": 1600,
+      "dpr": 2,
+      "elapsed_ms": 2341,
+      "slots_per_market": 1440,
+      "errors": []
+    }
+  ],
+  "scope": "functional smoke; not DEV-17A performance qualification"
+}

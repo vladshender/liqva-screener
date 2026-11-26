@@ -1,5 +1,7 @@
 #### Liqva Screener — Development Handoff
 
+26.11.2026 · **M1 review F1–F8 remediated local**, implementation `228f198` на `fix/m1-review-remediation`; [receipt](07-Implementation/M1-REVIEW-REMEDIATION.md). Full Windows export без research:69 pytest/18 Vitest/4 Playwright PASS. **STOP для focused independent re-review**; нові DEV-06/09+ не авторизовані. Нижче попередні checkpoints — історія.
+
 26.11.2026 · **Product Git root тепер `app/`**, historical/Work sibling `../research/`. [Migration report](REPOSITORY_MIGRATION_REPORT.md), [current document index](00-Project/README.md), [archive traceability](ARCHIVE_TRACEABILITY.md). Original Git history/refs збережені. Standard checks не потребують research. Наступна дія — незалежний Technical Review та окремий UI Design у Penpot; DEV-06/09 не авторизовані.
 
 26.11.2026 · **DEV-04/05/07/08 PASS local**, після DEV-08 **STOP для незалежного Technical Review** за прямим PO. [DEV-08](07-Implementation/DEV-08.md), [актуальний CHECKPOINT](00-Project/CHECKPOINT.md), [черга](00-Project/TASK_QUEUE.md), [локальний запуск](../README.md). UI функціональний, фінальний дизайн Penpot окремо. Нижчі launch/readiness записи збережені як історія; DEV-01–03 не повторювати, наступний функціональний issue автоматично не починати.

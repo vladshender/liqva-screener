@@ -1,3 +1,11 @@
+#### M1 Technical Review Remediation — 26.11.2026
+
+26.11.2026 · | ID | Статус | Доказ / наступна дія |
+|---|---|---|
+| M1-TR-REMEDIATION F1–F8 | fixed local / self-reviewed, STOP | `fix/m1-review-remediation`, implementation `228f198`; [receipt](../07-Implementation/M1-REVIEW-REMEDIATION.md), [full export checks](../07-Implementation/m1-remediation/checks.json), [Git hygiene](../07-Implementation/m1-remediation/git-hygiene.json).69 pytest/18 Vitest/4 Playwright PASS; наступна дія focused independent re-review. Receipt commit: `git log -1 --grep='record M1 remediation'`. |
+
+Нових features/remote/PR/push/merge не виконано. DEV-06/09+ не ready до нового прямого launch PO; full restore/qualification/release gates відкриті. Нижче збережено попередню чергу як історичний checkpoint.
+
 #### Черга — після незалежного аудиту, 25.11.2026
 
 | ID | Статус | Доказ / наступна дія |
