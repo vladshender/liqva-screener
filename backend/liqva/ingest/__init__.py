@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path, PurePosixPath
 import stat
 import struct
@@ -84,7 +85,7 @@ def contained_open(root: Path, relative: str) -> Iterator[BinaryIO]:
     with candidate.open("rb") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise ValueError("source_not_regular")
-        if os.name == "nt":
+        if sys.platform == "win32":
             import ctypes
             import msvcrt
             from ctypes import wintypes

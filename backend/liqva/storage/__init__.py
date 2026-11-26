@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 import os
+import sys
 from pathlib import Path
 import shutil
 import sqlite3
@@ -55,7 +56,7 @@ class Store:
         self.writer.flush()
         self.writer.seek(0)
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(self.writer.fileno(), msvcrt.LK_NBLCK, 1)
