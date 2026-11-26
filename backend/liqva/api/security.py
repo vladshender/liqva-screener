@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 import time
+from threading import Lock
 from typing import Any
 from liqva.storage import StorageError, canonical
 
@@ -15,12 +16,17 @@ class Security:
         self.expires = time.monotonic() + 300
         self.sessions: dict[str, tuple[str, float]] = {}
         self.key = secrets.token_bytes(32)
+        self.gate = Lock()
 
     def bootstrap(self, token: str) -> str:
+        with self.gate:
+            return self._bootstrap(token)
+
+    def _bootstrap(self, token: str) -> str:
         if (
             not self.startup_token
             or time.monotonic() >= self.expires
-            or not hmac.compare_digest(token, self.startup_token)
+            or not hmac.compare_digest(token.encode(), self.startup_token.encode())
         ):
             raise StorageError("session_required")
         self.startup_token = ""
@@ -29,6 +35,10 @@ class Security:
         return session
 
     def csrf(self, session: str | None) -> str:
+        with self.gate:
+            return self._csrf(session)
+
+    def _csrf(self, session: str | None) -> str:
         if (
             session is None
             or session not in self.sessions
@@ -36,6 +46,11 @@ class Security:
         ):
             raise StorageError("session_required")
         return self.sessions[session][0]
+
+    def logout(self, session: str | None) -> None:
+        with self.gate:
+            if session is not None:
+                self.sessions.pop(session, None)
 
     def encode(self, value: object) -> str:
         body = canonical(value).encode()

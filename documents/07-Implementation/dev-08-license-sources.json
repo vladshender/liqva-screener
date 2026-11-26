@@ -1,0 +1,12 @@
+[
+  {
+    "file": "upstream-lightweight-charts-5.3.0-NOTICE.txt",
+    "source": "https://raw.githubusercontent.com/tradingview/lightweight-charts/v5.3.0/NOTICE",
+    "sha256": "f76c6afab94884448f0426e30d6e9d555ca7247894cd3484e477d2f87513036e"
+  },
+  {
+    "file": "upstream-fancy-canvas-2.1.0-LICENSE.txt",
+    "source": "https://raw.githubusercontent.com/tradingview/fancy-canvas/2.1.0/LICENSE",
+    "sha256": "52d2ba0c8f8f4532bd524358d679693ff3dd9e40c56fe0c0c63061ed0733aa18"
+  }
+]

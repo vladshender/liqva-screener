@@ -80,6 +80,14 @@ def test_security_bootstrap_csrf_and_error_hygiene(tmp_path: Path) -> None:
                 == 403
             )
         assert client.post("/api/v1/session/bootstrap", json=body).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/session/bootstrap",
+                headers={"Origin": ORIGIN},
+                json={"startup_token": "ї" * 32},
+            ).status_code
+            == 401
+        )
         assert client.get("/", headers={"Host": "evil.test:8765"}).status_code == 403
         headers = login(client)
         assert (
@@ -205,7 +213,19 @@ def test_openapi_m1_snapshot() -> None:
         "/api/v1/diagnostics",
     }
     snapshot = app.openapi()
+    snapshot["paths"].pop("/api/v1/pairs")  # DEV-07 receipt remains historical.
     assert set(snapshot["paths"]) == expected
-    assert (
-        json.loads(Path("documents/07-Implementation/dev-07-openapi.json").read_text()) == snapshot
-    )
+    old = json.loads(Path("documents/07-Implementation/dev-07-openapi.json").read_text())
+    assert snapshot["paths"] == old["paths"]
+    for name, schema in old["components"]["schemas"].items():
+        current = snapshot["components"]["schemas"][name]
+        if name == "SeriesResponse":
+            current = {
+                **current,
+                "properties": {
+                    key: value
+                    for key, value in current["properties"].items()
+                    if key in schema["properties"]
+                },
+            }
+        assert current == schema

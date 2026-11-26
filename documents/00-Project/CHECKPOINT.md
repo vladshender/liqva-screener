@@ -1,4 +1,10 @@
-#### Контрольна точка — DEV-07 PASS local, 26.11.2026
+#### Контрольна точка — DEV-08 PASS local, STOP для Technical Review, 26.11.2026
+
+`feat/dev-08-historical-lab`, parent DEV-07 `6d50d96`; implementation SHA: `git log --grep='complete DEV-08'`. [Receipt](../07-Implementation/DEV-08.md), [53 pytest / 16 Vitest / 4 Playwright та full checks](../07-Implementation/dev-08-checks.json), [OpenAPI](../07-Implementation/dev-08-openapi.json), [pair JSON](../07-Implementation/dev-08-pairs.json), [chart smoke](../07-Implementation/dev-08/chart-smoke.json), [working UI](../07-Implementation/dev-08/paired-lab.png). Data→actual import→immutable series→exact API→functional Lab, independent markets і paired union mask/CVD PASS. Локальні commits/self-review; remote/PR/merge відсутні. Documents/imports/backups/.codex не переміщувались і не видалялись. Фінальний дизайн Penpot не виконувався.
+
+**Наступна дія — незалежний Technical Review. Зупинено після DEV-08 за PO.** DEV-06/09/10/12/13, full-day performance, restore, PO utility та A/B release gates відкриті; автоматично наступну задачу чи реорганізацію не починати. Локальний запуск: [README](../../README.md). Попередні receipts — історія.
+
+#### Попередня контрольна точка — DEV-07 PASS local, 26.11.2026
 
 `feat/dev-07-versioned-api`, parent `281fbce`; SHA: `git log --grep='complete DEV-07'`. [Receipt](../07-Implementation/DEV-07.md), [48 pytest та full checks](../07-Implementation/dev-07-checks.json), [OpenAPI](../07-Implementation/dev-07-openapi.json), [sample JSON](../07-Implementation/dev-07-sample-bars.json). Secured versioned M1 API, bounded pinned bars/cursors, native interrupt lifecycle PASS. Локальний self-review; remote/PR/merge відсутні. Наступна DEV-08: functional UX/UI, pairs backend + chart checks. Після DEV-08 STOP для незалежного Technical Review. E1/config/journal/live/release gates залишаються поза цим slice.
 

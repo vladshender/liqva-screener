@@ -5,6 +5,7 @@ import csv
 from datetime import date
 from pathlib import Path
 from threading import Event, Lock, Timer
+import time
 from typing import Any
 
 import duckdb
@@ -44,6 +45,7 @@ class QueryControl:
         self.cancelled = Event()
         self.lock = Lock()
         self.connection: duckdb.DuckDBPyConnection | None = None
+        self.deadline = time.monotonic() + 30
 
     def cancel(self) -> None:
         with self.lock:
@@ -52,6 +54,8 @@ class QueryControl:
                 self.connection.interrupt()
 
     def check(self) -> None:
+        if time.monotonic() >= self.deadline:
+            self.cancel()
         if self.cancelled.is_set():
             raise StorageError("query_cancelled")
 
@@ -161,7 +165,7 @@ class Bars:
                 with control.lock:
                     control.connection = connection
                 control.check()
-                timer = Timer(30, control.cancel)
+                timer = Timer(max(0, control.deadline - time.monotonic()), control.cancel)
                 timer.start()
                 cursor = connection.execute(
                     "SELECT start_us,end_us,coverage,coalesce(reasons,''), "

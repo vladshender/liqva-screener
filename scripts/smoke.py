@@ -6,8 +6,15 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import secrets
+import tempfile
 import time
 from urllib.request import urlopen
+
+if __package__:
+    from .provision_fixture import provision, provision_chart
+else:
+    from provision_fixture import provision, provision_chart
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,22 +22,31 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 8765))
+    scratch = tempfile.TemporaryDirectory(prefix="liqva-e2e-")
+    fixture = Path(scratch.name) / "inbox"
+    provision(fixture)
+    provision_chart(fixture)
+    token = secrets.token_urlsafe(32)
+    runner = (
+        "import sys,uvicorn; from liqva.api import create_app; "
+        "uvicorn.run(create_app(startup_token=sys.stdin.readline().strip()),host='127.0.0.1',port=8765,access_log=False,log_level='warning')"
+    )
     process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "liqva.api:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8765",
-            "--no-access-log",
-        ],
+        [sys.executable, "-c", runner],
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "backend")},
+        env={
+            **os.environ,
+            "PYTHONPATH": str(ROOT / "backend"),
+            "LIQVA_INBOX": str(fixture),
+            "LIQVA_DATA_ROOT": str(Path(scratch.name) / "store"),
+        },
+        stdin=subprocess.PIPE,
+        text=True,
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
+    assert process.stdin is not None
+    process.stdin.write(token + "\n")
+    process.stdin.close()
     try:
         deadline = time.monotonic() + 15
         while True:
@@ -52,12 +68,14 @@ def main() -> None:
                 ["npm.cmd" if os.name == "nt" else "npm", "run", "e2e"],
                 cwd=ROOT / "frontend",
                 check=True,
-                timeout=90,
+                timeout=180,
+                env={**os.environ, "LIQVA_E2E_TOKEN": token},
             )
     finally:
         # Uvicorn owns only this child. A forced child stop is bounded and explicit.
         process.terminate()
         process.wait(timeout=10)
+        scratch.cleanup()
         print("PASS: owned child stopped and reaped")
 
 

@@ -53,6 +53,17 @@ for path, package in lock["packages"].items():
             "files": files,
         }
     )
+supplements = {
+    "node_modules/lightweight-charts": ["upstream-lightweight-charts-5.3.0-NOTICE.txt"],
+    "node_modules/fancy-canvas": ["upstream-fancy-canvas-2.1.0-LICENSE.txt"],
+}
+for package in inventory:
+    for filename in supplements.get(str(package["name"]), []):
+        if not (OUT / filename).is_file():
+            raise FileNotFoundError(filename)
+        files = package["files"]
+        assert isinstance(files, list)
+        files.append(filename)
 (OUT.parent / "license-inventory.json").write_text(
     json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
 )

@@ -8,6 +8,7 @@ import pytest
 from liqva.services.bars import Bars, QueryControl
 from liqva.storage import StorageError
 from tests.integration.test_api import START, END, client_at, import_first, login
+from tests.integration.test_api import TOKEN
 
 
 def test_chunked_body_limit_and_idempotency(tmp_path: Path) -> None:
@@ -96,3 +97,25 @@ def test_query_native_cancel_retains_slot(tmp_path: Path, monkeypatch: pytest.Mo
         assert errors == ["query_cancelled"]
         assert store.heavy.acquire(blocking=False)
         store.heavy.release()
+
+
+def test_bootstrap_is_one_use_under_concurrent_requests() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from liqva.api.security import Security
+
+    security = Security(TOKEN)
+    barrier = Barrier(8)
+
+    def attempt(_: int) -> bool:
+        barrier.wait(timeout=5)
+        try:
+            security.bootstrap(TOKEN)
+            return True
+        except StorageError as exc:
+            assert str(exc) == "session_required"
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert sum(pool.map(attempt, range(8))) == 1
+    assert len(security.sessions) == 1

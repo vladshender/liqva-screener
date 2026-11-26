@@ -1,5 +1,7 @@
 #### Development Backlog — Codex-ready
 
+26.11.2026 · DEV-04 → DEV-05 → DEV-07 → DEV-08 завершено локально; [CHECKPOINT](../00-Project/CHECKPOINT.md), [DEV-08 receipt](../07-Implementation/DEV-08.md). **STOP для незалежного Technical Review після DEV-08** за PO. Подальші tasks/release gates не оголошені виконаними. Старі readiness записи нижче — стан дизайну 25.11, не поточний backlog status.
+
 25.11.2026 · Design selected under delegated PO authority. Жодна задача нижче не реалізована в Work. Початок продуктової реалізації — окремо у VS Code через DEVELOPMENT_HANDOFF; не переносити research scripts у статус готового продукту. Development issues тут локальні, GitHub Issues ще не створені.
 
 #### Milestones і порядок

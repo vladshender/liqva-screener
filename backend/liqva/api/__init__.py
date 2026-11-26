@@ -34,11 +34,13 @@ from liqva.api.contracts import (
     opaque,
 )
 from liqva.api.security import Security
+from liqva.api.contracts import PairEnvelope
 from liqva.domain import epoch_us
 from liqva.domain.indicators import ALGORITHM, DAY
 from liqva.ingest import Source, catalogue
 from liqva.services.bars import Bars, QueryControl
 from liqva.services.jobs import Jobs
+from liqva.services.pairs import read_pairs
 from liqva.storage import Store, StorageError, canonical
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -144,6 +146,7 @@ def config_hash(tf: str) -> str:
 async def run_query(request: Request, function: Callable[..., Any], *args: Any) -> Any:
     control = QueryControl()
     task = asyncio.create_task(asyncio.to_thread(function, *args, control=control))
+    task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
     try:
         while not task.done():
             await asyncio.wait({task}, timeout=0.05)
@@ -230,7 +233,7 @@ def create_app(
             ):
                 csrf = request.app.state.security.csrf(request.cookies.get(COOKIE))
                 if request.method not in ("GET", "HEAD", "OPTIONS") and not hmac.compare_digest(
-                    request.headers.get("x-csrf-token", ""), csrf
+                    request.headers.get("x-csrf-token", "").encode(), csrf.encode()
                 ):
                     raise StorageError("csrf_forbidden")
             response = await call_next(request)
@@ -296,7 +299,7 @@ def create_app(
     @application.post("/api/v1/session/logout", status_code=204)
     def logout(request: Request, body: Empty) -> Response:
         query_fields(request, set())
-        request.app.state.security.sessions.pop(request.cookies.get(COOKIE), None)
+        request.app.state.security.logout(request.cookies.get(COOKIE))
         response = Response(status_code=204)
         response.delete_cookie(COOKIE, path="/")
         return response
@@ -391,6 +394,10 @@ def create_app(
                     "to_us": str(last),
                     "date_count": len(dates),
                     "available": bool(row["available"]),
+                    "validation_methods": sorted(
+                        {p["quality"]["method"] for p in manifest["partitions"].values()}
+                    ),
+                    "observed_at_us": manifest["observed_at_us"],
                 }
             )
         return envelope(request, result)
@@ -469,6 +476,66 @@ def create_app(
             config_hash=effective_hash,
             quality_summary=summary,
             next_cursor=next_cursor,
+        )
+
+    @application.get("/api/v1/pairs", response_model=PairEnvelope)
+    async def pairs(
+        request: Request,
+        spot_series_id: str,
+        perp_series_id: str,
+        from_us: str,
+        to_us: str,
+        tf: Literal["1m", "5m", "15m"] = "1m",
+        spot_revision_id: str | None = None,
+        perp_revision_id: str | None = None,
+        spot_config_id: str | None = None,
+        perp_config_id: str | None = None,
+    ) -> dict[str, object]:
+        query_fields(
+            request,
+            {
+                "spot_series_id",
+                "perp_series_id",
+                "from_us",
+                "to_us",
+                "tf",
+                "spot_revision_id",
+                "perp_revision_id",
+                "spot_config_id",
+                "perp_config_id",
+            },
+        )
+        for value in (spot_series_id, perp_series_id, spot_revision_id, perp_revision_id):
+            if value is not None:
+                require_uuid(value)
+        if spot_config_id is not None or perp_config_id is not None:
+            raise StorageError("unsupported_config")
+        try:
+            start, end = epoch_us(from_us, "us"), epoch_us(to_us, "us", endpoint=True)
+        except ValueError:
+            raise StorageError("invalid_parameters") from None
+        metadata, rows = await run_query(
+            request,
+            read_pairs,
+            Bars(request.app.state.store),
+            spot_series_id,
+            perp_series_id,
+            start,
+            end,
+            {"1m": 60, "5m": 300, "15m": 900}[tf],
+            spot_revision_id,
+            perp_revision_id,
+        )
+        for row in rows:
+            row["spot"] = bar_payload(row["spot"])
+            row["perp"] = bar_payload(row["perp"])
+        return envelope(
+            request,
+            rows,
+            **metadata,
+            spot_config_hash=config_hash(tf),
+            perp_config_hash=config_hash(tf),
+            quality_summary=dict(Counter(str(r["shared_coverage"]) for r in rows)),
         )
 
     @application.get("/api/v1/diagnostics", response_model=Envelope[dict[str, Any]])

@@ -134,6 +134,8 @@ class SeriesResponse(StrictModel):
     date_count: int
     available: bool
     rights_policy: Literal["research_only"] = "research_only"
+    validation_methods: list[str] = Field(default_factory=list)
+    observed_at_us: IntegerText | None = None
 
 
 class ErrorDetail(StrictModel):
@@ -141,6 +143,30 @@ class ErrorDetail(StrictModel):
     message: str
     details: list[dict[str, str]]
     request_id: str
+
+
+class PairResponse(StrictModel):
+    start_us: IntegerText
+    end_us: IntegerText
+    spot: BarResponse
+    perp: BarResponse
+    shared_coverage: Literal["complete", "recovered", "unknown", "excluded"]
+    opposite_delta: bool | None
+
+
+class PairMeta(Meta):
+    spot_series_id: str
+    perp_series_id: str
+    spot_revision_id: str
+    perp_revision_id: str
+    spot_config_hash: str
+    perp_config_hash: str
+    mask_version: str
+
+
+class PairEnvelope(StrictModel):
+    data: list[PairResponse]
+    meta: PairMeta
 
 
 class ErrorResponse(StrictModel):
