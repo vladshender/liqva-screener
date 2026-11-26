@@ -4,7 +4,7 @@ from collections.abc import Iterator
 import csv
 from datetime import date
 from pathlib import Path
-from threading import Timer
+from threading import Event, Lock, Timer
 from typing import Any
 
 import duckdb
@@ -37,6 +37,23 @@ BAR_SCHEMA = {
         for field in FIELDS
     },
 }
+
+
+class QueryControl:
+    def __init__(self) -> None:
+        self.cancelled = Event()
+        self.lock = Lock()
+        self.connection: duckdb.DuckDBPyConnection | None = None
+
+    def cancel(self) -> None:
+        with self.lock:
+            self.cancelled.set()
+            if self.connection is not None:
+                self.connection.interrupt()
+
+    def check(self) -> None:
+        if self.cancelled.is_set():
+            raise StorageError("query_cancelled")
 
 
 def materialize(
@@ -96,8 +113,12 @@ class Bars:
         tf: int,
         revision: str | None = None,
         anchor: int | None = None,
+        control: QueryControl | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, object]]]:
-        Span(start, end)
+        try:
+            Span(start, end)
+        except ValueError:
+            raise StorageError("invalid_parameters") from None
         width = tf * 1000000
         if tf not in (60, 300, 900) or start % width or end % width or end - start > 31 * DAY:
             raise StorageError("invalid_parameters")
@@ -110,6 +131,7 @@ class Bars:
             raise StorageError("capacity_busy")
         connection = None
         timer = None
+        control = control or QueryControl()
         try:
             snapshot = self.store.snapshot(series_id, revision)
             for day, part in snapshot["partitions"].items():
@@ -136,7 +158,10 @@ class Bars:
                         "max_temp_directory_size": "0B",
                     }
                 )
-                timer = Timer(30, connection.interrupt)
+                with control.lock:
+                    control.connection = connection
+                control.check()
+                timer = Timer(30, control.cancel)
                 timer.start()
                 cursor = connection.execute(
                     "SELECT start_us,end_us,coverage,coalesce(reasons,''), "
@@ -155,13 +180,18 @@ class Bars:
                 [series_id, snapshot["revision_id"], tf, ALGORITHM, "standalone", anchor]
             )
             payload = with_cvd(bars, scope, anchor)
+            control.check()
             return snapshot, [b for b in payload if int(str(b["start_us"])) >= start]
         except duckdb.Error:
-            raise StorageError("query_failed") from None
+            raise StorageError(
+                "query_cancelled" if control.cancelled.is_set() else "query_failed"
+            ) from None
         finally:
             if timer:
                 timer.cancel()
                 timer.join()
-            if connection:
-                connection.close()
+            with control.lock:
+                control.connection = None
+                if connection:
+                    connection.close()
             self.store.heavy.release()

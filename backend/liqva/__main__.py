@@ -1,0 +1,36 @@
+"""Interactive local research entry point; no token is written to disk or logs."""
+
+import argparse
+import secrets
+import sys
+from threading import Timer
+import webbrowser
+
+import uvicorn
+from liqva.api import ORIGIN, create_app
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--open", action="store_true", help="Open local session in browser")
+    parser.add_argument("--dev", action="store_true", help="Allow exact Vite development origin")
+    args = parser.parse_args()
+    token = secrets.token_urlsafe(32)
+    url = f"{ORIGIN}/bootstrap#token={token}"
+    if args.open:
+        Timer(1, lambda: webbrowser.open(url)).start()
+    elif sys.stdout.isatty():
+        print(url, flush=True)  # Interactive operator only, never captured service stdout.
+    else:
+        parser.error("Use an interactive terminal or --open for local session bootstrap")
+    uvicorn.run(
+        create_app(startup_token=token, dev=args.dev),
+        host="127.0.0.1",
+        port=8765,
+        access_log=False,
+        log_level="warning",
+    )
+
+
+if __name__ == "__main__":
+    main()

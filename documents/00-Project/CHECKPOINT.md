@@ -1,4 +1,8 @@
-#### Контрольна точка — DEV-05 PASS local, 26.11.2026
+#### Контрольна точка — DEV-07 PASS local, 26.11.2026
+
+`feat/dev-07-versioned-api`, parent `281fbce`; SHA: `git log --grep='complete DEV-07'`. [Receipt](../07-Implementation/DEV-07.md), [48 pytest та full checks](../07-Implementation/dev-07-checks.json), [OpenAPI](../07-Implementation/dev-07-openapi.json), [sample JSON](../07-Implementation/dev-07-sample-bars.json). Secured versioned M1 API, bounded pinned bars/cursors, native interrupt lifecycle PASS. Локальний self-review; remote/PR/merge відсутні. Наступна DEV-08: functional UX/UI, pairs backend + chart checks. Після DEV-08 STOP для незалежного Technical Review. E1/config/journal/live/release gates залишаються поза цим slice.
+
+#### Попередня контрольна точка — DEV-05 PASS local, 26.11.2026
 
 `feat/dev-05-exact-bars`, commit `098048a`, parent DEV-04 `bef01eb`. [Receipt](../07-Implementation/DEV-05.md), [42 pytest і full checks](../07-Implementation/dev-05-checks.json), [exact fields](../07-Implementation/dev-05-bars.json). Immutable 1m/5m/15m exact bars, qualification/Perp exclusion, segmented CVD і pinned prefix/pagination PASS. Self-review виконано, remote/PR/merge відсутні. Full-day reference/performance, restore та release gates відкриті. Наступна дія DEV-07 → DEV-08, потім STOP для незалежного Technical Review.
 

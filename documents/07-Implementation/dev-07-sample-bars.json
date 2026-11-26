@@ -1,0 +1,178 @@
+{
+  "data": [
+    {
+      "start_us": "1794873600000000",
+      "end_us": "1794873660000000",
+      "open": "100.00000000",
+      "high": "102.00000000",
+      "low": "100.00000000",
+      "close": "102.00000000",
+      "buy_base": "0.50000000",
+      "sell_base": "0.20000000",
+      "volume_base": "0.70000000",
+      "delta_base": "0.30000000",
+      "quote_volume": "71.0000000000000000",
+      "delta_percent": "42.857142857143",
+      "cvd_base": "0.30000000",
+      "execution_count": "3",
+      "aggregate_event_count": null,
+      "segment_id": "2aa26f65-4c64-50e8-a310-98c622b4f435",
+      "anchor_us": "1794873600000000",
+      "partial_start": false,
+      "unavailable_reason": null,
+      "quality_reasons": [],
+      "quality": {
+        "coverage": "complete",
+        "lifecycle": "final",
+        "integrity": "ok",
+        "baseline": "not_enabled"
+      },
+      "e1": {
+        "value": null,
+        "reason": "not_enabled"
+      }
+    },
+    {
+      "start_us": "1794873660000000",
+      "end_us": "1794873720000000",
+      "open": null,
+      "high": null,
+      "low": null,
+      "close": null,
+      "buy_base": "0.00000000",
+      "sell_base": "0.00000000",
+      "volume_base": "0.00000000",
+      "delta_base": "0.00000000",
+      "quote_volume": "0.0000000000000000",
+      "delta_percent": null,
+      "cvd_base": "0.30000000",
+      "execution_count": "0",
+      "aggregate_event_count": null,
+      "segment_id": "2aa26f65-4c64-50e8-a310-98c622b4f435",
+      "anchor_us": "1794873600000000",
+      "partial_start": false,
+      "unavailable_reason": "zero_volume",
+      "quality_reasons": [],
+      "quality": {
+        "coverage": "complete",
+        "lifecycle": "final",
+        "integrity": "ok",
+        "baseline": "not_enabled"
+      },
+      "e1": {
+        "value": null,
+        "reason": "not_enabled"
+      }
+    },
+    {
+      "start_us": "1794873720000000",
+      "end_us": "1794873780000000",
+      "open": null,
+      "high": null,
+      "low": null,
+      "close": null,
+      "buy_base": null,
+      "sell_base": null,
+      "volume_base": null,
+      "delta_base": null,
+      "quote_volume": null,
+      "delta_percent": null,
+      "cvd_base": null,
+      "execution_count": null,
+      "aggregate_event_count": null,
+      "segment_id": null,
+      "anchor_us": "1794873600000000",
+      "partial_start": true,
+      "unavailable_reason": "unknown",
+      "quality_reasons": [
+        "unknown"
+      ],
+      "quality": {
+        "coverage": "unknown",
+        "lifecycle": "final",
+        "integrity": "ok",
+        "baseline": "not_enabled"
+      },
+      "e1": {
+        "value": null,
+        "reason": "not_enabled"
+      }
+    },
+    {
+      "start_us": "1794873780000000",
+      "end_us": "1794873840000000",
+      "open": "99.00000000",
+      "high": "99.00000000",
+      "low": "99.00000000",
+      "close": "99.00000000",
+      "buy_base": "0.00000000",
+      "sell_base": "0.10000000",
+      "volume_base": "0.10000000",
+      "delta_base": "-0.10000000",
+      "quote_volume": "9.9000000000000000",
+      "delta_percent": "-100.000000000000",
+      "cvd_base": "-0.10000000",
+      "execution_count": "1",
+      "aggregate_event_count": null,
+      "segment_id": "aff82550-c556-59d8-a471-8c053c2ef921",
+      "anchor_us": "1794873600000000",
+      "partial_start": true,
+      "unavailable_reason": null,
+      "quality_reasons": [],
+      "quality": {
+        "coverage": "complete",
+        "lifecycle": "final",
+        "integrity": "ok",
+        "baseline": "not_enabled"
+      },
+      "e1": {
+        "value": null,
+        "reason": "not_enabled"
+      }
+    },
+    {
+      "start_us": "1794873840000000",
+      "end_us": "1794873900000000",
+      "open": "100.00000000",
+      "high": "100.00000000",
+      "low": "100.00000000",
+      "close": "100.00000000",
+      "buy_base": "0.20000000",
+      "sell_base": "0.00000000",
+      "volume_base": "0.20000000",
+      "delta_base": "0.20000000",
+      "quote_volume": "20.0000000000000000",
+      "delta_percent": "100.000000000000",
+      "cvd_base": "0.10000000",
+      "execution_count": "1",
+      "aggregate_event_count": null,
+      "segment_id": "aff82550-c556-59d8-a471-8c053c2ef921",
+      "anchor_us": "1794873600000000",
+      "partial_start": true,
+      "unavailable_reason": null,
+      "quality_reasons": [],
+      "quality": {
+        "coverage": "complete",
+        "lifecycle": "final",
+        "integrity": "ok",
+        "baseline": "not_enabled"
+      },
+      "e1": {
+        "value": null,
+        "reason": "not_enabled"
+      }
+    }
+  ],
+  "meta": {
+    "request_id": "af7ef809-ab59-418a-8736-34b490d1f49f",
+    "series_id": "7841822b-59c0-5fc1-beb6-b4e5ac2256e1",
+    "revision_id": "fa6f6c05-37be-4394-a365-77efc0aa5647",
+    "config_hash": "4af0d073b93c7dbf1cda44675d900f12744a3941e071fe67849913747c597a3c",
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": {
+      "complete": 4,
+      "unknown": 1
+    }
+  }
+}

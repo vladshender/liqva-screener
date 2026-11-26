@@ -9,8 +9,8 @@
 | Repository Structure & Git Hygiene | PASS local / self-reviewed | `chore/repository-hygiene`, review commit 07aab41; [review](../07-Implementation/REPOSITORY_STRUCTURE_AND_GIT_HYGIENE.md), no history rewrite |
 | DEV-04 | PASS local / self-reviewed | `feat/dev-04-atomic-storage`; SHA `git log --grep="complete DEV-04"`; [receipt](../07-Implementation/DEV-04.md), 38 pytest + full checks |
 | DEV-05 | PASS local / self-reviewed | `feat/dev-05-exact-bars`, `098048a`; [receipt](../07-Implementation/DEV-05.md), 42 pytest + full checks |
-| DEV-07 | READY · DEV-05 PASS | Secured subset/OpenAPI, потім DEV-08 |
-| DEV-08 | Planned · після DEV-07 | Functional UX/UI, pairs/chart checks; STOP для незалежного Technical Review |
+| DEV-07 | PASS local / self-reviewed | `feat/dev-07-versioned-api`; SHA `git log --grep='complete DEV-07'`; [receipt](../07-Implementation/DEV-07.md), 48 pytest + full checks |
+| DEV-08 | READY · DEV-07 PASS | Functional UX/UI, pairs/chart checks; STOP для незалежного Technical Review |
 | DEV-06/09/10/12/13 | Planned | E1/config → zone/compact bins → immutable evidence → local restore |
 | DEV-17A/18A/19A | Open release checkpoints | Performance → PO historical utility → A acceptance |
 | DEV-11 | Optional · після DEV-18A і evidence | VP only if justified; no release dependency |

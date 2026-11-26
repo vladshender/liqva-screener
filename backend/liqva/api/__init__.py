@@ -1,45 +1,513 @@
-"""Minimal same-origin, loopback-only foundation endpoint."""
+"""Secured loopback-only M1 API. Analytical work runs outside the event loop."""
 
-from pathlib import Path
-from collections.abc import Awaitable, Callable
+from collections import Counter
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from collections.abc import AsyncIterator
+from datetime import date
+import hashlib
+import hmac
+import json
 import os
+import shutil
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Header, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
-from liqva.ingest import catalogue
 
+from liqva.api.contracts import (
+    BarResponse,
+    Bootstrap,
+    Empty,
+    Envelope,
+    ErrorResponse,
+    ImportRequest,
+    JobResponse,
+    SeriesResponse,
+    SourceResponse,
+    opaque,
+)
+from liqva.api.security import Security
+from liqva.domain import epoch_us
+from liqva.domain.indicators import ALGORITHM, DAY
+from liqva.ingest import Source, catalogue
+from liqva.services.bars import Bars, QueryControl
+from liqva.services.jobs import Jobs
+from liqva.storage import Store, StorageError, canonical
 
-@asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    root = os.environ.get("LIQVA_INBOX")
-    application.state.sources = catalogue(Path(root)) if root else []
-    yield
-
-
-app = FastAPI(docs_url=None, redoc_url=None, lifespan=lifespan)
 ORIGIN = "http://127.0.0.1:8765"
+COOKIE = "liqva_session"
+ASSETS = Path(__file__).resolve().parents[3] / "frontend/dist"
+ERRORS = {
+    400: {"invalid_cursor"},
+    401: {"session_required"},
+    403: {"origin_forbidden", "host_forbidden", "csrf_forbidden"},
+    404: {"not_found"},
+    409: {"job_busy", "idempotency_conflict", "revision_conflict", "query_cancelled"},
+    410: {"revision_unavailable"},
+    413: {"payload_too_large"},
+    422: {"invalid_parameters", "unsupported_query", "unsupported_config", "invalid_anchor"},
+    429: {"capacity_busy"},
+}
 
 
-@app.middleware("http")
-async def local_boundary(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    if request.headers.get("host") != "127.0.0.1:8765":
-        return JSONResponse({"error": "invalid_host"}, status_code=403)
-    if request.headers.get("origin") not in (None, ORIGIN):
-        return JSONResponse({"error": "invalid_origin"}, status_code=403)
-    return await call_next(request)
+def error_response(
+    request: Request,
+    code: str,
+    status: int | None = None,
+    details: list[dict[str, str]] | None = None,
+) -> JSONResponse:
+    status = status or next((s for s, codes in ERRORS.items() if code in codes), 500)
+    assert status is not None
+    if status == 500:
+        code = "internal_error"
+    return JSONResponse(
+        {
+            "error": {
+                "code": code,
+                "message": code.replace("_", " "),
+                "details": details or [],
+                "request_id": request.state.request_id,
+            }
+        },
+        status_code=status,
+        headers={"Retry-After": "1"} if status == 429 else None,
+    )
 
 
-@app.get("/api/v1/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "mode": "historical_research", "version": "0.1.0"}
+def envelope(request: Request, data: object, **meta: object) -> dict[str, object]:
+    return {
+        "data": data,
+        "meta": {"request_id": request.state.request_id, "truncated": False, **meta},
+    }
 
 
-assets = Path(__file__).resolve().parents[3] / "frontend" / "dist"
-if assets.is_dir():
-    app.mount("/", StaticFiles(directory=assets, html=True), name="ui")
+def require_uuid(value: str) -> str:
+    try:
+        return opaque(value)
+    except ValueError:
+        raise StorageError("invalid_parameters") from None
+
+
+def query_fields(request: Request, allowed: set[str]) -> None:
+    if set(request.query_params) - allowed or any(
+        len(request.query_params.getlist(k)) != 1 for k in request.query_params
+    ):
+        raise StorageError("unsupported_query")
+
+
+def job_payload(job: dict[str, Any]) -> dict[str, object]:
+    return {
+        "job_id": job["id"],
+        "state": job["state"],
+        "phase": job["state"],
+        "progress_rows": str(job["progress"]),
+        "total_estimate": None,
+        "error_code": job["error"],
+        "revision_id": job["revision_id"],
+        "created_at_us": str(job["created_us"]),
+        "heartbeat_us": str(job["heartbeat_us"]),
+        "cancellation_requested": bool(job["cancel_requested"]),
+    }
+
+
+def bar_payload(row: dict[str, object]) -> dict[str, object]:
+    result = dict(row)
+    coverage, reasons = result.pop("coverage"), result.pop("reasons")
+    result.update(
+        quality={
+            "coverage": coverage,
+            "lifecycle": "final",
+            "integrity": "ok",
+            "baseline": "not_enabled",
+        },
+        quality_reasons=str(reasons).split(",") if reasons else [],
+        e1={"value": None, "reason": "not_enabled"},
+    )
+    return result
+
+
+def config_hash(tf: str) -> str:
+    return hashlib.sha256(
+        canonical(
+            {"tf": tf, "cvd": {"reset": "utc_day"}, "e1": "not_enabled", "algorithm": ALGORITHM}
+        ).encode()
+    ).hexdigest()
+
+
+async def run_query(request: Request, function: Callable[..., Any], *args: Any) -> Any:
+    control = QueryControl()
+    task = asyncio.create_task(asyncio.to_thread(function, *args, control=control))
+    try:
+        while not task.done():
+            await asyncio.wait({task}, timeout=0.05)
+            if await request.is_disconnected():
+                control.cancel()
+        return await asyncio.shield(task)
+    finally:
+        if not task.done():
+            # Native worker owns slot/connection until it exits, even if HTTP is cancelled.
+            control.cancel()
+
+
+def create_app(
+    root: Path | None = None,
+    sources: list[Source] | None = None,
+    startup_token: str | None = None,
+    dev: bool = False,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        inbox = os.environ.get("LIQVA_INBOX")
+        application.state.sources = (
+            sources if sources is not None else catalogue(Path(inbox)) if inbox else []
+        )
+        application.state.security = Security(startup_token)
+        store = Store(root or Path(os.environ.get("LIQVA_DATA_ROOT", "data/runtime")))
+        application.state.store = store
+        application.state.jobs = Jobs(store, application.state.sources)
+        try:
+            yield
+        finally:
+            application.state.jobs.close()
+            store.close()
+
+    application = FastAPI(
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+        responses={s: {"model": ErrorResponse} for s in (*ERRORS, 500)},
+    )
+    allowed_origins = {ORIGIN, "http://127.0.0.1:5173"} if dev else {ORIGIN}
+
+    @application.middleware("http")
+    async def boundary(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request.state.request_id = str(uuid4())
+        try:
+            if request.headers.get("host") != "127.0.0.1:8765":
+                raise StorageError("host_forbidden")
+            if (
+                len(request.headers.getlist("host")) != 1
+                or len(request.headers.getlist("origin")) > 1
+            ):
+                raise StorageError("origin_forbidden")
+            origin = request.headers.get("origin")
+            if origin is not None and origin not in allowed_origins:
+                raise StorageError("origin_forbidden")
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                raise StorageError("origin_forbidden")
+            if request.method not in ("GET", "HEAD", "OPTIONS"):
+                if origin not in allowed_origins:
+                    raise StorageError("origin_forbidden")
+                if request.headers.get("content-type", "").split(";")[0] != "application/json":
+                    raise StorageError("invalid_parameters")
+            length = request.headers.get("content-length")
+            if length and (
+                not length.isascii()
+                or not length.isdigit()
+                or len(length) > 10
+                or int(length) > 1024**2
+            ):
+                raise StorageError("payload_too_large")
+            chunks = bytearray()
+            async for chunk in request.stream():
+                if len(chunks) + len(chunk) > 1024**2:
+                    raise StorageError("payload_too_large")
+                chunks.extend(chunk)
+            request._body = bytes(chunks)
+            if request.url.path.startswith("/api/") and request.url.path not in (
+                "/api/v1/health",
+                "/api/v1/session/bootstrap",
+            ):
+                csrf = request.app.state.security.csrf(request.cookies.get(COOKIE))
+                if request.method not in ("GET", "HEAD", "OPTIONS") and not hmac.compare_digest(
+                    request.headers.get("x-csrf-token", ""), csrf
+                ):
+                    raise StorageError("csrf_forbidden")
+            response = await call_next(request)
+        except StorageError as exc:
+            response = error_response(request, str(exc))
+        except Exception:
+            response = error_response(request, "internal_error")
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            }
+        )
+        return response
+
+    @application.exception_handler(StorageError)
+    async def storage_error(request: Request, exc: StorageError) -> JSONResponse:
+        return error_response(request, str(exc))
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        details = [
+            {"field": ".".join(str(p) for p in e["loc"]), "reason": e["type"]}
+            for e in exc.errors()[:20]
+        ]
+        return error_response(request, "invalid_parameters", details=details)
+
+    @application.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return error_response(
+            request,
+            "not_found" if exc.status_code == 404 else "invalid_parameters",
+            status=exc.status_code,
+        )
+
+    @application.get("/api/v1/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.post("/api/v1/session/bootstrap", response_model=Envelope[dict[str, str]])
+    def bootstrap(request: Request, body: Bootstrap, response: Response) -> dict[str, object]:
+        query_fields(request, set())
+        session = request.app.state.security.bootstrap(body.startup_token)
+        response.set_cookie(
+            COOKIE, session, httponly=True, samesite="strict", path="/", max_age=43200
+        )
+        return envelope(request, {"mode": "historical_research"})
+
+    @application.get("/api/v1/session", response_model=Envelope[dict[str, str]])
+    def session(request: Request) -> dict[str, object]:
+        query_fields(request, set())
+        return envelope(
+            request,
+            {
+                "csrf_token": request.app.state.security.csrf(request.cookies.get(COOKIE)),
+                "mode": "historical_research",
+            },
+        )
+
+    @application.post("/api/v1/session/logout", status_code=204)
+    def logout(request: Request, body: Empty) -> Response:
+        query_fields(request, set())
+        request.app.state.security.sessions.pop(request.cookies.get(COOKIE), None)
+        response = Response(status_code=204)
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @application.get("/api/v1/source-files", response_model=Envelope[list[SourceResponse]])
+    def source_files(
+        request: Request,
+        market: Literal["spot", "usd_m_perpetual"] | None = None,
+        feed: Literal["raw", "agg"] | None = None,
+    ) -> dict[str, object]:
+        query_fields(request, {"market", "feed"})
+        return envelope(
+            request,
+            [
+                {
+                    "file_id": s.source_file_id,
+                    "name": Path(s.relative).name,
+                    "size": str(s.size),
+                    "sha256": s.sha256,
+                    "schema_id": s.schema_id,
+                    "market": s.identity.market.value,
+                    "feed": s.identity.feed.value,
+                    "source_profile": s.identity.profile.value,
+                    "date": s.day,
+                    "validation_method": s.validation_method,
+                }
+                for s in request.app.state.sources
+                if (market is None or market == s.identity.market)
+                and (feed is None or feed == s.identity.feed)
+            ],
+        )
+
+    @application.post("/api/v1/imports", status_code=202, response_model=Envelope[JobResponse])
+    def imports(
+        request: Request,
+        body: ImportRequest,
+        idempotency_key: str = Header(min_length=1, max_length=128),
+    ) -> dict[str, object]:
+        query_fields(request, set())
+        source_id = require_uuid(body.source_file_ids[0])
+        source = request.app.state.jobs.sources.get(source_id)
+        if source is None:
+            raise StorageError("not_found")
+        if source.identity.market != body.market or source.identity.feed != body.feed:
+            raise StorageError("invalid_parameters")
+        job = request.app.state.jobs.enqueue(source_id, idempotency_key, body.model_dump())
+        return envelope(request, job_payload(job))
+
+    @application.get("/api/v1/jobs/{job_id}", response_model=Envelope[JobResponse])
+    def job(request: Request, job_id: str) -> dict[str, object]:
+        query_fields(request, set())
+        return envelope(request, job_payload(request.app.state.store.job(require_uuid(job_id))))
+
+    @application.post(
+        "/api/v1/jobs/{job_id}/cancel", status_code=202, response_model=Envelope[JobResponse]
+    )
+    def cancel(request: Request, job_id: str, body: Empty) -> dict[str, object]:
+        query_fields(request, set())
+        return envelope(request, job_payload(request.app.state.jobs.cancel(require_uuid(job_id))))
+
+    @application.get("/api/v1/series", response_model=Envelope[list[SeriesResponse]])
+    def series(
+        request: Request,
+        market: Literal["spot", "usd_m_perpetual"] | None = None,
+        feed: Literal["raw", "agg"] | None = None,
+    ) -> dict[str, object]:
+        query_fields(request, {"market", "feed"})
+        store = request.app.state.store
+        result = []
+        for row in store.series():
+            identity = json.loads(row["identity_json"])
+            if (market and market != identity["market"]) or (feed and feed != identity["feed"]):
+                continue
+            with store.db() as db:
+                raw = db.execute(
+                    "SELECT manifest_json FROM dataset_revisions WHERE id=?", (row["active_id"],)
+                ).fetchone()
+            manifest = json.loads(raw[0])
+            dates = sorted(manifest["partitions"])
+            first = (date.fromisoformat(dates[0]) - date(1970, 1, 1)).days * DAY
+            last = (date.fromisoformat(dates[-1]) - date(1970, 1, 1)).days * DAY + DAY
+            result.append(
+                {
+                    "series_id": row["id"],
+                    "revision_id": row["active_id"],
+                    "market": identity["market"],
+                    "feed": identity["feed"],
+                    "source_profile": identity["profile"],
+                    "metadata_version": identity["metadata_version"],
+                    "normalizer_version": identity["normalizer_version"],
+                    "from_us": str(first),
+                    "to_us": str(last),
+                    "date_count": len(dates),
+                    "available": bool(row["available"]),
+                }
+            )
+        return envelope(request, result)
+
+    @application.get("/api/v1/series/{series_id}/bars", response_model=Envelope[list[BarResponse]])
+    async def bars(
+        request: Request,
+        series_id: str,
+        from_us: str,
+        to_us: str,
+        tf: Literal["1m", "5m", "15m"] = "1m",
+        revision_id: str | None = None,
+        config_id: str | None = None,
+        cursor: str | None = None,
+        limit: int = Query(default=2000, ge=1, le=5000),
+    ) -> dict[str, object]:
+        query_fields(
+            request, {"from_us", "to_us", "tf", "revision_id", "config_id", "cursor", "limit"}
+        )
+        require_uuid(series_id)
+        if config_id is not None:
+            raise StorageError("unsupported_config")
+        try:
+            start, end = epoch_us(from_us, "us"), epoch_us(to_us, "us", endpoint=True)
+        except ValueError:
+            raise StorageError("invalid_parameters") from None
+        effective_hash = config_hash(tf)
+        binding = {
+            "endpoint": "bars",
+            "series_id": series_id,
+            "from_us": from_us,
+            "to_us": to_us,
+            "tf": tf,
+            "config_hash": effective_hash,
+            "mask": "standalone-v1",
+            "limit": limit,
+        }
+        decoded = request.app.state.security.decode(cursor) if cursor else None
+        if decoded:
+            if decoded.get("binding") != binding or (
+                revision_id and decoded.get("revision_id") != revision_id
+            ):
+                raise StorageError("invalid_cursor")
+            revision_id = decoded["revision_id"]
+        if revision_id:
+            require_uuid(revision_id)
+        snapshot, rows = await run_query(
+            request,
+            Bars(request.app.state.store).read,
+            series_id,
+            start,
+            end,
+            {"1m": 60, "5m": 300, "15m": 900}[tf],
+            revision_id,
+        )
+        summary = dict(Counter(str(r["coverage"]) for r in rows))
+        if decoded:
+            rows = [r for r in rows if int(str(r["start_us"])) > int(decoded["last"])]
+        page = rows[:limit]
+        next_cursor = (
+            request.app.state.security.encode(
+                {
+                    "binding": binding,
+                    "revision_id": snapshot["revision_id"],
+                    "last": str(page[-1]["start_us"]),
+                }
+            )
+            if len(rows) > limit
+            else None
+        )
+        return envelope(
+            request,
+            [bar_payload(r) for r in page],
+            series_id=series_id,
+            revision_id=snapshot["revision_id"],
+            config_hash=effective_hash,
+            quality_summary=summary,
+            next_cursor=next_cursor,
+        )
+
+    @application.get("/api/v1/diagnostics", response_model=Envelope[dict[str, Any]])
+    def diagnostics(request: Request) -> dict[str, object]:
+        query_fields(request, set())
+        store = request.app.state.store
+        with store.db() as db:
+            states = dict(
+                db.execute("SELECT state,count(*) FROM import_jobs GROUP BY state").fetchall()
+            )
+        return envelope(
+            request,
+            {
+                "mode": "historical_research",
+                "schema_version": 1,
+                "jobs": states,
+                "heavy_busy": store.heavy.locked(),
+                "series_count": len(store.series()),
+                "unavailable_revisions": sum(not bool(s["available"]) for s in store.series()),
+                "disk_free_bytes": str(shutil.disk_usage(store.root).free),
+                "cache_bytes": "0",
+                "effective_limits": {
+                    "memory": store.limits.memory,
+                    "spill_bytes": str(store.limits.spill_bytes),
+                    "cap_bytes": str(store.limits.cap_bytes),
+                    "batch_rows": store.limits.batch_rows,
+                },
+                "readiness": "research_only",
+                "rights_policy": "research_only",
+            },
+        )
+
+    @application.get("/bootstrap", include_in_schema=False)
+    def bootstrap_page() -> FileResponse:
+        return FileResponse(ASSETS / "index.html")
+
+    if ASSETS.is_dir():
+        application.mount("/", StaticFiles(directory=ASSETS, html=True), name="ui")
+    return application
+
+
+app = create_app()
