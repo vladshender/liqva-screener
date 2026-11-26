@@ -28,8 +28,11 @@ def main() -> None:
     provision_chart(fixture)
     token = secrets.token_urlsafe(32)
     runner = (
-        "import sys,uvicorn; from liqva.api import create_app; "
-        "uvicorn.run(create_app(startup_token=sys.stdin.readline().strip()),host='127.0.0.1',port=8765,access_log=False,log_level='warning')"
+        "import sys,threading,uvicorn; from liqva.api import create_app; "
+        "server=uvicorn.Server(uvicorn.Config(create_app(startup_token=sys.stdin.readline().strip()),"
+        "host='127.0.0.1',port=8765,access_log=False,log_level='warning')); "
+        "threading.Thread(target=lambda: (sys.stdin.read(),setattr(server,'should_exit',True)),"
+        "daemon=True).start(); server.run()"
     )
     process = subprocess.Popen(
         [sys.executable, "-c", runner],
@@ -46,7 +49,7 @@ def main() -> None:
     )
     assert process.stdin is not None
     process.stdin.write(token + "\n")
-    process.stdin.close()
+    process.stdin.flush()
     try:
         deadline = time.monotonic() + 15
         while True:
@@ -72,9 +75,15 @@ def main() -> None:
                 env={**os.environ, "LIQVA_E2E_TOKEN": token},
             )
     finally:
-        # Uvicorn owns only this child. A forced child stop is bounded and explicit.
-        process.terminate()
-        process.wait(timeout=10)
+        # EOF reaches the real server even through the Windows venv launcher.
+        # Wait for lifespan/locks to close before removing the owned scratch directory.
+        process.stdin.close()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            process.wait(timeout=10)
+            raise RuntimeError("owned server did not stop gracefully") from None
         scratch.cleanup()
         print("PASS: owned child stopped and reaped")
 
