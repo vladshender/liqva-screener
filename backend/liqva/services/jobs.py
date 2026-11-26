@@ -115,6 +115,8 @@ class Jobs:
                 raise StorageError("not_found")
             if row[0] not in TERMINAL | {"committing"}:
                 db.execute("UPDATE import_jobs SET cancel_requested=1 WHERE id=?", (job_id,))
+                # Persist cancellation before the native worker can observe its interrupt.
+                db.commit()
                 if self.native is not None and self.active_job == job_id:
                     self.native.interrupt()
         return self.store.job(job_id)

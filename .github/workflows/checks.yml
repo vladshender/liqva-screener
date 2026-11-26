@@ -30,7 +30,8 @@ jobs:
       - name: Windows browser runtime
         if: runner.os == 'Windows'
         shell: bash
-        run: PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.cache/ms-playwright" npx --prefix frontend playwright install --with-deps chromium
+        working-directory: frontend
+        run: PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.cache/ms-playwright" npx --no-install playwright install chromium
       - name: Platform checks
         shell: bash
         run: |
