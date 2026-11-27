@@ -38,6 +38,8 @@ PR01 implementation delivery: additive `domain/v2.py` + read-only `migration.py`
 
 ##### PIV-02 — bounded historical ingestion, ZSTD та daily sync
 
+Current delivery: PIV-01 accepted після PR01+PR02 independent PASS і PR5 merge `c2bb1f8` лише у scope types/mapping/API compatibility. Direct PO launch **PR03** виконано як bounded offline crypto ingest candidate; [receipt](../07-Implementation/piv-02-pr03/README.md). Independent review PR03 pending. **PIV-02 In Progress, не Completed**; PR04 planner/headless scheduler не розпочато. V2 root окремий, legacy HTTP reader не активує нові artifacts; pins/restore — PIV-03.
+
 Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements. Reuse ZIP containment/checksum/dedup/atomic publication/cancel/key guards. Update daily registry100-file limit і one-day-only parser; new monthly streaming split, archive planner, source profiles, effective sync config і headless Task Scheduler entry. Remove blind daily-vs-monthly overlap. Ризики: staging/disk, unknown schema, corrected source.
 
 AC: representative daily + monthly (bounded sample, усі6profile identities)→same semantic daily artifacts; checked exactness; ZSTD explicit; same source repeated no-op; changed payload conflict; other dates і pins unchanged; interruption/429/offline/catch-up/cancel safe. Source integrity не сама coverage. Memory/temp high-water і throughput measured на product runtime, compare зі supplied benchmark без перенесення claims. Deliverables: source qualification cards + sync receipt, opt-in scheduler command. Tests: no huge CI; tiny synthetic month, mixed schemas, missed-run/source correction. **PR03** crypto parser/writer; **PR04** planner/headless scheduler. FX online downloader gated OD-03.

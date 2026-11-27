@@ -4,6 +4,8 @@
 
 #### Як читати
 
+Поточний launch — **PIV-02 PR03**, bounded local Crypto ingestion/ZSTD у separate explicit v2 root. PR5 merged `c2bb1f8`; PIV-01 прийнято після independent PASS обох slices саме як types/mapping/API compatibility. [PR03 receipt](07-Implementation/piv-02-pr03/README.md) уточнює profiles, operator command, publication і qualification limits. Candidate перед independent review; PIV-02 не Completed, PR04 planner/scheduler не запущений. Нижче PR02 gate збережений як історичний контекст.
+
 Поточний implementation gate: PR4/PR01 reviewed PASS і merged d275776; окремо launched PR02 додає API/client compatibility, реально використану в Data/Lab. [PR02 receipt](07-Implementation/piv-01-pr02/README.md), [current checkpoint](00-Project/CHECKPOINT.md). PR02 очікує independent code review; merge/deploy/наступні milestones не авторизовані, PIV-01 Completed не заявлено. Початковий audit/PR01 опис вище зберігає свій historical scope.
 
 | Питання | Єдине джерело |

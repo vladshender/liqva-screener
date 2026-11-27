@@ -1,0 +1,430 @@
+{
+  "baseline": "c2bb1f8b44199889d46034c29bcf2e7f12aafb82",
+  "branch": "feat/piv-02-pr03-crypto-ingest",
+  "code_sha256": {
+    "backend/liqva/crypto_ingest.py": "4995b9797ba0aa8bba130fe4a67e3d07a5ce48912f025ae471c344c4d9df674d",
+    "scripts/qualify_crypto_ingest.py": "8d9fed6154cf07a96df89e184344a56625b6e7e395c79545c32ae59f0b795f32",
+    "tests/integration/test_crypto_ingest.py": "b870be4b069547e19cfb56c18f9efd34f98252deda3c2584d78e047a12cdf233"
+  },
+  "existing_product_test_tooling_dependency_workflow_blobs_unchanged": [
+    {
+      "path": ".gitattributes",
+      "baseline_blob": "d0d6371de329ffb232ba2fb9b79732165a702be7",
+      "working_blob": "d0d6371de329ffb232ba2fb9b79732165a702be7"
+    },
+    {
+      "path": ".github/workflows/checks.yml",
+      "baseline_blob": "0fc619cddf2ab9c2700434765460d8238b6ebac9",
+      "working_blob": "0fc619cddf2ab9c2700434765460d8238b6ebac9"
+    },
+    {
+      "path": ".gitignore",
+      "baseline_blob": "af9798a0cdc9ccd308139e074e1c06fb8b2deecd",
+      "working_blob": "af9798a0cdc9ccd308139e074e1c06fb8b2deecd"
+    },
+    {
+      "path": "AGENTS.md",
+      "baseline_blob": "323e97a392a93d6aab885b25cf62fc187616c561",
+      "working_blob": "323e97a392a93d6aab885b25cf62fc187616c561"
+    },
+    {
+      "path": "backend/liqva/__init__.py",
+      "baseline_blob": "078956ea23da0cbac53181399567a2b5485d7cc2",
+      "working_blob": "078956ea23da0cbac53181399567a2b5485d7cc2"
+    },
+    {
+      "path": "backend/liqva/__main__.py",
+      "baseline_blob": "aa973e91941b725f43b370264bc9f07e738e5336",
+      "working_blob": "aa973e91941b725f43b370264bc9f07e738e5336"
+    },
+    {
+      "path": "backend/liqva/api/__init__.py",
+      "baseline_blob": "adbe483021451b879e8a0a311ce93edd5564b287",
+      "working_blob": "adbe483021451b879e8a0a311ce93edd5564b287"
+    },
+    {
+      "path": "backend/liqva/api/contracts.py",
+      "baseline_blob": "97890a5a2817ba6565bdc19a9f2a8e7d451abd1e",
+      "working_blob": "97890a5a2817ba6565bdc19a9f2a8e7d451abd1e"
+    },
+    {
+      "path": "backend/liqva/api/security.py",
+      "baseline_blob": "0910cf26e8b345aad8a4c3265f78814d2f51ec58",
+      "working_blob": "0910cf26e8b345aad8a4c3265f78814d2f51ec58"
+    },
+    {
+      "path": "backend/liqva/api/v2.py",
+      "baseline_blob": "ec5e360293f21ac12bd8c3f16511c4abf79e5018",
+      "working_blob": "ec5e360293f21ac12bd8c3f16511c4abf79e5018"
+    },
+    {
+      "path": "backend/liqva/catalogue.py",
+      "baseline_blob": "c62fee0b5751002bdeeb535296b70e79b3695cf1",
+      "working_blob": "c62fee0b5751002bdeeb535296b70e79b3695cf1"
+    },
+    {
+      "path": "backend/liqva/domain/__init__.py",
+      "baseline_blob": "e4f3a39f625887559aa71bb878f59e25996902f2",
+      "working_blob": "e4f3a39f625887559aa71bb878f59e25996902f2"
+    },
+    {
+      "path": "backend/liqva/domain/indicators.py",
+      "baseline_blob": "d12c3a5b1d441987482291e90402bd0feae687a9",
+      "working_blob": "d12c3a5b1d441987482291e90402bd0feae687a9"
+    },
+    {
+      "path": "backend/liqva/domain/v2.py",
+      "baseline_blob": "e7a1a6a9f73cb0f0be87909eefc27ce7419e400f",
+      "working_blob": "e7a1a6a9f73cb0f0be87909eefc27ce7419e400f"
+    },
+    {
+      "path": "backend/liqva/ingest/__init__.py",
+      "baseline_blob": "92a458449fea23e0ec9144d40673286c5663aba0",
+      "working_blob": "92a458449fea23e0ec9144d40673286c5663aba0"
+    },
+    {
+      "path": "backend/liqva/ingest/__main__.py",
+      "baseline_blob": "920b997c56d3b056af894fb6a814b607a991b4b1",
+      "working_blob": "920b997c56d3b056af894fb6a814b607a991b4b1"
+    },
+    {
+      "path": "backend/liqva/migration.py",
+      "baseline_blob": "13b2790bdb66b1a87376f1bc9262800678138314",
+      "working_blob": "13b2790bdb66b1a87376f1bc9262800678138314"
+    },
+    {
+      "path": "backend/liqva/services/__init__.py",
+      "baseline_blob": "a69ee20b1b87ad184b2dfa93e56ecbf4ec87dba4",
+      "working_blob": "a69ee20b1b87ad184b2dfa93e56ecbf4ec87dba4"
+    },
+    {
+      "path": "backend/liqva/services/bars.py",
+      "baseline_blob": "e9936916bd2e513c6913c0bbf77805162f5fb6f1",
+      "working_blob": "e9936916bd2e513c6913c0bbf77805162f5fb6f1"
+    },
+    {
+      "path": "backend/liqva/services/jobs.py",
+      "baseline_blob": "606434e0af4bda297a998d32b99f90f8ff42190d",
+      "working_blob": "606434e0af4bda297a998d32b99f90f8ff42190d"
+    },
+    {
+      "path": "backend/liqva/services/pairs.py",
+      "baseline_blob": "d3d35af6efdacb314b56d2c942028b31412b0d2f",
+      "working_blob": "d3d35af6efdacb314b56d2c942028b31412b0d2f"
+    },
+    {
+      "path": "backend/liqva/storage/__init__.py",
+      "baseline_blob": "62da3e0dfe0d1ede4a4bb13b07bc6a68db33622e",
+      "working_blob": "62da3e0dfe0d1ede4a4bb13b07bc6a68db33622e"
+    },
+    {
+      "path": "frontend/e2e/foundation.spec.ts",
+      "baseline_blob": "7cd3a6b0fca3f7687ff5e88c7c795fd4476f3835",
+      "working_blob": "7cd3a6b0fca3f7687ff5e88c7c795fd4476f3835"
+    },
+    {
+      "path": "frontend/e2e/lab.spec.ts",
+      "baseline_blob": "b400979831542620d79076f334253e0d143a9ced",
+      "working_blob": "b400979831542620d79076f334253e0d143a9ced"
+    },
+    {
+      "path": "frontend/index.html",
+      "baseline_blob": "740f91254ce9d7cb5d8ad77a74539660203d5dbf",
+      "working_blob": "740f91254ce9d7cb5d8ad77a74539660203d5dbf"
+    },
+    {
+      "path": "frontend/package-lock.json",
+      "baseline_blob": "9a60c7e69b97de6c35a6b7f406a5e05ece6aec65",
+      "working_blob": "9a60c7e69b97de6c35a6b7f406a5e05ece6aec65"
+    },
+    {
+      "path": "frontend/package.json",
+      "baseline_blob": "6399ab73b66349a155b39d7b9a73b9d80c1f469a",
+      "working_blob": "6399ab73b66349a155b39d7b9a73b9d80c1f469a"
+    },
+    {
+      "path": "frontend/playwright.config.ts",
+      "baseline_blob": "057ce459df348ebfe6246857c9347e9594052f74",
+      "working_blob": "057ce459df348ebfe6246857c9347e9594052f74"
+    },
+    {
+      "path": "frontend/src/api/client.test.ts",
+      "baseline_blob": "3ab6ee78facd4642e23c3416a8b34172bb90b410",
+      "working_blob": "3ab6ee78facd4642e23c3416a8b34172bb90b410"
+    },
+    {
+      "path": "frontend/src/api/client.ts",
+      "baseline_blob": "1b2a22c7f3e80cec5e7d3cb2c0e5ec8a4c00bb66",
+      "working_blob": "1b2a22c7f3e80cec5e7d3cb2c0e5ec8a4c00bb66"
+    },
+    {
+      "path": "frontend/src/api/status.test.ts",
+      "baseline_blob": "30e583b789317f230b2d4e3e8c9950138f85c05b",
+      "working_blob": "30e583b789317f230b2d4e3e8c9950138f85c05b"
+    },
+    {
+      "path": "frontend/src/api/status.ts",
+      "baseline_blob": "bd8bfd50629a33442dbd84db5bb8b1e7f6d97d55",
+      "working_blob": "bd8bfd50629a33442dbd84db5bb8b1e7f6d97d55"
+    },
+    {
+      "path": "frontend/src/api/v2.test.ts",
+      "baseline_blob": "5f829e2db0e35b7e4047216eec435755f3531666",
+      "working_blob": "5f829e2db0e35b7e4047216eec435755f3531666"
+    },
+    {
+      "path": "frontend/src/api/v2.ts",
+      "baseline_blob": "2a246d77b9af3a441264b582dd2b8aa9cf5ac1da",
+      "working_blob": "2a246d77b9af3a441264b582dd2b8aa9cf5ac1da"
+    },
+    {
+      "path": "frontend/src/features/import/Data.tsx",
+      "baseline_blob": "a2af106907a81ad35871e0e8f5a92ea44b4b7db5",
+      "working_blob": "a2af106907a81ad35871e0e8f5a92ea44b4b7db5"
+    },
+    {
+      "path": "frontend/src/features/markets/Chart.tsx",
+      "baseline_blob": "188bf6f7c2bfcf889ca03ed4c115cdfaa9dfa7ce",
+      "working_blob": "188bf6f7c2bfcf889ca03ed4c115cdfaa9dfa7ce"
+    },
+    {
+      "path": "frontend/src/features/markets/Exact.tsx",
+      "baseline_blob": "73874c74ae9cc3b9c559df32f2fefba379ce0c69",
+      "working_blob": "73874c74ae9cc3b9c559df32f2fefba379ce0c69"
+    },
+    {
+      "path": "frontend/src/features/markets/Lab.tsx",
+      "baseline_blob": "eb5e72de251a7b11c55e51d34be268d6ca020605",
+      "working_blob": "eb5e72de251a7b11c55e51d34be268d6ca020605"
+    },
+    {
+      "path": "frontend/src/features/markets/plot.ts",
+      "baseline_blob": "369d231501fc4495fe1594d01ebb8f91d14c8076",
+      "working_blob": "369d231501fc4495fe1594d01ebb8f91d14c8076"
+    },
+    {
+      "path": "frontend/src/features/markets/presentation.test.ts",
+      "baseline_blob": "c5303bface675f64feceb5e9b8f0f066e26a508d",
+      "working_blob": "c5303bface675f64feceb5e9b8f0f066e26a508d"
+    },
+    {
+      "path": "frontend/src/features/markets/presentation.ts",
+      "baseline_blob": "67d4ccbdc86fd58275e30dddeba491ef69a0e4da",
+      "working_blob": "67d4ccbdc86fd58275e30dddeba491ef69a0e4da"
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "baseline_blob": "31f1910c62373c2add30071b0e940709799927d7",
+      "working_blob": "31f1910c62373c2add30071b0e940709799927d7"
+    },
+    {
+      "path": "frontend/src/style.css",
+      "baseline_blob": "44e988871e3c751f7081f7b16fcf8cea86e6fdba",
+      "working_blob": "44e988871e3c751f7081f7b16fcf8cea86e6fdba"
+    },
+    {
+      "path": "frontend/src/vite-env.d.ts",
+      "baseline_blob": "11f02fe2a0061d6e6e1f271b21da95423b448b32",
+      "working_blob": "11f02fe2a0061d6e6e1f271b21da95423b448b32"
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "baseline_blob": "139fd41452c882f92770a3c7fb69d5d62b4ab363",
+      "working_blob": "139fd41452c882f92770a3c7fb69d5d62b4ab363"
+    },
+    {
+      "path": "frontend/vite.config.ts",
+      "baseline_blob": "34b549a7ca5a03ace0d90e99851c5ddb6011b9fe",
+      "working_blob": "34b549a7ca5a03ace0d90e99851c5ddb6011b9fe"
+    },
+    {
+      "path": "pyproject.toml",
+      "baseline_blob": "24319a883107f0f51a93ad6cf57cb137ca905e48",
+      "working_blob": "24319a883107f0f51a93ad6cf57cb137ca905e48"
+    },
+    {
+      "path": "requirements.lock",
+      "baseline_blob": "53fa5402107635a57082afff16de3bd5d04bba29",
+      "working_blob": "53fa5402107635a57082afff16de3bd5d04bba29"
+    },
+    {
+      "path": "scripts/check.py",
+      "baseline_blob": "0835169062cd0e5110f1584d1a56e09dd186d826",
+      "working_blob": "0835169062cd0e5110f1584d1a56e09dd186d826"
+    },
+    {
+      "path": "scripts/freeze_golden.py",
+      "baseline_blob": "89ce5c6872296f9618b0052f1aa78d304e106548",
+      "working_blob": "89ce5c6872296f9618b0052f1aa78d304e106548"
+    },
+    {
+      "path": "scripts/notices.py",
+      "baseline_blob": "b71e148183e77f0a8f07ea05c6dd0c0d45e64aed",
+      "working_blob": "b71e148183e77f0a8f07ea05c6dd0c0d45e64aed"
+    },
+    {
+      "path": "scripts/precision_spike.py",
+      "baseline_blob": "9a77322b392fef35983cf44247e3fc2c2579c0bd",
+      "working_blob": "9a77322b392fef35983cf44247e3fc2c2579c0bd"
+    },
+    {
+      "path": "scripts/provision_fixture.py",
+      "baseline_blob": "772672dfad9e3c2a2a0d38da5f45e391371d2daf",
+      "working_blob": "772672dfad9e3c2a2a0d38da5f45e391371d2daf"
+    },
+    {
+      "path": "scripts/qualify_parser.py",
+      "baseline_blob": "14f2e3e76e1054b9d147efa31bcf06fad510dc78",
+      "working_blob": "14f2e3e76e1054b9d147efa31bcf06fad510dc78"
+    },
+    {
+      "path": "scripts/repository_hygiene.py",
+      "baseline_blob": "da112553214d47c8482e83ba536d04003584ca7c",
+      "working_blob": "da112553214d47c8482e83ba536d04003584ca7c"
+    },
+    {
+      "path": "scripts/smoke.py",
+      "baseline_blob": "80498234578d28da9414eb9f9ae47a617da6381a",
+      "working_blob": "80498234578d28da9414eb9f9ae47a617da6381a"
+    },
+    {
+      "path": "tests/golden/v1/expected_bars.json",
+      "baseline_blob": "380302dfd2e4020d50de21354302680cb36b8016",
+      "working_blob": "380302dfd2e4020d50de21354302680cb36b8016"
+    },
+    {
+      "path": "tests/golden/v1/expected_clusters.json",
+      "baseline_blob": "8171dfc76dda1520eca9a8527a85c257b900b50e",
+      "working_blob": "8171dfc76dda1520eca9a8527a85c257b900b50e"
+    },
+    {
+      "path": "tests/golden/v1/expected_e1.json",
+      "baseline_blob": "800e4dd7a28138742f277d3096a75f9896af9dad",
+      "working_blob": "800e4dd7a28138742f277d3096a75f9896af9dad"
+    },
+    {
+      "path": "tests/golden/v1/expected_quality.json",
+      "baseline_blob": "b007834d37634e98dab2fb789911e41ef9eb088f",
+      "working_blob": "b007834d37634e98dab2fb789911e41ef9eb088f"
+    },
+    {
+      "path": "tests/golden/v1/instrument_metadata.json",
+      "baseline_blob": "271776ba4e20c36cc5ddce754d6678443576d1b7",
+      "working_blob": "271776ba4e20c36cc5ddce754d6678443576d1b7"
+    },
+    {
+      "path": "tests/golden/v1/manifest.json",
+      "baseline_blob": "73ac089bb98b1565f539161176f31a239c5d305d",
+      "working_blob": "73ac089bb98b1565f539161176f31a239c5d305d"
+    },
+    {
+      "path": "tests/golden/v1/source_perp_agg.csv",
+      "baseline_blob": "4f05fea9257e819f2a36836d09d3ee92cde7afce",
+      "working_blob": "4f05fea9257e819f2a36836d09d3ee92cde7afce"
+    },
+    {
+      "path": "tests/golden/v1/source_perp_raw.csv",
+      "baseline_blob": "60548b384e5399cc3e036dbe6f949788491fcdc6",
+      "working_blob": "60548b384e5399cc3e036dbe6f949788491fcdc6"
+    },
+    {
+      "path": "tests/golden/v1/source_spot_raw.csv",
+      "baseline_blob": "eaf7af49957f3f754347f7d90a8b739534cdeb1d",
+      "working_blob": "eaf7af49957f3f754347f7d90a8b739534cdeb1d"
+    },
+    {
+      "path": "tests/integration/test_api.py",
+      "baseline_blob": "255eaea1b4eb3d4b84dfeb3dc68146b494f2d5a8",
+      "working_blob": "255eaea1b4eb3d4b84dfeb3dc68146b494f2d5a8"
+    },
+    {
+      "path": "tests/integration/test_api_lifecycle.py",
+      "baseline_blob": "cc0a89cabf4bec90170da344a53fcc620cbd12f6",
+      "working_blob": "cc0a89cabf4bec90170da344a53fcc620cbd12f6"
+    },
+    {
+      "path": "tests/integration/test_api_v2.py",
+      "baseline_blob": "d465bca35b5de8587eb634fbd251c020223d026a",
+      "working_blob": "d465bca35b5de8587eb634fbd251c020223d026a"
+    },
+    {
+      "path": "tests/integration/test_bars.py",
+      "baseline_blob": "36dfba0d2a43e51b94339eff46a569fb62425be8",
+      "working_blob": "36dfba0d2a43e51b94339eff46a569fb62425be8"
+    },
+    {
+      "path": "tests/integration/test_foundation.py",
+      "baseline_blob": "ea72110df77de3ed64f7282b868cfa0be6729aa7",
+      "working_blob": "ea72110df77de3ed64f7282b868cfa0be6729aa7"
+    },
+    {
+      "path": "tests/integration/test_ingest.py",
+      "baseline_blob": "3452f7972ae234799d8c169b84032d6da95e13b6",
+      "working_blob": "3452f7972ae234799d8c169b84032d6da95e13b6"
+    },
+    {
+      "path": "tests/integration/test_m1_remediation.py",
+      "baseline_blob": "8700839d3d3f9f41b26ab75bc584a681396dd557",
+      "working_blob": "8700839d3d3f9f41b26ab75bc584a681396dd557"
+    },
+    {
+      "path": "tests/integration/test_migration.py",
+      "baseline_blob": "44f65ecfc5bacaef37c279115be3879755a19c14",
+      "working_blob": "44f65ecfc5bacaef37c279115be3879755a19c14"
+    },
+    {
+      "path": "tests/integration/test_pairs.py",
+      "baseline_blob": "281c88e980430ee4087cc89f3fbdc8dc9e657603",
+      "working_blob": "281c88e980430ee4087cc89f3fbdc8dc9e657603"
+    },
+    {
+      "path": "tests/integration/test_storage.py",
+      "baseline_blob": "928566e1335ef36751178d954c4c46827084dff9",
+      "working_blob": "928566e1335ef36751178d954c4c46827084dff9"
+    },
+    {
+      "path": "tests/unit/test_domain.py",
+      "baseline_blob": "581f14de04d1ce9781af3e7c0fe44860e85d34a5",
+      "working_blob": "581f14de04d1ce9781af3e7c0fe44860e85d34a5"
+    },
+    {
+      "path": "tests/unit/test_v2_domain.py",
+      "baseline_blob": "1022124cc842b6b7a6353b1e42766455cc1e299f",
+      "working_blob": "1022124cc842b6b7a6353b1e42766455cc1e299f"
+    }
+  ],
+  "unchanged_count": 77,
+  "store_boundary": {
+    "user_store_opened": false,
+    "user_store_migrated": false,
+    "evidence": "No runtime root discovery; all own roots under temp/workspace tmp. Explicit nonempty-v1 sentinel root rejects before SQLite open with all bytes/names identical. Existing Store/API/services unchanged.",
+    "qualification": "Root-refusal/no-activation, not a real user backup/restore test; no user DB read for hash verification."
+  },
+  "focused": {
+    "initial_final_suite": "57 passed in 18.00s",
+    "stronger_cross_process_lock_command": ".venv/Scripts/python -m pytest tests/integration/test_crypto_ingest.py::test_cross_process_writer_lock -q",
+    "stronger_cross_process_lock_result": "exit0, 1 passed in 0.61s",
+    "full_runner": ".venv/Scripts/python -B scripts/check.py --receipt tmp/piv-02-pr03-20261127/checks-final.json",
+    "full_result": "exit0/PASS,194pytest/2SKIP,41Vitest,8Playwright,build/pip/Ruff/format/mypy; owned child stopped and reaped"
+  },
+  "actual_documented_operator_command": {
+    "output_root": "tmp/operator-crypto-v2",
+    "source": "measure-2000-reviewed/inbox/synthetic.zip",
+    "verify_exit_code": 0,
+    "verified_partitions": 2,
+    "verified_revision": "af9174e9-e060-419c-9b20-d2590c9d384c"
+  },
+  "historical_receipts": "unchanged; all new evidence in piv-02-pr03",
+  "independent_review": "pending; this is implementation self-review, not independent PASS",
+  "implementation_commit": "10f4ec5",
+  "standard_post_staging_hygiene": {
+    "command": ".venv/Scripts/python -B scripts/repository_hygiene.py --check",
+    "exit_code": 0,
+    "pass": true,
+    "tracked_files": 375,
+    "portable_links_checked": 302,
+    "ignore_probes": 16,
+    "violations": 0,
+    "working_tree_before_implementation_commit": "only reviewed 17 PR03 paths staged; no unstaged diff"
+  }
+}

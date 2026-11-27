@@ -1,0 +1,96 @@
+[
+  {
+    "rows": 2000,
+    "elapsed_s": 0.29813300000387244,
+    "rows_per_s": 6708.4153715758475,
+    "repeat_noop_s": 0.23183379999682074,
+    "rss_sampled_high_water_bytes": 56336384,
+    "stage_sampled_high_water_bytes": 687273,
+    "root_sampled_high_water_bytes": 773643,
+    "samples": 10,
+    "method": "fresh process; 20ms sampler during ingest only; sampled values are not guaranteed peaks",
+    "cache": "OS cache uncontrolled; first product import into a fresh v2 root, not cold-cache proof",
+    "limits": {
+      "memory": "768MiB",
+      "spill_bytes": 4294967296,
+      "cap_bytes": 21474836480,
+      "free_floor": 2147483648,
+      "batch_rows": 1000
+    },
+    "source": {
+      "sha256": "3e868752eed1039665ac414c784a7bda54e87a242d373046c6d20d57aaa1de64",
+      "bytes": 132267,
+      "kind": "synthetic-only"
+    },
+    "runtime": {
+      "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+      "duckdb": "1.4.5",
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "head": "c2bb1f8b44199889d46034c29bcf2e7f12aafb82",
+    "code_sha256": {
+      "backend/liqva/crypto_ingest.py": "4995b9797ba0aa8bba130fe4a67e3d07a5ce48912f025ae471c344c4d9df674d",
+      "scripts/qualify_crypto_ingest.py": "8d9fed6154cf07a96df89e184344a56625b6e7e395c79545c32ae59f0b795f32",
+      "tests/integration/test_crypto_ingest.py": "f6ea10f5059090b2efcb31900064e27993044e47ef053493e543cd29f04c7538"
+    },
+    "result": {
+      "job_id": "42703742-2288-4c05-9680-3efb437d5075",
+      "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+      "revision_id": "2da413ea-2a00-4127-9962-0be3402b64ff",
+      "noop": false
+    },
+    "partition_rows": {
+      "2025-01-01": "1000",
+      "2025-01-02": "1000"
+    },
+    "limitations": "No full-history, real-source, planner, scheduler, engine or capacity qualification",
+    "test_file_note": "After measurements/full runner only the OS-lock test was strengthened with an actual second interpreter; focused test passed; final CI tests final source tree."
+  },
+  {
+    "rows": 8000,
+    "elapsed_s": 0.781676000005973,
+    "rows_per_s": 10234.419375724558,
+    "repeat_noop_s": 0.6345031000018935,
+    "rss_sampled_high_water_bytes": 65994752,
+    "stage_sampled_high_water_bytes": 2707750,
+    "root_sampled_high_water_bytes": 2794120,
+    "samples": 19,
+    "method": "fresh process; 20ms sampler during ingest only; sampled values are not guaranteed peaks",
+    "cache": "OS cache uncontrolled; first product import into a fresh v2 root, not cold-cache proof",
+    "limits": {
+      "memory": "768MiB",
+      "spill_bytes": 4294967296,
+      "cap_bytes": 21474836480,
+      "free_floor": 2147483648,
+      "batch_rows": 1000
+    },
+    "source": {
+      "sha256": "bb7b50986ba0510fb31e9f3ac0a011e4b7bfe060ea2370cf71d89aa578e07f40",
+      "bytes": 543600,
+      "kind": "synthetic-only"
+    },
+    "runtime": {
+      "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+      "duckdb": "1.4.5",
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "head": "c2bb1f8b44199889d46034c29bcf2e7f12aafb82",
+    "code_sha256": {
+      "backend/liqva/crypto_ingest.py": "4995b9797ba0aa8bba130fe4a67e3d07a5ce48912f025ae471c344c4d9df674d",
+      "scripts/qualify_crypto_ingest.py": "8d9fed6154cf07a96df89e184344a56625b6e7e395c79545c32ae59f0b795f32",
+      "tests/integration/test_crypto_ingest.py": "f6ea10f5059090b2efcb31900064e27993044e47ef053493e543cd29f04c7538"
+    },
+    "result": {
+      "job_id": "2ba1bfd8-89ad-4b5f-beae-da6f11e4f8a7",
+      "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+      "revision_id": "9b0c7caa-73ee-40a6-8f25-ef24ba096106",
+      "noop": false
+    },
+    "partition_rows": {
+      "2025-01-01": "4000",
+      "2025-01-02": "4000"
+    },
+    "limitations": "No full-history, real-source, planner, scheduler, engine or capacity qualification",
+    "test_file_note": "After measurements/full runner only the OS-lock test was strengthened with an actual second interpreter; focused test passed; final CI tests final source tree."
+  }
+]

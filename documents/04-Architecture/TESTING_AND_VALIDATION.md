@@ -25,6 +25,10 @@ FX exit fixtures мають незалежно задані decision/arrival/cut
 
 CI: existing Windows full + Linux portable tiny offline fixtures зберегти. New dependencies pinned/locked/licence notices і tested wheel matrix. Не робити CI залежним від external historical archives або research sibling. Real samples/benchmark — окрема controlled qualification із hashes і legal/channel scope. Не переносити golden expected з нового engine output без незалежного oracle. Зелений CI не є доказом trading utility або повноти historical data.
 
+#### PR03 qualification evidence
+
+PR03 actual synthetic qualification: [receipt](../07-Implementation/piv-02-pr03/README.md), `tests/integration/test_crypto_ingest.py`. Independent literal IDs/time/Decimal conservation oracle, all6identity daily/monthly/order/batch equivalence; physical DECIMAL/int64/ZSTD read-back; no-op/overlap/conflict/otherdates/oldrevisions; failure/cancel checkpoints і actual child exit before/after rename/insideSQLitetransaction; CRC/line/row/path/disk/root-refusal та corrupt artifact/no-fallback checks. Source checksum перевірений проти supplied operator value, completeness не inferred. These tests не є real-source, real-month volume, full-history capacity, research pins/restore або scheduler qualification. Required Windows full/Linux portable CI зберігаються без зміни workflow.
+
 #### Statistical protocol для кожного research family
 
 До перегляду outcome зафіксувати hypothesis/version, universe, періоди, event definition/availability, eligible mask, target horizons, primary statistic, контрольну вибірку, costs та split policy. Зберігати всі ручні parameter trials, а не лише переможця. Fixed BTC/ETH/SOL universe має explicit survivorship/selection caveat; не узагальнювати на всі Crypto.

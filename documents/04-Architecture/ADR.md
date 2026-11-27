@@ -14,6 +14,8 @@
 
 **Accepted target, qualification details pending.** R3 sample ZSTD521.97 MB vs ZIP828.53 MB/Snappy1386.30 MB, CSV/JSON primary receipts перевірені. Python+DuckDB+Parquet збережено, ZSTD explicit new writer profile. Codec level, exact schema, month splitting/compaction і full-history throughput вимірюються PIV-02 на product-supported runtime; daily1.5.6 benchmark не зараховано product1.4.5. One shared heavy slot і same-volume atomic publication лишаються. Full history download і будь-яке автоматичне видалення originals не авторизовані.
 
+PR03 implementation evidence для ADR-P03: [receipt](../07-Implementation/piv-02-pr03/README.md). Qualified synthetic writer profile ZSTD3/row group122880, exact v2 schema, daily split та atomic set publication на product DuckDB1.4.5 без dependency changes. R3 raw samples/monthly production volume/full-history throughput лишаються pending; durable research pins/restore не входять у PR03.
+
 #### ADR-P04 — backtesting hybrid boundary, engine choice deferred
 
 **Accepted architecture; engine dependency Pending evidence.** Порівняно NautilusTrader, LEAN, vectorbt, Backtesting.py, HftBacktest, Freqtrade і власний мінімальний engine — [research comparison](../08-Pivot-20261127/RESEARCH.md). Nautilus1.231.0 — preferred experimental adapter candidate: Windows wheel реально встановлено, FX/cross-market/repeat tiny cases працюють. Funding native probe не зійшовся з oracle; liquidation API з latest2.x відсутній у installed1.x signature. Не приймати latest docs як evidence цього wheel.
