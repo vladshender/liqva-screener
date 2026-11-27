@@ -2,7 +2,7 @@
   "code_hashes": {
     "domain-v1.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
     "domain-v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
-    "migration.py": "1b6f27d1ad8e3cb32cfd74b669544e98feea2b80cf898a949b824e4fdd1f786b",
+    "migration.py": "576493f6f4601aeec35f2721d73f1deefaa0f30da5d6334f215c0418ea6313a3",
     "storage-v1.py": "54fed2052eb7ebe0f2686723a504e7842133df6327db664844f2c2626dd1cd92"
   },
   "conflicts": [],

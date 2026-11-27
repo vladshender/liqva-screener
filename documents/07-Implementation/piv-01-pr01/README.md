@@ -33,11 +33,13 @@ Rollback тут означає **відсутність activation**: source v1 
 
 | Команда / перевірка | Результат | Evidence |
 |---|---|---|
-| `.venv/Scripts/python -m pytest -q tests/unit/test_v2_domain.py tests/integration/test_migration.py tests/unit/test_domain.py tests/integration/test_bars.py` | **80 PASS**:62newcases +18legacy domain/bar cases | Source tests, full receipt нижче |
-| `.venv/Scripts/python -B scripts/check.py --receipt tmp/piv-01-pr01-20261127/checks.json` | **PASS**: pip check, Ruff check/format, strict mypy17modules,131pytest,20Vitest, build,7actual-loopback Playwright; owned child stopped/reaped | [Actual commands/stdout/stderr](checks.json) |
-| CLI вище з initial acceptance-output root | **exit0 / PASS**,7events mapped; identical repeat; pinned revision7c986772… з active6b6331c6… не змішуються | [Mapping report](dry-run.json) |
+| `.venv/Scripts/python -m pytest -q tests/unit/test_v2_domain.py tests/integration/test_migration.py tests/unit/test_domain.py tests/integration/test_bars.py` | **81 PASS /2 SKIP**:65newcases +18legacy domain/bar cases;2physical symlink cases skipped через Windows privilege | Source tests, full receipt нижче |
+| `.venv/Scripts/python -B scripts/check.py --receipt tmp/piv-01-pr01-20261127/checks-final.json` | **PASS**: pip check, Ruff check/format, strict mypy17modules,132pytest PASS /2SKIP,20Vitest, build,7actual-loopback Playwright; owned child stopped/reaped | [Actual commands/stdout/stderr](checks.json) |
+| CLI вище з acceptance-output-final root | **exit0 / PASS**,7events mapped; identical repeat; pinned revision7c986772… з active6b6331c6… не змішуються | [Mapping report](dry-run.json) |
 | Before/after SHA256 source/inbox | **16/16 byte-identical**; control DB, artifacts, source ZIP/qualification/originals unchanged; golden first-minute volume0.70000000/delta0.30000000; source IDs unchanged | [Integrity + runtime/input/code evidence](dry-run-integrity.json) |
 | Self-review | Only additive v2/migration code and new tests; v1 golden sources/modules/API/frontend/dependencies/workflows unchanged. Scope/precision/capability/lock/containment/error handling reviewed; no future module skeletons | [Exact source/input/lock hashes](source-identification.json) |
+
+Self-review red→green: UTF-8 manifest byte gate тепер використовує SQLite length(BLOB), control.sqlite3/writer.lock проходять contained-path resolve. Повторний full runner обґрунтований цією code correction; initial receipt/source state лишається у першому commit і ignored tmp. Windows2SKIP — лише physical symlink creation, яку OS не дозволила для fixture; actual symlink cases перевіряє Linux CI, їх не оголошено Windows PASS.
 
 Full runner має один inherited Starlette TestClient deprecation warning (httpx/httpx2); dependencies не змінювалися. Немає engine install, live/network market calls, history download, benchmarks/scheduler, user DB access або data migration. Unit/migration fixtures synthetic/offline; тести не доводять market fidelity, масштаб, реальні source rights чи trading utility. Standard hygiene/final staged diff та CI з exact delivered SHA фіксуються в PR; historical receipts не перегенеровуються.
 

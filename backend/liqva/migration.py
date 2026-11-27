@@ -181,7 +181,7 @@ def legacy_snapshot(
     identifier(series_id)
     if revision_id is not None:
         identifier(revision_id)
-    with (root / "writer.lock").open("rb") as lock:
+    with artifact(root, "writer.lock").open("rb") as lock:
         try:
             if sys.platform == "win32":
                 import msvcrt
@@ -193,7 +193,7 @@ def legacy_snapshot(
         except OSError:
             raise ValueError("legacy_writer_busy") from None
         # Closing the handle releases the OS lock only after all reads/native handles close.
-        database = root / "control.sqlite3"
+        database = artifact(root, "control.sqlite3")
         if any((root / ("control.sqlite3" + s)).exists() for s in ("-wal", "-shm", "-journal")):
             raise ValueError("legacy_root_not_quiescent")
         if not database.is_file() or database.stat().st_size > MAX_BYTES:
@@ -227,7 +227,7 @@ def legacy_snapshot(
                 raise ValueError("legacy_identity_mismatch")
             selected = revision_id if revision_id is not None else row[1]
             item = db.execute(
-                "SELECT length(manifest_json),available FROM dataset_revisions "
+                "SELECT length(CAST(manifest_json AS BLOB)),available FROM dataset_revisions "
                 "WHERE series_id=? AND id=?",
                 (series_id, selected),
             ).fetchone()

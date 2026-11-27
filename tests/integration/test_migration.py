@@ -282,3 +282,42 @@ def test_fractional_source_id_schema_cannot_be_truncated_to_integer(tmp_path: Pa
     assert report["validation"] == "fail"
     assert report["unsupported"] == ["unsupported_legacy_trade_schema"]
     assert not report["mappings"] and hashes(root) == before
+
+
+def test_manifest_limit_counts_utf8_bytes_before_loading_json(tmp_path: Path) -> None:
+    root, series, snapshot, _ = fixture(tmp_path)
+    snapshot["synthetic_padding"] = "\u0436" * 600000
+    text = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
+    assert len(text) < 1024**2 < len(text.encode("utf-8"))
+    db = sqlite3.connect(root / "control.sqlite3")
+    try:
+        db.execute(
+            "UPDATE dataset_revisions SET manifest_json=?,manifest_hash=?",
+            (text, hashlib.sha256(text.encode("utf-8")).hexdigest()),
+        )
+        db.commit()
+    finally:
+        db.close()
+    before = hashes(root)
+    report = dry_run(root, series)
+    assert report["validation"] == "fail"
+    assert report["unsupported"] == ["legacy_revision_unavailable_or_large"]
+    assert hashes(root) == before
+
+
+@pytest.mark.parametrize("name", ["control.sqlite3", "writer.lock"])
+def test_control_file_symlink_cannot_escape_source_root(tmp_path: Path, name: str) -> None:
+    root, series, _, _ = fixture(tmp_path)
+    path = root / name
+    outside = tmp_path / ("outside-" + name)
+    path.rename(outside)
+    try:
+        path.symlink_to(outside)
+    except OSError:
+        pytest.skip("OS does not grant symlink creation for this isolated fixture")
+    before = hashes(root)
+    outside_hash = file_hash(outside)
+    report = dry_run(root, series)
+    assert report["validation"] == "fail"
+    assert report["unsupported"] == ["legacy_artifact_unavailable"]
+    assert hashes(root) == before and file_hash(outside) == outside_hash

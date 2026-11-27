@@ -4,7 +4,7 @@
   "code": {
     "domain-v1.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
     "domain-v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
-    "migration.py": "1b6f27d1ad8e3cb32cfd74b669544e98feea2b80cf898a949b824e4fdd1f786b",
+    "migration.py": "576493f6f4601aeec35f2721d73f1deefaa0f30da5d6334f215c0418ea6313a3",
     "storage-v1.py": "54fed2052eb7ebe0f2686723a504e7842133df6327db664844f2c2626dd1cd92"
   },
   "input_golden_manifest_sha256": "835b906e1f52361b4c4e7fd851b308145be334872724fc5421059365055ef45d",
@@ -25,7 +25,7 @@
     "--revision-id",
     "7c986772-4fbb-4f14-8e77-4c096453735b",
     "--output-root",
-    "D:\\projects\\liqva screener\\app\\tmp\\piv-01-pr01-20261127\\acceptance-output"
+    "D:\\projects\\liqva screener\\app\\tmp\\piv-01-pr01-20261127\\acceptance-output-final"
   ],
   "exit": 0,
   "mapped_events": 7,
@@ -78,5 +78,6 @@
     "volume_base": "0.70000000",
     "delta_base": "0.30000000"
   },
-  "requirements_lock_sha256": "7d1af3744e5377c0c3a6470d65aea4300d60148426666dd658a6e4325018afb2"
+  "requirements_lock_sha256": "7d1af3744e5377c0c3a6470d65aea4300d60148426666dd658a6e4325018afb2",
+  "source_unchanged_from_first_accepted_fixture": true
 }
