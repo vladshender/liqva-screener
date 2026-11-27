@@ -8,6 +8,8 @@
 
 Не розширювати literal symbol/fields у v1 так, щоб старий client мовчки приписував BTC одиниці ETH/FX. PIV-01 вводить additive `/api/v2` instrument-aware catalog/data endpoints; старий v1 лишається adapter лише для legacy BTC snapshots до explicit deprecation. Старі revision/cursor contracts не переінтерпретовуються. Після переведення frontend на v2 видалення v1 — окремий reviewed migration, не Big Bang.
 
+PIV-01 PR01 реалізує лише Python types/contracts/read-only mapping/dry-run; жодного нового HTTP endpoint/DTO/client behavior. Additive API/client compatibility нижче — окремий PR02, не результат PR01. Чинний `/api/v1` лишається BTC-only.
+
 #### Target endpoint families
 
 | Milestone | Routes / purpose | Основні rules |

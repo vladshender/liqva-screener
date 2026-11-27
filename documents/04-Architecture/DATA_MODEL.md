@@ -1,6 +1,18 @@
 #### Liqva — data architecture, quality та lineage v2
 
-27.11.2026 · Accepted target. Schema v1 та data root не змінено. Жодного destructive migration або reinterpretation старих facts.
+27.11.2026 · Accepted target; PIV-01 PR01 додає робочі Python v2 types та read-only v1 mapping/dry-run. Schema v1 та data root не змінено. Жодного destructive migration або reinterpretation старих facts.
+
+#### Реалізація PIV-01 PR01
+
+`backend/liqva/domain/v2.py`: Instrument/SeriesIdentity та versioned canonical JSON→SHA256 namespaces i2/s2/e2/q2; source event ID не переноситься між instrument/market/feed identities. Серіалізація чисел профілю/часу/ordinal — exact strings. Registry першого slice обмежений BTC/ETH/SOL Spot/USD-M і сімома FX majors; це type catalog, не real-data qualification. Versioned numeric profiles містять precision, price/qty/derived scales; finite positive values, overflow/inexact casts відхиляються. Execution і integer-scaled FXQuote мають різні capabilities; quote не дає executed qty/side/Delta.
+
+Timestamp профілі явно розділяють Spot source-date ms→us boundary2025, незалежний Perp ms, synthetic epoch ms/us та BI5 UTC hour/day offset ms із source_day/origin. Canonical range1970–2100 end-exclusive; 2100 допустимий лише range end, engine ns checked. Це conversion/types для tiny fixtures, не BI5 decoder або новий ingest.
+
+`backend/liqva/migration.py`: `legacy_snapshot` бере existing Store OS writer lock, відкриває SQLite mode=ro/immutable лише для quiescent checkpointed root без WAL/SHM/journal і перевіряє manifest/artifact hashes/schema/containment. Explicit pinned revision, source UUIDs та active pointer не змінюються; unknown versions/identity extras/physical Parquet types відхиляються, fractional IDs не truncates. `legacy_identity` зіставляє лише відомий implicit BTC v1 namespace; compatibility exclusion scoped на exact mapped BTC USD-M raw/agg legacy identities та їх versions. Нові ETH/SOL/Spot або profile/spec/normalizer versions її не успадковують. Чинні v1 services лишаються BTC-only; v2 events у них не підставляються.
+
+Bounded dry-run: ≤10000 records, ≤31 partitions, ≤4 files/partition, SQLite≤64MiB, selected artifact bytes≤64MiB, manifest≤1MiB, DuckDB128MiB/one thread/no spill. Row-count preflight перед сортуванням. Reader native handles закриваються до release OS lock. Вихід — лише mapping report у новому explicit output root поза source; жодного v2 dataset artifact, activation, copy або SQLite publication. Invalid/partial report — fail, не migrated dataset. `source_unchanged=null` означає, що повна перевірка не завершилась; це не PASS або твердження про mutation. Не видаляти WAL/SHM для обходу відмови.
+
+[PR01 receipt, CLI та rollback evidence](../07-Implementation/piv-01-pr01/README.md). V1 DTO/routes/UI unchanged; API/client v2 compatibility — окремий PR02. Durable v2 storage/pins/restore лишаються наступними milestones.
 
 #### Identity та schemas
 
