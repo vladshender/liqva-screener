@@ -69,6 +69,8 @@ R3 Crypto benchmark (external sample: Python3.12.10/DuckDB1.5.6,60,977,664rows) 
 
 Self-review exact diff: product change additive one module, isolated tests та offline measurement script; existing source/services/storage/API/client/locks/dependencies/workflow blobs unchanged. No real user-store open/hash/migration; sentinel non-v2 root refusal test зберіг усі bytes і filenames без SQLite open. Existing full runner працює лише з own isolated synthetic roots. This is root-refusal/no-activation evidence, не backup/restore qualification користувацьких даних.
 
+Implementation commit `10f4ec5` містить tested product tree. Protected baseline77files byte-equivalent за Git blobs; source fingerprints відповідають checked-in files. Standard post-staging repository hygiene exit0/PASS375tracked/302portable links/16ignore probes, violations0; cached/worktree whitespace checks exit0, no unstaged changes before commit. Current documentation identification commit залишає product/tests unchanged. Exact delivered head, PR URL та final Windows/Linux CI artifacts/results фіксуються у PR delivery; до їх завершення remote PASS не заявлено.
+
 Initial focused failures: unsupported prepared parameter у DuckDB CREATE VIEW → relation API; empty fixture generator додавав extra blank line → fixture corrected, parser не послаблено. Final source/output/time/profile/bounds/conflict/CRC/cancel/crash/legacy regressions — у actual checks. Standard Git hygiene та exact delivered SHA/remote CI записуються у delivery; pending checks не позначаються PASS. Historical receipts не змінено.
 
 **STOP для independent code review PR03 після required Windows full + Linux portable CI.** Без merge, deployment, scheduler, full-history backfill або наступних features; PIV-02 не Completed.

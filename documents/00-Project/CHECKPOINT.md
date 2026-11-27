@@ -8,6 +8,8 @@ Additive `liqva.crypto_ingest`:6instrument/market agg identities, explicit daily
 
 [PR03 receipt](../07-Implementation/piv-02-pr03/README.md) містить actual commands, exact code/input/runtime identification, independent integer/Decimal facts, crash/cancel/no-mutation evidence, resource measurements і delivery CI. Initial development failures (DuckDB CREATE VIEW prepared parameter; empty fixture extra blank line) виправлені. Initial per-row-insert experiment interrupted; streaming typed CSV bulk load прийнято до final qualification. Sampled RSS/temp не гарантовані peaks; не extrapolate full-history.
 
+Implementation commit `10f4ec5`:57focusedPASS; full runner exit0/PASS194pytest/2SKIP,41Vitest,build,pip/Ruff/format/mypy19modules,8Playwright, child stopped/reaped. Stronger actual second-interpreter OS-lock test після full runner1PASS, product unchanged. Standard post-staging hygiene exit0/PASS375files/302links/16ignoreprobes;77existing product/test/tooling/dependency/workflow/config blobs unchanged. Measurements2000/8000rows:0.298133/0.781676s, sampledRSS56,336,384/65,994,752B, sampledstage687,273/2,707,750B. Наступний docs delivery commit не змінює tested product tree; exact delivered head і final required CI results фіксуються у PR delivery, pending CI не є PASS.
+
 STOP для independent code review PR03 після PR/required CI. PIV-02 In Progress, PR04 planner/headless scheduler pending separate launch. Merge/deploy/download/backfill/наступні features не авторизовані. Нижче — незмінена історія попередніх checkpoints.
 
 #### PIV-01 PR02 — API/client compatibility candidate · 27.11.2026

@@ -415,5 +415,16 @@
     "verified_revision": "af9174e9-e060-419c-9b20-d2590c9d384c"
   },
   "historical_receipts": "unchanged; all new evidence in piv-02-pr03",
-  "independent_review": "pending; this is implementation self-review, not independent PASS"
+  "independent_review": "pending; this is implementation self-review, not independent PASS",
+  "implementation_commit": "10f4ec5",
+  "standard_post_staging_hygiene": {
+    "command": ".venv/Scripts/python -B scripts/repository_hygiene.py --check",
+    "exit_code": 0,
+    "pass": true,
+    "tracked_files": 375,
+    "portable_links_checked": 302,
+    "ignore_probes": 16,
+    "violations": 0,
+    "working_tree_before_implementation_commit": "only reviewed 17 PR03 paths staged; no unstaged diff"
+  }
 }
