@@ -2,6 +2,8 @@
 
 #### Поточний PIV-02 PR03 candidate
 
+**NEEDS FIX до focused independent re-review F-01.** Independent `SIGINT_FOLLOWUP.md` supersedes original PR03 PASS/merge recommendation на `d910049`. Direct PO focused remediation: production SIGINT handler лише sticky request assignment; native interruption — dispatcher поза handler під existing lifetime lock, без RLock/native reentry. [Focused receipt/results/limits](../07-Implementation/piv-02-pr03/README.md#sigint-f-01-focused-remediation). Self-tests/CI не закривають independent finding. Merge/deploy/PR04 не виконуються.
+
 PR5 merged `c2bb1f8`, independent PR02 PASS на `67e995f`; PIV-01 accepted у межах types/mapping/API compatibility. Direct PO launch PR03 отримано; branch `feat/piv-02-pr03-crypto-ingest`. Реалізовано bounded local aggTrades ingest для BTC/ETH/SOL × Spot/USD-M, daily/monthly streaming, exact v2 Parquet ZSTD та atomic affected-day publication у separate explicit root. CLI ingest/verify; legacy HTTP/user Store не активує v2. [PR03 receipt](../07-Implementation/piv-02-pr03/README.md) містить actual checks/resource measurements та qualification boundaries.
 
 PR03 — implementation candidate перед independent review. **PIV-02 In Progress**, PR04 planner/headless scheduler pending. Real-source six-history coverage, monthly production volume/capacity, durable research pins/GC/backup/restore, engine/FX/Journal не qualified цим PR. Merge/deploy/full-history та наступні slices не виконуються. Нижче — історія попередніх gates.

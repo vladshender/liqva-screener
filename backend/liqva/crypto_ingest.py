@@ -20,8 +20,9 @@ import signal
 import sqlite3
 import stat
 import sys
-from threading import Event, Lock
+from threading import Event, Lock, Thread
 import time
+from types import FrameType
 from typing import Any, BinaryIO
 from uuid import uuid4
 import zipfile
@@ -85,9 +86,14 @@ class Control:
     """Cancellation interrupts native work; owner closes native before releasing OS lock."""
 
     def __init__(self) -> None:
+        self._signal_requested = False
         self.cancelled = Event()
         self.lock = Lock()
         self.native: duckdb.DuckDBPyConnection | None = None
+
+    def request_cancel(self, _signum: int, _frame: FrameType | None) -> None:
+        # Python SIGINT context: only a sticky assignment. Event.set() also takes a lock.
+        self._signal_requested = True
 
     def cancel(self) -> None:
         with self.lock:
@@ -95,9 +101,37 @@ class Control:
             if self.native is not None:
                 self.native.interrupt()
 
+    def is_cancelled(self) -> bool:
+        return self._signal_requested or self.cancelled.is_set()
+
     def check(self) -> None:
-        if self.cancelled.is_set():
+        if self.is_cancelled():
             raise ValueError("ingest_cancelled")
+
+
+@contextmanager
+def sigint_cancellation(control: Control) -> Iterator[None]:
+    """Dispatch native interruption outside the handler, under the connection lifetime lock."""
+    stop = Event()
+
+    def dispatch() -> None:
+        while not stop.wait(0.02):
+            if control._signal_requested:
+                # Repeat until shutdown: an interrupt delivered between queries can be idle.
+                control.cancel()
+
+    dispatcher = Thread(target=dispatch, name="crypto-sigint")
+    previous = signal.signal(signal.SIGINT, control.request_cancel)
+    try:
+        dispatcher.start()
+        yield
+    finally:
+        try:
+            stop.set()
+            if dispatcher.ident is not None:
+                dispatcher.join()
+        finally:
+            signal.signal(signal.SIGINT, previous)
 
 
 def day_us(day: date) -> int:
@@ -621,7 +655,7 @@ def ingest(
                     "noop": False,
                 }
             except BaseException as exc:
-                state = "cancelled" if control.cancelled.is_set() else "failed"
+                state = "cancelled" if control.is_cancelled() else "failed"
                 reason = str(exc) if isinstance(exc, ValueError) else ""
                 if re.fullmatch(r"[a-z_]{1,80}", reason) is None:
                     reason = type(exc).__name__
@@ -708,7 +742,6 @@ def main() -> None:
         )
         return
     control = Control()
-    signal.signal(signal.SIGINT, lambda *_: control.cancel())
     source = ArchiveSource(
         args.source_root,
         args.file,
@@ -718,7 +751,9 @@ def main() -> None:
         args.period,
         args.variant,
     )
-    print(canonical(ingest(source, args.output_root, control=control)))
+    with sigint_cancellation(control):
+        result = ingest(source, args.output_root, control=control)
+    print(canonical(result))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,17 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PR6 F-01 — focused SIGINT remediation · 27.11.2026
+
+Independent finding `research/operations/piv-02-pr03-review-20261127/SIGINT_FOLLOWUP.md`: **NEEDS FIX**, supersedes prior PASS/merge recommendation на baseline `d9100491a964f59088dd9eafb505f9ee3361cdaf`. Actual CWD/HEAD/branch перевірено, clean start на `feat/piv-02-pr03-crypto-ingest`; чужого diff немає. Direct PO authorization лише focused fix/tests/PR6 delivery/CI, без merge/deploy/PR04. Historical receipts/research finding збережені.
+
+Minimal fix: handler робить лише sticky bool assignment, без Event.set/lock/native/cleanup/I/O. CLI owns/join dispatcher, який interrupt-ить під existing nonrecursive connection lifetime lock; previous handler restored after cleanup. Programmatic cancel preserved, immediate request visible to check/terminal state; native pointer cleared + close під тим самим lock, writer root не звільняється раніше actual native/staging/metadata cleanup. Publication transaction/schema/caps/dependencies/API/UI unchanged.
+
+Red: production main handler under acquired control.lock timed out20s; child terminated/reaped, marker entered_control_lock без return. Green focused83PASS (new6SIGINT + crypto/v1 ingest/storage), Ruff/format/mypyPASS. New children cover main-thread production handler/controlled validate+finally native.close/repeated SIGINT/cancel/active DuckDB work including main-thread SQL/terminal cancelled/old snapshot+bytes/next process writer ownership; all timeout→terminate/kill→communicate/reap. Initial UDF test harness required absent NumPy: replaced by native query/query_progress, dependencies unchanged. [Actual receipts/commands/source hashes/limits](../07-Implementation/piv-02-pr03/README.md#sigint-f-01-focused-remediation).
+
+Tests use `signal.raise_signal`, including a trigger thread while main executes SQL; це не external physical Windows console Ctrl+C/GenerateConsoleCtrlEvent qualification. Prior resource measurements remain historical before this fix; benchmark не повторювався. Final fix SHA/full runner/hygiene/required Windows/Linux CI записуються у focused delivery. **NEEDS FIX до independent focused re-review; STOP без merge/PR04.**
+
+Actual final local full command `.venv/Scripts/python -B scripts/check.py --receipt tmp/piv-02-pr03-20261127/sigint-full-checks.json`: exit0/PASS200pytest/2SKIP,41Vitest,8Playwright,build/pip/Ruff/format42files/mypy19modules; owned child stopped/reaped. Module SHA256 `e838276b321d011a71fb0e3833bf490a4a2d6f19143a84fe788cd02716a597ca`; [focused source/runtime/no-mutation receipt](../07-Implementation/piv-02-pr03/sigint-followup.json).371baseline files outside the4tracked remediation paths unchanged; new test/evidence additive. Exact final commit SHA and required CI — PR6 focused delivery; local PASS не independent re-review.
+
 #### PIV-02 PR03 — bounded Crypto ingestion/ZSTD · 27.11.2026
 
 Direct PO launch PR03 отримано; CWD `D:/projects/liqva screener/app`, clean starting tree. Git fetch actual origin/main `c2bb1f8b44199889d46034c29bcf2e7f12aafb82`; GitHub підтвердив PR5 merged. Нова branch `feat/piv-02-pr03-crypto-ingest` від цього main. PR02 independent review PASS на `67e995fe842897cdc627c36814699addc2c26617` прочитано: PIV-01 accepted саме як types/mapping/API compatibility, без attribution ingestion/pins/restore.
