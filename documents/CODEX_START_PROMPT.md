@@ -1,11 +1,24 @@
-#### Старт Codex VS Code після workspace separation
+#### Codex launch template — PIV-01 PR01
 
-Відкрий продуктовий folder `D:\projects\liqva screener\app` окремим workspace. Прочитай `AGENTS.md`, `documents/DEVELOPMENT_HANDOFF.md`, `documents/00-Project/PROJECT_STATUS.md`, `documents/00-Project/CHECKPOINT.md` та `documents/REPOSITORY_MIGRATION_REPORT.md`.
+Це template для окремого запуску PO **після independent Final Audit і documentation delivery**; наявність файла не авторизує реалізацію.
 
-DEV-01/02/03/04/05/07/08 уже завершені локально. Не повторюй bootstrap, research або архівний import. Поточна точка — **незалежний Technical Review після DEV-08 і repository migration**, потім окремий UI Design у Penpot. Цей файл не авторизує DEV-06, DEV-09, інші features, public release, remote/push/merge чи market API calls.
+```text
+Працюємо в D:\projects\liqva screener\app. Прочитай AGENTS.md,
+documents/README.md, DEVELOPMENT_HANDOFF і CHECKPOINT.
+Перевір фактичні CWD, branch, HEAD, working tree і merged baseline.
+Не губи незбережений документаційний pivot diff. Не reset/stash чужі зміни.
 
-Продуктовий Git root — `app`; чинні вимоги лише `app/documents`. Sibling `../research` містить frozen archive та originals. Стандартні `.venv/Scripts/python scripts/check.py` працюють без research; optional real-source parser qualification вимагає явного `--research-root` та окремого доручення. Не stage runtime, datasets, `.codex`, imports/backups. Original archive посилання й provenance — `documents/ARCHIVE_TRACEABILITY.md`.
+Виконай лише PIV-01 PR01 з DEVELOPMENT_BACKLOG.md: instrument-aware
+identity, explicit time/source precision, v2 schema/migration mapping.
+Використовуй canonical DATA_MODEL/API/SDK; legacy BTCv1 лишається readable.
+Доведи незалежність BTC/ETH/SOL/Spot/Perp IDs, FXquote capability boundary,
+2024ms/2025us transition і BTC-only scope legacy mask.
+Міграція dry-run/new root, без зміни наявних originals/попередніх revisions.
 
-Після відкриття перевір actual CWD та active session permissions, read/write/mkdir у власному workspace. Локальний `.codex/config.toml` має нуль additional writable roots; глобальний config, trust settings та Windows permissions агент не змінює. Якщо потрібна довіра project settings, PO підтверджує trusted folder у UI. Existing session із container CWD не вважається автоматично переналаштованою після переміщення.
-
-Наступне product issue починати лише за новим прямим PO launch prompt і чинними AC з backlog. Review findings спочатку конкретизувати та прив'язати до тесту/контракту; нові функції чи математичні припущення не додавати для «виправлення міграції».
+Tiny independent fixtures, relevant regressions і code review before next slice.
+Не підключай backtesting engine, не запускай full-history/paid downloads,
+не реалізуй live/DEV-06/09 і не будуй всі future modules.
+Зафіксуй code/evidence/limitations у existing status/checkpoint.
+Git publication/merge — лише в межах окремої авторизації PO для цього launch.
+Поверни diff, фактичні тести, mapping/rollback evidence. STOP для review.
+```

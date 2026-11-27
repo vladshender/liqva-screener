@@ -1,35 +1,10 @@
-#### Liqva Screener — продуктовий repository
+#### Liqva — Personal Trading Research Laboratory
 
-Windows x64 · Python3.13 · Node24 LTS · offline historical research. Git root — цей `app/`; sibling `../research` зберігає історичні дослідження, datasets, imports/backups і Work. **Єдина чинна документація — `app/documents`.** Після DEV-08 та workspace migration STOP для незалежного Technical Review і окремого UI Design у Penpot.
+Локальна Windows/Python3.13/React платформа персональних historical досліджень. Нова концепція: Python Event Study/Strategy Backtest, Crypto+Forex, reproducible runs і реальний Journal. **Поки реалізовано M1 BTC Data/Lab inspector; targetmodules ще не implemented.**
 
-Працює managed import → immutable Parquet/SQLite snapshot → exact1m/5m/15m bars API → Data/Lab з незалежними Spot/Perpetual, segmented CVD, paired masks та tri-state comparison. DEV-08 `2152fc5`, checkpoint `6bad9aa`; [актуальний статус](documents/00-Project/PROJECT_STATUS.md), [CHECKPOINT](documents/00-Project/CHECKPOINT.md), [migration report](documents/REPOSITORY_MIGRATION_REPORT.md).
+Єдине джерело вимог — [Documentation Index](documents/README.md). [Current status](documents/00-Project/PROJECT_STATUS.md), [Pivot audit](documents/08-Pivot-20261127/AUDIT.md), [Roadmap](documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md). Localbaselinef0192f1/code 53d3d49, PR2merged; pivotdocs не productimplementation. Independent Final Audit завершено: readiness PIV-01 PR01 PASS; F-01 docs fix пройшов focused review PASS. Наступний launch PIV-01 PR01 окремо після documentation delivery.
 
-#### Структура
-
-```text
-liqva screener/
-├── app/                        # цей існуючий Git repository, history збережено
-│   ├── .git/                   # перенесено, не створено заново
-│   ├── backend/liqva/          # api/domain/ingest/storage/services
-│   ├── frontend/               # React/TS/Vite, API DTO, Data/Lab, Playwright
-│   ├── tests/                  # unit/integration та tiny synthetic golden/v1
-│   ├── scripts/                # checks/smoke/provision/notices/hygiene
-│   ├── documents/              # current PRD/contracts/control/receipts
-│   ├── data/                   # app-owned runtime/inbox, ignored
-│   ├── .venv/                  # заново відтворене за lock, ignored
-│   ├── .cache/                 # portable browser cache, ignored
-│   ├── .codex/                 # local config, ignored, no additional roots
-│   └── tmp/                    # нові local check receipts, ignored
-└── research/                   # frozen history/evidence/Work, поза app Git
-    ├── documents/              # повний початковий documents snapshot
-    ├── imports/                # обидва ZIP збережені
-    ├── backups/legacy/         # початкові backups без змін
-    ├── backups/workspace-separation-20261126/
-    ├── scratch/                # старий tmp
-    └── toolchains/old-root/     # старі venvs як історія
-```
-
-App збирається і стандартно тестується без research. Докази й посилання на архів: [Archive Traceability](documents/ARCHIVE_TRACEABILITY.md). Current documentation index: [Project control](documents/00-Project/README.md). Research files, archives, local configs/secrets не stage; тільки explicit `git add --dry-run -- <allowlist>`. Git history не переписувати; remote/push/merge/deploy потребують прямого дозволу PO.
+ProductGitroot=`app`; sibling`research` — historicalinputs/PoC/evidence, не builddependency. Primarysource/tests/scripts/locks не змінено pivot task. Repo/package name покиliqva-screener; historicalreceipts preserved. NoLiveTrading/Replay/SaaS. Source data/secrets/localconfigs не stage; [notices](NOTICE.md).
 
 #### Locked install
 
@@ -79,7 +54,7 @@ $env:LIQVA_DATA_ROOT = $taskRecoveryRoot
 .venv/Scripts/python -m liqva --open
 ```
 
-Імпортуйте справне джерело через Дані, перевірте статус succeeded та exact bars у Lab. Synthetic regression перевіряє corruption → restart →410 → failed reimport у старому store → import/read у новому, зі збереженням старих artifact bytes. Це новий dataset: старі revision IDs, jobs та історія не переносяться; відсутні справні джерела не відновлюються. Не редагуйте artifacts/SQLite на місці. Повний rebuild/backup restore залишається DEV-13.
+Імпортуйте справне джерело через Дані, перевірте статус succeeded та exact bars у Lab. Synthetic regression перевіряє corruption → restart →410 → failed reimport у старому store → import/read у новому, зі збереженням старих artifact bytes. Це новий dataset: старі revision IDs, jobs та історія не переносяться; відсутні справні джерела не відновлюються. Не редагуйте artifacts/SQLite на місці. Повний rebuild/backup restore залишається PIV-03.
 
 #### Development startup
 
@@ -94,8 +69,7 @@ $env:LIQVA_DATA_ROOT = $taskRecoveryRoot
 
 Check runner: pip check, Ruff lint/format, strict mypy, pytest, frontend tsc/Vite, Vitest і actual loopback Playwright. За замовчуванням receipt `tmp/checks.json`; browser evidence `frontend/test-results/evidence`, без mutation DEV receipts. Для нового окремого receipt є `--receipt`; `LIQVA_E2E_EVIDENCE` може задати окремий evidence directory. Harness має isolated synthetic inbox/store, token передається в пам’яті/stdin, owned child завершується/reaps у finally. Research не потрібен. Optional real parser tool приймає explicit `--research-root`, не входить у standard checks і не запускається автоматично.
 
-#### VS Code та Work
 
-VS Code: File → Open Folder → `D:\projects\liqva screener\app`, потім нова Codex session; [start instructions](documents/CODEX_START_PROMPT.md). Work: відкрити `D:\projects\liqva screener\research` окремо. Container parent не використовувати як постійний product workspace. Local `.codex` не додає writable roots; global config, trust settings і Windows permissions не змінювались. Нові session CWD/permissions перевірити після reopen; налаштування поточної container-сесії не змінюються заднім числом.
+#### Робочі середовища
 
-E1/config, zones/bins, journal/export, backup/restore/retention і live — наступні задачі, не авторизовані migration. Full-day performance/reconciliation, restore/utility та release gates відкриті. Міграція не змінює продуктову мету, формули або технологічний стек.
+VSCode відкриває `D:/projects/liqva screener/app`, Work — `D:/projects/liqva screener/research`. [Agent launch template](documents/CODEX_START_PROMPT.md) лише після gates. Не запускати новіPIVcommands як уже реалізовані: dailyheadlesssync/engine/backuprestore наразі planned. Existingdemo вище synthetic і не свідчення tradingutility. Product tests стандартно не потребуютьresearch. Globalconfig/Windowspermissions не змінювались; поточний documentation delivery авторизує лише docs-гілку/commit/push/PR, без merge чи product launch.

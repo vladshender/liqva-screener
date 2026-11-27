@@ -1,31 +1,26 @@
-#### Чинні рішення — 25.11.2026
+#### Current decisions — Liqva pivot 27.11.2026
 
-26.11.2026 · Цей індекс — поточний у app. DEV-01/02/03/04/05/07/08 PASS local; dated readiness записи нижче збережені як provenance, не поточна черга. [Workspace separation authorization](2026-11-26_Workspace_Separation_Authorization.md), [Project Status](../00-Project/PROJECT_STATUS.md), [migration report](../REPOSITORY_MIGRATION_REPORT.md). Frozen copy у research не оновлюється як чинний register.
+Єдиний поточний register. Джерело PO — новий `research/change_concept/prompt.txt` (hash у [input verification](../08-Pivot-20261127/baseline-and-input-verification.json)) і R2. Старі dated authorizations збережено як history; вони не повертають live roadmap. Повні формулювання вимог — [PRD](../03-PRD/PRD.md), scope — [MVP_SCOPE](../03-PRD/MVP_SCOPE.md), технічні рішення — [ADR](../04-Architecture/ADR.md).
 
-Це current index; не змінює історичний register. PO source: [Technical authorization](2026-11-25_Technical_Design_Authorization.md), historical constraints: [Working Decisions](2026-11-25_Working_Decisions_Addendum.md).
-
-| ID | Рішення | Статус / джерело |
+| ID | Рішення | Статус |
 |---|---|---|
-| PO-TD-01…07 | Напрям, defaults, sources для дизайну, local/no paid/$20 future cap, делегований TD, Work без product code | Approved, authorization |
-| D-DATA-01 | Ринки/raw/agg isolated; accepted mask 16.11; CVD segments | Approved constraint |
-| D-STACK-01 | Python FastAPI, React TS Vite, Lightweight Charts; SQLite metadata+Parquet trades+DuckDB queries | Decided under delegated authority, ADR |
-| D-SCOPE-01 | A01–A08 перший release; B-S live окремий milestone; multi-bar footprint/VP enhancements | Decided delegated detail, MVP_SCOPE |
-| D-PREC-01 | µs int64 canonical; Decimal checked scale/context100; JSON strings IDs/time_us/numerics | Decided, DATA_MODEL |
-| D-OPS-01 | Single writer, immutable revision+atomic manifest, loopback security, consistent restore | Decided, SYSTEM_ARCHITECTURE / operations |
-| D-LIVE-01 | Real lifecycle/right gates потрібні перед B-S release | Researching / not validated |
-| D-UTILITY-01 | E-Utility реальним користувачем після usable slice | Researching / not executed |
-| D-LICENSE-01 | Non-production archive research межа; product live/distribution rights не встановлені | Researching release gate, economics/rights |
-| D-DEV-01 | Work документація/PoC; запуск implementation окремо у VS Code direct prompt | Approved boundary |
+| PO-P01 | Personal local Windows single-user research laboratory | Approved PO |
+| PO-P02 | Historical-only, daily sync/catch-up, без Live Trading/Replay/Screener/SaaS | Approved PO |
+| PO-P03 | BTCUSDT/ETHUSDT/SOLUSDT Spot і USD-M, Forex majors candidate catalog | Approved PO |
+| PO-P04 | Максимальна crypto history, FX10–20+ років за можливості джерела | Approved PO; dataset coverage Pending evidence |
+| PO-P05 | Python strategies, Event Study окремо від автоматичного Backtest, manual params | Approved PO |
+| PO-P06 | Perpetual full Long/Short position simulation; не лише OF source | Approved PO, overrides older alternatives |
+| PO-P07 | Full research/strategy history, reproducibility, results tables/charts, реальний Journal | Approved PO |
+| PO-P08 | Docs/audit/research/isolated PoC автономно; продукт не змінювати | Approved current task boundary |
+| TECH-P01 | Existing monolith/stack/exactness/security reuse | Accepted ADR-P01 |
+| TECH-P02 | Instrument/event aware v2; immutable shared artifacts, pins | Accepted ADR-P02 |
+| TECH-P03 | ZSTD new profile, bounded sync, no full-copy runs | Accepted ADR-P03; product version benchmark Pending |
+| TECH-P04 | Engine adapter ABI; Nautilus experimental, production selection gated | Accepted boundary, engine Pending ADR-P04 |
+| TECH-P05 | Causal SDK/fidelity axes/strategy version snapshots | Accepted ADR-P05 |
+| TECH-P06 | Trusted code child worker, не sandbox | Accepted ADR-P06 |
+| TECH-P07 | Results-first UX, reuse M1 foundation | Accepted ADR-P07 |
+| TECH-P08 | Minimal OOS/trials/cost/uncertainty protocol | Accepted ADR-P08 |
 
-#### Чинні уточнення за незалежним аудитом
+Legacy invariants kept: atomic active pointer+job commit; single writer/heavy slot until native worker exit; Decimal exact/string wire; no unknown/excluded=zero; raw/agg/markets separate; BTC source-qualified exclusion retained with **narrower explicit scope**; immutable originals/pins. Вони не означають, що v1 identity вже підтримує ETH/SOL/Forex.
 
-| ID | Рішення | Статус / джерело |
-|---|---|---|
-| D-AUDIT-01 | Початок DEV-01 можливий; exact Windows wheel/roundtrip є named dependency gate | READY WITH LIMITATIONS, [аудит](../../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md) |
-| D-AUDIT-02 | DuckDB writer+reader, scoped SQLite control, disk-backed dedup, shared heavy slot, same-transaction pointer/job | Decided, [ADR](../04-Architecture/ADR.md) |
-| D-AUDIT-03 | Qualified coverage по source hash; standalone/paired CVD/E1, distinct archive/live profiles, event-time vs observed | Decided, [Data Model](../04-Architecture/DATA_MODEL.md) |
-| D-AUDIT-04 | Semantic HTML A05, gated optional chart Footprint/VP, exact DTO tooltip | Decided, [UX](../03-PRD/UX_UI_DESIGN.md) |
-| D-AUDIT-05 | DEV-17A/18A/19A та DEV-17B/18B/19B мають окремі результати. Native B capture/release rights перевіряються по mode/channel/host | Decided; validation/rights OPEN, [Backlog](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) |
-| D-AUDIT-06 | Curated local Git bootstrap, no data staging, strict containment/session | Decided, [Operations](../04-Architecture/DEPLOYMENT_AND_OPERATIONS.md) |
-
-Decided означає прийняте делеговане технічне рішення, не експериментально Validated і не створену функцію. Після bootstrap й implementation додаються evidence/status, без ретроспективного переписування PO record.
+Implementation baseline: code 53d3d49, початковий documentation HEAD f0192f1, PR2 merged confirmed via GitHub. Прямий PO delivery prompt 27.11.2026 авторизує лише окрему docs-гілку/stage/commit/push/PR; merge та product launch не авторизовані. Readiness нового scope — [Status](../00-Project/PROJECT_STATUS.md). Старий READY WITH LIMITATIONS стосувався DEV-01 у попередній концепції, не нового backtester.

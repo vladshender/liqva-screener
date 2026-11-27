@@ -1,0 +1,355 @@
+{
+  "observed_utc": "2026-11-27T09:12:52.888340+00:00",
+  "probes": [
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FfundingRate%2FBTCUSDT%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1586,
+      "sha256": "4fd101283d63ae4ad6ade470b7dbe1c33d13422727f84f013e3ea388991e8794",
+      "elapsed_s": 5.674075299999458,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2020-01.zip",
+          "bytes": 825
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2020-01.zip.CHECKSUM",
+          "bytes": 98
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2020-02.zip",
+          "bytes": 885
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2020-02.zip.CHECKSUM",
+          "bytes": 98
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FfundingRate%2FETHUSDT%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1586,
+      "sha256": "94cf37ca2904a9059830a562598b93dab707dd016eb1da0eaac7733bfb6897a4",
+      "elapsed_s": 10.349810300000172,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/fundingRate/ETHUSDT/ETHUSDT-fundingRate-2020-01.zip",
+          "bytes": 795
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/ETHUSDT/ETHUSDT-fundingRate-2020-01.zip.CHECKSUM",
+          "bytes": 98
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/ETHUSDT/ETHUSDT-fundingRate-2020-02.zip",
+          "bytes": 911
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/ETHUSDT/ETHUSDT-fundingRate-2020-02.zip.CHECKSUM",
+          "bytes": 98
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FfundingRate%2FSOLUSDT%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1586,
+      "sha256": "cebcbf111d05e501929ee902082ccd3dd33420298799dbdcc048394a1b192d37",
+      "elapsed_s": 4.530886099999407,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/fundingRate/SOLUSDT/SOLUSDT-fundingRate-2020-09.zip",
+          "bytes": 554
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/SOLUSDT/SOLUSDT-fundingRate-2020-09.zip.CHECKSUM",
+          "bytes": 98
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/SOLUSDT/SOLUSDT-fundingRate-2020-10.zip",
+          "bytes": 767
+        },
+        {
+          "key": "data/futures/um/monthly/fundingRate/SOLUSDT/SOLUSDT-fundingRate-2020-10.zip.CHECKSUM",
+          "bytes": 98
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FmarkPriceKlines%2FBTCUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1581,
+      "sha256": "39ae4186962b56c6f17c2bbd15e0badc63ef63d9b855d405212116d81f695737",
+      "elapsed_s": 4.519103999999061,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-01.zip",
+          "bytes": 1375518
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-01.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-02.zip",
+          "bytes": 1295962
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-02.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FmarkPriceKlines%2FETHUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1581,
+      "sha256": "1da017e9bcf057621ab62086fac7e80922c5497952a9cf61cb4281d57708a683",
+      "elapsed_s": 4.559475399999428,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-01.zip",
+          "bytes": 1182821
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-01.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-02.zip",
+          "bytes": 1140992
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-02.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FmarkPriceKlines%2FSOLUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1579,
+      "sha256": "56acb4818e60478b91c52413982d46cf337e33946d864be3bcdc3424a0d7ab72",
+      "elapsed_s": 5.043494600000486,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-09.zip",
+          "bytes": 542165
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-09.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-10.zip",
+          "bytes": 897977
+        },
+        {
+          "key": "data/futures/um/monthly/markPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-10.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FindexPriceKlines%2FBTCUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1586,
+      "sha256": "201d8c7f47a3bd2d291a9833c0dd76f25bf4da22b0fcf7c40d9d6a373ba1c16e",
+      "elapsed_s": 5.414550999999847,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-01.zip",
+          "bytes": 1246885
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-01.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-02.zip",
+          "bytes": 1179592
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/BTCUSDT/1m/BTCUSDT-1m-2020-02.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FindexPriceKlines%2FETHUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1584,
+      "sha256": "cb6e1eea8b617664ab2066512e0fa63c6fb7dfc506f91cfc3ea49314a2047c64",
+      "elapsed_s": 5.112072400001125,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-01.zip",
+          "bytes": 965891
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-01.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-02.zip",
+          "bytes": 982738
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/ETHUSDT/1m/ETHUSDT-1m-2020-02.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?list-type=2&prefix=data%2Ffutures%2Fum%2Fmonthly%2FindexPriceKlines%2FSOLUSDT%2F1m%2F&max-keys=4",
+      "status": 200,
+      "bytes": 1585,
+      "sha256": "bbc5471603f1fa7c8e4de522a9ac81444c060d62ecc6faac2a6241fecef69d5f",
+      "elapsed_s": 4.869662099999914,
+      "objects": [
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-09.zip",
+          "bytes": 1023194
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-09.zip.CHECKSUM",
+          "bytes": 89
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-10.zip",
+          "bytes": 992822
+        },
+        {
+          "key": "data/futures/um/monthly/indexPriceKlines/SOLUSDT/1m/SOLUSDT-1m-2020-10.zip.CHECKSUM",
+          "bytes": 89
+        }
+      ],
+      "truncated": "true"
+    },
+    {
+      "url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&startTime=1567296000000&limit=1",
+      "status": 200,
+      "bytes": 113,
+      "sha256": "0108530da9d045b7a1ae34ae002433de9a372221179fad68646cdab68c7bc999",
+      "elapsed_s": 4.61611830000038,
+      "data": [
+        {
+          "symbol": "BTCUSDT",
+          "fundingTime": 1568102400000,
+          "fundingRate": "0.00010000",
+          "markPrice": "",
+          "rateType": "Regular"
+        }
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "url": "https://pypi.org/pypi/nautilus_trader/json",
+      "status": 200,
+      "bytes": 328901,
+      "sha256": "52315b4e9a8849c9b6f397a0af986b88a61454e39ceccb7cf2a64cdcf1f78b11",
+      "elapsed_s": 3.550784699998985,
+      "package": "nautilus_trader",
+      "version": "1.231.0",
+      "requires_python": "<3.15,>=3.12",
+      "license": "LGPL-3.0-or-later",
+      "windows_wheels": [
+        {
+          "name": "nautilus_trader-1.231.0-cp312-cp312-win_amd64.whl",
+          "bytes": 112750098,
+          "sha256": "0697f51e9143f9d8d040f75d2e6a45218003cc34f7ea5b0eb2f9cda6935427de"
+        },
+        {
+          "name": "nautilus_trader-1.231.0-cp313-cp313-win_amd64.whl",
+          "bytes": 112708191,
+          "sha256": "5fc8e08e98b6a47a5f0104c12ac6d8d3cefa0fd9dd2bb0d211c1b14517ff9aaf"
+        },
+        {
+          "name": "nautilus_trader-1.231.0-cp314-cp314-win_amd64.whl",
+          "bytes": 115322233,
+          "sha256": "295b67b127f67429ebb9d937bd11448f930bee697fca6a8e0ec1de343ad3c68c"
+        }
+      ]
+    },
+    {
+      "url": "https://pypi.org/pypi/vectorbt/json",
+      "status": 200,
+      "bytes": 94602,
+      "sha256": "af5934f9f2fa043e2cddb82b7e1e6966ccc4290b390c68f796da28a746988a63",
+      "elapsed_s": 4.913086499998826,
+      "package": "vectorbt",
+      "version": "1.2.1",
+      "requires_python": "<3.15,>=3.11",
+      "license": null,
+      "windows_wheels": []
+    },
+    {
+      "url": "https://pypi.org/pypi/backtesting/json",
+      "status": 200,
+      "bytes": 37267,
+      "sha256": "6128e994fe4b7ea7dba5f56cfdf3d56332961df4368e45e489992f1afd5d0b2a",
+      "elapsed_s": 4.095754100000704,
+      "package": "backtesting",
+      "version": "0.6.6",
+      "requires_python": ">=3.9",
+      "license": "AGPL-3.0",
+      "windows_wheels": []
+    },
+    {
+      "url": "https://pypi.org/pypi/hftbacktest/json",
+      "status": 200,
+      "bytes": 475069,
+      "sha256": "973cea43f99e8b507fcd9fdab77af2b08df9734daeca3ee9af250f7d5eca259c",
+      "elapsed_s": 3.5872952999998233,
+      "package": "hftbacktest",
+      "version": "2.4.4",
+      "requires_python": ">=3.11",
+      "license": null,
+      "windows_wheels": [
+        {
+          "name": "hftbacktest-2.4.4-cp311-cp311-win_amd64.whl",
+          "bytes": 4812766,
+          "sha256": "81ae7873e87e492e5f3f69d7dcb797f0d7a382b4798da36e5e47a81e631b4c9a"
+        },
+        {
+          "name": "hftbacktest-2.4.4-cp312-cp312-win_amd64.whl",
+          "bytes": 4817063,
+          "sha256": "ec6b89437325e32941a934a9b8d186e7bc127e8cd90dca5c630025ab8f030339"
+        },
+        {
+          "name": "hftbacktest-2.4.4-cp313-cp313-win_amd64.whl",
+          "bytes": 4816671,
+          "sha256": "41ed85964c1f638980e4b1733ffafd2594dd2060504b096a4da80b93d7696d58"
+        },
+        {
+          "name": "hftbacktest-2.4.4-cp314-cp314-win_amd64.whl",
+          "bytes": 4815479,
+          "sha256": "14e2c2f0bd43eef9e2fb938212d10cbfa9a5823ca202e75f556490c713d0f619"
+        }
+      ]
+    },
+    {
+      "url": "https://pypi.org/pypi/freqtrade/json",
+      "status": 200,
+      "bytes": 171836,
+      "sha256": "f776e3c4b1cfff95361a2bb717847003312fe42bb3e8b79e3553a8c5bcc8bd0f",
+      "elapsed_s": 3.2190828999991936,
+      "package": "freqtrade",
+      "version": "2026.10",
+      "requires_python": ">=3.12",
+      "license": "GPLv3",
+      "windows_wheels": []
+    }
+  ],
+  "limits": "First listing page only, not total coverage. No paid requests, archive payload downloads, credentials, or full backfill."
+}

@@ -1,0 +1,59 @@
+#### Backtesting architecture & execution contract
+
+27.11.2026. Hybrid adapter architecture Accepted; конкретний production engine **Pending qualification** (ADR-P04). [PoC](../08-Pivot-20261127/backtest-poc.json) перевіряє tiny synthetic scenarios, не multi-year performance або біржову fidelity.
+
+#### Рушій і межі відповідальності
+
+Liqva owns immutable data, feature availability/quality, strategy ABI, run state, authoritative accounting reconciliation і statistical reports. Engine adapter owns event-driven order lifecycle/matching/positions через explicit profile. Inputs stream from canonical partitions, outputs — append-only orders/fills/cashflows plus final summaries. Не дублювати authoritative ledger двома незалежними engine і Liqva моделями: Liqva reconciles adapter ledger з Decimal oracle; відмінність — error, не silent adjustment.
+
+PoC Nautilus1.231.0 Windows/Python3.13: FX Long/Short fills правильні; Spot CVD→Perp execution і identical repeat пройшли. Native `FundingRateUpdate` у перевіреній конфігурації не змінив balance, oracle очікує−0.50 USDT. `liquidation_enabled` відсутній у installed add_venue signature. Latest2.x docs описують інший API і settlement. Це **не доводить неможливість custom module**, але спростовує blanket «готовий Perp engine із коробки» для перевіреного1.x setup. PIV-07 обирає pinned version/custom extension лише після шести сценаріїв, margin/liquidation oracle та streaming tests. Не починати власний універсальний engine як автоматичну реакцію.
+
+#### Run manifest та scheduler
+
+Run identity: type Event Study/Backtest, immutable code+dependencies lock, parameters, signal/execution dataset refs, quality/spec/calendar revisions, timeframe/bar basis, engine/adapter version, execution/fee/funding/margin/conversion policies, initial account state, seed, statistical protocol, OS/numeric profile і output hashes. Created_at/job UUID — metadata, не semantic result. Re-run створює окремий record із parent/lineage, не перезаписує старий output. Run states queued/running/cancel_requested/committing/succeeded/failed/interrupted; only committed outputs є результатами, partial diagnostics позначені partial.
+
+Parent owns SQLite writes/publication та heavy reservation; child пише лише isolated staging і повертає manifest/progress. Output commit відбувається parent після перевірки та закриття child handles, не через другий незалежний writer. SDK не передає writable Store connection у engine worker.
+
+#### Fidelity axes
+
+Не зводити fidelity до одного «точно». Input granularity (bar/trade/quote/book), price/fee/spec history (verified/assumed/missing), execution mechanics (modeled/observed), event availability (historical/PIT/corrected), liquidity/latency/impact policy — окремі поля. Strict тут означає відповідність declared requirements, **не точне відтворення біржі**. Відсутні required data → run preflight fail. Exploratory assumptions versioned і видимі в results/export; zero costs лише як named counterfactual scenario, не default.
+
+#### Спільне виконання
+
+Рішення має `decision_at` і earliest arrival. Signal з finalized bar не виконується за вже відомим close; minimum default — перший допустимий execution event після decision+latency. Для однакових timestamps explicit priority/sequence і strict-after rule. Cross-market fill використовує execution stream; Spot price не стає Perp fill. Missing/stale quote/trade, excluded interval чи paused market блокують нові fills; existing positions лишаються в ledger з unknown valuation, а не зникають. Заборонені forward-fill через unknown і заповнення gaps синтетичними executions.
+
+Market/limit/stop support і time-in-force задає profile. Trade print ≠ гарантований fill resting limit order; без book queue/impact невідомі. MVP market orders і protective stop/target мають явно conservative price/slippage policy та size cap; unsupported order rejects до run. Bar-only SL і TP у тій самій свічці — ambiguous: conservative bound/branch policy або strict failure, не довільний вигідний порядок. Не виключати ambiguous збиткові trades за outcome: показати bounded results або failure. Partial fills, order queue і impact не оголошуються validated за aggTrades.
+
+#### Spot
+
+Cash account, long/flat, holdings і cash conservation. Sell не перевищує доступний asset; unbacked short/margin borrow не входять. Order quantity/tick/min-notional/cost currency/effective fee визначені profile. Fee в base/quote/third currency має відповідний ledger і causal valuation; MVP може обмежити fee currency explicit supported quote. Slippage і conservative spread estimate для trade-only даних — assumptions, а не reconstructed BBO.
+
+#### USD-M Perpetual
+
+Підтримати signed position q, Long/Short, realized/unrealized PnL, margin reservation/release, fees, funding та liquidation policy. Linear USDT contract: realized PnL=q_signed×(exit−entry) для закритої кількості, multiplier із specs. Equity=wallet+unrealized, initial/maintenance margin за declared model. Не застосовувати inverse/coin-margined формулу до USD-M.
+
+Funding event cashflow `−q_signed×mark_at_settlement×rate` для відкритої позиції; positive rate: long платить, short отримує. Проводка рівно один раз на event/instrument/account, ledger окремий від trading fees. Known settled rates не доступні стратегії до release/settlement, якщо немає доказу прогнозованого rate. Interval не завжди8h. Funding біля boundary й порядок fills/settlement pinned; біржова operational deviation не реконструюється за timestamp alone.
+
+MVP profile: один isolated USDT margin pool на позицію, одна net position/instrument, явно задані leverage/tiers/MMR/deduction, account solvency та insufficient-margin rejection. MMR reference `max(0,notional×rate−deduction)` із qualified tier та effective dates. Liquidation trigger — equity vs maintenance/close-cost rule профілю; mark path, fees і forced close assumptions explicit. Ліквідація змінює positions/balance й блокує подальші orders за правилом account. Cross-margin, hedge/multi-collateral — post-MVP qualification, не автоматично всі режими за фактом Long/Short.
+
+Historical tiers/fee/spec history не підтверджені повністю. Current specs можна застосувати лише як named assumed scenario.1m mark OHLC дозволяє bounds/ambiguity, але не exact liquidation time чи порядок SL/TP/funding усередині хвилини. Для strict exact-path профілю потрібна кваліфікована mark event path; за її відсутності цей профіль unavailable. Margin simulation із assumptions лишається full position simulation, її fidelity не приховується.
+
+#### Forex
+
+Long ask→bid; Short bid→ask; spread уже враховано, не віднімати двічі. Units/contracts, lot increments, leverage/margin, commissions, account currency і provider calendar explicit. `pnl_quote=q_signed×(exit−entry)`, conversion в account currency використовує тодішній side-aware rate; USDCAD/USDJPY не еквівалентні EURUSD лише за зміною symbol.
+
+Intraday profile без overnight задає `exit_decision_at` наперед за versioned session policy, наприклад `cutoff - configured_exit_buffer`. Run profile фіксує buffer, latency, calendar/session revision, timezone/tzdb version та DST/holiday rules; schedule не залежить від майбутніх quotes. `earliest_arrival = exit_decision_at + latency`; preflight вимагає `exit_decision_at <= earliest_arrival < cutoff`.
+
+Cutoff exit виконується лише на першій допустимій майбутній execution quote, для якої `earliest_arrival < quote_at < cutoff`, із загальними availability/quality та priority/sequence rules. Для цього profile quote рівно на earliest arrival або cutoff не eligible: execution window end-exclusive, cutoff не має винятку з strict-after. Long закривається продажем за Bid, Short — купівлею за Ask із declared costs/slippage. Missing/stale quotes, gaps/excluded intervals і closed market не дають fill; freshness/max_age policy pinned у run profile. Cached quote з минулим timestamp не стає execution event нового ордера.
+
+Якщо до cutoff немає допустимого fill, це явний intraday policy breach і run failure; невиконаний exit order, відкрита позиція та причина зберігаються у failed-run diagnostics/history. Такий run не має succeeded intraday result, а невиконану позицію/помилку не видаляють із звітних counts за outcome. Заборонені backdated fill і автоматичне перемикання на overnight після failure; пізніші quotes не виправляють минулий breach або вже виконаний exit.
+
+Valuation snapshot відділений від executable fill: last-known quote може бути лише позначеною оцінкою з timestamp/age за valuation policy; missing/stale valuation явно unavailable і ніколи не підміняє fill. Окремий overnight profile обирається до run і потребує broker-specific swaps/rollover dates/triple-day/holidays або explicit assumed swap schedule. Zero swap не default. Missing conversion/swap/quote coverage preflight fails відповідний profile. Forex quote size не real executed liquidity; slippage/capacity — modeled.
+
+USD та USDT — різні валюти. Account-currency conversion або порівняння абсолютних equity між Crypto/Forex не припускають паритет1:1 без explicit versioned scenario; відсутній required conversion path робить ці суми unavailable. Normalized returns/R можуть порівнюватися лише із видимими currency/cost/fidelity відмінностями.
+
+#### Метрики та acceptance
+
+Orders→fills→positions→cashflows→equity мають сходитися в Decimal до declared money rounding. Симуляція не змішується з real journal trades. Завершені/open trades, funding і costs окремі; open exposures оцінені mark/bid/ask за profile, missing valuation явно unavailable. [Statistical contract](TESTING_AND_VALIDATION.md) визначає returns/annualization/деномінатори.
+
+PIV-07 gate: Spot CVD→Perp; FX Long/Short Bid/Ask; MTF prefix invariant; funding signs/timing/dedup/PnL; repeat across restart/batch sizes; missing signal/execution/funding не створює fills. Додатково partial close/reversal, fee rounding, insufficient margin, mark-trigger liquidation, simultaneous events, cancel/restart, FX conversion, tiny trade-only і quote-only paths, bounded multi-month streaming. Native vs wrapper tests позначені окремо. Until PASS — production engine не pin у product dependencies.

@@ -1,171 +1,109 @@
-#### Development Backlog — Codex-ready
+#### Liqva — migration roadmap / Codex backlog v2
 
-##### UI-1 — затверджений Penpot M1 frontend
+27.11.2026 · Target delivery design Accepted. Нова namespace **PIV-01…12**; старі DEV-01…08/UI-1 є implementation history, DEV-06/09…19 не активна черга. PIV-01 PR01 **readiness PASS після OD-12 audit та F-01 focused review; launch окремо після documentation delivery**. Нічого з цього roadmap не реалізовувалося у Work.
 
-27.11.2026 · **ЗАВЕРШЕНО за отриманим focused independent PASS від PO**: F1/F2 закриті на code `53d3d49`, перевірений HEAD `17e58e5`, нових продуктових змін немає. [PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) SUCCESS Windows+Linux. PO авторизував doc-only завершення та merge commit [PR2](https://github.com/vladshender/liqva-screener/pull/2); [receipt](../07-Implementation/UI-1.md). Release gates performance/reconciliation/restore/PO utility/A/B лишаються відкритими. Після merge/remote verification STOP; DEV-06/09 та інші features не починати. Нижче історія findings/delivery.
+#### Migration policy та спільний DoD
 
-27.11.2026 · Focused independent review **NEEDS FIX**: import recovery та retry/idempotency; прямий PO follow-up дозволив вузький fix у тому самому PR2. Fix `53d3d49`,20 Vitest/7 Playwright/build/strict typecheck PASS; [PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) SUCCESS Windows+Linux. **Focused re-review pending**, не PASS незалежного review. [Оновлений receipt](../07-Implementation/UI-1.md). Наступні features не авторизовані; нижче історичний initial delivery.
+Документаційний пакет спочатку проходить незалежний Final Audit і окремий documentation PR із збереженням поточного diff. Потім один vertical slice/PR, без всього target за один раз. Старий v1 root зберігається read-only rollback; v2 створюється поруч, migration tool dry-run→mapping→verify→explicit activate. Старі IDs/pins/export історії не переписувати. API v1 compatibility відділена від v2. Reuse68 baseline protected files за змістом/тестами, не blanket копіювання legacy hardcodes.
 
-27.11.2026 · **Implemented / PASS local**, [issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1` від `origin/main5800c61`. Затверджені D3.2 frames11–16/anatomy10; frontend shell/Data/Lab/charts/exact/states/accessibility. AC: фактичні tokens, independent markets, four panes48/14/18/20, UTC query/cursor/pan sync, collapsed exact/table/source/copy, union range coverage й critical states; actual built import→API→Lab→reload;1440/1280/1024 DPR1/2; чинні tests і final full check.69 pytest/20 Vitest/6 Playwright PASS. Backend/API/locks/fixtures збережені. [Receipt](../07-Implementation/UI-1.md). Push/PR дозволені; після delivery STOP для independent UI/code review, без merge/deployment чи DEV-06/09+.
+Для **кожного** milestone DoD: AC нижче + релевантні independent golden/integration/security/Windows checks, output evidence із code/input/runtime hashes, updated canonical docs/status/checkpoint, self-review і незалежний review; no secrets/data in Git, CI offline, no merge без дозволу. Resource changes мають measured bounds, migrations мають rollback/restore; не збільшувати caps без evidence. Deploy/release не implied by merge. Цей common DoD додається до кожного спеціального acceptance нижче.
 
-26.11.2026 · DEV-04 → DEV-05 → DEV-07 → DEV-08 завершено локально; [CHECKPOINT](../00-Project/CHECKPOINT.md), [DEV-08 receipt](../07-Implementation/DEV-08.md). **STOP для незалежного Technical Review після DEV-08** за PO. Подальші tasks/release gates не оголошені виконаними. Старі readiness записи нижче — стан дизайну 25.11, не поточний backlog status.
+```mermaid
+flowchart TD
+  A["PIV-01 identity and migration"] --> B["PIV-02 ingest and sync"]
+  B --> C["PIV-03 pins and restore"]
+  C --> D["PIV-04 SDK and analytics"]
+  D --> E["PIV-05 Event Study"]
+  D --> G["PIV-07 engine qualification"]
+  E --> F["PIV-06 strategy registry"]
+  F --> H["PIV-08 Spot backtest"]
+  G --> H
+  H --> I["PIV-09 Perpetual"]
+  H --> J["PIV-10 Forex"]
+  F --> K["PIV-11 real journal"]
+  I --> L["PIV-12 research release"]
+  J --> L
+  K --> L
+```
 
-25.11.2026 · Design selected under delegated PO authority. Жодна задача нижче не реалізована в Work. Початок продуктової реалізації — окремо у VS Code через DEVELOPMENT_HANDOFF; не переносити research scripts у статус готового продукту. Development issues тут локальні, GitHub Issues ще не створені.
+#### Milestones
 
-#### Milestones і порядок
+##### PIV-01 — instrument identity, time/schema contracts та migration
 
-| Milestone | Issues | Вихід / gate |
-|---|---|---|
-| M0 Foundation spike | DEV-01/02 | Відтворюваний Windows stack, exact numeric oracle; не порожній UI shell |
-| M1 First vertical slice | DEV-03/04/05/07/08 | Один tiny historical dataset → commit → API bars → одна функціональна панель; друга рівноправна панель може бути empty; без live/journal |
-| M2 Historical Trade Lab A | DEV-06/09/10/12/13 | E1, interval/zone, compact Footprint, journal/export, integrity+restore |
-| M3 Optional historical profile | DEV-11 | Після DEV-18A і підтвердженої користі; не prerequisite A/B-S |
-| M4 Session Companion B-S | DEV-14/15/16/17 | Rights-gated local live sessions, measured recovery/resilience |
-| Release A | DEV-17A/18A/19A | Performance → PO historical utility → release evidence A | 
-| Release B-S | DEV-17B/18B/19B | Actual live qualification, rights/use & PO utility → separate release evidence |
+Мета: безпечна основа crypto 6 і FX. Scope: instrument/series/event-kind v2, timestamp profiles1970–2100, instrument-scoped masks, typed metadata, v1 reader adapter. Reuse domain exact validators, series/snapshot/quality tests; update BTC literals у domain/API/client/selection, replace implicit identity hash. New mapping/dry-run migration; remove global BTC assumptions лише з нової v2 гілки. Dependencies: OD-12, launch; ризик silent cross-symbol ID collision.
 
-DEV-01 → DEV-02 → DEV-03 → DEV-04 → DEV-05 → DEV-07 → DEV-08 — найкоротший перший наскрізний шлях. DEV-06 може виконуватись паралельно з API після DEV-05; не будувати всі аналітичні features до робочого dataset-to-screen. MVP_SCOPE визначає обов'язковість профілю в конкретному delivery; цей backlog робить DEV-11 optional до рішення додаткової користі.
+AC: однаковий source ID у трьох symbols/двох markets не змішується; 2024ms/2025µs та FX quote fixtures мають правильний UTC/units; mask BTC не застосовується до ETH/SOL; legacy snapshot/query still identical. DTO price/qty scale/profile explicit; arbitrary instrument/path rejected. Deliverables: contract/migration report, tiny fixture v2, rollback proof. Tests: identity negatives, bounds, golden legacy equivalence, API runtime validation. **PR01** — types/mapping; **PR02** — API/client compatibility slice. Не інсталювати engine і не скачувати історію.
 
-#### Спільні входи, layout і виходи
+##### PIV-02 — bounded historical ingestion, ZSTD та daily sync
 
-Уточнення фактичного DEV-03 layout після repository review: `backend/liqva/{api,domain,ingest}` — Python packages; `tests/{unit,integration,golden/v1}`. Playwright E2E живе в `frontend/e2e` для resolution locked npm dependencies. Root `liqva.catalogue` — compatibility CLI до `liqva.ingest`. Storage/services/UI feature directories створювати лише при реалізації відповідної issue, без порожнього skeleton.
+Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements. Reuse ZIP containment/checksum/dedup/atomic publication/cancel/key guards. Update daily registry100-file limit і one-day-only parser; new monthly streaming split, archive planner, source profiles, effective sync config і headless Task Scheduler entry. Remove blind daily-vs-monthly overlap. Ризики: staging/disk, unknown schema, corrected source.
 
-На старті сесії прочитати AGENTS.md, DEVELOPMENT_HANDOFF і CHECKPOINT. Для наступної Issue читати її rows/AC та лише названі contract sections. Дослідження відкривати за конкретним claim/trace. Future layout: `backend/liqva/{api,domain,ingest,storage,services}`, `frontend/src/{features,components,api}`, `tests/{golden,integration,e2e,performance}`, `scripts`. Якщо handoff зафіксував уточнення layout, оновити цей backlog у тому самому PR.
+AC: representative daily + monthly (bounded sample, усі6profile identities)→same semantic daily artifacts; checked exactness; ZSTD explicit; same source repeated no-op; changed payload conflict; other dates і pins unchanged; interruption/429/offline/catch-up/cancel safe. Source integrity не сама coverage. Memory/temp high-water і throughput measured на product runtime, compare зі supplied benchmark без перенесення claims. Deliverables: source qualification cards + sync receipt, opt-in scheduler command. Tests: no huge CI; tiny synthetic month, mixed schemas, missed-run/source correction. **PR03** crypto parser/writer; **PR04** planner/headless scheduler. FX online downloader gated OD-03.
 
-Кожна Issue: branch `feat/dev-NN-short-name` або `fix/dev-NN-*`, implementation+meaningful tests+doc delta, self-review, PR description problem/result/validation/limits. Після checks агент переходить до наступної дозволеної Issue без повторного погодження дрібниць; merge/deployment правила успадковує актуальний VS Code запит. Без user secrets, платних сервісів, orders, публічного hosting або зміни первинних research inputs.
+##### PIV-03 — snapshots, pins, backup/restore та storage control
 
-#### Epics та конкретні Issues
+Dependencies:PIV-02. Reuse immutable Parquet+SQLite atomic pointers; update eager all-revision hashing, add shared artifact references/run pins/verified scrubbing і consistent backup. Remove repeated copying unchanged partitions; не delete existing originals. Ризики old data unavailability/GC/recovery.
 
-##### DEV-01 — E0: Repository, dependency spike і test harness
+AC: два revisions reuse unchanged bytes; old pinned ref query identical after correction/compaction; corrupt referenced artifact unavailable, не fallback; backup restores new root і known output; preview GC ніколи не видаляє active/pinned/in-use files. Estimate/admission includes retained artifacts/backup/scratch, disk-full preserves prior commit. Deliverables: restore bundle/receipt, migration/rollback manifest, storage diagnostics. Tests: crash checkpoints, WAL consistency, pin graph, concurrent reader, missing files. **PR05** manifests/pins; **PR06** backup/restore/integrity/storage UX. Це prerequisite persistent research history.
 
-P0 · залежності: handoff. Області: root lockfiles/tooling, `backend`, `frontend`, `scripts`, CI. Ініціалізувати Git (якщо його ще немає) з локальним base commit лише з curated code/docs set після `.gitignore`; `git add --dry-run` для guarded inputs. Мінімальні locked Python/FastAPI/DuckDB та React/TS/Vite dependencies, lint/type/test commands і loopback-only hello/status route. Перевірити Windows wheels/runtime та exact roundtrip DuckDB table → Parquet → Python/API scalar у тимчасовому root (DECIMAL(38,8), (38,16), (38,0), INT64 µs, ≥2^53 ID, null/negative й checked precision). Кваліфікувати Node v24 LTS, Python x64 3.13, pinned Windows wheels, npm/Playwright runtime availability. Якщо primary spike fail — зберегти receipt, перевірити compatible pinned package чи isolated alternate Parquet writer під ADR-003; dependent DEV-02/04 hold до exact PASS. Не починати domain implementation до PASS spike.
+##### PIV-04 — shared SDK, causal analytics і FX data adapter
 
-AC: fresh local environment за documented commands відтворює checks/build; no paid service/private API key; data/cache/temp/secrets excluded Git; LICENSE/NOTICE obligations задокументовані; smoke запускається/зупиняється без сторонніх process kills. Tests: T-08 basic route, dependency roundtrip + over-width, fresh Windows lock install і minimal frontend build. Source/backup/import/raw trees ніколи не stage; без `git add .` під час bootstrap. Evidence: versions, commands, stdout, temporary output cleanup. No claim completed stack install до фактичного VS Code run.
+Dependencies:PIV-03; local FX samples можуть бути synthetic/lawful; OD-02 для real BI5 qualification. Reuse exact bars/Delta/CVD і pane/table foundation. Update supported TF/bases/available_at; new quote schema/decoder, session calendar, batch/as-of SDK and plugin interfaces. Remove FX executed-volume aliases. Ризик look-ahead/batch carry / quote precision.
 
-##### DEV-02 — E1: Independent golden fixtures і canonical domain types
+AC: independent volume invariants, MTF prefix at every cutoff, swings confirmation lag configurable, as-of no future join, gaps/closed sessions distinct; FX bid/ask/JPY/hourly/day source fixture correct, trade CVD request for quote data rejects. Multi-batch semantic output identical; bounded inspector after API switch. Deliverables: SDK contract v1 + examples + qualified basic features. Tests: hand fixtures, prefix perturbation, DST/calendar, original sizes semantics. **PR07** SDK/crypto features; **PR08** quote adapter/calendar. R4 subjective definitions лишають plugin scope, не hardcoded BOS engine.
 
-P0 · DEV-01. Області: `domain`, `tests/golden/v1`. Входи DATA_MODEL та INDICATOR_SPECIFICATIONS. Створити незалежні T-01…06/09/15 fixtures та canonical identity/time/qty/side/quality types; VP expected fixtures відкладаються до DEV-11. Окремо зафіксувати pair masks, threshold ties і zone chronology як expected outputs. Цілі IDs/epoch_us в JSON strings, precise Decimal storage без implicit float.
+##### PIV-05 — Event Study, run history та results
 
-AC: signed side semantics, checked scales, timestamp boundary/2^53 IDs, malformed values, exact expected arithmetic проходять; fixtures versioned/hash manifest; raw і agg окремі oracle; data classes/domain не імпортують HTTP/storage. Tests: T-01/02/03/04 core types; майбутні engine expectations reviewed separately for T-05/06/09/15. Evidence: fixture review notes та assertion results.
+Dependencies:PIV-04. Reuse jobs/locks/security/snapshot refs; new detector→outcome/control separation, immutable result manifests, events table/distributions/export і run history. Update Lab navigation у Research/Data Hub поступово. Ризик overlap/leakage/censored labels.
 
-##### DEV-03 — E1: Managed inbox, archive parser і normalization
+AC: hand-checkable event emits лише після available_at; forward horizons/controls use declared mask, censored not0, non-overlap/block policy saved; runs pinned and repeat after restart/restore; failed/cancelled output не success. Compare same inputs/protocol and disclose differences, CSV exact+safe. Deliverables: end-to-end research increment і minimal protocol UI, не completed MVP. Tests: independent expected event indices/returns, seeded control, withheld suffix, saved artifact loss, keyboard/empty/loading/error. **PR09** runner/results persistence; **PR10** usable Research/results/history.
 
-P0 · DEV-02. Області: `ingest`, `domain`, parser integration tests. Підтримати тільки конкретні BTCUSDT archive raw/agg schemas з explicit feed/timestamp precision, source_file registry і bounded streaming. A default raw Spot+raw Perpetual; agg — окрема optional reference series. Ніякого silent auto-switch.
+##### PIV-06 — Strategy Library і trusted worker lifecycle
 
-AC: server startup catalogue scans тільки configured managed inbox/source_roots, registers opaque source_file_ids with hash/schema/market/feed; operator provisioning via documented local config/CLI до browser import; CLI/service catalogue повертає tiny fixture та provenance. GET /source-files належить DEV-07. Schema/header detection задокументована; unsupported/ambiguous schema rejected; ZIP traversal/bomb/corrupt input має конкретний error; parser доводить canonical payload та safety; same-ID across-chunk dedup/conflict належить DEV-04; qualification spans required, accepted row не робить minute complete; original input readonly. Tests: T-02/03/07, tiny raw/agg ZIP і deterministic bounded real parser fixture. Evidence: catalogue→file_id→import demonstration, counts accepted/rejected/conflict та provenance.
+Dependencies:PIV-05. Reuse context/locks/run history; new registered Python source/version/dependency snapshots, parameter schemas, code diff і child worker. Update jobs scheduler shared ownership. Remove arbitrary browser code/path execution. Ризик untrusted code/process cancellation/env drift.
 
-##### DEV-04 — E1: Atomic immutable analytics і metadata job lifecycle
+AC: code/params/data requirements hashed; old version stays available; preflight missing capability blocks run; child process cancellation/restart doesn't release slot early or corrupt store; no inherited tokens/logged notes; trusted-code boundary truthful. Deliverables: one sample strategy + registry UI and run handoff; no optimizer. Tests: hung worker, exception, invalid params/env, start twice, code-change detection. **PR11** registry/environment; **PR12** worker/API/UI.
 
-P0 · DEV-03. Області: `storage`, `services/jobs`, SQLite migrations. Implement staged normalized Parquet, manifest/hash, single writer queue, versioned commit metadata. One writer, one source/job, cancellation/reconciliation; DuckDB disk-backed batch dedup + sort, cross-date ID candidate verification, shared heavy slot і projected spill/disk admission. Single SQLite transaction writes active pointer + job success; no per-event SQLite ledger.
+##### PIV-07 — production engine selection / qualification
 
-AC: queries бачать тільки committed revision; failure до/після rename не псує попередню; repeat import idempotent; disk-full/cancel зрозумілі; retention не чіпає raw research originals. Tests: T-03/07/10/12/16 including same-ID across chunk/date, low spill, cancellation readiness, restart before/after SQLite commit, active readers and stale revision. Bounded 100k+ rows prove no unbounded set. Evidence: state transition table і committed artifact hashes.
+Dependencies:PIV-04; parallel PIV-05/06, OD-06. Reuse isolated PoC/oracle і SDK ABI. New bounded candidate adapter experiments; choose pinned Nautilus version+modules або LEAN fallback із actual evidence. Не переписувати production engine і не додавати кілька runtimes default. Ризик latest/stable mismatch, funding/margin missing, all-history RAM load.
 
-##### DEV-05 — E2: Bar aggregation і segmented CVD
+AC: усі six scenarios execution contract, Spot cash holdings, Perp long/short/funding/mark margin/liquidation, FXconversion/swaps/quotes, fee rounding, batch-stream consistency і cancellation. Independent Decimal ledger oracle, no missing-data fills. Real bounded crypto trade-only та FX quote sample path must run; cold/warm RSS/temp/time записані. Full-history speed не extrapolate з tiny PoC. Deliverables: amended ADR-P04 with chosen version/limitations/license, reproducible env lock, qualification matrix. **PR13** qualification-only research artifacts; product dependency pin лише в наступному integration PR після PASS. Якщо немає кандидата PASS — milestone BLOCKED, попередні дослідницькі модулі usable.
 
-P0 · DEV-04. Області: pure `domain/indicators`, batch services, bar artifacts. Buy/Sell/V/Delta/Delta%, quote volume, OHLC ordering, 1m і 5/15m resampling, quality propagation, CVD anchor/segment.
+##### PIV-08 — Spot backtesting та базові performance results
 
-AC: Decimal exact sums, division лише explicit Decimal (не DuckDB float `/` для authoritative ratio); `[start,end)`; child missing invalidates parent; accepted Perp exclusion і independent standalone Spot; paired application in DEV-08. CVD exact across pagination рендер без з'єднання через gap/reset; 5m/15m OHLC бере лише nonempty covered children. Tests: T-01/02/04/09, independent fixtures та existing limited reference reconciliation. Evidence: expected/actual exact fields, versions.
+Dependencies:PIV-06+07. Reuse data/SDK/strategy/results; new engine adapter integration, cash ledger і price/cost profile. Update analysis equity/trades/cashflows. Ризик default optimistic fills.
 
-##### DEV-06 — E2: Causal E1 engine і configuration versions
+AC: long/flat cash conservation, no unsupported short/borrow, next eligible event після signal, fee/slippage source assumptions explicit, open/closed exposures reconcile; deterministic repeat+restore. Deliverables: run Spot strategy через UI/Python, hand oracle і net metrics. Tests: min lot/notional, partial close, feescurrency, gaps/insufficient cash, chronological OOS metadata. **PR14** simulation/ledger; **PR15** result comparisons/export.
 
-P0 · DEV-05. Області: domain E1, config validation, event artifacts. Defaults 1m/N60/k2/F0 configurable; previous N contiguous closed eligible bars; median/threshold comparisons exact; fixed historical theoretical vs live arrival split; zero median unavailable; missing not false; versioned events.
+##### PIV-09 — Perpetual full position simulation
 
-AC: exact threshold ties pass; for N=60 first valid post-gap bar start =16:13/20:15/next day 06:15 UTC under otherwise complete coverage; current/future excluded; every-cutoff prefix invariance; dependent gap/warm-up unavailable; config changes не переписують journal. Tests T-05/10; N30/60/120 references де доречно. Evidence: exact event indices й explicit unavailable reasons. Жодних BUY/SELL/low-noise/edge claims.
+Dependencies:PIV-08; OD-04/05 profile coverage. Reuse adapter/ledger; new funding events, mark reference, isolated margin/liquidation policy; update required-data preflight. Remove OF-only Perp limitation, не додаючи live orders. Ризик false historical accuracy/intrabar ambiguity.
 
-##### DEV-07 — E3: Versioned API, security та bounded queries
+AC: Long/Short entry/close/reversal/partial close, fees/funding signed exactly once, available-rate causality, initial/MM tier reservation, rejection/forced liquidation, wallet/equity balance; missing mark/tiers blocks strict profile, explicit assumed scenario export. No hardcoded8h; ambiguous1m mark outcome bounded/fails, не outcome-selected filtering. Deliverables: qualified fidelity profile + results; historical exact-path profile може лишатися unavailable. Tests: independent liquidation threshold/funding boundaries/duplicateevents/account deficit. **PR16** auxiliary ingest/funding; **PR17** margin/liquidation/account acceptance.
 
-P0 · DEV-05. Області: `api`, service query adapters, contract tests. M1 routes лише health, diagnostics, session, source-files/imports/jobs, series і bars. /bars E1 not_enabled до DEV-09; no stub write routes для майбутніх features.
+##### PIV-10 — Forex execution та market qualification
 
-AC: all decimals/IDs/us strings; opaque series/revision/query-bound cursors, exact range validation/caps; errors typed; no arbitrary path/SQL/URL input; exact Host/Origin/token handling; response не leak notes/raw errors. Tests T-08/12 hostile origins, token missing, invalid range, stale cursor and unsupported query. Evidence: OpenAPI snapshot + sample JSON matching specification.
+Dependencies:PIV-08 + PIV-04quotes, OD-02/03/09. Reuse engine/run/results/SDK; new bid/ask conversion, cost/rollover/calendar profiles. Ризик wrong JPY/scaling/overnight money.
 
-##### DEV-08 — E3: First dataset-to-screen vertical slice
+AC: EURUSD long/short oracle, USDJPY/USDCAD conversion із causal cross rates, staleness/gaps/closures; quote sizes не trade volume. Intraday exit за [execution contract](../04-Architecture/BACKTESTING_AND_EXECUTION.md): наперед заданий `exit_decision_at`, pinned buffer/latency/calendar/tzdb/DST; перша eligible майбутня Bid/Ask quote строго після decision+latency і до cutoff, exact arrival/cutoff виключені. Missing/stale quote до cutoff → intraday policy breach/run failure зі збереженням невиконаного order/open exposure/error у history/counts без outcome selection; no backdating, valuation-as-fill чи автоматичний overnight fallback. Overnight profile обраний до run; swaps/triple-day або assumed schedule і warnings. Source rights/channel і measured FX budget до scheduled bulk download. Deliverables: pilot FXbacktest + catalogqualification; all7symbols не заявляти validated за одним EURUSD.
 
-P0 · DEV-07. Області: `frontend/src/features/import`, `markets`, API client. Managed source/import status → committed series selection → Volume/Delta/CVD panels. DEV-08 також власник /pairs backend/contract (pins independent source/revision/config, shared mask prefix). Tiny first acceptance permits one panel empty; pair acceptance with both fixtures and opposite_delta tri-state. Tiny fixtures спочатку, no live network dependency.
+Tests: planned actual-adapter fixtures із [validation contract](../04-Architecture/TESTING_AND_VALIDATION.md): однаковий prefix через виконаний exit / різний suffix; no quote до cutoff, stale/cached quote, exact arrival/cutoff, latency, Long Bid / Short Ask, DST/holiday/calendar versions, збереження failed exposure/error та відокремлення valuation/fill; spread double-count, conversion missing, sample early/recent format. Analytical witness не зараховується як production FX qualification. **PR18** execution/conversion; **PR19** qualified FX sources/sync aftergate.
 
-AC: frontend не перераховує authoritative metrics з rounded values; no-data/failed/unknown/partial відмінні; one market unavailable не вимикає інший; UTC cursor + Kyiv display separate; missing not zero; actual import → API → screen E2E PASS. Tests T-08/09/11/12, UI time sync plus explicit gaps; 1440×2 chart smoke as specified in UX. Evidence: screenshot і recorded deterministic smoke.
+##### PIV-11 — real Trading Journal
 
-##### DEV-09 — E3: E1 explorer і settings
+Dependencies:PIV-06, independent from engine fundinggate. Reuse security/version/artifact infrastructure; new real-trade schema/manual fills/costs/risk/setup/notes/screenshots, history/export. Старий observation-journal proposal replace, не literalcopy. Ризик private data/PnL/unit mismatch.
 
-P0 · DEV-06/08. Області: frontend events/settings, immutable indicator-configs/events routes, enable E1 in bars and pairs for pinned configs. Список E1, завершений interval, reason card/threshold/baseline/config/version; timeframe controls, busy/cancel/error/warmup states.
+AC: real vs simulated records окремі; partial fills/costs/net PnL/unknown risk truthful, edit history preserved, raster attachment integrity/limits, no unsafe HTML/CSV export; restore recovers entries/attachments. Manual link strategy/run with comparability, automatic matching deferred. Deliverables: minimal useful journal workflow. Tests: independent money fixtures, currency/partial close, traversal/image limits, privacy/export/restore. **PR20** journal backend; **PR21** minimal UI.
 
-AC: server rule is source of truth; no provisional or missing event as valid; counts не приховують сотні events; deterministic sorting/paging; invalid config gives actionable validation. Tests T-05/08/11, selected event row/details consistency. Evidence: exact fixture case screenshot та request/response.
+##### PIV-12 — Research MVP validation / staged full history
 
-##### DEV-10 — E4: Interval/zone і compact Footprint
+Dependencies:PIV-09+10+11; OD-01…11 relevant gates. Reuse all modules, new integrated acceptance campaign, monthly/multi-year data/research measurement, reference report і PO utility. Remove stale scope claims, fix measured regressions only. Ризик storage/false edge/generalization.
 
-P0 · DEV-05/08. Області: domain binning, price-bins API, frontend interval/zone/details. Semantic HTML Sell-left/Buy-right price-bin table, occupied rows; /zones і /zones/{id}/touch власність DEV-10. Full multi-bar renderer deferred. Zone known_at/retrospective mode і tick-multiple bins.
+AC: M-01…08 scope matrix, known baseline and variant identical conditions, sealed OOS/trialhistory, independent metrics/ledger checks, reproduce from fresh env/verified restore, overnight/aux data coverage, low-disk/cancel/restart/CIrace trace; measured RSS/temp/time for representative years before expanding full history. All6crypto catalog and FXpilot declared actualqualified ranges; full10–20+ years claim лише за verified content. PO utility feedback real, не fabricated PASS. Deliverables: release readiness READY/conditions+bounded datasetmanifest, rollback/runbook. **PR22** measured remediation; **PR23** validation/evidence/release review. Paid/full-history action лише в authorizedbudget; не є дозвіл у цьому plan.
 
-AC: sum bins=interval metrics; boundary row верхній; tick alignment видно; display is executed volume не resting bid/ask; oversized requests fail explicitly/coarsen лише user choice; versioned assumed grid, unavailable interval null, first touch bounded coverage and retrospective/simulated label; exact numbers available by keyboard. Tests T-06/08/11/12/15. Evidence: golden bins plus manual keyboard/pan/selection check.
+#### Technical debt / explicit deferrals
 
-##### DEV-11 — E4: Optional Volume Profile / POC / VAH / VAL
+P1 pivot gaps: instrumentless identity,2025 floor/Spotprecision, global Perpmask, BTC-only DTO and frontend. P2 scaling debt: Python per-event parsing/aggregate, all-revision hash scan, registry100files/day-only, implicit Parquetcodec, old budget; не всі потребують rewrite — profile before optimize. P2 E2E capacity_busy race trace OD-10. Full Footprint/VP, detailed subjective R4 strategies, cross-margin/hedge/multi-collateral, automated matching/optimization deferred. Old live DEV-14…16 removed from active roadmap, evidence retained.
 
-P1 optional · DEV-10 + DEV-18A utility evidence, outside critical path. Full Footprint remains separate future enhancement. Області: domain profile, profile presentation/API contract extension. Використати вже specified contiguous VA expansion/tie rules та α=.70 default; selected interval only.
-
-AC: one-row/sparse/empty/ties conserved; dense span ≤2000 slots, reject over-limit with clear coarsening; VAH upper edge, VAL lower edge; algorithm/config visible; differences from TradingView не silently «виправляти» під screenshot. Tests T-06/11/12. Scope optional, не release blocker A якщо MVP_SCOPE його deferred.
-
-##### DEV-12 — E5: Observation journal та evidence export
-
-P0 · DEV-09/10. Області: SQLite metadata, observations API, frontend journal; zones supplied by DEV-10. Immutable evidence snapshot з selected source/revision/config/time/quality/numeric reasons та висновком; notes editable як окрема journal revision.
-
-AC: повторне відкриття не залежить від наявності retained raw; snapshot не змінюється після recalculation; no unsafe HTML; CSV formula injection blocked; export provenance exact strings, known_at/detected_at separate. Tests T-08/10/11/15. Evidence: export/reopen/revision regression fixture.
-
-##### DEV-13 — E6: Local launch, backup/restore, retention і disk guard
-
-P0 · DEV-04/12. Області: `scripts`, storage/admin UI, config. Single-process launcher, managed data root, lock, healthy shutdown, consistent SQLite+immutable artifacts backup, restore new root, safe retention preview/pinning.
-
-AC: Windows documented startup works; second writer refused; backup marker only after complete hash manifest; restore drill reopens dataset/journal; disk full does not destroy committed version; originals never deletion target. Tests T-10/16 плюс manual Windows smoke. Evidence: restore report, before/after hashes, cap/error screenshots.
-
-##### DEV-14 — E7: B-S source contract validation і session capture
-
-P0 B-S only · DEV-19A. Offline recorded/synthetic work can proceed within rights constraints; actual capture requires mode/host/feed-specific permission and access. Області: `ingest/live`, source adapters/session metadata. Spot raw trade та Perp agg separate contracts; public only, revalidate Spot main-host keyless recovery and µs setting, Perp /market route, q/nq/st, REST overlap/time scope/weights; no key workaround.
-
-AC: capture preserves source precision/receive time; event validation/quarantine and event ID namespace; permission/host/auth assumptions documented; live feature disabled by default A. Tests T-02/03/13 recorded captures + small public smoke only if mode/host/feed research use is authorized. Evidence: endpoint/schema logs sans secrets; no production use while rights unresolved.
-
-##### DEV-15 — E7: Recovery state machine та durable checkpoint
-
-P0 B-S · DEV-14. Області: ingest recovery/storage/checkpoint. Bounded reconnect/backoff, source-matched REST pagination, dedup overlap/conflict, durable checkpoint, restart reconciliation; failure beyond reach marks unreconciled.
-
-AC: multi-page gap with oracle recovered to explicit endpoint, no silent loss/double count, progress persisted safely, 429 respects headers/backoff, exhausted retry visible; id gap alone not missing-execution truth. Tests T-03/04/13/16, process interruption до/після durable write. Evidence: missing/conflict/duplicate counts та joint reference interval.
-
-##### DEV-16 — E7: Live closed bars, revisions та session UI
-
-P0 B-S · DEV-06/09/15. Області: live aggregation/service API stream/SSE/frontend session. Provisional/final/revised lifecycle, late events/corrections, bounded updates, reconnect UI; historical backfill не new alert.
-
-AC: immutable historical identity separate native agg; no raw→agg silent switch; corrected event retract/revision; disconnected UI fetches snapshot after stream gap; session boundaries/CVD reset visible. Tests T-04/05/11/13; monotonic local receive→UI measurement. Evidence: deterministic recorded-stream E2E then controlled session.
-
-##### DEV-17 — E6/E7: Performance та reliability qualification
-
-Один ID, незалежні checkpoints: DEV-17A ← DEV-13, DEV-17B ← DEV-16. A release ніколи не чекає B-S. Області: tests/performance, results artifacts. Benchmark bounded historical day, ≥2h B session, forced transport failure, multi-page outage, restart, late conflict, disk/restore; quantify limits.
-
-AC: TESTING_AND_VALIDATION targets measured or explicit unresolved blocker; no scope-independent blanket PASS; machine/input/versions/repeats/RSS documented. A does not wait for B endurance. Tests: T-12/16 in A, add actual T-13 in B. Evidence: JSON report + concise interpretation; no large online load tests.
-
-##### DEV-18 — E8: Manual acceptance і TradingView utility
-
-Окремі checkpoints DEV-18A ← DEV-17A; DEV-18B ← DEV-17B і право на фактичний користувацький сценарій. Області: acceptance protocol/results, UI bug fixes only. Провести з PO mixed historical examples, clear market/side/quality, time/information gain, no profit claims.
-
-AC: actual PO observations distinguish measured useful/not useful/unknown; no simulated satisfaction; each must FR manually demonstrated; UX defects fixed and regression-covered. Tests T-11/14/15. Evidence: pre-registered cases+anonymized findings, accepted limitations. Не розширювати історію задля nice examples.
-
-##### DEV-19 — E8: Release review і handoff maintenance
-
-Окремі checkpoints DEV-19A ← DEV-18A + A01–A08; DEV-19B ← DEV-18B + B-S qualification/rights. DEV-11 optional. Області: changelog/release manifest/docs/CI. Traceability every Must→test→result; versions/known issues/rights/mode prominent; A/B tags independent.
-
-AC: deterministic CI green, no unresolved critical correctness/security/storage issue; dependency/license notices preserved; reproducible install/restore instructions; no live rights/utility/endurance claim without evidence. Release approval follows current user authorization; no automatic public deploy. Tests: review per-scope T-01…16 receipts, rerun locked offline CI and published smoke/restore checks. Evidence: release checklist, tag/commit, artifact checksums, remaining gates.
-
-#### Definition of Ready / Done
-
-Ready: конкретні inputs/contract versions, dependencies passed, scope A/B визначений, expected oracle та data access зрозумілі. Якщо змінюється irreversible product goal, потрібні права/paid access або дані не мають достатньої семантики — зафіксувати blocker, виконувати independent issues, не обходити restrictions.
-
-Done: AC виконані фактично; meaningful selected tests, lint/type/build green; security/data review; expected edge cases covered; new source/algorithm/schema version і migrations documented; self-review з unsupported claims removed; PR includes evidence/limits, docs/queue checkpoint updated. «Код компілюється» не дорівнює правильній ринковій математиці, «математика правильна» не дорівнює торговому edge.
-
-#### CI / Git / Release strategy
-
-PR CI offline tiny fixtures, locked dependency install, Python lint/type/unit+integration/API contract, frontend lint/type/unit/build, small Playwright vertical E2E; Linux common lane + Windows runtime/launcher smoke lane. Downloaded full archives та live endpoints у deterministic CI не потрібні. Optional manual integration captures зберігають source hashes і часові межі; без secrets та paid operations.
-
-Issue→branch→code→tests→self-review→PR→review→merge. Не комітити generated raw data/local token/config secrets; не force-push shared main. Future hosted deployment/remote create потребує відповідного явного scope. A release може вийти без B-S, але повинен називатися Historical Research, не Live Companion. Release rollback відновлює compatible binary/schema або new-root verified backup; не запускає destructive downgrade metadata.
-
-#### Traceability
-
-Повна FR-01…09/NFR-01…07→T-01…16→DEV-01…19 матриця у `../04-Architecture/TESTING_AND_VALIDATION.md`. Backlog references physical paths as planned areas, not existing product files. Архітектура/API/Data Model є implementation contracts; значущі зміни передаються через ADR і узгоджений update tests/backlog, не через локальний workaround.
-
-#### Умови переходу між зрізами
-
-Ready now: тільки DEV-01 після direct launch. DEV-02…08 мають послідовні component gates: exact runtime → reviewed golden values → bounded adapter → atomic snapshot → exact bars → secured JSON/OpenAPI → tiny Playwright. Після DEV-08: DEV-06 (можна почати після DEV-05), DEV-09/10 → DEV-12/13 → DEV-17A/18A/19A. Далі DEV-14→15→16→17B→18B→19B із source gates. Статуси A/B по DEV-17/18/19 вести окремо у checkpoint. Без authorized remote використовувати local issue ID, branch/commits і локальний self-review summary (no fake PR/merge).
+Independent Final Audit завершено; F-01 docs remediation пройшла focused review PASS (PO delivery prompt). Найближча дія — документаційний PR, потім окремий launch **PIV-01 PR01**. Не запускати наступні milestones автоматично лише за зеленим CI поточного.
