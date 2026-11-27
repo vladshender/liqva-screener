@@ -2,6 +2,19 @@
 
 27.11.2026 · [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1`, baseline `5800c61dcd22c0e1970525c4a09e92143f113767` із перевіреного `origin/main`. Прямий PO launch затвердив D3.2 та дозволив curated commits/push/PR. Локальний main `c891f479bdbe71bd9e75aca3e3802852b6f24f7c` збережено. Merge/public visibility/deployment не авторизовані.
 
+##### Focused review — import recovery / retry, 27.11.2026
+
+Independent review: **NEEDS FIX** за PO; цей запис не змінює verdict на PASS. Прямо дозволено виправити лише recovery та duplicate retry у наявному PR2; baseline `03e269c`.
+
+- F1: storage встановлює `state=interrupted`, `error=process_interrupted`; API передає `error_code`. UI помилково перевіряв `interrupted`. Recovery тепер розпізнає фактичний code, пояснює відсутність partial dataset і дає «Нова спроба». Lifecycle E2E містить `process_interrupted` та перевіряє пояснення/новий job ID.
+- F2: retry раніше видаляв key при кожному кліку й не мав pending disabled. Тепер synchronous ref guard блокує повторний POST до будь-яких key mutations; кнопка disabled до `finally`. `{key,retryOf}` зберігається для source: новий terminal job отримує новий key один раз; transport retry після невизначеного результату зберігає key і повертає той самий backend job.
+
+Регресія використовує built loopback app: лише початковий interrupted DTO — fault fixture; retry POST приймає чинний backend. Відповідь затримується, подвійна/programmatic/keyboard активація не створює другого pending POST; після втрати відповіді transport retry повертає той самий job, lifecycle доходить до succeeded. [Focused checks](ui-1/import-recovery/checks.json): unit red відтворив retry=false для `process_interrupted`; після fix **20 Vitest, build, strict/noUnused typecheck і7 actual-loopback Playwright PASS**, owned child cleanup PASS. [Actual backend regression](ui-1/import-recovery/regression.json): pending POST1, total POST3 (початковий DTO + accepted retry + transport replay), key/job replay однакові, final succeeded. Збій cp1251 лише при фінальному console print ignored wrapper після запису PASS receipt зафіксовано в checks; child exit0 перевірено окремо через UTF-8, тести через це не дублювалися.
+
+Commands: `npm.cmd test`; `npm.cmd run build`; `node_modules/.bin/tsc.cmd --noEmit --noUnusedLocals --noUnusedParameters --project tsconfig.json` у frontend; `./.venv/Scripts/python.exe scripts/smoke.py --browser` у app із disposable evidence у `tmp/ui-1-import-recovery`. Curated staging/diff check та [Git hygiene](ui-1/import-recovery/git-hygiene.json) PASS; protected scope diff порожній, self-review/source hashes у focused checks. Full backend pipeline локально не повторювався: backend/API не змінювалися; чинні Windows full/Linux portable PR checks виконуються після push. Code SHA/actual CI фіксуються після їх завершення.
+
+Дизайн/CSS/charts, backend, API client/contract, dependencies/locks, fixtures і формули не змінюються. Наступна дія — **focused independent re-review, STOP**, без merge/deployment/DEV-06/09. Нижчі checks/screenshots/source-match — історія baseline UI-1, не новий review verdict.
+
 ##### Design → implementation → evidence
 
 Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`, page `8f6bbfb6-f3e1-8036-8009-0187f5e53454`, read-only MCP. [Tokens, fonts і geometry](ui-1/design.json). Previews frames10/11/12/13/14/15 прочитані в цій сесії; frame16 handoff прочитано як фактичні texts/layout. Frames00–08 не використовувалися як target.
@@ -23,7 +36,7 @@ Range coverage рахує verified та union unavailable з фактичних 
 
 Backend/domain/storage/security/CSP, dependencies/locks і golden fixtures не змінювалися. Runtime datasets/originals/research не імпортувалися й не додавалися в Git. Усі screenshots — disposable synthetic fixtures. Fault-injected transport/DTO/job states перевіряють presentation; це окремо від фактичного import/API path.
 
-##### Фактична перевірка
+##### Фактична перевірка baseline146bf38
 
 `./.venv/Scripts/python.exe scripts/check.py --receipt documents/07-Implementation/ui-1/checks.json` — **PASS**, [actual receipt](ui-1/checks.json): pip check, Ruff check/format, mypy, **69 pytest**, Vite/tsc build, **20 Vitest**, **6 actual-loopback Playwright**, graceful owned-child cleanup. Додатковий `frontend/node_modules/.bin/tsc.cmd --noEmit --noUnusedLocals --noUnusedParameters --project frontend/tsconfig.json` — PASS. [Viewport/keyboard/query identity measurements](ui-1/ui-1-acceptance.json), [1440-slot gesture smoke](ui-1/chart-smoke.json).
 
@@ -33,11 +46,11 @@ Backend/domain/storage/security/CSP, dependencies/locks і golden fixtures не 
 
 Curated `git add --dry-run` → explicit allowlist staging, `git diff --cached --check` — PASS. [Git hygiene](ui-1/git-hygiene.json): portable links/16 ignore probes, manifest/index/history high-confidence secret/prohibited-path scan PASS. [Self-review/source hashes](ui-1/self-review.json): protected backend/tests/scripts/workflow/notices/locks не змінені,16 frontend source/test hashes зафіксовано. Scan має задокументовані межі, не є універсальною гарантією; self-review не є independent review.
 
-##### Git / PR / actual CI
+##### Git / PR / actual CI baseline146bf38
 
 Implementation **`146bf386255a81a567d842f24b09d58f90510d0d`**, [PR2](https://github.com/vladshender/liqva-screener/pull/2) у `main`, OPEN, не merged. [PR Actions run45903076706](https://github.com/vladshender/liqva-screener/actions/runs/45903076706) — **SUCCESS**, обидва jobs `checks (windows-latest)` і `checks (ubuntu-latest)` завершені success; [actual CI metadata/steps](ui-1/ci.json). Windows: повний чинний pipeline із Playwright/loopback/cleanup; Linux: чинний portable pipeline без browser/launcher.
 
-[Source match](ui-1/source-match.json):16 reviewed frontend source/style/tests відповідають code commit після LF normalization; два незмінені baseline файли `client.test.ts`/`plot.ts` мають лише checkout CRLF, їх не переписували. Фінальний documentation/evidence commit: `git log -1 --grep='record UI-1'`, `[skip ci]`; executable source/workflow/locks не змінює, CI вище належить code SHA146bf38. Перевірка `git diff 146bf38..HEAD -- frontend backend tests scripts .github requirements.lock` має бути порожньою. Локальний main залишився `c891f479bdbe71bd9e75aca3e3802852b6f24f7c`, feature push без force/ref rewrite. Фінальна перевірка working tree — `git status --short`.
+[Source match](ui-1/source-match.json):16 reviewed frontend source/style/tests відповідали code commit після LF normalization; два незмінені baseline файли `client.test.ts`/`plot.ts` мали лише checkout CRLF, їх не переписували. Історичний documentation/evidence commit **`03e269c`**, `[skip ci]`, не змінював executable source/workflow/locks; CI вище належить code SHA146bf38. Тодішній `git diff 146bf38..03e269c -- frontend backend tests scripts .github requirements.lock` був порожнім. Import recovery remediation вище — наступна авторизована зміна. Локальний main залишився `c891f479bdbe71bd9e75aca3e3802852b6f24f7c`, feature push без force/ref rewrite.
 
 ##### Відхилення та відкриті межі
 

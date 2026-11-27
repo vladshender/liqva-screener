@@ -11,14 +11,16 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'identity_conflict' || code === 'coverage_regression' || code === 'source_changed') return { message: 'Конфлікт або зміна джерела. Перевірте provenance і зареєстроване джерело; повторення без виправлення не допоможе.', retry: false };
   if (code?.startsWith('disk_')) return { message: 'Недостатньо місця або помилка сховища. Усуньте причину перед новою спробою.', retry: true };
   if (code === 'validation_failed') return { message: 'Джерело не пройшло перевірку. Перевірте schema та manifest перед новим імпортом.', retry: false };
-  if (code === 'cancelled' || code === 'interrupted') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
+  if (code === 'process_interrupted') return { message: 'Попередній процес імпорту перервано. Частковий dataset не опубліковано. Нова спроба створить нову операцію.', retry: true };
+  if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
 export function Data({ onImported, datasets, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; openLab: (source: api.Series) => void }) {
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Record<string, unknown> | null>(null);
-  const keys = useRef(new Map<string, string>()), controller = useRef<AbortController | null>(null), reported = useRef('');
+  const keys = useRef(new Map<string, { key: string; retryOf?: string }>()), submitting = useRef(false);
+  const controller = useRef<AbortController | null>(null), reported = useRef('');
   const refresh = () => {
     controller.current?.abort(); const c = new AbortController(); controller.current = c;
     setLoading(true); setError('');
@@ -44,13 +46,20 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
     reported.current = active.job.job_id; keys.current.delete(active.source.file_id);
     onImported(active.job, active.source).catch(e => setError(api.errorLabel(e)));
   }, [active]);
-  const start = async (source: api.Source) => {
+  const start = async (source: api.Source, retryOf?: string) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true); setError('');
-    let key = keys.current.get(source.file_id);
-    if (!key) { key = crypto.randomUUID(); keys.current.set(source.file_id, key); }
-    try { setActive({ source, job: await api.importSource(source, key) }); }
+    try {
+      let attempt = keys.current.get(source.file_id);
+      // Rotate once per terminal job; an uncertain POST result keeps this attempt.
+      if (!attempt || (retryOf && attempt.retryOf !== retryOf)) {
+        attempt = { key: crypto.randomUUID(), retryOf }; keys.current.set(source.file_id, attempt);
+      }
+      setActive({ source, job: await api.importSource(source, attempt.key) });
+    }
     catch (e) { setError(api.errorLabel(e)); }
-    finally { setPending(false); }
+    finally { submitting.current = false; setPending(false); }
   };
   const cancel = async () => {
     if (!active) return;
@@ -85,7 +94,7 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
       {!terminal.includes(active.job.state) && <p className="muted">До завершення фіксації dataset недоступний. Попередній готовий набір збережено.</p>}
       {active.job.state === 'cancelled' && <p>Імпорт скасовано після завершення worker. Частковий dataset не опубліковано.</p>}
       {active.job.state === 'interrupted' && <p>Попередній процес перервано. Частковий dataset не опубліковано.</p>}
-      {recovery.retry && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button onClick={() => { keys.current.delete(active.source.file_id); start(active.source); }}>Нова спроба</button>}
+      {recovery.retry && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button disabled={pending} onClick={() => start(active.source, active.job.job_id)}>Нова спроба</button>}
       <details><summary>Деталі операції</summary><p className="mono break">Job {active.job.job_id} · {active.job.phase}<br />Revision {active.job.revision_id ?? '—'}</p></details></div>
     </article>}
     <section className="datasets" aria-labelledby="datasets-title"><h2 id="datasets-title">Готові datasets</h2>

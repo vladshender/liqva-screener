@@ -2,6 +2,8 @@
 
 ##### UI-1 — затверджений Penpot M1 frontend
 
+27.11.2026 · Focused independent review **NEEDS FIX**: import recovery та retry/idempotency; прямий PO follow-up дозволив вузький fix у тому самому PR2. Локально виправлено,20 Vitest/7 Playwright/build/strict typecheck PASS; CI та focused re-review pending, не PASS незалежного review. [Оновлений receipt](../07-Implementation/UI-1.md). Наступні features не авторизовані; нижче історичний initial delivery.
+
 27.11.2026 · **Implemented / PASS local**, [issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1` від `origin/main5800c61`. Затверджені D3.2 frames11–16/anatomy10; frontend shell/Data/Lab/charts/exact/states/accessibility. AC: фактичні tokens, independent markets, four panes48/14/18/20, UTC query/cursor/pan sync, collapsed exact/table/source/copy, union range coverage й critical states; actual built import→API→Lab→reload;1440/1280/1024 DPR1/2; чинні tests і final full check.69 pytest/20 Vitest/6 Playwright PASS. Backend/API/locks/fixtures збережені. [Receipt](../07-Implementation/UI-1.md). Push/PR дозволені; після delivery STOP для independent UI/code review, без merge/deployment чи DEV-06/09+.
 
 26.11.2026 · DEV-04 → DEV-05 → DEV-07 → DEV-08 завершено локально; [CHECKPOINT](../00-Project/CHECKPOINT.md), [DEV-08 receipt](../07-Implementation/DEV-08.md). **STOP для незалежного Technical Review після DEV-08** за PO. Подальші tasks/release gates не оголошені виконаними. Старі readiness записи нижче — стан дизайну 25.11, не поточний backlog status.

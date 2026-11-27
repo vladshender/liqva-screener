@@ -264,7 +264,7 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     job = { ...job, state: 'cancelled', phase: 'cancelled', error_code: 'cancelled' };
     await expect(page.locator('.job h3')).toContainText('Скасовано');
     await expect(page.getByRole('button', { name: 'Нова спроба' })).toBeEnabled();
-    job = { ...job, state: 'validating', phase: 'validating', error_code: null, cancellation_requested: false };
+    job = { ...job, job_id: '00000000-0000-4000-8000-000000000003', state: 'validating', phase: 'validating', error_code: null, cancellation_requested: false };
     await page.getByRole('button', { name: 'Нова спроба' }).click();
     await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
     job = { ...job, state: 'committing', phase: 'committing' };
@@ -272,9 +272,17 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     await expect(page.getByRole('button', { name: 'Скасувати імпорт' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeDisabled();
     await page.screenshot({ path: resolve(evidence, 'ui-1-import-committing.png'), fullPage: true });
-    job = { ...job, state: 'interrupted', phase: 'interrupted' };
+    job = { ...job, state: 'interrupted', phase: 'interrupted', error_code: 'process_interrupted' };
     await expect(page.locator('.job h3')).toContainText('Перервано');
+    await expect(page.locator('.job').getByRole('alert')).toContainText('Попередній процес імпорту перервано');
+    await expect(page.locator('.job').getByRole('alert')).toContainText('process_interrupted');
     await expect(page.getByRole('button', { name: 'Нова спроба' })).toBeEnabled();
+    job = { ...job, job_id: '00000000-0000-4000-8000-000000000004', state: 'queued', phase: 'queued', error_code: null };
+    await page.getByRole('button', { name: 'Нова спроба' }).click();
+    await expect(page.locator('.job')).toContainText('Job 00000000-0000-4000-8000-000000000004');
+    await expect(page.locator('.job h3')).toContainText('У черзі');
+    job = { ...job, state: 'failed', phase: 'failed', error_code: 'identity_conflict' };
+    await expect(page.locator('.job h3')).toContainText('Імпорт не виконано');
     for (const code of ['identity_conflict', 'validation_failed', 'disk_free_floor']) {
       job = { ...job, state: 'failed', phase: 'failed', error_code: code };
       await start();
@@ -284,6 +292,62 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     }
     await page.screenshot({ path: resolve(evidence, 'ui-1-import-disk-error.png'), fullPage: true });
   } finally { await page.unrouteAll({ behavior: 'wait' }); }
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+});
+
+test('UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response', async () => {
+  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  const interruptedId = '00000000-0000-4000-8000-000000000005';
+  const imported: { key: string; jobId: string }[] = [];
+  let release!: () => void, initialKey = '', importPosts = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/imports', async route => {
+    const postNumber = ++importPosts;
+    if (postNumber === 1) { initialKey = route.request().headers()['idempotency-key']; return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ data: {
+      job_id: interruptedId, state: 'interrupted', phase: 'interrupted', progress_rows: '42', error_code: 'process_interrupted', revision_id: null, cancellation_requested: false,
+    } }) }); }
+    const response = await route.fetch(), body = await response.json();
+    expect(response.status()).toBe(202);
+    imported.push({ key: route.request().headers()['idempotency-key'], jobId: body.data.job_id });
+    if (postNumber === 2) {
+      await gate;
+      // The real backend accepted this job; only its response is lost.
+      return route.abort('failed');
+    }
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole('button', { name: 'Імпортувати Spot raw' }).first().click();
+    await expect(page.locator('.job').getByRole('alert')).toContainText('process_interrupted');
+    const retry = page.getByRole('button', { name: 'Нова спроба', exact: true });
+    await expect(retry).toBeEnabled();
+    await retry.evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
+    await expect.poll(() => imported.length).toBe(1);
+    await expect(retry).toBeDisabled();
+    await retry.dispatchEvent('click'); await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeDisabled();
+    expect(importPosts).toBe(2); expect(imported).toHaveLength(1);
+    expect(imported[0].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(imported[0].key).not.toBe(initialKey);
+    expect(imported[0].jobId).not.toBe(interruptedId);
+    release();
+    await expect(page.getByRole('alert').filter({ hasText: 'Помилка з’єднання' })).toBeVisible();
+    await expect(retry).toBeEnabled();
+    expect(importPosts).toBe(2);
+    await retry.click();
+    await expect(page.locator('.job h3')).toContainText('Імпорт завершено', { timeout: 15000 });
+    expect(importPosts).toBe(3); expect(imported).toHaveLength(2);
+    expect(imported[1]).toEqual(imported[0]);
+    await expect(page.locator('.job')).toContainText('Job ' + imported[0].jobId);
+    await expect(page.locator('.dataset')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Нова спроба' })).toHaveCount(0);
+    writeFileSync(resolve(evidence, 'import-recovery.json'), JSON.stringify({ actual_backend: true,
+      pending_post_count: 1, total_import_posts: importPosts, new_key_for_terminal_job: imported[0].key !== initialKey,
+      transport_retry_same_key: imported[0].key === imported[1].key,
+      transport_retry_same_job: imported[0].jobId === imported[1].jobId,
+      new_job_after_interruption: imported[0].jobId !== interruptedId, final_state: 'succeeded' }, null, 2) + '\n');
+  } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
   await page.getByRole('button', { name: 'Lab', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });

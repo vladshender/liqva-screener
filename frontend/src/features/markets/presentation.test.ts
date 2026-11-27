@@ -15,5 +15,5 @@ it('offers import retry only when the actual cause permits it', () => {
   expect(importRecovery('disk_free_floor')).toEqual({ message: expect.stringContaining('Усуньте причину'), retry: true });
   expect(importRecovery(null).retry).toBe(true);
   expect(importRecovery('cancelled').retry).toBe(true);
-  expect(importRecovery('interrupted').retry).toBe(true);
+  expect(importRecovery('process_interrupted')).toEqual({ message: expect.stringContaining('Попередній процес імпорту перервано'), retry: true });
 });

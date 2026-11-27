@@ -1,3 +1,9 @@
+#### UI-1 focused remediation — NEEDS FIX, re-review pending
+
+27.11.2026 · Independent review **NEEDS FIX** за PO: F1 actual `process_interrupted` recovery; F2 duplicate retry / idempotency. Виправлено лише Data import recovery та retry guard у наявній `feat/ui-01-penpot-m1` / [PR2](https://github.com/vladshender/liqva-screener/pull/2), baseline `03e269c`. Synchronous guard + pending disabled; новий key один раз на terminal job, transport replay зберігає key/job. [Оновлений receipt](07-Implementation/UI-1.md), [focused checks](07-Implementation/ui-1/import-recovery/checks.json), [actual backend proof](07-Implementation/ui-1/import-recovery/regression.json):20 Vitest/7 built-app Playwright/build/strict typecheck PASS. PR CI — після push; попередні CI нижче історичні.
+
+Independent verdict самостійно не змінюється. Дизайн/backend/API/dependencies/formulas/fixtures не змінені. Наступна дія — **focused independent re-review, STOP**; без force push, merge/deployment або DEV-06/09.
+
 #### UI-1 — PR ready, CI PASS, STOP для review
 
 27.11.2026 · [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1`, implementation **`146bf386255a81a567d842f24b09d58f90510d0d`** від `origin/main5800c61`; [PR2](https://github.com/vladshender/liqva-screener/pull/2) OPEN, не merged. [Actual PR CI45903076706](https://github.com/vladshender/liqva-screener/actions/runs/45903076706) **SUCCESS Windows+Linux**. [Єдиний UI-1 receipt](07-Implementation/UI-1.md), [final local checks](07-Implementation/ui-1/checks.json):69 pytest/20 Vitest/6 actual-loopback Playwright, pip/Ruff/format/mypy/tsc/build PASS; strict/noUnused PASS. Built app1440/1280/1024 DPR1/2, exact keyboard/copy, query identity/reload, states/gaps/precision перевірено; screenshots і manual/open межі у receipt.
