@@ -1,10 +1,18 @@
 #### UI-1 — затверджений Penpot M1 у React
 
-27.11.2026 · [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1`, baseline `5800c61dcd22c0e1970525c4a09e92143f113767` із перевіреного `origin/main`. Прямий PO launch затвердив D3.2 та дозволив curated commits/push/PR. Локальний main `c891f479bdbe71bd9e75aca3e3802852b6f24f7c` збережено. Merge/public visibility/deployment не авторизовані.
+27.11.2026 · [Issue1](https://github.com/vladshender/liqva-screener/issues/1), branch `feat/ui-01-penpot-m1`, baseline `5800c61dcd22c0e1970525c4a09e92143f113767` із перевіреного `origin/main`. Прямий PO launch затвердив D3.2 та дозволив curated commits/push/PR. Локальний main `c891f479bdbe71bd9e75aca3e3802852b6f24f7c` збережено. Окремий дозвіл PO на merge зафіксовано нижче; public visibility/deployment не авторизовані.
 
-##### Focused review — import recovery / retry, 27.11.2026
+##### Завершення UI-1 — independent PASS, merge authorization, 27.11.2026
 
-Independent review: **NEEDS FIX** за PO; цей запис не змінює verdict на PASS. Прямо дозволено виправити лише recovery та duplicate retry у наявному PR2; baseline `03e269c`.
+PO повідомив результат **focused independent re-review: PASS**. Обидва findings F1/F2 закриті на code **`53d3d49e3ecf0f62857ce7fca366da27d945bbcf`**; перевірений HEAD **`17e58e5219b5a040c52b5381798b22f907c2e6dd`**. Це отриманий independent verdict, не self-review агента. **UI-1 завершено за PO; дозволено merge PR2 через merge commit** після цього doc-only update, без force push/history rewrite.
+
+Preflight: actual local/remote PR HEAD17e58e5, clean working tree; `git diff 53d3d49..17e58e5 -- frontend backend tests scripts .github requirements.in requirements.lock pyproject.toml NOTICE.md` порожній. [PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) перевірено live: SUCCESS, Windows full і Linux portable completed/success; remote main5800c61. Нових продуктових змін немає. Commit/push цього етапу — лише receipt/status/checkpoint/backlog/handoff; full local pipeline для документації не повторюється за PO. Фактичні merge status/SHA — у [PR2](https://github.com/vladshender/liqva-screener/pull/2); merge виконується з expected head SHA та методом `merge`.
+
+Історичні findings/checks нижче збережено. UI-1 acceptance не закриває full-day performance/reconciliation, restore, PO utility чи A/B release gates. Deployment/public visibility, DEV-06/09 та інші features не дозволені. Після merge та перевірки remote main — **STOP**; старий локальний main не пересувати.
+
+##### Історія focused review — import recovery / retry, 27.11.2026
+
+Початковий independent review: **NEEDS FIX** за PO. На цьому етапі дозволялося виправити лише recovery та duplicate retry у наявному PR2; baseline `03e269c`. Наступний отриманий PASS зафіксовано вище.
 
 - F1: storage встановлює `state=interrupted`, `error=process_interrupted`; API передає `error_code`. UI помилково перевіряв `interrupted`. Recovery тепер розпізнає фактичний code, пояснює відсутність partial dataset і дає «Нова спроба». Lifecycle E2E містить `process_interrupted` та перевіряє пояснення/новий job ID.
 - F2: retry раніше видаляв key при кожному кліку й не мав pending disabled. Тепер synchronous ref guard блокує повторний POST до будь-яких key mutations; кнопка disabled до `finally`. `{key,retryOf}` зберігається для source: новий terminal job отримує новий key один раз; transport retry після невизначеного результату зберігає key і повертає той самий backend job.
@@ -13,9 +21,9 @@ Independent review: **NEEDS FIX** за PO; цей запис не змінює v
 
 Commands: `npm.cmd test`; `npm.cmd run build`; `node_modules/.bin/tsc.cmd --noEmit --noUnusedLocals --noUnusedParameters --project tsconfig.json` у frontend; `./.venv/Scripts/python.exe scripts/smoke.py --browser` у app із disposable evidence у `tmp/ui-1-import-recovery`. Curated staging/diff check та [Git hygiene](ui-1/import-recovery/git-hygiene.json) PASS; protected scope diff порожній, self-review/source hashes у focused checks. Full backend pipeline локально не повторювався: backend/API не змінювалися.
 
-Fix **`53d3d49e3ecf0f62857ce7fca366da27d945bbcf`** у [PR2](https://github.com/vladshender/liqva-screener/pull/2), push без force. [Actual PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) **SUCCESS Windows full + Linux portable**, обидва jobs completed/success; [metadata/steps](ui-1/import-recovery/ci.json). Три перевірені frontend/test файли байт у байт відповідають code commit. Фінальний doc-only commit `[skip ci]` не змінює цей код; його SHA: `git log -1 --grep='record import recovery'`. CI PASS не змінює independent review **NEEDS FIX**; focused re-review pending.
+Fix **`53d3d49e3ecf0f62857ce7fca366da27d945bbcf`** у [PR2](https://github.com/vladshender/liqva-screener/pull/2), push без force. [Actual PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) **SUCCESS Windows full + Linux portable**, обидва jobs completed/success; [metadata/steps](ui-1/import-recovery/ci.json). Три перевірені frontend/test файли байт у байт відповідають code commit. Doc-only commit `17e58e5` `[skip ci]` не змінював цей код. Тоді CI PASS не змінював verdict NEEDS FIX і focused re-review очікувався; отриманий наступний independent PASS зафіксовано вище.
 
-Дизайн/CSS/charts, backend, API client/contract, dependencies/locks, fixtures і формули не змінюються. Наступна дія — **focused independent re-review, STOP**, без merge/deployment/DEV-06/09. Нижчі checks/screenshots/source-match — історія baseline UI-1, не новий review verdict.
+Межі remediation: дизайн/CSS/charts, backend, API client/contract, dependencies/locks, fixtures і формули не змінювалися. Наступною дією тоді був focused independent re-review, без merge/deployment/DEV-06/09. Нижчі checks/screenshots/source-match — історія baseline UI-1.
 
 ##### Design → implementation → evidence
 
@@ -61,4 +69,4 @@ Implementation **`146bf386255a81a567d842f24b09d58f90510d0d`**, [PR2](https://git
 - Critical selected reasons розташовані під chart, щоб незалежні panels зберігали aligned chart starts; за малої висоти дозволено scroll. Exact/paired strings не обрізаються заради frame fit.
 - Browser acceptance виконано в Chromium built app. PO manual utility, screen-reader audit/інші browsers, full-day performance/reconciliation, full restore та A/B release gates лишаються OPEN.
 
-Наступна дія — **independent UI/code review, STOP**. DEV-06/09+, merge і deployment не виконувати автоматично.
+**UI-1 завершено за отриманим independent PASS.** Окремо авторизовано merge commit PR2; після його перевірки **STOP**. DEV-06/09+, інші features та deployment не починати.

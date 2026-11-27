@@ -1,4 +1,10 @@
-#### UI-1 focused remediation — NEEDS FIX, re-review pending
+#### UI-1 завершено — independent PASS, merge authorized
+
+27.11.2026 · PO передав **focused independent re-review PASS**: F1/F2 закриті на code `53d3d49e3ecf0f62857ce7fca366da27d945bbcf`, перевірений HEAD `17e58e5219b5a040c52b5381798b22f907c2e6dd`. Перед doc-only завершенням підтверджено local/remote HEAD, clean tree і відсутність нових продуктових змін; [PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) SUCCESS Windows full + Linux portable. [Наявний UI-1 receipt](../07-Implementation/UI-1.md) зберігає findings/checks як історію. PO дозволив лише документаційний commit/push і **merge commit [PR2](https://github.com/vladshender/liqva-screener/pull/2)** з expected head SHA; фактичний merged status/SHA перевіряється у PR та remote main. Full local pipeline для документації не повторюється.
+
+UI-1 acceptance не закриває full-day performance/reconciliation, restore, PO utility чи A/B release gates. Після merge та remote verification — **STOP**. Старий локальний main `c891f479bdbe71bd9e75aca3e3802852b6f24f7c` зберегти; без force push/history rewrite, deployment/public visibility або DEV-06/09+ та інших features. Нижчі записи — історія.
+
+#### Історія UI-1 focused remediation — NEEDS FIX, re-review pending
 
 27.11.2026 · Independent review **NEEDS FIX** за PO: F1 actual `process_interrupted` recovery; F2 duplicate retry / idempotency. Fix **`53d3d49e3ecf0f62857ce7fca366da27d945bbcf`** у `feat/ui-01-penpot-m1` / [PR2](https://github.com/vladshender/liqva-screener/pull/2), baseline `03e269c`. Synchronous guard + pending disabled; новий key один раз на terminal job, transport replay зберігає key/job. [Receipt](../07-Implementation/UI-1.md), [focused checks](../07-Implementation/ui-1/import-recovery/checks.json), [actual backend proof](../07-Implementation/ui-1/import-recovery/regression.json):20 Vitest/7 built-app Playwright/build/strict typecheck PASS. [Actual PR CI45954048364](https://github.com/vladshender/liqva-screener/actions/runs/45954048364) **SUCCESS Windows full + Linux portable** на53d3d49. Final doc-only update `[skip ci]`: `git log -1 --grep='record import recovery'`; executable source/workflow/locks незмінні. Старі CI нижче історичні.
 
