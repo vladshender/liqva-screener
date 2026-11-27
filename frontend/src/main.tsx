@@ -28,16 +28,20 @@ function App() {
       .catch(e => { if (!c.signal.aborted) { setAccess('locked'); setError(api.errorLabel(e)); } });
     return () => c.abort();
   }, []);
-  return <main><header className="app-header"><div><p className="eyebrow">HISTORICAL RESEARCH · OFFLINE</p><h1>Liqva Screener</h1></div>
-    <p role="status" className="server-status">{status}</p></header>
+  const navigate = (view: 'data' | 'lab') => { setTab(view); const params = new URLSearchParams(location.search); params.set('view', view); history.replaceState(null, '', location.pathname + '?' + params); };
+  return <><a className="skip-link" href="#workspace">Перейти до вмісту</a><header className="app-header">
+    <h1 aria-label="Liqva Screener">liqva</h1>
+    {access === 'ready' && <nav aria-label="Розділи"><button aria-current={tab === 'data' ? 'page' : undefined} onClick={() => navigate('data')}>Дані</button><button aria-current={tab === 'lab' ? 'page' : undefined} onClick={() => navigate('lab')}>Lab</button></nav>}
+    <span className="workspace-name">{tab === 'lab' ? 'BTCUSDT' : 'Джерела та datasets'}</span>
+    <p role="status" className="server-status" data-ok={status === 'Локальний сервер працює'} title={status}>Локальний research · <span className="sr-only">{status}</span><span aria-hidden="true" className="server-dot">●</span></p></header><main id="workspace" tabIndex={-1}>
     {access === 'loading' && <p>Відкриття локальної сесії…</p>}
     {access === 'locked' && <section><h2>Потрібна локальна сесія</h2><p role="alert">{error}</p><p>Запустіть локальний застосунок та відкрийте його одноразове bootstrap-посилання. Після очищення cookie потрібен новий запуск.</p></section>}
-    {access === 'ready' && <><nav aria-label="Розділи"><button aria-current={tab === 'data' ? 'page' : undefined} onClick={() => { setTab('data'); const params = new URLSearchParams(location.search); params.set('view', 'data'); history.replaceState(null, '', location.pathname + '?' + params); }}>Дані</button><button aria-current={tab === 'lab' ? 'page' : undefined} onClick={() => setTab('lab')}>Lab</button></nav>
-      <div hidden={tab !== 'data'}><Data onImported={async (_, source) => { const updated = await api.series(); setDatasets(updated);
+    {access === 'ready' && <>
+      <div hidden={tab !== 'data'}><Data datasets={datasets} openLab={s => { setSelection(p => ({ ...p, [s.market]: s.series_id })); navigate('lab'); }} onImported={async (_, source) => { const updated = await api.series(); setDatasets(updated);
         const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) setSelection(p => ({ ...p, [source.market]: s.series_id })); }} /></div>
-      {tab === 'lab' && <Lab datasets={datasets} selection={selection} choose={(market, id) => setSelection(p => ({ ...p, [market]: id }))} refresh={refresh} />}</>}
-    <footer><p>Дослідницькі історичні дані. Жодних ордерів або live-підключень.</p><p>TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></p></footer>
-  </main>;
+      {tab === 'lab' && <Lab datasets={datasets} selection={selection} choose={(market, id) => setSelection(p => ({ ...p, [market]: id }))} refresh={refresh} goData={() => navigate('data')} />}</>}
+    <footer><span>Історичне дослідження · локально</span><span>TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></span></footer>
+  </main></>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

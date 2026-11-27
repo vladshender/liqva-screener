@@ -1,5 +1,7 @@
 #### Liqva MVP Scope — чинний delivery contract
 
+27.11.2026 · Прямий PO launch **UI-1** затвердив Penpot D3.2, frames11–16 та anatomy10 і авторизував frontend M1 integration: shell/Data/Lab/charts/exact/accessibility/states, feature branch push і PR. Backend/API semantics, locks і fixtures збережені; E1/Journal/zones/price-bins/VP/live, merge/public/deployment не авторизовані. [UI-1 receipt](../07-Implementation/UI-1.md), [issue1](https://github.com/vladshender/liqva-screener/issues/1). Це окремий UI slice, не закриття A01–A08 чи release gates.
+
 25.11.2026. Напрям A → B-S та вихідні обмеження **Approved PO** прямим дорученням Autonomous Technical Design & Development Readiness. Деталі нижче **Decided — delegated reversible design**; реалізація продукту виконується окремо Codex у VS Code, не в Work. Цей документ уточнює попередній Proposed PRD; математичні формули — `INDICATOR_SPECIFICATIONS_PROPOSED.md`, API/дані — `../04-Architecture/API_SPECIFICATION.md` і `../04-Architecture/DATA_MODEL.md`.
 
 #### A — Historical Trade Lab: початковий реліз

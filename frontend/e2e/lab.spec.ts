@@ -15,11 +15,18 @@ test.beforeAll(async ({ browser }) => {
   const failures: string[] = [];
   page.on('pageerror', error => failures.push(error.message));
   await page.goto('/bootstrap#token=' + process.env.LIQVA_E2E_TOKEN);
-  await expect(page.getByRole('heading', { name: 'Дані та імпорт' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
   expect(page.url()).not.toContain('#');
   await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeVisible();
   expect(failures).toEqual([]);
   await page.screenshot({ path: resolve(evidence, 'data-catalogue.png'), fullPage: true });
+  const empty = await context.newPage();
+  try {
+    await empty.goto('/?view=lab');
+    await expect(empty.getByText('Імпортуйте dataset у розділі «Дані».', { exact: true })).toBeVisible();
+    await expect(empty.locator('.chart')).toHaveCount(0);
+    await empty.screenshot({ path: resolve(evidence, 'ui-1-empty.png'), fullPage: true });
+  } finally { await empty.close(); }
 });
 test.afterAll(async () => { await context?.close(); });
 test.afterEach(() => expect(uiErrors).toEqual([]));
@@ -30,7 +37,8 @@ async function importFile(name: string) {
   await source.getByRole('button', { name: /Імпортувати/ }).click();
   await expect(page.locator('.job h3')).toContainText('Імпорт завершено', { timeout: 15000 });
 }
-async function setRange(start: string, end: string, tf = '1m') {
+async function setRange(start: string, end: string, tf = '1m', allowPending = false) {
+  if (!allowPending) await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.getByLabel('Від UTC', { exact: true }).fill(start);
   await page.getByLabel('До UTC (не включно)').fill(end);
   await page.getByLabel('TF', { exact: true }).selectOption(tf);
@@ -46,21 +54,21 @@ test('actual import → exact API → independent screen and tri-state pair', as
   await importFile('source_perp_raw.zip');
   await page.getByRole('button', { name: 'Lab', exact: true }).click();
   await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('-0.20000000');
-  await page.getByLabel('Paired comparison').check();
+  await page.getByLabel('Парне порівняння').check();
   await expect(page.getByTestId('opposite')).toContainText('так');
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
   await expect(page.getByTestId('opposite')).toContainText('ні');
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
   await expect(page.getByTestId('opposite')).toContainText('недоступно');
-  await expect(page.getByTestId('exact-spot')).toContainText('Невідоме покриття');
+  await expect(page.getByTestId('quality-spot')).toContainText('Невідоме покриття');
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
-  await page.getByLabel('Kyiv display').check();
+  await page.getByLabel('Час Києва').check();
   await expect(page.getByTestId('utc-cursor')).toContainText('2026-11-17T00:03:00Z');
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
-  await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('Kyiv');
+  await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Kyiv');
   await page.screenshot({ path: resolve(evidence, 'paired-lab.png'), fullPage: true });
   await setRange('2026-11-17T00:00', '2026-11-17T00:15', '5m');
-  await expect(spot.getByTestId('exact-spot')).toContainText('Невідоме покриття');
+  await expect(spot.getByTestId('quality-spot')).toContainText('Невідоме покриття');
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '3');
 });
 
@@ -73,6 +81,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '1440');
   await expect(page.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-slots', '1440');
   await expect(page.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-segments', '3');
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
   const storage = await context.storageState();
   const measurements: object[] = [];
   for (const width of [1280, 1600]) for (const dpr of [1, 2]) {
@@ -82,6 +91,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     const started = Date.now();
     await p.goto('/');
     await p.getByRole('button', { name: 'Lab', exact: true }).click();
+    await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
     await p.getByLabel('Від UTC', { exact: true }).fill('2026-11-18T00:00');
     await p.getByLabel('До UTC (не включно)').fill('2026-11-19T00:00');
     await p.getByRole('button', { name: 'Застосувати', exact: true }).click();
@@ -93,20 +103,22 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     }).toBe(true);
     const canvas = p.getByTestId('chart-spot');
     const box = (await canvas.boundingBox())!;
+    const spanBeforeWheel = await canvas.locator('.chart').evaluate(el => Number((el as HTMLElement).dataset.rangeTo) - Number((el as HTMLElement).dataset.rangeFrom));
     await p.mouse.move(box.x + box.width * .5, box.y + 100);
     await p.mouse.wheel(0, -150);
     // wheel() dispatches without waiting for chart handlers; finish that gesture before dragging.
     await expect.poll(async () => {
       const left = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
       const right = await p.getByTestId('chart-usd_m_perpetual').locator('.chart').getAttribute('data-range-from');
-      return left !== null && right !== null && Math.abs(Number(left) - Number(right)) < .05;
+      const end = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-to');
+      return left !== null && right !== null && end !== null && Number(end) - Number(left) < spanBeforeWheel - 1 && Math.abs(Number(left) - Number(right)) < .05;
     }).toBe(true);
     await p.mouse.down(); await p.mouse.move(box.x + box.width * .6, box.y + 100, { steps: 15 }); await p.mouse.up();
     await expect.poll(async () => {
       const left = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
       const right = await p.getByTestId('chart-usd_m_perpetual').locator('.chart').getAttribute('data-range-from');
-      return left !== null && right !== null && Math.abs(Number(left) - Number(right)) < .05;
-    }).toBe(true);
+      return left !== null && right !== null ? Math.abs(Number(left) - Number(right)) : Infinity;
+    }).toBeLessThan(.05);
     await p.getByLabel('Зв’язати pan/zoom').uncheck();
     await p.mouse.move(box.x + box.width * .5, box.y + 100); await p.mouse.wheel(0, 100);
     await p.getByLabel('Зв’язати pan/zoom').check();
@@ -122,8 +134,8 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     await view.close();
   }
   await setRange('2026-11-18T12:00', '2026-11-18T12:05');
-  await expect(page.getByTestId('exact-spot')).toContainText('Покриття перевірено');
-  await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('Невідоме покриття');
+  await expect(page.getByTestId('market-spot').locator('.bar-status')).toHaveText('Бар: перевірено');
+  await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Невідоме покриття');
   await page.setViewportSize({ width: 1000, height: 900 });
   const first = (await page.getByTestId('market-spot').boundingBox())!;
   const second = (await page.getByTestId('market-usd_m_perpetual').boundingBox())!;
@@ -134,6 +146,212 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     scope: 'functional smoke; not DEV-17A performance qualification' }, null, 2) + '\n');
 });
 
+test('UI-1 approved viewports, exact copy, keyboard, range identity and state presentation', async ({ browser }) => {
+  test.setTimeout(90000);
+  await page.getByLabel('Час Києва').uncheck();
+  await setRange('2026-11-18T11:50', '2026-11-18T12:20');
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+  const queryURL = page.url(), storage = await context.storageState();
+  const measurements: object[] = [];
+  for (const width of [1440, 1280, 1024]) for (const dpr of [1, 2]) {
+    const view = await browser.newContext({ storageState: storage, viewport: { width, height: 900 }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+    const p = await view.newPage(), errors: string[] = [];
+    p.on('pageerror', e => errors.push(e.message));
+    try {
+      await p.goto(queryURL);
+      await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+      await expect(p.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-slots', '30');
+      await expect(p.getByTestId('coverage-usd_m_perpetual')).toContainText('29/30');
+      await expect(p.getByTestId('market-usd_m_perpetual').locator('.bar-status')).toHaveText('Бар: перевірено');
+      await expect(p.locator('.exact-details[open]')).toHaveCount(0);
+      const left = (await p.getByTestId('chart-spot').boundingBox())!, right = (await p.getByTestId('chart-usd_m_perpetual').boundingBox())!;
+      if (width >= 1100) expect(Math.abs(left.y - right.y)).toBeLessThan(1); else expect(right.y).toBeGreaterThan(left.y + left.height);
+      expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const panes = await p.getByTestId('chart-spot').locator('.chart table tr').count();
+      expect(panes).toBeGreaterThanOrEqual(4);
+      await p.mouse.move(0, 0);
+      await p.screenshot({ path: resolve(evidence, `ui-1-lab-${width}-dpr${dpr}.png`), fullPage: true });
+      const details = p.getByTestId('market-spot').locator('.exact-details > summary');
+      await details.focus(); await p.keyboard.press('Enter');
+      await expect(p.getByTestId('exact-spot')).toBeVisible();
+      expect(await details.evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px');
+      await p.getByTestId('market-spot').getByRole('button', { name: 'Копіювати exact' }).focus();
+      await view.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await p.keyboard.press('Enter');
+      const copied = JSON.parse(await p.evaluate(() => navigator.clipboard.readText()));
+      expect(copied.market).toBe('spot'); expect(copied.volume_base).toBe('0.00100000');
+      const cursor = p.getByTestId('utc-cursor'), before = await cursor.innerText();
+      await p.getByLabel('Від UTC', { exact: true }).focus(); await p.keyboard.press('ArrowRight');
+      await expect(cursor).toHaveText(before);
+      await p.getByLabel('TF', { exact: true }).focus(); await p.keyboard.press('ArrowRight');
+      await expect(cursor).toHaveText(before);
+      await p.locator('.lab').focus(); await p.keyboard.press('ArrowRight');
+      await expect(cursor).toContainText('2026-11-18T11:51:00Z');
+      await p.keyboard.press('ArrowLeft'); await expect(cursor).toHaveText(before);
+      await p.getByTestId('market-spot').locator('.numeric-table > summary').focus(); await p.keyboard.press('Enter');
+      await expect(p.getByTestId('market-spot').locator('.numeric-table').getByRole('table')).toBeVisible();
+      const identity = new URL(p.url()).search;
+      await p.getByLabel('Час Києва').check();
+      expect(new URL(p.url()).search).toBe(identity);
+      await p.screenshot({ path: resolve(evidence, `ui-1-expanded-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.getByRole('button', { name: 'Дані', exact: true }).click();
+      await expect(p.locator('.dataset')).toHaveCount(2);
+      await p.screenshot({ path: resolve(evidence, `ui-1-data-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Lab →' }).click();
+      await expect(p.getByTestId('chart-spot')).toBeVisible();
+      await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+      expect(new URL(p.url()).search).toBe(identity);
+      await p.reload();
+      await expect(p.getByTestId('chart-spot')).toBeVisible();
+      await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+      expect(new URL(p.url()).search).toBe(identity);
+      expect(errors).toEqual([]);
+      measurements.push({ width, dpr, no_horizontal_overflow: true, keyboard_copy: true, query_identity: true, errors });
+    } finally { await view.close(); }
+  }
+  await setRange('2026-11-17T00:03', '2026-11-17T00:05');
+  await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Volume = 0');
+  await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('0.00000000');
+  await page.screenshot({ path: resolve(evidence, 'ui-1-zero.png'), fullPage: true });
+  await setRange('2026-11-18T18:19', '2026-11-18T18:22');
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Наступний бар' }).click();
+  await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Виключено дослідницькою маскою');
+  await expect(page.getByTestId('coverage-usd_m_perpetual')).toContainText('недоступні 1');
+  await expect(page.getByTestId('opposite')).toContainText('недоступно');
+  await expect(page.getByTestId('market-spot').locator('.bar-status')).toHaveText('Бар: перевірено');
+  await page.screenshot({ path: resolve(evidence, 'ui-1-excluded.png'), fullPage: true });
+  const selectedPerp = await page.getByLabel('Dataset Perpetual').inputValue();
+  await page.route('**/api/v1/series/*/bars?**', async route => {
+    if (!route.request().url().includes('/' + selectedPerp + '/bars')) return route.continue();
+    const response = await context.request.get(route.request().url()), body = await response.json();
+    body.data[1].quality_reasons = ['unknown', 'excluded']; body.data[1].unavailable_reason = 'unknown,excluded';
+    await route.fulfill({ status: response.status(), contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.getByRole('button', { name: 'Повторити запит' }).click();
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await page.getByRole('button', { name: 'Наступний бар' }).click();
+  await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Також невідоме покриття');
+  await expect(page.getByTestId('coverage-usd_m_perpetual')).toContainText('недоступні 1 (невідомі 1 / виключені 1)');
+  await expect(page.getByTestId('market-usd_m_perpetual').locator('.bar-status')).toHaveText('Бар: виключено');
+  await page.screenshot({ path: resolve(evidence, 'ui-1-excluded-unknown.png'), fullPage: true });
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.getByLabel('Dataset Perpetual').selectOption('');
+  await expect(page.getByTestId('market-usd_m_perpetual')).toContainText('Імпортуйте dataset Perpetual');
+  await expect(page.getByTestId('chart-spot')).toBeVisible();
+  await page.getByLabel('Dataset Perpetual').selectOption(selectedPerp);
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+  writeFileSync(resolve(evidence, 'ui-1-acceptance.json'), JSON.stringify({ input: 'disposable synthetic fixtures; actual import and built loopback app', measurements, scope: 'UI acceptance; full-day performance, restore, utility and release gates remain open' }, null, 2) + '\n');
+});
+
+test('UI-1 import lifecycle keeps cancel and retry tied to worker state and cause', async () => {
+  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  let job = { job_id: '00000000-0000-4000-8000-000000000002', state: 'queued', phase: 'queued', progress_rows: '42', error_code: null as string | null, revision_id: null as string | null, cancellation_requested: false };
+  const fulfillJob = (route: import('@playwright/test').Route) => route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ data: job }) });
+  await page.route('**/api/v1/imports', fulfillJob);
+  await page.route('**/api/v1/jobs/*', fulfillJob);
+  await page.route('**/api/v1/jobs/*/cancel', route => { job = { ...job, cancellation_requested: true }; return fulfillJob(route); });
+  const start = () => page.getByRole('button', { name: 'Імпортувати Spot raw' }).first().click();
+  try {
+    await start(); await expect(page.locator('.job h3')).toContainText('У черзі');
+    job = { ...job, state: 'running', phase: 'running' };
+    await expect(page.locator('.job h3')).toContainText('Нормалізація');
+    await page.getByRole('button', { name: 'Скасувати імпорт' }).click();
+    await expect(page.locator('.job')).toContainText('Скасування запитано');
+    await expect(page.getByRole('button', { name: 'Скасувати імпорт' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeDisabled();
+    await page.screenshot({ path: resolve(evidence, 'ui-1-import-cancel-requested.png'), fullPage: true });
+    job = { ...job, state: 'cancelled', phase: 'cancelled', error_code: 'cancelled' };
+    await expect(page.locator('.job h3')).toContainText('Скасовано');
+    await expect(page.getByRole('button', { name: 'Нова спроба' })).toBeEnabled();
+    job = { ...job, job_id: '00000000-0000-4000-8000-000000000003', state: 'validating', phase: 'validating', error_code: null, cancellation_requested: false };
+    await page.getByRole('button', { name: 'Нова спроба' }).click();
+    await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
+    job = { ...job, state: 'committing', phase: 'committing' };
+    await expect(page.locator('.job h3')).toContainText('Фіксація snapshot');
+    await expect(page.getByRole('button', { name: 'Скасувати імпорт' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeDisabled();
+    await page.screenshot({ path: resolve(evidence, 'ui-1-import-committing.png'), fullPage: true });
+    job = { ...job, state: 'interrupted', phase: 'interrupted', error_code: 'process_interrupted' };
+    await expect(page.locator('.job h3')).toContainText('Перервано');
+    await expect(page.locator('.job').getByRole('alert')).toContainText('Попередній процес імпорту перервано');
+    await expect(page.locator('.job').getByRole('alert')).toContainText('process_interrupted');
+    await expect(page.getByRole('button', { name: 'Нова спроба' })).toBeEnabled();
+    job = { ...job, job_id: '00000000-0000-4000-8000-000000000004', state: 'queued', phase: 'queued', error_code: null };
+    await page.getByRole('button', { name: 'Нова спроба' }).click();
+    await expect(page.locator('.job')).toContainText('Job 00000000-0000-4000-8000-000000000004');
+    await expect(page.locator('.job h3')).toContainText('У черзі');
+    job = { ...job, state: 'failed', phase: 'failed', error_code: 'identity_conflict' };
+    await expect(page.locator('.job h3')).toContainText('Імпорт не виконано');
+    for (const code of ['identity_conflict', 'validation_failed', 'disk_free_floor']) {
+      job = { ...job, state: 'failed', phase: 'failed', error_code: code };
+      await start();
+      await expect(page.locator('.job').getByRole('alert')).toContainText(code);
+      await expect(page.getByRole('button', { name: 'Нова спроба' })).toHaveCount(code === 'disk_free_floor' ? 1 : 0);
+      await expect(page.locator('.dataset')).toHaveCount(2);
+    }
+    await page.screenshot({ path: resolve(evidence, 'ui-1-import-disk-error.png'), fullPage: true });
+  } finally { await page.unrouteAll({ behavior: 'wait' }); }
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+});
+
+test('UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response', async () => {
+  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  const interruptedId = '00000000-0000-4000-8000-000000000005';
+  const imported: { key: string; jobId: string }[] = [];
+  let release!: () => void, initialKey = '', importPosts = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/imports', async route => {
+    const postNumber = ++importPosts;
+    if (postNumber === 1) { initialKey = route.request().headers()['idempotency-key']; return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ data: {
+      job_id: interruptedId, state: 'interrupted', phase: 'interrupted', progress_rows: '42', error_code: 'process_interrupted', revision_id: null, cancellation_requested: false,
+    } }) }); }
+    const response = await route.fetch(), body = await response.json();
+    expect(response.status()).toBe(202);
+    imported.push({ key: route.request().headers()['idempotency-key'], jobId: body.data.job_id });
+    if (postNumber === 2) {
+      await gate;
+      // The real backend accepted this job; only its response is lost.
+      return route.abort('failed');
+    }
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole('button', { name: 'Імпортувати Spot raw' }).first().click();
+    await expect(page.locator('.job').getByRole('alert')).toContainText('process_interrupted');
+    const retry = page.getByRole('button', { name: 'Нова спроба', exact: true });
+    await expect(retry).toBeEnabled();
+    await retry.evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
+    await expect.poll(() => imported.length).toBe(1);
+    await expect(retry).toBeDisabled();
+    await retry.dispatchEvent('click'); await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeDisabled();
+    expect(importPosts).toBe(2); expect(imported).toHaveLength(1);
+    expect(imported[0].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(imported[0].key).not.toBe(initialKey);
+    expect(imported[0].jobId).not.toBe(interruptedId);
+    release();
+    await expect(page.getByRole('alert').filter({ hasText: 'Помилка з’єднання' })).toBeVisible();
+    await expect(retry).toBeEnabled();
+    expect(importPosts).toBe(2);
+    await retry.click();
+    await expect(page.locator('.job h3')).toContainText('Імпорт завершено', { timeout: 15000 });
+    expect(importPosts).toBe(3); expect(imported).toHaveLength(2);
+    expect(imported[1]).toEqual(imported[0]);
+    await expect(page.locator('.job')).toContainText('Job ' + imported[0].jobId);
+    await expect(page.locator('.dataset')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Нова спроба' })).toHaveCount(0);
+    writeFileSync(resolve(evidence, 'import-recovery.json'), JSON.stringify({ actual_backend: true,
+      pending_post_count: 1, total_import_posts: importPosts, new_key_for_terminal_job: imported[0].key !== initialKey,
+      transport_retry_same_key: imported[0].key === imported[1].key,
+      transport_retry_same_job: imported[0].jobId === imported[1].jobId,
+      new_job_after_interruption: imported[0].jobId !== interruptedId, final_state: 'succeeded' }, null, 2) + '\n');
+  } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
+});
+
 test('unknown, busy, failed panel, stale response and reload recovery', async () => {
   test.setTimeout(60000);
   const perpId = await page.getByLabel('Dataset Perpetual').inputValue();
@@ -141,14 +359,52 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await page.route('**/api/v1/series/*/bars?**', async route => {
     if (busy && route.request().url().includes('/' + perpId + '/bars')) {
       busy = false;
-      await route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'capacity_busy' } }) });
+      await route.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '2' }, body: JSON.stringify({ error: { code: 'capacity_busy' } }) });
     } else await route.continue();
   });
   await page.getByRole('button', { name: 'Повторити запит' }).click();
   await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('worker зайнятий');
+  await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeDisabled();
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await page.getByRole('button', { name: 'Повторити запит' }).click();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  // A held transport must hide every old metric until the new response arrives.
+  let releaseLoading!: () => void, requestedLoading!: () => void, heldLoading = false;
+  const loadingGate = new Promise<void>(resolve => { releaseLoading = resolve; });
+  const loadingRequested = new Promise<void>(resolve => { requestedLoading = resolve; });
+  await page.route('**/api/v1/series/*/bars?**', async route => {
+    if (!heldLoading) { heldLoading = true; requestedLoading(); await loadingGate; }
+    await route.continue();
+  });
+  try {
+    await page.getByRole('button', { name: 'Повторити запит' }).click(); await loadingRequested;
+    await expect(page.getByTestId('market-spot').getByRole('status')).toContainText('Метрики з’являться після відповіді');
+    await expect(page.getByTestId('exact-spot')).toHaveCount(0);
+    await expect(page.getByTestId('opposite')).toHaveCount(0);
+    await page.screenshot({ path: resolve(evidence, 'ui-1-loading.png'), fullPage: true });
+  } finally { releaseLoading(); }
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.route('**/api/v1/series/*/bars?**', async route => {
+    if (route.request().url().includes('/' + perpId + '/bars')) await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error' } }) });
+    else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Повторити запит' }).click();
+  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('internal_error');
+  await expect(page.getByTestId('chart-spot')).toBeVisible();
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await page.screenshot({ path: resolve(evidence, 'ui-1-request-error.png'), fullPage: true });
+  await page.unrouteAll();
+  await page.route('**/api/v1/series/*/bars?**', async route => {
+    if (route.request().url().includes('/' + perpId + '/bars')) await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'numeric_out_of_domain' } }) });
+    else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Повторити запит' }).click();
+  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('числова помилка');
+  await expect(page.getByTestId('chart-spot')).toBeVisible();
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await page.screenshot({ path: resolve(evidence, 'ui-1-numeric-422.png'), fullPage: true });
   await page.unrouteAll();
   await page.route('**/api/v1/series/*/bars?**', async route => {
     if (route.request().url().includes('/' + perpId + '/bars')) {
@@ -158,6 +414,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await page.getByRole('button', { name: 'Повторити запит' }).click();
   await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('Повторний імпорт у цей store не відновлює');
   await expect(page.getByTestId('chart-spot')).toBeVisible();
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.unrouteAll();
   await page.reload();
   await page.getByRole('button', { name: 'Lab', exact: true }).click();
@@ -179,7 +436,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   });
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await requestGate;
-  await setRange('2026-11-17T00:03', '2026-11-17T00:06');
+  await setRange('2026-11-17T00:03', '2026-11-17T00:06', '1m', true);
   await expect(page.getByTestId('exact-spot')).toContainText('2026-11-17T00:03:00Z');
   releaseOld();
   await page.waitForTimeout(100);
@@ -196,13 +453,17 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
     const body = await response.json();
     if (route.request().url().includes('/' + spotId + '/bars')) {
       Object.assign(body.data[0], { open: '1000000000.00000002', high: '1000000001.00000000',
-        low: '999999999.00000000', close: '1000000000.00000001' });
+        low: '999999999.00000000', close: '1000000000.00000001', quote_volume: '9999999999999999999999.9999999999999999' });
     }
     await route.fulfill({ status: response.status(), contentType: 'application/json', body: JSON.stringify(body) });
   });
   await setRange('2026-11-17T00:03', '2026-11-17T00:05');
   await expect(page.getByTestId('market-spot').getByRole('status')).toContainText('точність координат');
   await expect(page.getByTestId('exact-spot')).toContainText('1000000000.00000002');
+  await page.getByTestId('market-spot').locator('.exact-details > summary').focus(); await page.keyboard.press('Enter');
+  await expect(page.getByTestId('exact-spot')).toBeVisible();
+  await expect(page.getByTestId('exact-spot')).toContainText('9999999999999999999999.9999999999999999');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByTestId('chart-spot')).toHaveCount(0);
   await page.screenshot({ path: resolve(evidence, 'precision-fallback.png'), fullPage: true });
   await page.unrouteAll();

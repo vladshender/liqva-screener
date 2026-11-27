@@ -1,5 +1,17 @@
 #### UX/UI design — функціональний контракт
 
+#### UI-1 implementation notes — 27.11.2026
+
+PO затвердив D3.2 у Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`, page `8f6bbfb6-f3e1-8036-8009-0187f5e53454`: final frames11–16, anatomy10. [Фактичний read-only MCP extract](../07-Implementation/ui-1/design.json), [єдиний UI-1 receipt](../07-Implementation/UI-1.md). Frames00–08 не є implementation target; наступні функціональні slices не авторизовані.
+
+CSS variables відтворюють LiqvaM1 colors/spacing/radius/type/chart tokens. Shell48px, controls32px, дві панелі від1100px, stacked нижче; charts560px/540px і panes48/14/18/20. Нативні details/table/source disclosures згорнуті; exact/copy лишають DTO strings. Arrow cursor працює при focus Lab, не перехоплює input/select/button/summary. UTC query зберігається в URL; Kyiv із GMT offset — тільки display. Range summary рахує response slots, union unavailable один раз, unknown/excluded reasons можуть перетинатись. Selected-bar reasons видимі під chart без відкриття details.
+
+Fonts: Penpot Inter Tight / Roboto Mono; CSS використовує ці локальні шрифти, якщо встановлені, і fallback Segoe UI/system-ui та Consolas/Liberation Mono. Bundled fonts і runtime CDN не додаються; метрики й glyphs fallback можуть відрізнятися. Scales/ticks обчислює Lightweight Charts5.3.0 із реальних API values, gutter мінімум96px із автоматичною шириною; великі display coordinates можуть мати scientific notation, exact strings збережені. Actual TradingView logo/notice замість статичного attribution slot. CVD reset marker показує фактичний UTC початок видимого сегмента; authoritative ID/anchor у details.
+
+Чинні source/series DTO не містять explicit original-precision field або повного qualification manifest/evidence_ref. Data показує фактичні schema/profile/hash/validation_method, Lab — canonical µs, versions/criterion/observed time; original precision не вгадується за market. Повний manifest лишається операторським джерелом. Це documented design/API limitation; backend не розширювався заради макета.
+
+#### Історичний функціональний дизайн — 25.11.2026
+
 25.11.2026 · Decided under delegated design authority. Авторитет scope: `MVP_SCOPE.md`; формули й source semantics: `INDICATOR_SPECIFICATIONS_PROPOSED.md`; технічні ресурси: `../04-Architecture/API_SPECIFICATION.md`. Це дизайн для реалізації Codex, не реалізований або протестований користувачем інтерфейс. Макет: `wireframes.svg`, schematic fixture data only. Сильні сторони потрібного workflow виведені з P2-W1 job і наявного TradingView: швидкий перехід від контексту до доказу, стабільні часові межі, явна якість, відтворюваний журнал. Конкурентні screens не копіювалися.
 
 #### Принципи та інформаційна архітектура

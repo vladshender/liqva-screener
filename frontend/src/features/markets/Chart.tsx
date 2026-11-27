@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CandlestickSeries, ColorType, HistogramSeries, LineSeries, createChart, type IChartApi, type LogicalRange, type Time } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, type AutoscaleInfo, type IChartApi, type LogicalRange, type Time } from 'lightweight-charts';
 import type { Bar } from '../../api/client';
-import { plotValue, safePlot, seconds, segments } from './plot';
+import { plotValue, safePlot, seconds, segments, utc } from './plot';
 
 interface Props {
   rows: Bar[]; selected: string; onSelect: (time: string) => void; sync: boolean;
@@ -10,32 +10,49 @@ interface Props {
 export function Chart({ rows, selected, onSelect, sync, range, onRange, market }: Props) {
   const host = useRef<HTMLDivElement>(null), chart = useRef<IChartApi | null>(null);
   const selection = useRef(onSelect), rangeCallback = useRef(onRange), guard = useRef(false), enabled = useRef(sync);
+  // Programmatic callbacks may arrive after setVisibleLogicalRange returns.
+  // Only the surface receiving a user gesture may publish range changes.
+  const interaction = useRef(false);
   const [cursorX, setCursorX] = useState<number | null>(null), [gaps, setGaps] = useState<{ x: number; width: number; label: string }[]>([]);
+  const [geometry, setGeometry] = useState({ right: 96, bottom: 26, tops: [0, 256, 330, 426] });
+  const [resets, setResets] = useState<{ x: number; time: string }[]>([]), [hovering, setHovering] = useState(false);
   selection.current = onSelect; rangeCallback.current = onRange; enabled.current = sync;
   const paths = segments(rows), allowed = safePlot(rows) && paths.length <= 64;
   useEffect(() => {
     if (!host.current || !rows.length || !allowed) return;
-    const c = createChart(host.current, { autoSize: true, height: 470,
-      layout: { background: { type: ColorType.Solid, color: '#151b24' }, textColor: '#d9e2ef', fontSize: 12, attributionLogo: true },
-      rightPriceScale: { minimumWidth: 90 }, timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#425064', minBarSpacing: 0.05 },
-      grid: { vertLines: { color: '#253040' }, horzLines: { color: '#253040' } },
+    const css = getComputedStyle(host.current), color = (name: string) => css.getPropertyValue(`--${name}`).trim();
+    const tick = (value: number) => Math.abs(value) >= 1e12 ? value.toExponential(3) : value.toLocaleString('en-US', { maximumFractionDigits: 8, useGrouping: true });
+    const c = createChart(host.current, { autoSize: true,
+      layout: { background: { type: ColorType.Solid, color: color('surface') }, textColor: color('muted'), fontFamily: css.getPropertyValue('--font-mono').trim(), fontSize: 12, attributionLogo: true,
+        panes: { separatorColor: color('grid'), separatorHoverColor: color('border'), enableResize: false } },
+      rightPriceScale: { minimumWidth: 96, entireTextOnly: true, borderColor: color('grid') }, timeScale: { timeVisible: true, secondsVisible: false, borderColor: color('grid'), minBarSpacing: 0.05, tickMarkFormatter: (t: Time) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(11, 16) : '' },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { visible: false, labelVisible: true }, horzLine: { color: color('accent'), style: LineStyle.Solid, width: 1 } },
+      grid: { vertLines: { color: color('grid') }, horzLines: { color: color('grid') } },
       localization: { locale: 'uk-UA', timeFormatter: (t: Time) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(11, 16) + ' UTC' : '' } });
     chart.current = c;
-    const common = { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price' as const, precision: 8, minMove: 0.00000001 } };
-    const candles = c.addSeries(CandlestickSeries, { ...common, upColor: '#64cbb4', downColor: '#efae78', wickUpColor: '#64cbb4', wickDownColor: '#efae78', borderVisible: false });
+    const common = { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom' as const, formatter: tick, minMove: 0.00000001 } };
+    const candles = c.addSeries(CandlestickSeries, { ...common, upColor: color('chart-up'), downColor: color('chart-down'), wickUpColor: color('chart-up'), wickDownColor: color('chart-down'), borderVisible: false });
     candles.setData(rows.map(b => b.open === null ? { time: seconds(b.start_us) } : {
       time: seconds(b.start_us), open: plotValue(b.open), high: plotValue(b.high!), low: plotValue(b.low!), close: plotValue(b.close!) }));
-    const volume = c.addSeries(HistogramSeries, { ...common, color: '#82aedd' }, 1);
+    const volume = c.addSeries(HistogramSeries, { ...common, color: color('chart-volume') }, 1);
     volume.setData(rows.map(b => b.volume_base === null ? { time: seconds(b.start_us) } : { time: seconds(b.start_us), value: plotValue(b.volume_base) }));
-    const delta = c.addSeries(HistogramSeries, common, 2);
-    delta.setData(rows.map(b => b.delta_base === null ? { time: seconds(b.start_us) } : { time: seconds(b.start_us), value: plotValue(b.delta_base), color: b.delta_base.startsWith('-') ? '#efae78' : '#64cbb4' }));
+    const delta = c.addSeries(HistogramSeries, { ...common, autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+      const info = original();
+      if (info?.priceRange) { const bound = Math.max(Math.abs(info.priceRange.minValue), Math.abs(info.priceRange.maxValue), 0.00000001); info.priceRange = { minValue: -bound, maxValue: bound }; }
+      return info;
+    } }, 2);
+    delta.setData(rows.map(b => b.delta_base === null ? { time: seconds(b.start_us) } : { time: seconds(b.start_us), value: plotValue(b.delta_base), color: b.delta_base.startsWith('-') ? color('chart-down') : color('chart-up') }));
+    delta.createPriceLine({ price: 0, color: color('muted'), lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false });
+    volume.priceScale().applyOptions({ scaleMargins: { top: .35, bottom: 0 } });
+    delta.priceScale().applyOptions({ scaleMargins: { top: .28, bottom: .12 } });
     // Separate physical series per segment: whitespace alone does not guarantee a line break.
     c.addPane(true);
     for (const segment of segments(rows)) {
-      const line = c.addSeries(LineSeries, { ...common, color: '#a9b7f5', lineWidth: 2, pointMarkersVisible: segment.length === 1 }, 3);
+      const line = c.addSeries(LineSeries, { ...common, color: color('chart-cvd'), lineWidth: 2, crosshairMarkerVisible: false, pointMarkersVisible: segment.length === 1 }, 3);
       line.setData(segment.map(b => ({ time: seconds(b.start_us), value: plotValue(b.cvd_base!) })));
+      line.priceScale().applyOptions({ scaleMargins: { top: .35, bottom: .16 } });
     }
-    c.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 2.25 : 1));
+    c.panes().forEach((pane, i) => pane.setStretchFactor([48, 14, 18, 20][i]));
     c.timeScale().setVisibleLogicalRange({ from: -.5, to: rows.length - .5 });
     const drawGaps = () => {
       const logical = c.timeScale().getVisibleLogicalRange();
@@ -50,6 +67,11 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market }
         else groups.push({ first: b, last: b, label: b.quality.coverage });
       }
       const scale = c.timeScale();
+      const heights = c.panes().map(p => p.getHeight()), tops = heights.map((_, i) => heights.slice(0, i).reduce((a, b) => a + b, 0));
+      setGeometry({ right: host.current ? host.current.clientWidth - c.paneSize(0).width : 96, bottom: c.timeScale().height(), tops });
+      setResets(segments(rows).filter(segment => segment[0].start_us !== rows[0].start_us || segment[0].partial_start).flatMap(segment => {
+        const x = scale.timeToCoordinate(seconds(segment[0].start_us)); return x === null ? [] : [{ x, time: utc(segment[0].start_us).slice(11, 16) }];
+      }));
       setGaps(groups.flatMap(g => {
         const x = scale.timeToCoordinate(seconds(g.first.start_us)), end = scale.timeToCoordinate(seconds(g.last.start_us));
         const space = c.options().timeScale.barSpacing;
@@ -62,7 +84,7 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market }
     c.subscribeCrosshairMove(p => { if (typeof p.time === 'number') selection.current((BigInt(p.time) * 1000000n).toString()); });
     c.timeScale().subscribeVisibleLogicalRangeChange(value => {
       queueDraw();
-      if (value && enabled.current && !guard.current) rangeCallback.current(value);
+      if (value && enabled.current && interaction.current && !guard.current) rangeCallback.current(value);
     });
     const observer = new ResizeObserver(queueDraw); observer.observe(host.current);
     queueDraw();
@@ -72,6 +94,7 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market }
     if (!chart.current || !sync || !range) return;
     const current = chart.current.timeScale().getVisibleLogicalRange();
     if (current && Math.abs(current.from - range.from) < 0.01 && Math.abs(current.to - range.to) < 0.01) return;
+    interaction.current = false;
     guard.current = true; chart.current.timeScale().setVisibleLogicalRange(range); guard.current = false;
   }, [range, sync]);
   useEffect(() => {
@@ -80,10 +103,17 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market }
     setCursorX(c.timeScale().timeToCoordinate(seconds(selected)));
   }, [selected, gaps]);
   if (!allowed) return <p className="quality-note" role="status">Графік недоступний через точність координат або кількість сегментів. Використайте точну таблицю.</p>;
-  return <div className="chart-wrap" data-testid={`chart-${market}`} data-slots={rows.length} data-segments={paths.length}>
+  const row = rows.find(b => b.start_us === selected);
+  const display = (value: string | null | undefined) => value == null ? '—' : Math.abs(Number(value)) >= 1e9 ? Number(value).toExponential(3) : Number(value).toLocaleString('en-US', { maximumFractionDigits: 8 });
+  const signed = (value: string | null | undefined) => value == null ? '—' : (value.startsWith('-') ? '' : '+') + display(value);
+  const legend = row ? [`O ${display(row.open)}  H ${display(row.high)}  L ${display(row.low)}  C ${display(row.close)} · USDT/BTC`,
+    `Volume  ${display(row.volume_base)} BTC`, `Delta  ${signed(row.delta_base)} BTC / ${signed(row.delta_percent)}%`, `CVD  ${signed(row.cvd_base)} BTC`] : ['Ціна · USDT/BTC', 'Volume · BTC', 'Delta · BTC', 'CVD · BTC'];
+  return <div className="chart-wrap" data-testid={`chart-${market}`} data-slots={rows.length} data-segments={paths.length} onPointerDownCapture={() => { interaction.current = true; }} onWheelCapture={() => { interaction.current = true; }} onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
     <div className="chart" ref={host} role="img" aria-label="Ціна USDT/BTC, Volume BTC, Delta BTC, segmented CVD BTC. Точні значення в таблиці." />
-    <div className="pane-labels" aria-hidden="true"><span>Ціна · USDT/BTC</span><span>V · BTC</span><span>Δ · BTC</span><span>CVD · BTC</span></div>
-    <div className="gap-layer" aria-hidden="true">{gaps.map((g, i) => <div className="gap" data-testid="gap" key={i} style={{ left: g.x, width: g.width }}><span>{g.label === 'excluded' ? 'Виключено' : 'Unknown'}</span></div>)}
+    <div className="pane-labels" style={{ right: geometry.right }} aria-hidden="true">{legend.map((text, i) => <span key={i} style={{ top: geometry.tops[i] + 8 }} title={text}>{text}</span>)}</div>
+    <div className="gap-layer" style={{ right: geometry.right, bottom: geometry.bottom }} aria-hidden="true">{gaps.map((g, i) => <div className="gap" data-testid="gap" key={i} style={{ left: g.x, width: g.width }}><span>{g.label === 'excluded' ? 'Виключено' : 'Невідомо'}</span></div>)}
+      {resets.map((r, i) => <span className="reset-marker" data-testid="reset-marker" key={i} style={{ left: r.x }}>↳ {r.time}</span>)}
       {cursorX !== null && <div className="time-cursor" style={{ left: cursorX }} />}</div>
+    {hovering && row && <div className="chart-tooltip" role="tooltip"><span>{utc(row.start_us)}</span><br />C {row.close ?? '—'} USDT/BTC<br />V {row.volume_base ?? '—'} BTC<br />Δ {row.delta_base ?? '—'} BTC<br />CVD {row.cvd_base ?? '—'} BTC</div>}
   </div>;
 }

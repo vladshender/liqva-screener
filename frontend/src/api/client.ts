@@ -135,7 +135,7 @@ function parseJob(value: unknown): Job {
     revision_id: nullable(v.revision_id, id), cancellation_requested: bool(v.cancellation_requested) };
 }
 export class ApiError extends Error {
-  constructor(public code: string, public status: number) { super(code); }
+  constructor(public code: string, public status: number, public retryAfter = 0) { super(code); }
 }
 let csrf = '';
 export async function request(path: string, signal?: AbortSignal, body?: object, key?: string): Promise<unknown> {
@@ -146,7 +146,8 @@ export async function request(path: string, signal?: AbortSignal, body?: object,
   const value: unknown = await response.json();
   if (!response.ok) {
     const e = object(object(value).error);
-    throw new ApiError(text(e.code), response.status);
+    const retry = response.headers.get('Retry-After');
+    throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0);
   }
   return value;
 }
@@ -193,7 +194,7 @@ export const revisionRecovery = 'Revision недоступна. Повторни
 export function errorLabel(error: unknown): string {
   if (error instanceof ApiError) {
     const labels: Record<string, string> = { session_required: 'Сесію втрачено. Перезапустіть локальний launcher і відкрийте нове bootstrap-посилання.',
-      capacity_busy: 'Аналітичний worker зайнятий. Повторіть запит після імпорту.', revision_unavailable: revisionRecovery,
+      capacity_busy: 'Аналітичний worker зайнятий. Повторіть запит після звільнення worker.', revision_unavailable: revisionRecovery,
       numeric_out_of_domain: 'Точний CVD перевищує підтримуваний числовий діапазон. Це числова помилка, а не відсутність ринкових даних.',
       invalid_parameters: 'Перевірте межі UTC, TF та вибрані джерела.', csrf_forbidden: 'Сесію змінено. Оновіть сторінку.',
       job_busy: 'Черга імпорту заповнена.', query_cancelled: 'Запит скасовано або перевищено час очікування.' };
