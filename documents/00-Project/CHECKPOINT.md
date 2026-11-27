@@ -2,6 +2,16 @@
 
 27.11.2026 · Stage: documentation/research reconciliation та independent Final Audit завершено; **F-01 docs remediation — focused review PASS, переданий PO; readiness PIV-01 PR01 PASS**. Нова концепція PO: [PRD](../03-PRD/PRD.md), канонічний [index](../README.md).
 
+#### PIV-01 PR01 — launch та implementation, 27.11.2026
+
+Прямий PO prompt авторизував лише PR01 implementation/tests/branch/commit/push/PR. GitHub підтвердив Documentation PR3 merged, merge `7a9680d75226119dc1a944dc9cd5f0e7335c4903`; fetch→нова `feat/piv-01-pr01-identity-mapping` від verified origin/main, чистий старт. Baseline347file hashes у ignored `app/tmp/piv-01-pr01-20261127/before-state.json`; previous refs і source originals не переписувалися.
+
+Реалізовано v2 types/contracts, deterministic identity/key namespaces, explicit UTC/time/Decimal profiles, separate FXQuote/Execution capabilities, вузький v1 read-only mapping/reader і CLI dry-run. Source root тільки offline/quiescent під OS writer lock; no activation/user-store migration. Original v1 modules/IDs/queries/DTO/routes/UI unchanged. Golden-based pinned query та 7-event dry-run repeat/rollback підтверджені на isolated fixtures, source/inbox16files byte-identical. [Receipt/checks/reports](../07-Implementation/piv-01-pr01/README.md) — актуальна evidence цього slice; попередні audit receipts не перегенеровано.
+
+Фактичні checks: focused pytest80PASS; `.venv/Scripts/python -B scripts/check.py --receipt tmp/piv-01-pr01-20261127/checks.json` — exit0/PASS (pip/Ruff/mypy17modules,131pytest,20Vitest, build,7Playwright, child stopped/reaped). CLI dry-run — exit0, identical repeat,7mappings і16/16source/inboxfiles byte-identical. Code/input/runtime identification та rollback proof збережені у linked receipt; full pipeline повторно без code change не запускається. Final Git hygiene/staged review та exact commit CI — у PR delivery.
+
+PR02 (API/client compatibility), ingestion/sync/FX decoder, durable v2 store/pins та всі engine/FX execution/Journal milestones не розпочаті. Engine/data/rights/resource/restore gates лишаються відкритими. STOP для independent code review PR01; без merge/deployment/PR02.
+
 #### Documentation delivery — 27.11.2026
 
 Прямий PO prompt авторизував окрему гілку, curated staging/commits/push і PR у main, без merge/deployment/product implementation. CWD `D:/projects/liqva screener/app`; старт HEAD `f0192f110bccb271c60a41c789213d4e2344f6b2`, попередня гілка `feat/ui-01-penpot-m1`; поточна docs-гілка `docs/product-pivot-delivery`. Remote main `dc518aab96575aa062bf4e341e2bc6f15a938bb7`, PR2 merged; стартовий HEAD є ancestor main з ідентичним tree. Усі 22 tracked modifications + 24 untracked files збережено; before copies/diff у ignored `app/tmp/docs-product-pivot-delivery-20261127/`.

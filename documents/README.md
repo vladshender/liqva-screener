@@ -1,6 +1,6 @@
 #### Liqva — Personal Trading Research Laboratory
 
-Канонічний пакет v2 · 27.11.2026. **Independent Final Audit: readiness PIV-01 PR01 PASS; F-01 docs remediation — focused review PASS. Після documentation delivery потрібен окремий PO launch PIV-01 PR01. Повний engine/MVP NOT QUALIFIED.** Нова концепція PO замінює Historical Trade Lab → Session Companion. Код baseline M1 залишається без змін; опис target не означає Implemented.
+Канонічний пакет v2 · 27.11.2026. **Independent Final Audit: readiness PIV-01 PR01 PASS; F-01 docs remediation — focused review PASS. Після documentation delivery потрібен окремий PO launch PIV-01 PR01. Повний engine/MVP NOT QUALIFIED.** Нова концепція PO замінює Historical Trade Lab → Session Companion. Код baseline M1 залишається без змін; additive PIV-01 PR01 types/read-only mapping candidate реалізовано за окремим launch ([receipt](07-Implementation/piv-01-pr01/README.md)), independent code review pending. Опис інших target modules не означає Implemented.
 
 #### Як читати
 

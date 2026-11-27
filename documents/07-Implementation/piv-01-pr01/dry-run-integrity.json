@@ -1,0 +1,82 @@
+{
+  "pass": true,
+  "scope": "Tiny offline golden fixture only; no user DB, no v2 store/activation; rollback = v1 IDs/read path unchanged",
+  "code": {
+    "domain-v1.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
+    "domain-v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
+    "migration.py": "1b6f27d1ad8e3cb32cfd74b669544e98feea2b80cf898a949b824e4fdd1f786b",
+    "storage-v1.py": "54fed2052eb7ebe0f2686723a504e7842133df6327db664844f2c2626dd1cd92"
+  },
+  "input_golden_manifest_sha256": "835b906e1f52361b4c4e7fd851b308145be334872724fc5421059365055ef45d",
+  "runtime": {
+    "duckdb": "1.4.5",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "command": [
+    "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+    "-B",
+    "-m",
+    "liqva.migration",
+    "--source-root",
+    "D:\\projects\\liqva screener\\app\\tmp\\piv-01-pr01-20261127\\acceptance-source\\store",
+    "--series-id",
+    "7841822b-59c0-5fc1-beb6-b4e5ac2256e1",
+    "--revision-id",
+    "7c986772-4fbb-4f14-8e77-4c096453735b",
+    "--output-root",
+    "D:\\projects\\liqva screener\\app\\tmp\\piv-01-pr01-20261127\\acceptance-output"
+  ],
+  "exit": 0,
+  "mapped_events": 7,
+  "source_file_count": 16,
+  "source_hashes_before": {
+    "inbox/42cf64a6-3653-417a-9d76-fe4cf5f4b1d3.zip": "cdd54c3cb22927d839baf6cc3d99679953df102abd3a786ccfaa51f19c6f3a05",
+    "inbox/sources.json": "469587140c0aad195280325b643d8a288b33e8a1f6abae77451f2fc502def3d5",
+    "inbox/source_perp_agg.json": "2c294828462aa725fbab4b2e8d0f60bd5a67387b6d54e1221a9e22e3d386da51",
+    "inbox/source_perp_agg.zip": "633dcedde5515d790cd4c191412dfc4960c97ee9b314e9f811cc637c00d07a42",
+    "inbox/source_perp_raw.json": "c32814a1195690241044426fda9d008465151cafdcb008346b6f72b9770b10cb",
+    "inbox/source_perp_raw.zip": "a9c1b7c0025cb23ec2254d47fe2677590d7b71c8ad143a9c7d47afa57775d207",
+    "inbox/source_spot_raw.json": "e4ba9156c2a3d8bf91cd974b2d4f955887018d74c32f38c4e0c9457d002f0006",
+    "inbox/source_spot_raw.zip": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+    "store/control.sqlite3": "c63b81a48c90b132ef13bc6501c17494e56c60407d07f8447435dc2f61855ed7",
+    "store/writer.lock": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/bars.parquet": "4035cd988c33dbefe96bdee9739cffa6213841d142f2f9f7649dac21de404ac9",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/manifest.json": "311603a5627e275f9e417baf3b10f7fe8af92824940278105b1642387c07bfe0",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/part-0.parquet": "6472275411f7199c9956d096034f3ba2357f09dd1074d007da060c007b4d8e51",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/bars.parquet": "957b96eaee3f3413f3b9256044aa7b1a022810832c8e595e8baa11e6e7fdffc7",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/manifest.json": "d6fa67dcab1f88b66ae69f4ed8738c76d2d91044cc5fa9327c0c54b3fe6d7252",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/part-0.parquet": "a0fa4f7873abe2127dd7614a34b763680ddac5fd771638cf813ceef0c39a6681"
+  },
+  "source_hashes_after": {
+    "inbox/42cf64a6-3653-417a-9d76-fe4cf5f4b1d3.zip": "cdd54c3cb22927d839baf6cc3d99679953df102abd3a786ccfaa51f19c6f3a05",
+    "inbox/sources.json": "469587140c0aad195280325b643d8a288b33e8a1f6abae77451f2fc502def3d5",
+    "inbox/source_perp_agg.json": "2c294828462aa725fbab4b2e8d0f60bd5a67387b6d54e1221a9e22e3d386da51",
+    "inbox/source_perp_agg.zip": "633dcedde5515d790cd4c191412dfc4960c97ee9b314e9f811cc637c00d07a42",
+    "inbox/source_perp_raw.json": "c32814a1195690241044426fda9d008465151cafdcb008346b6f72b9770b10cb",
+    "inbox/source_perp_raw.zip": "a9c1b7c0025cb23ec2254d47fe2677590d7b71c8ad143a9c7d47afa57775d207",
+    "inbox/source_spot_raw.json": "e4ba9156c2a3d8bf91cd974b2d4f955887018d74c32f38c4e0c9457d002f0006",
+    "inbox/source_spot_raw.zip": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+    "store/control.sqlite3": "c63b81a48c90b132ef13bc6501c17494e56c60407d07f8447435dc2f61855ed7",
+    "store/writer.lock": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/bars.parquet": "4035cd988c33dbefe96bdee9739cffa6213841d142f2f9f7649dac21de404ac9",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/manifest.json": "311603a5627e275f9e417baf3b10f7fe8af92824940278105b1642387c07bfe0",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-18/777cf4fc-7c69-4048-8547-937296dbe333/part-0.parquet": "6472275411f7199c9956d096034f3ba2357f09dd1074d007da060c007b4d8e51",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/bars.parquet": "957b96eaee3f3413f3b9256044aa7b1a022810832c8e595e8baa11e6e7fdffc7",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/manifest.json": "d6fa67dcab1f88b66ae69f4ed8738c76d2d91044cc5fa9327c0c54b3fe6d7252",
+    "store/normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/part-0.parquet": "a0fa4f7873abe2127dd7614a34b763680ddac5fd771638cf813ceef0c39a6681"
+  },
+  "repeat_identical": true,
+  "pinned_revision": "7c986772-4fbb-4f14-8e77-4c096453735b",
+  "active_revision": "6b6331c6-461d-4213-afc2-30ef072867c8",
+  "selected_snapshot_preserved": true,
+  "source_and_inbox_bytes_unchanged": true,
+  "target_artifacts": [
+    "mapping-report.json"
+  ],
+  "legacy_first_minute_golden": {
+    "volume_base": "0.70000000",
+    "delta_base": "0.30000000"
+  },
+  "requirements_lock_sha256": "7d1af3744e5377c0c3a6470d65aea4300d60148426666dd658a6e4325018afb2"
+}

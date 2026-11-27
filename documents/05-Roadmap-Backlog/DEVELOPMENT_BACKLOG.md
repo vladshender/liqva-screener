@@ -34,6 +34,8 @@ flowchart TD
 
 AC: однаковий source ID у трьох symbols/двох markets не змішується; 2024ms/2025µs та FX quote fixtures мають правильний UTC/units; mask BTC не застосовується до ETH/SOL; legacy snapshot/query still identical. DTO price/qty scale/profile explicit; arbitrary instrument/path rejected. Deliverables: contract/migration report, tiny fixture v2, rollback proof. Tests: identity negatives, bounds, golden legacy equivalence, API runtime validation. **PR01** — types/mapping; **PR02** — API/client compatibility slice. Не інсталювати engine і не скачувати історію.
 
+PR01 implementation delivery: additive `domain/v2.py` + read-only `migration.py`, exact profiles/capabilities/scoped compatibility masks, bounded CLI dry-run та golden/prefix identity tests. [Фактичний receipt](../07-Implementation/piv-01-pr01/README.md). Прямий PO launch після merge PR3; independent code review pending. **PR02 не розпочато; весь PIV-01 не Completed.** Existing v1 API/client лишаються BTC-only; no activation або user-store migration. Engine/FX/downstream gates незмінні.
+
 ##### PIV-02 — bounded historical ingestion, ZSTD та daily sync
 
 Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements. Reuse ZIP containment/checksum/dedup/atomic publication/cancel/key guards. Update daily registry100-file limit і one-day-only parser; new monthly streaming split, archive planner, source profiles, effective sync config і headless Task Scheduler entry. Remove blind daily-vs-monthly overlap. Ризики: staging/disk, unknown schema, corrected source.

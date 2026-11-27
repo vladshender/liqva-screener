@@ -2,13 +2,17 @@
 
 **Product pivot: Personal Trading Research Laboratory.** Historical-only, local Windows, one user, Crypto 6 feeds + Forex, Python Event Study/Backtest, reproducible research history, real Trading Journal. Старий A→B-S roadmap superseded.
 
-**Readiness PIV-01 PR01: PASS за Independent Final Audit; F-01 закрито на рівні документації після Tech Lead focused review PASS, переданого PO.** Documentation delivery виконується окремим PR; запуск PIV-01 PR01 потребує нового прямого launch після delivery. Повний backtesting MVP не ready до реалізації всім обсягом; engine funding/liquidation, FX data/channel, historical specs і resource gates відкриті. Це не повтор старого DEV-01 readiness.
+**Readiness PIV-01 PR01: PASS за Independent Final Audit; F-01 закрито на рівні документації після Tech Lead focused review PASS, переданого PO.** Documentation PR3 merged; прямий launch PR01 отримано, implementation candidate очікує independent code review. Повний backtesting MVP не ready до реалізації всім обсягом; engine funding/liquidation, FX data/channel, historical specs і resource gates відкриті. Це не повтор старого DEV-01 readiness.
+
+#### PIV-01 PR01 — реалізований slice, independent review pending
+
+Прямий PO launch після merged Documentation PR3 (`7a9680d75226119dc1a944dc9cd5f0e7335c4903`); branch `feat/piv-01-pr01-identity-mapping` від verified origin/main. Реалізовано additive v2 instrument/series/event identities, exact time/numeric profiles, execution/quote capability boundary, scoped legacy mask, read-only v1 adapter та bounded CLI mapping/dry-run без activation. V1 source/storage/API/UI не змінюються. [Receipt](../07-Implementation/piv-01-pr01/README.md) містить commands/runtime/input/code hashes та proof originals unchanged. **Це PR01, не весь PIV-01**; PR02 API/client compatibility не розпочато. STOP для independent code review; merge/deploy/наступні slices не авторизовані.
 
 #### Implemented baseline
 
 Старт delivery: HEAD f0192f110bccb271c60a41c789213d4e2344f6b2, попередня гілка feat/ui-01-penpot-m1; product code 53d3d49. Remote main dc518aab96575aa062bf4e341e2bc6f15a938bb7, UI-1/PR2 merged; його дерево ідентичне стартовому HEAD. Окрема гілка документації docs/product-pivot-delivery створена зі стартового HEAD зі збереженням усіх 22 tracked modifications і 24 untracked files. Exact BTC trade ingestion, immutable atomic SQLite/Parquet store,1m/5m/15m bars/Delta/CVD, independent/paired Data/Lab, security/cancel/retry. Previous delivery69 pytest/20 Vitest/7 Playwright та CI success; ці тести не запускались заново заради зміни документації.
 
-Не implemented: multi-symbol/Forexv2, automatic daily sync/backfill, full backup/restore/pins, Python strategy registry/SDK, Event Study/history, simulated trading/accounting, real Journal. Згадки target у документах не змінюють цей status.
+Не integrated у product runtime: multi-symbol/Forex ingest/API (v2 types/mapping уже в PR01), automatic daily sync/backfill, full backup/restore/pins, Python strategy registry/SDK, Event Study/history, simulated trading/accounting, real Journal. Згадки target у документах не змінюють цей status.
 
 #### Виконано в pivot task
 
@@ -18,6 +22,6 @@
 
 #### Наступне
 
-Independent Final Audit завершено; поточна дія — documentation PR за прямою PO authorization (гілка, curated staging, commit, push, PR). [Delivery inventory/evidence](../08-Pivot-20261127/RECONCILIATION.md) містить provenance і scope перевірок. Engine/FX/data/channel/rights/resource/restore gates лишаються відкритими. Після delivery — лише окремий launch PIV-01 PR01; у цьому PR реалізацію не розпочато. Не продовжувати старі DEV-06/09 або live features. [Open decisions](../02-Decisions/OPEN_DECISIONS.md) розділяє upstream constraints і downstream gates; Forex benchmark/R4 інтегруються без повтору всього audit. Ручний PO utility лишається acceptance, не автоматично PASS.
+Independent Final Audit та documentation delivery PR3 завершені; поточна дія — independent code review PIV-01 PR01. [Delivery inventory/evidence](../08-Pivot-20261127/RECONCILIATION.md) містить provenance і scope перевірок. Engine/FX/data/channel/rights/resource/restore gates лишаються відкритими. PR01 реалізує лише types/mapping/dry-run; PR02 вимагає окремого наступного launch. Повний PIV-01 не завершено. Не продовжувати старі DEV-06/09 або live features. [Open decisions](../02-Decisions/OPEN_DECISIONS.md) розділяє upstream constraints і downstream gates; Forex benchmark/R4 інтегруються без повтору всього audit. Ручний PO utility лишається acceptance, не автоматично PASS.
 
 Documentation delivery exception: `.gitignore` отримав лише narrow allowlist для чотирьох нових canonical Markdown paths, які старі ignore rules приховували. Product source/tests/dependencies/workflow незмінні; final check розрізняє67 unchanged protected files і цю одну documentation-config зміну.

@@ -2,6 +2,10 @@
 
 27.11.2026. Entry: [Documentation Index](README.md), [Status](00-Project/PROJECT_STATUS.md), [Checkpoint](00-Project/CHECKPOINT.md), [Audit](08-Pivot-20261127/AUDIT.md), [Roadmap](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md).
 
+#### PIV-01 PR01 delivery — 27.11.2026
+
+Documentation PR3 merged (`7a9680d75226119dc1a944dc9cd5f0e7335c4903`), окремий direct PO launch PR01 отримано. Поточна feature-гілка `feat/piv-01-pr01-identity-mapping` від актуального origin/main. Additive v2 types і bounded read-only mapping/dry-run реалізовані; [receipt/CLI/limits](07-Implementation/piv-01-pr01/README.md). V1 code/data/DTO/routes/UI та dependency stack unchanged; повний PIV-01 не закрито, PR02 не запускається автоматично. Next gate — independent code review PR01, без merge/deploy/next milestones. Розділи нижче зберігають pivot/delivery baseline свого етапу.
+
 #### Scope / baseline
 
 Personal Trading Research Laboratory, historical-only/local Windows/single-user, cryptoBTC/ETH/SOLSpot+USD-M, Forexmajors, Python Event Study/Backtest/versions/history, real Journal. Perpetual має full Long/Short simulation; це більше, ніж OFsignal source. Live/Replay/SessionCompanion/SaaS/no-code/autooptimizer excluded.
@@ -10,7 +14,7 @@ Repo `D:/projects/liqva screener/app`; Work research sibling. Code baseline 53d3
 
 #### Ready / not ready
 
-Independent Final Audit: readiness PIV-01 PR01 PASS; F-01 docs remediation — focused review PASS, переданий PO. Після documentation delivery потрібен окремий PO launch тільки PIV-01 PR01. Targetschema/SDK/storage design визначені; actual migration/newcode відсутні. PIV-07engine Pending: Nautilus1.231.0 native funding mismatch/2.xdocsdifferent, no productiondependency approval. FXbenchmark/channel/terms, historicalaux/specs, monthly/multiyear capacity і diskbudget OD-01…11 gate відповідні slices, не всі роботи. Entire MVP не оголошувати Ready.
+Independent Final Audit: readiness PIV-01 PR01 PASS; F-01 docs remediation — focused review PASS, переданий PO. Documentation delivery merged; direct PO launch PR01 отримано, additive types/read-only mapping candidate реалізовано. SDK/storage design лишається target; v2 store activation та user-data migration відсутні. PIV-07engine Pending: Nautilus1.231.0 native funding mismatch/2.xdocsdifferent, no productiondependency approval. FXbenchmark/channel/terms, historicalaux/specs, monthly/multiyear capacity і diskbudget OD-01…11 gate відповідні slices, не всі роботи. Entire MVP не оголошувати Ready.
 
 #### Invariants to preserve
 

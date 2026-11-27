@@ -1,0 +1,205 @@
+{
+  "code_hashes": {
+    "domain-v1.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
+    "domain-v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
+    "migration.py": "1b6f27d1ad8e3cb32cfd74b669544e98feea2b80cf898a949b824e4fdd1f786b",
+    "storage-v1.py": "54fed2052eb7ebe0f2686723a504e7842133df6327db664844f2c2626dd1cd92"
+  },
+  "conflicts": [],
+  "mappings": [
+    {
+      "buyer_is_maker": false,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "100.00000000",
+      "qty": "0.10000000",
+      "source_event_id": "9007199254740993",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "1",
+      "target_event_key": "e2_86180e301a61c3b9e08083991cc8b56f39671bd52395eb4f7f8980550c55f0b1",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873600000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873600000000"
+      }
+    },
+    {
+      "buyer_is_maker": true,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "101.00000000",
+      "qty": "0.20000000",
+      "source_event_id": "9007199254740994",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "2",
+      "target_event_key": "e2_c41de71351e127da0b3aebe00bc1f1b492164ccc0aed8f7353c9d309c788412e",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873600000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873600000000"
+      }
+    },
+    {
+      "buyer_is_maker": false,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "102.00000000",
+      "qty": "0.40000000",
+      "source_event_id": "9007199254740995",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "3",
+      "target_event_key": "e2_c85d16fafa1b23f5ca46933a4c37e032302442d5c0c226b1cf726dd44fafb809",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873659999999",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873659999999"
+      }
+    },
+    {
+      "buyer_is_maker": false,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "103.00000000",
+      "qty": "0.30000000",
+      "source_event_id": "9007199254740996",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "4",
+      "target_event_key": "e2_158541224dda237d7e84dc6b27e91803fa8912c6385c82b04ff57eb5b616f9d0",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873720000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873720000000"
+      }
+    },
+    {
+      "buyer_is_maker": true,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "99.00000000",
+      "qty": "0.10000000",
+      "source_event_id": "9007199254740997",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "5",
+      "target_event_key": "e2_5be50d1373e58d07e02f105b636a547bf13c4219f28a1cd9c25c0c06c26afe10",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873780000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873780000000"
+      }
+    },
+    {
+      "buyer_is_maker": false,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "100.00000000",
+      "qty": "0.20000000",
+      "source_event_id": "9007199254740998",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "6",
+      "target_event_key": "e2_afb935df3f3e9bad1767497342a136d1ed6f1f9d3e33db2106212104d013abb3",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873840000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873840000000"
+      }
+    },
+    {
+      "buyer_is_maker": false,
+      "first_trade_id": null,
+      "last_trade_id": null,
+      "price": "98.00000000",
+      "qty": "0.05000000",
+      "source_event_id": "9007199254740999",
+      "source_hash": "a1af1ea4e958cc9f8da2a9fd9a91c06fc6330ac70e68277ea0c14a28bdd806af",
+      "source_ordinal": "7",
+      "target_event_key": "e2_5b0a4ebd979f040c3c99cc8ef091393990a4f0503289db16e0bf8a1857aeb047",
+      "timestamp": {
+        "origin_us": null,
+        "original_precision": "us",
+        "original_timestamp": "1794873900000000",
+        "source_day": "2026-11-17",
+        "time_profile": "fixture-epoch-us-v1",
+        "time_us": "1794873900000000"
+      }
+    }
+  ],
+  "mode": "dry_run_no_activation",
+  "report_version": "v1-to-v2-mapping-v1",
+  "runtime": {
+    "duckdb": "1.4.5",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "source": {
+    "active_id": "6b6331c6-461d-4213-afc2-30ef072867c8",
+    "artifact_hashes": {
+      "normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/bars.parquet": "957b96eaee3f3413f3b9256044aa7b1a022810832c8e595e8baa11e6e7fdffc7",
+      "normalized/7841822b-59c0-5fc1-beb6-b4e5ac2256e1/2026-11-17/67c811a3-c807-440d-994e-077437651b3a/part-0.parquet": "a0fa4f7873abe2127dd7614a34b763680ddac5fd771638cf813ceef0c39a6681"
+    },
+    "control_sha256": "c63b81a48c90b132ef13bc6501c17494e56c60407d07f8447435dc2f61855ed7",
+    "identity": {
+      "feed": "raw",
+      "market": "spot",
+      "metadata_version": "fixture-v1",
+      "normalizer_version": "v1",
+      "profile": "synthetic_fixture"
+    },
+    "manifest_sha256": "d6fa67dcab1f88b66ae69f4ed8738c76d2d91044cc5fa9327c0c54b3fe6d7252",
+    "revision_id": "7c986772-4fbb-4f14-8e77-4c096453735b",
+    "series_id": "7841822b-59c0-5fc1-beb6-b4e5ac2256e1",
+    "version": "snapshot-v1"
+  },
+  "source_unchanged": true,
+  "target": {
+    "exclusions": [],
+    "identity": {
+      "event_kind": "trade",
+      "feed": "raw",
+      "identity_version": "series-v2",
+      "instrument": {
+        "asset_class": "crypto",
+        "base_currency": "BTC",
+        "identity_version": "instrument-v2",
+        "market": "spot",
+        "provider": "binance",
+        "quote_currency": "USDT",
+        "settlement_currency": null,
+        "symbol": "BTCUSDT",
+        "venue": "binance"
+      },
+      "instrument_spec_version": "fixture-v1",
+      "normalizer_version": "v1",
+      "numeric_profile": {
+        "id": "decimal38-8-8-v1",
+        "precision": "38",
+        "price_scale": "8",
+        "qty_scale": "8"
+      },
+      "schema_version": "v2",
+      "source_profile": "synthetic_fixture",
+      "source_profile_version": "legacy-v1",
+      "time_profile": "fixture-epoch-us-v1"
+    },
+    "series_id": "s2_2fa611330bf079d835230ceae54b74a54608a56dc183bc8df6abddb62b96e0e7"
+  },
+  "unsupported": [],
+  "validation": "pass"
+}
