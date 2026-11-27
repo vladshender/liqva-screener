@@ -2,6 +2,12 @@
 
 27.11.2026. Entry: [Documentation Index](README.md), [Status](00-Project/PROJECT_STATUS.md), [Checkpoint](00-Project/CHECKPOINT.md), [Audit](08-Pivot-20261127/AUDIT.md), [Roadmap](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md).
 
+#### PIV-02 PR03 — поточне продовження
+
+Direct PO launch PR03 дозволяє implementation/tests/branch/commits/push/PR, без merge/deploy/backfill/PR04. Verified actual origin/main `c2bb1f8b44199889d46034c29bcf2e7f12aafb82` містить merge PR5; independent PR02 PASS на `67e995fe842897cdc627c36814699addc2c26617` прочитано. PIV-01 accepted лише як types/mapping/API compatibility, без multi-symbol ingestion/persistent research pins/restore.
+
+Branch `feat/piv-02-pr03-crypto-ingest`; streaming offline daily/monthly aggTrades parser для6identities, exact v2 ZSTD daily artifacts, narrow SQLite publication metadata у новому root та CLI ingest/verify. HTTP reader лишається legacy-only; v1 originals/schema/IDs/pointers та dependencies unchanged. [PR03 implementation receipt](07-Implementation/piv-02-pr03/README.md) — актуальні profiles/commands/evidence/limits. Next gate: independent code review PR03. PIV-02 лишається In Progress; PR04 planner/headless scheduler потребує окремого launch. Старі записи нижче — historical gates.
+
 #### PIV-01 PR01 delivery — 27.11.2026
 
 Current continuation: PR01 independent review PASS на87b53ff, PR4 merged d275776; direct PO launch PR02 виконано на branch `feat/piv-01-pr02-api-client`. Additive `/api/v2` compatibility реально використовується Data/Lab; [PR02 receipt](07-Implementation/piv-01-pr02/README.md). Inherited FX delta — окремий b23b760 commit із byte-preserved before evidence. Наступний gate — independent code review PR02; без merge/deploy/PIV-02. Попередні paragraphs нижче — історія PR01 scope, не поточна черга. Весь PIV-01 Completed не заявлено.

@@ -1,5 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PIV-02 PR03 — bounded Crypto ingestion/ZSTD · 27.11.2026
+
+Direct PO launch PR03 отримано; CWD `D:/projects/liqva screener/app`, clean starting tree. Git fetch actual origin/main `c2bb1f8b44199889d46034c29bcf2e7f12aafb82`; GitHub підтвердив PR5 merged. Нова branch `feat/piv-02-pr03-crypto-ingest` від цього main. PR02 independent review PASS на `67e995fe842897cdc627c36814699addc2c26617` прочитано: PIV-01 accepted саме як types/mapping/API compatibility, без attribution ingestion/pins/restore.
+
+Additive `liqva.crypto_ingest`:6instrument/market agg identities, explicit daily/monthly/header/no-header/time profiles, checked exact facts/provenance, streaming canonical CSV + bounded DuckDB sort/dedup, immutable daily ZSTD artifacts. Separate marked v2 root та OS writer lock, stage/read-back/fsync/rename → one SQLite revision+active pointer+job success transaction. Other dates/revisions reuse existing bytes; repeat source dataset no-op, conflicting event rejects entire job. Coverage always unknown; legacy mask не переноситься. Existing v1 code/storage/API/client/locks/pins не змінено; tests лише isolated roots, без user Store access/migration.
+
+[PR03 receipt](../07-Implementation/piv-02-pr03/README.md) містить actual commands, exact code/input/runtime identification, independent integer/Decimal facts, crash/cancel/no-mutation evidence, resource measurements і delivery CI. Initial development failures (DuckDB CREATE VIEW prepared parameter; empty fixture extra blank line) виправлені. Initial per-row-insert experiment interrupted; streaming typed CSV bulk load прийнято до final qualification. Sampled RSS/temp не гарантовані peaks; не extrapolate full-history.
+
+STOP для independent code review PR03 після PR/required CI. PIV-02 In Progress, PR04 planner/headless scheduler pending separate launch. Merge/deploy/download/backfill/наступні features не авторизовані. Нижче — незмінена історія попередніх checkpoints.
+
 #### PIV-01 PR02 — API/client compatibility candidate · 27.11.2026
 
 Direct PO launch після PR4 merged `d27577642c38f99ea7abf372b051ccb3ed65a917`; PR01 independent review PASS прочитано, весь research/audit не повторювався. Actual CWD `D:/projects/liqva screener/app`; branch `feat/piv-01-pr02-api-client` від verified origin/main. Inherited9FXdocs files збережені byte-identical із before copies/hashes/exact diff у ignored `tmp/piv-01-pr02-api-client-20261127/`; окремий commit `b23b760a19afae85caa2b8ec5609a94d8ffc2de0`, standard post-staging hygiene PASS358files/268links.
