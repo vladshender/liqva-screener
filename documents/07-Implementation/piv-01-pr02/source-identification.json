@@ -17,7 +17,7 @@
     "frontend/src/features/markets/Lab.tsx": "4073cd64e4e724f01fcb85d7b6d95343f9d90d29923b36db179962b611878c57",
     "frontend/src/features/markets/Exact.tsx": "4b8cff91a99d7d9c4eff7b912053787a9c59748c87540e27a244513e8b1bf7c2",
     "frontend/src/api/v2.test.ts": "2347fdbd93859c1de6591a57a1a828828008a880ca01a782f89124e5e8808c13",
-    "frontend/e2e/lab.spec.ts": "79f578baf6ec26c1ff19009ed4259e9c9f7e40929aff5c1bcd7125bd12ae6120",
+    "frontend/e2e/lab.spec.ts": "f2941a7d586bf934955087ddca39e33de6d312f7596bf350aafbdcb966653657",
     "tests/integration/test_api_v2.py": "09c33d9aaa954745161c7dd5efd75e29afa25d8145a7c6ca2f4862da2c69dd7a",
     "tests/integration/test_api.py": "d54a01b7b37cb17fea6ba29968c6163f2e2aed971129973361606f0f0fdc2b50",
     "tests/integration/test_pairs.py": "7fdb77b070b026c5e9c873e2866bb43bbd7990d6fc0a31e7d330b01e9b06f0ee",

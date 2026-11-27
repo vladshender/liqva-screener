@@ -38,6 +38,14 @@ Self-review staged diff:24paths лише code/tests/current docs/new receipt;18p
 
 Implementation commit `4d38537` і наступний documentation identification commit містять той самий product/test tree, що local qualification вище. Exact delivered SHA, PR URL та фактичні Windows full/Linux portable CI runs фіксуються у PR delivery; до завершення CI цей receipt не заявляє remote PASS. Подальший local full pipeline без product change не запускається.
 
+#### CI finding та targeted browser correction
+
+[PR5](https://github.com/vladshender/liqva-screener/pull/5), initial head `c1ee986aa27d973f4a6e0dd88945dc5efa285a9b`, PR workflow46048212202: Linux portable SUCCESS,139pytest/41Vitest без skips; ZIP artifact15222208861 SHA256 `c862a027b7b6ec7bd060ea2595dbd946eaec400ddaf5de4c6bc8e667419fdac0` фактично завантажено/перевірено. Windows pytest/build/Vitest PASS, browser6PASS/1FAIL/1notrun: new incompatible-feed test отримав capacity_busy у standalone panels. Artifact15222509708 SHA256 `23fc9f6dfe78eb96826b33b8e2fc1e896dad7878801de78d31aac9f4ad8c9ed6` завантажено/перевірено, original ZIP/checks лишаються у ignored `tmp/piv-01-pr02-api-client-20261127/ci-windows-initial/`.
+
+Harness `importFile` раніше чекав будь-який попередній «Імпорт завершено». Correction: await exact new POST response/job ID, terminal success, refreshed dataset revision і actual heavy_busy=false до наступного read. Це test ordering fix; product busy/cancellation/slot guard не послаблено. Власний initial correction probe спершу не бачив revision у closed details через innerText; виправлено на textContent, невдалий receipt збережено. Повторюється лише affected browser suite та required exact-head CI, без повторного research/benchmark або product changes. Final results — PR delivery.
+
+Local correction qualification: affected actual-loopback browser suite8/8PASS; final helper із додатковим explicit native-exit wait — focused actual-import1/1PASS. Обидва owned child stopped/reaped; [actual commands/stdout/stderr](browser-correction.json). Source-identification оновлено лише для changed E2E harness; product source fingerprint незмінний. Test/docs correction self-review не змінює assertions/busy guard чи workflow; required final-head CI має підтвердити весь delivery tree.
+
 Тільки offline/synthetic fixtures та isolated data roots. Без user DB access, engine install, market calls/downloads/FX benchmarks, v2 activation, ingestion/sync, FX decoder/execution, durable store/pins/restore, research runs/Journal або deployment. Dependencies/locks/workflows не змінено. Green CI не означає real-data/source rights, FX reliability/storage, engine/funding/margin, capacity/restore або utility qualification.
 
 PIV-01: PR01 types/mapping reviewed+merged; PR02 API/client compatibility candidate перед independent review. PIV-02 та всі downstream milestones залишають свої gates. Merge лише за окремим рішенням PO.

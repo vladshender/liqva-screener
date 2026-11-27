@@ -10,6 +10,8 @@ Implementation commit `4d38537`. Actual commands/results/code+input+runtime fing
 
 STOP для independent code review PR02; merge/deploy/наступні milestones не авторизовані. PIV-01 Completed не заявлено до review gate. FX rights/reliability/storage, engine/funding/margin, durable v2 store/pins/restore та решта downstream gates відкриті. Нижче збережена історія попередніх checkpoint scopes.
 
+PR5 initial CI на c1ee986: Linux SUCCESS139pytest/41Vitest, Windows browser capacity_busy у новому feed-selection test при passing pytest/build/Vitest. Downloaded artifacts/SHA256 і targeted helper ordering correction описані у receipt: exact new job+refreshedrevision+native heavy exit, без product/guard changes. Required CI final head/result — у PR delivery; failure не підміняється локальним PASS.
+
 27.11.2026 · Stage: documentation/research reconciliation та independent Final Audit завершено; **F-01 docs remediation — focused review PASS, переданий PO; readiness PIV-01 PR01 PASS**. Нова концепція PO: [PRD](../03-PRD/PRD.md), канонічний [index](../README.md).
 
 #### FX benchmark / continuation — 27.11.2026

@@ -47,8 +47,17 @@ test.afterEach(() => expect(uiErrors).toEqual([]));
 async function importFile(name: string) {
   await page.getByRole('button', { name: 'Дані', exact: true }).click();
   const source = page.locator('.source').filter({ hasText: name });
+  const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/imports' && response.request().method() === 'POST');
   await source.getByRole('button', { name: /Імпортувати/ }).click();
+  const response = await accepted;
+  expect(response.status()).toBe(202);
+  const { data: job } = await response.json();
+  await expect(page.locator('.job')).toContainText('Job ' + job.job_id);
   await expect(page.locator('.job h3')).toContainText('Імпорт завершено', { timeout: 15000 });
+  const revision = (await page.locator('.job').textContent())?.match(/Revision ([0-9a-f-]{36})/)?.[1];
+  expect(revision).toBeDefined();
+  await expect(page.locator('.dataset').filter({ hasText: revision! })).toHaveCount(1);
+  await expect.poll(async () => (await (await context.request.get('/api/v1/diagnostics')).json()).data.heavy_busy).toBe(false);
 }
 async function setRange(start: string, end: string, tf = '1m', allowPending = false) {
   if (!allowPending) await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
