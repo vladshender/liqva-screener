@@ -1,5 +1,11 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### Поточний PIV-01 PR02 candidate · 27.11.2026
+
+PR4/PR01 independent review PASS і merge `d27577642c38f99ea7abf372b051ccb3ed65a917` підтверджено; direct PO launch PR02 отримано. Branch `feat/piv-01-pr02-api-client`; inherited FX docs delta окремо в `b23b760a19afae85caa2b8ec5609a94d8ffc2de0`. Additive instrument-aware v2 catalog/datasets/pinned revisions/bars/pairs реально інтегровані у Data/Lab; v1 BTC contracts/import lifecycle збережені. [PR02 receipt](../07-Implementation/piv-01-pr02/README.md) — актуальні checks/CI/compatibility/no-mutation evidence та межі.
+
+PR02 implementation candidate перед independent code review; **весь PIV-01 Completed не заявлено**. Multi-symbol/FX ingest, engine/Journal/durable pins/restore відсутні; FX rights/reliability/storage та engine qualification лишаються відкритими. Merge/deploy/наступні milestones не виконуються. Нижче записи попередніх delivery scopes, які цей current block уточнює.
+
 **Product pivot: Personal Trading Research Laboratory.** Historical-only, local Windows, one user, Crypto 6 feeds + Forex, Python Event Study/Backtest, reproducible research history, real Trading Journal. Старий A→B-S roadmap superseded.
 
 **Readiness PIV-01 PR01: PASS за Independent Final Audit; F-01 закрито на рівні документації після Tech Lead focused review PASS, переданого PO.** Documentation PR3 merged; прямий launch PR01 отримано, implementation candidate очікує independent code review. Повний backtesting MVP не ready до реалізації всім обсягом; engine funding/liquidation, FX data/channel, historical specs і resource gates відкриті. Це не повтор старого DEV-01 readiness.

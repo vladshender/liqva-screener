@@ -113,7 +113,12 @@ def test_chart_fixtures_1440_and_shared_gap_prefix(tmp_path: Path) -> None:
 def test_dev08_openapi_snapshot() -> None:
     from liqva.api import create_app
 
-    assert (
-        json.loads(Path("documents/07-Implementation/dev-08-openapi.json").read_text())
-        == create_app().openapi()
-    )
+    expected = json.loads(Path("documents/07-Implementation/dev-08-openapi.json").read_text())
+    actual = create_app().openapi()
+    actual["paths"] = {
+        path: value for path, value in actual["paths"].items() if path.startswith("/api/v1/")
+    }
+    actual["components"]["schemas"] = {
+        name: actual["components"]["schemas"][name] for name in expected["components"]["schemas"]
+    }
+    assert expected == actual

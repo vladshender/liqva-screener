@@ -1,5 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PIV-01 PR02 — API/client compatibility candidate · 27.11.2026
+
+Direct PO launch після PR4 merged `d27577642c38f99ea7abf372b051ccb3ed65a917`; PR01 independent review PASS прочитано, весь research/audit не повторювався. Actual CWD `D:/projects/liqva screener/app`; branch `feat/piv-01-pr02-api-client` від verified origin/main. Inherited9FXdocs files збережені byte-identical із before copies/hashes/exact diff у ignored `tmp/piv-01-pr02-api-client-20261127/`; окремий commit `b23b760a19afae85caa2b8ec5609a94d8ffc2de0`, standard post-staging hygiene PASS358files/268links.
+
+Реалізовано GET `/api/v2/instruments`, `/datasets`, `/datasets/{s2}/revisions/{UUID}`, `/datasets/{s2}/bars`, `/pairs`. Pure PR01 mapping + already-owned app Store/Bars/read_pairs; pinned legacy UUIDs окремо від i2/s2, без migration CLI/нового writer lock/schema/pointer mutation. Type catalog, imported datasets, model/data qualification та capabilities розділені; catalog/reader/data bounds явні. Реальний Data/Lab read/selection/import-refresh/reload використовує strict typed/runtime-validated v2 client; v1 imports/jobs/cancel/session збережені через adapter. Несумісні pairs блокуються, standalone panels незалежні; redesign немає.
+
+Actual commands/results/code+input+runtime fingerprints/no-mutation/CI delivery — у [PR02 receipt](../07-Implementation/piv-01-pr02/README.md). Initial full run мав2OpenAPI expectation failures і1browser harness timeout; причини виправлені зі збереженням v1 schemas/history, initial receipt лишився в ignored output. Final local full runner PASS; додаткова browser qualification перевіряє v2 network path і incompatible feed selection. Exact SHA/CI фіксуються в receipt/PR після publication.
+
+STOP для independent code review PR02; merge/deploy/наступні milestones не авторизовані. PIV-01 Completed не заявлено до review gate. FX rights/reliability/storage, engine/funding/margin, durable v2 store/pins/restore та решта downstream gates відкриті. Нижче збережена історія попередніх checkpoint scopes.
+
 27.11.2026 · Stage: documentation/research reconciliation та independent Final Audit завершено; **F-01 docs remediation — focused review PASS, переданий PO; readiness PIV-01 PR01 PASS**. Нова концепція PO: [PRD](../03-PRD/PRD.md), канонічний [index](../README.md).
 
 #### FX benchmark / continuation — 27.11.2026

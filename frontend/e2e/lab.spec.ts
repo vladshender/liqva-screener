@@ -6,11 +6,24 @@ test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
 let page: Page;
 const uiErrors: string[] = [];
+const readPaths = new Set<string>();
+
+async function selectedV2(market: 'Spot' | 'Perpetual'): Promise<string> {
+  const legacy = await page.getByLabel('Dataset ' + market).inputValue();
+  const response = await context.request.get('/api/v2/datasets');
+  const body = await response.json();
+  return body.data.find((s: {legacy: {series_id: string}}) => s.legacy.series_id === legacy).series_id;
+}
+
 const evidence = resolve(process.env.LIQVA_E2E_EVIDENCE ?? 'test-results/evidence');
 test.beforeAll(async ({ browser }) => {
   mkdirSync(evidence, { recursive: true });
   context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   page = await context.newPage();
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/api\/v[12]\/(instruments|datasets|series|pairs)/.test(path)) readPaths.add(path);
+  });
   page.on('pageerror', error => uiErrors.push(error.message));
   const failures: string[] = [];
   page.on('pageerror', error => failures.push(error.message));
@@ -222,8 +235,9 @@ test('UI-1 approved viewports, exact copy, keyboard, range identity and state pr
   await expect(page.getByTestId('market-spot').locator('.bar-status')).toHaveText('Бар: перевірено');
   await page.screenshot({ path: resolve(evidence, 'ui-1-excluded.png'), fullPage: true });
   const selectedPerp = await page.getByLabel('Dataset Perpetual').inputValue();
-  await page.route('**/api/v1/series/*/bars?**', async route => {
-    if (!route.request().url().includes('/' + selectedPerp + '/bars')) return route.continue();
+  const selectedPerpV2 = await selectedV2('Perpetual');
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
+    if (!route.request().url().includes('/' + selectedPerpV2 + '/bars')) return route.continue();
     const response = await context.request.get(route.request().url()), body = await response.json();
     body.data[1].quality_reasons = ['unknown', 'excluded']; body.data[1].unavailable_reason = 'unknown,excluded';
     await route.fulfill({ status: response.status(), contentType: 'application/json', body: JSON.stringify(body) });
@@ -352,11 +366,35 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
+test('v2 catalog availability and incompatible feed selection keep standalone panels', async () => {
+  await importFile('source_perp_agg.zip');
+  const catalog = page.getByText('Каталог інструментів · доступність даних', { exact: true });
+  await catalog.click();
+  await expect(page.getByText('ETHUSDT · spot · Дані не імпортовано;', { exact: false })).toBeVisible();
+  await expect(page.getByText('EURUSD · forex · Дані не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await setRange('2026-11-17T00:00', '2026-11-17T00:05');
+  await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');
+  await expect(page.getByTestId('exact-spot')).toContainText('0.70000000');
+  await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('Повідомлення (AGG): 1');
+  await expect(page.getByTestId('opposite')).toHaveCount(0);
+  const response = await context.request.get('/api/v2/datasets'), body = await response.json();
+  const raw = body.data.find((s: {identity: {instrument: {market: string}; feed: string}}) => s.identity.instrument.market === 'usd_m_perpetual' && s.identity.feed === 'raw');
+  await page.getByLabel('Dataset Perpetual').selectOption(raw.legacy.series_id);
+  await expect(page.getByTestId('opposite')).toContainText('так');
+  expect([...readPaths].some(p => p === '/api/v2/instruments')).toBe(true);
+  expect([...readPaths].some(p => p === '/api/v2/datasets')).toBe(true);
+  expect([...readPaths].some(p => p.endsWith('/bars') && p.startsWith('/api/v2/'))).toBe(true);
+  expect(readPaths.has('/api/v2/pairs')).toBe(true);
+  expect([...readPaths].filter(p => p.startsWith('/api/v1/'))).toEqual([]);
+  writeFileSync(resolve(evidence, 'piv-01-pr02-client-workflow.json'), JSON.stringify({ read_paths: [...readPaths], legacy_read_requests: 0, incompatible_feed_blocked: true, independent_panels: true }, null, 2) + '\n');
+});
+
 test('unknown, busy, failed panel, stale response and reload recovery', async () => {
   test.setTimeout(60000);
-  const perpId = await page.getByLabel('Dataset Perpetual').inputValue();
+  const perpId = await selectedV2('Perpetual');
   let busy = true;
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     if (busy && route.request().url().includes('/' + perpId + '/bars')) {
       busy = false;
       await route.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '2' }, body: JSON.stringify({ error: { code: 'capacity_busy' } }) });
@@ -373,7 +411,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   let releaseLoading!: () => void, requestedLoading!: () => void, heldLoading = false;
   const loadingGate = new Promise<void>(resolve => { releaseLoading = resolve; });
   const loadingRequested = new Promise<void>(resolve => { requestedLoading = resolve; });
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     if (!heldLoading) { heldLoading = true; requestedLoading(); await loadingGate; }
     await route.continue();
   });
@@ -386,7 +424,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   } finally { releaseLoading(); }
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.unrouteAll({ behavior: 'wait' });
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     if (route.request().url().includes('/' + perpId + '/bars')) await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error' } }) });
     else await route.continue();
   });
@@ -396,7 +434,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.screenshot({ path: resolve(evidence, 'ui-1-request-error.png'), fullPage: true });
   await page.unrouteAll();
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     if (route.request().url().includes('/' + perpId + '/bars')) await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'numeric_out_of_domain' } }) });
     else await route.continue();
   });
@@ -406,7 +444,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.screenshot({ path: resolve(evidence, 'ui-1-numeric-422.png'), fullPage: true });
   await page.unrouteAll();
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     if (route.request().url().includes('/' + perpId + '/bars')) {
       await route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'revision_unavailable' } }) });
     } else await route.continue();
@@ -421,11 +459,11 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.
-  const spotId = await page.getByLabel('Dataset Spot').inputValue();
+  const spotId = await selectedV2('Spot');
   let delayed = false, releaseOld!: () => void, requested!: () => void;
   const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
   const requestGate = new Promise<void>(resolve => { requested = resolve; });
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     const url = route.request().url();
     if (!delayed && url.includes('/' + spotId + '/bars') && url.includes('from_us=1794873600000000')) {
       delayed = true;
@@ -448,7 +486,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
   await setRange('2026-11-17T00:01', '2026-11-17T00:05', '5m');
   await expect(page.getByRole('alert')).toContainText('на межах TF');
-  await page.route('**/api/v1/series/*/bars?**', async route => {
+  await page.route('**/api/v2/datasets/*/bars?**', async route => {
     const response = await context.request.get(route.request().url());
     const body = await response.json();
     if (route.request().url().includes('/' + spotId + '/bars')) {

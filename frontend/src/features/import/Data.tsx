@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import * as api from '../../api/client';
+import * as api from '../../api/v2';
 import { utc } from '../markets/plot';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
@@ -17,6 +17,7 @@ export function importRecovery(code: string | null): { message: string; retry: b
 }
 export function Data({ onImported, datasets, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; openLab: (source: api.Series) => void }) {
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState<api.CatalogEntry[]>([]);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Record<string, unknown> | null>(null);
   const keys = useRef(new Map<string, { key: string; retryOf?: string }>()), submitting = useRef(false);
@@ -24,7 +25,7 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
   const refresh = () => {
     controller.current?.abort(); const c = new AbortController(); controller.current = c;
     setLoading(true); setError('');
-    api.sources(c.signal).then(setSources).catch(e => { if (!c.signal.aborted) setError(api.errorLabel(e)); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
+    Promise.all([api.sources(c.signal), api.instruments(c.signal)]).then(([sources, catalog]) => { if (!c.signal.aborted) { setSources(sources); setCatalog(catalog); } }).catch(e => { if (!c.signal.aborted) setError(api.errorLabel(e)); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
   };
   useEffect(() => { refresh(); return () => controller.current?.abort(); }, []);
   useEffect(() => {
@@ -98,8 +99,9 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
       <details><summary>Деталі операції</summary><p className="mono break">Job {active.job.job_id} · {active.job.phase}<br />Revision {active.job.revision_id ?? '—'}</p></details></div>
     </article>}
     <section className="datasets" aria-labelledby="datasets-title"><h2 id="datasets-title">Готові datasets</h2>
+      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність даних</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'Дані не імпортовано; читання недоступне'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
       {!datasets.length && <p className="empty">Готових datasets немає. Імпортуйте зареєстроване джерело.</p>}
-      {datasets.map(s => <article className="dataset" key={s.series_id}><div><h3>BTCUSDT · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
+      {datasets.map(s => <article className="dataset" key={s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
         <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
         {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
         <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>

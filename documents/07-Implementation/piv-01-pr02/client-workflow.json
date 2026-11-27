@@ -1,0 +1,13 @@
+{
+  "read_paths": [
+    "/api/v2/instruments",
+    "/api/v2/datasets",
+    "/api/v2/datasets/s2_2fa611330bf079d835230ceae54b74a54608a56dc183bc8df6abddb62b96e0e7/bars",
+    "/api/v2/datasets/s2_0dcde932d0a1db23f8b0b615b6a2d07777ba88196176c6b501878e0cb63aa354/bars",
+    "/api/v2/pairs",
+    "/api/v2/datasets/s2_e65e53fc00adbd0cd5f6a6f539c4f366653e754e728707d1608db0228d330bd0/bars"
+  ],
+  "legacy_read_requests": 0,
+  "incompatible_feed_blocked": true,
+  "independent_panels": true
+}

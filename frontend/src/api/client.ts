@@ -138,8 +138,8 @@ export class ApiError extends Error {
   constructor(public code: string, public status: number, public retryAfter = 0) { super(code); }
 }
 let csrf = '';
-export async function request(path: string, signal?: AbortSignal, body?: object, key?: string): Promise<unknown> {
-  const response = await fetch('/api/v1' + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
+export async function request(path: string, signal?: AbortSignal, body?: object, key?: string, version: 'v1' | 'v2' = 'v1'): Promise<unknown> {
+  const response = await fetch('/api/' + version + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(35000)]) : AbortSignal.timeout(35000),
     headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...(key ? { 'Idempotency-Key': key } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body) });

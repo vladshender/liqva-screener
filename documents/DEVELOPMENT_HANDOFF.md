@@ -4,6 +4,8 @@
 
 #### PIV-01 PR01 delivery — 27.11.2026
 
+Current continuation: PR01 independent review PASS на87b53ff, PR4 merged d275776; direct PO launch PR02 виконано на branch `feat/piv-01-pr02-api-client`. Additive `/api/v2` compatibility реально використовується Data/Lab; [PR02 receipt](07-Implementation/piv-01-pr02/README.md). Inherited FX delta — окремий b23b760 commit із byte-preserved before evidence. Наступний gate — independent code review PR02; без merge/deploy/PIV-02. Попередні paragraphs нижче — історія PR01 scope, не поточна черга. Весь PIV-01 Completed не заявлено.
+
 Documentation PR3 merged (`7a9680d75226119dc1a944dc9cd5f0e7335c4903`), окремий direct PO launch PR01 отримано. Поточна feature-гілка `feat/piv-01-pr01-identity-mapping` від актуального origin/main. Additive v2 types і bounded read-only mapping/dry-run реалізовані; [receipt/CLI/limits](07-Implementation/piv-01-pr01/README.md). V1 code/data/DTO/routes/UI та dependency stack unchanged; повний PIV-01 не закрито, PR02 не запускається автоматично. Next gate — independent code review PR01, без merge/deploy/next milestones. Розділи нижче зберігають pivot/delivery baseline свого етапу.
 
 #### Scope / baseline

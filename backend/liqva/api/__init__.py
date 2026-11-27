@@ -574,6 +574,10 @@ def create_app(
             },
         )
 
+    from liqva.api.v2 import install
+
+    install(application)
+
     @application.get("/bootstrap", include_in_schema=False)
     def bootstrap_page() -> FileResponse:
         return FileResponse(ASSETS / "index.html")
