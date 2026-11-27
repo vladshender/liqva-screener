@@ -1,0 +1,45 @@
+#### Liqva — historical data sources та qualification
+
+27.11.2026. Evidence hierarchy: supplied raw receipts → independent recomputation → bounded live probe → official documentation → assumption. `METADATA_ONLY`, `SAMPLE_VALIDATED`, `CONTENT_QUALIFIED` і `ASSUMED` не синоніми. [Research evidence](../08-Pivot-20261127/RESEARCH.md) містить URLs і локальні receipts.
+
+#### Coverage / capability matrix
+
+| Dataset | Формат / семантика | Фактично підтверджено | Межі / gate |
+|---|---|---|---|
+| Binance Spot aggTrades BTC/ETH | Daily/monthly ZIP CSV, executed aggregate events | Daily filenames 2017-08-17…2026-11-26; sample benchmark | Не весь content, не raw execution count |
+| Binance Spot SOL | Те саме | 2020-08-11…2026-11-26 | Не доведена безперервність фактичних trades |
+| Binance USD-M BTC/ETH aggTrades | Executed aggregates окремих derivatives | Daily filenames 2019-12-31…2026-11-26 | Не вся історія інструмента з дати listing |
+| Binance USD-M SOL aggTrades | Те саме | 2020-09-14…2026-11-26 | Нестандартний unsort ZIP не кваліфікований |
+| Funding archives BTC/ETH/SOL | Monthly fundingRate ZIP | First listing page: BTC/ETH2020-01, SOL2020-09, checksum names | Не повний coverage inventory, payload ще не перевірений |
+| Funding REST | rate/time, optional associated mark | Реальний BTC query від2019-09 повернув перший event2019-09-10 08:00 UTC, rate0.00010000, **markPrice порожній** | Наявність rate не гарантує mark; повна історія/interval changes ще не звірені |
+| Mark / index 1m archives | Окремі OHLC reference prices | First pages BTC/ETH2020-01, SOL2020-09 | Не tick mark path; intrabar ordering невідомий; earliest content не доведено |
+| Instrument specs / fees / brackets | Current exchangeInfo, USER_DATA brackets/commission | Документовані поточні routes, не історичні versions | Historical fee/tick/lot/MMR schedules Pending evidence; не використовувати current як historical verified |
+| Historical BBO / order book | Потребує quotes/depth | Повної багаторічної безкоштовної стрічки в наданому пакеті не підтверджено | Queue/impact/partial fills не відновлюються з aggTrades |
+| Dukascopy FX majors | Bid/Ask quotes; CSV / BI5 | Документований export; PO storage benchmark pending | 10–20+ років за парами не qualified; source/channel terms unresolved |
+| FX swaps / conversion / contract | Broker/account-specific | Не надано historical dataset | Intraday pilot може забороняти overnight; багатоденні runs потребують swaps або явного assumed scenario |
+
+Перераховано всі objects.csv:33 850 keys,693 selected standard ZIP,205 923 935 973 B. Monthly плюс daily лише за місяці без monthly. Filename calendars без gaps; це не доказ executions completeness. `summary.json INCOMPLETE` спричинений двома нестандартними ZIP; corrected offline inventory не підмінює цей original receipt. Source hashes, усі суми та exception keys — у verification JSON. Межі дат описують listing, не перший/останній trade.
+
+#### Crypto source contracts
+
+Використовувати explicit source-profile schemas із header/no-header variants і timestamp transition. Agg event прив'язаний до transact time; grouped underlying executions не розгортаються на вигадані timestamps. Всі qty належать визначеному venue/feed; qualification не прирівнює raw і agg. Funding event sign/amount, rates interval та cutoff — [execution](BACKTESTING_AND_EXECUTION.md). Rate/time dedup, pagination ascending із inclusive boundaries, overlap+semantic dedup; не hardcode3 payments/day, historical intervals змінювалися. Збереження current fundingInfo не реконструює минулі interval changes.
+
+Mark Price ≠ Index Price ≠ traded price. Порожній associated mark — missing, не zero. Для cashflow потрібна кваліфікована mark reference у цей settlement time або explicit assumed mapping із reference OHLC та warning. Strict точний tick-liquidation режим недоступний за самих1m OHLC. Наявність maker flag не дає bid/ask spread або order queue.
+
+#### Forex BI5 / календар / виконання
+
+Офіційний daily layout: zero-based month; LZMA-compressed20-byte big-endian records `offset_ms,ask_int,bid_int,ask_size_f32,bid_size_f32`. Legacy hourly має відлік від години, daily — від UTC дня. Decoder повинен мати explicit timebase/compression profile та header/decompressed-size/record-remainder checks; не довіряти назві alone. Ціновий scaling для перелічених majors очікується100000, для USDJPY1000, але підтверджується instrument metadata + known reference prices. Compression raw/container variants кваліфікуються фактичним benchmark; непідтриманий variant відхиляється. Quote sizes не централізований Forex trade volume.
+
+Зберігати bid≤ask, invalid/crossed quote quarantine, duplicate source records, незвичні staleness і gap spans. Weekend/holiday closures визначає source/broker calendar із версією; HTTP404 не є самостійним доказом закритого ринку. UTC storage; London/New York sessions та rollover мають IANA timezone/DST policy. NY17:00 як broker/session convention не є універсальною властивістю всіх source candles. DST transitions, short holidays, triple-swap/value dates і point scaling входять у qualification.
+
+Long entry ask / exit bid; Short entry bid / exit ask. Slippage/commission додаткові, spread уже в ціні. Conversion у account currency — causal, side-aware FX cross rate; відсутній conversion path блокує run. Bid/ask sizes дозволяють лише заявлену quote-size approximation, не queue reconstruction. PO Forex benchmark інтегрується без повтору audit: нові hashes/format/coverage/metrics → source qualification card → OD-02 і PIV-10 gate.
+
+#### Rights / costs
+
+Binance Vision dataset terms v1.0 (26.08.2026) описують CC BY-NC-SA4.0 та персональний non-production historical backtesting; це **не MIT ліцензія market data**, не дозвіл live execution/distribution. Зберігати source/channel/date/terms hash і attribution у exports. Тлумачення нового або іншого використання потребує окремого rights review; local deployment не створює прав.
+
+Dukascopy free web export і офіційний S3 Requester Pays — різні канали. Website terms містять обмеження automated access/database reuse; не вважати наявність downloader на GitHub дозволом. Потрібне channel-specific confirmation дозволеного автоматизованого локального використання. Bulk S3 потребує AWS requests/egress budget і погодження PO до платних запитів; числову ціну не вигадувати. Нічого платного або credentialed тут не запускалося. Локальні lawful samples і synthetic CI можуть використовуватися для parser/engine qualification незалежно від online gate.
+
+Public Binance archive access не має заявленої тут плати за bytes; реальні витрати — диск, трафік ISP, backup і час. На початковому етапі не купувати data/сервіси. Full ZIP/instrument coverage, багаторічний performance, monthly compression, історичні specs і FX rights/costs залишаються named gates у [Open decisions](../02-Decisions/OPEN_DECISIONS.md).
+
+Forex bulk cost estimate після benchmark: downloaded GB × чинна regional/tier data-transfer ставка + GET/LIST request counts × чинна ставка requests + застосовні taxes/ISP/local storage. Hourly та daily layout мають різну кількість запитів. [AWS Requester Pays](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html) покладає request/download charges на authenticated requester, storage — на owner. Ставки/регіон/byte counts фіксуються перед дозволом за [official pricing](https://aws.amazon.com/s3/pricing/); без обсягу Forex та вибраного каналу числовий total не встановлено. Цей аудит не створював AWS account/task і не приймав paid charges.

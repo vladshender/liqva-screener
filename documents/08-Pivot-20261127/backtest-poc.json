@@ -1,0 +1,183 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "reference": {
+    "spot_cvd_perp": {
+      "signal_market": "spot",
+      "execution_market": "perpetual",
+      "signal_available_us": 60,
+      "fill_us": 61,
+      "fill_price": "101"
+    },
+    "forex_bid_ask": {
+      "long_ask_entry_bid_exit_gross_usd": "0.8000",
+      "short_bid_entry_ask_exit_gross_usd": "0.8000"
+    },
+    "multi_timeframe": {
+      "prefix_cutoffs_checked": 601,
+      "five_minute_first_available": 300
+    },
+    "funding": {
+      "long_cashflow": "-1.000",
+      "short_cashflow": "1.000",
+      "gross_10_net_after_funding": "9.000"
+    },
+    "reproducibility": {
+      "same_manifest_same_hash": true,
+      "changed_execution_changes_hash": true
+    },
+    "gaps": {
+      "unknown_no_signal": true,
+      "excluded_no_fill": true,
+      "missing_funding_blocks_strict_run": true,
+      "stale_quote_blocks_fill": true
+    },
+    "isolated_margin_oracle": {
+      "equity": "0",
+      "maintenance": "0.450",
+      "liquidation_trigger": true,
+      "mark_ohlc_intrabar_order": "ambiguous; no exact liquidation timestamp claim"
+    }
+  },
+  "native": {
+    "version": "1.231.0",
+    "fx_long": {
+      "fills": [
+        {
+          "instrument": "EUR/USD.SIM",
+          "side": "1",
+          "price": "1.10020",
+          "qty": "1000",
+          "commission": "0.02 USD",
+          "ts": 1767254399000000000
+        },
+        {
+          "instrument": "EUR/USD.SIM",
+          "side": "2",
+          "price": "1.10100",
+          "qty": "1000",
+          "commission": "0.02 USD",
+          "ts": 1767254402000000000
+        }
+      ],
+      "rejections": [],
+      "final_balance": "100000.76 USD"
+    },
+    "fx_short": {
+      "fills": [
+        {
+          "instrument": "EUR/USD.SIM",
+          "side": "2",
+          "price": "1.10000",
+          "qty": "1000",
+          "commission": "0.02 USD",
+          "ts": 1767254399000000000
+        },
+        {
+          "instrument": "EUR/USD.SIM",
+          "side": "1",
+          "price": "1.09920",
+          "qty": "1000",
+          "commission": "0.02 USD",
+          "ts": 1767254402000000000
+        }
+      ],
+      "rejections": [],
+      "final_balance": "100000.76 USD"
+    },
+    "spot_cvd_perp": {
+      "fills": [
+        {
+          "instrument": "BTCUSDT-PERP.BINANCE",
+          "side": "1",
+          "price": "50000.1",
+          "qty": "0.010",
+          "commission": "0.09000018 USDT",
+          "ts": 1767254399000000000
+        },
+        {
+          "instrument": "BTCUSDT-PERP.BINANCE",
+          "side": "2",
+          "price": "50000.0",
+          "qty": "0.010",
+          "commission": "0.09000000 USDT",
+          "ts": 1767254402000000000
+        }
+      ],
+      "rejections": [],
+      "final_balance": "99999.81899982 USDT"
+    },
+    "repeat_identical": true,
+    "funding_probe": {
+      "baseline": {
+        "fills": [
+          {
+            "instrument": "BTCUSDT-PERP.BINANCE",
+            "side": "1",
+            "price": "50000.1",
+            "qty": "0.010",
+            "commission": "0.09000018 USDT",
+            "ts": 1767254399000000000
+          },
+          {
+            "instrument": "BTCUSDT-PERP.BINANCE",
+            "side": "2",
+            "price": "50000.0",
+            "qty": "0.010",
+            "commission": "0.09000000 USDT",
+            "ts": 1767254402000000000
+          }
+        ],
+        "rejections": [],
+        "final_balance": "99999.81899982 USDT"
+      },
+      "with_funding_update": {
+        "fills": [
+          {
+            "instrument": "BTCUSDT-PERP.BINANCE",
+            "side": "1",
+            "price": "50000.1",
+            "qty": "0.010",
+            "commission": "0.09000018 USDT",
+            "ts": 1767254399000000000
+          },
+          {
+            "instrument": "BTCUSDT-PERP.BINANCE",
+            "side": "2",
+            "price": "50000.0",
+            "qty": "0.010",
+            "commission": "0.09000000 USDT",
+            "ts": 1767254402000000000
+          }
+        ],
+        "rejections": [],
+        "final_balance": "99999.81899982 USDT"
+      },
+      "observed_balance_difference": "0E-8",
+      "expected_cashflow": "-0.50000000",
+      "native_settlement_matches_oracle": false
+    },
+    "liquidation_option_in_installed_signature": false,
+    "limits": "Synthetic tiny data. No real archive integration, full-history streaming, historical margin, performance or profitability qualification."
+  },
+  "native_smoke_status": "PASS",
+  "elapsed_s": 1.523120600000766,
+  "full_engine_qualification": "NOT_QUALIFIED: native funding cashflow mismatch and liquidation/streaming tests pending",
+  "script_sha256": "8e0bd27a165d293df2425de9476cbb8b880326246130b2701ed31c153368be23",
+  "environment": [
+    "click==8.5.1",
+    "colorama==0.4.6",
+    "fsspec==2026.2.0",
+    "msgspec==0.22.0",
+    "nautilus_trader==1.231.0",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
+    "portion==2.6.3",
+    "pyarrow==26.0.1",
+    "python-dateutil==4.0.0",
+    "pytz==2026.6",
+    "sortedcontainers==2.4.0",
+    "tqdm==4.70.1",
+    "tzdata==2026.6"
+  ]
+}

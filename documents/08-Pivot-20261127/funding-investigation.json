@@ -1,0 +1,668 @@
+{
+  "version": "1.231.0",
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "pass": true,
+  "cases": [
+    {
+      "case": "long_positive",
+      "expected": "-0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "-0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0.01",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "-0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "short_positive",
+      "expected": "0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "100000.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "-0.01",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "long_negative",
+      "expected": "0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "-0.001"
+          }
+        ],
+        "cached_rate": "-0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "100000.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "-0.001"
+          }
+        ],
+        "cached_rate": "-0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0.01",
+            "mark": "50000",
+            "rate": "-0.001",
+            "cashflow": "0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "short_negative",
+      "expected": "-0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "-0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "-0.001"
+          }
+        ],
+        "cached_rate": "-0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "-0.001"
+          }
+        ],
+        "cached_rate": "-0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "-0.01",
+            "mark": "50000",
+            "rate": "-0.001",
+            "cashflow": "-0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "closed_before",
+      "expected": "0.000",
+      "native_difference": "0E-8",
+      "extension_difference": "0E-8",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254398000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254398000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "0.000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "entry_after",
+      "expected": "0.000",
+      "native_difference": "0E-8",
+      "extension_difference": "0E-8",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254402000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254404000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254402000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254404000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "0.000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "preannounced",
+      "expected": "-0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "-0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254399000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254399000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0.01",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "-0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    },
+    {
+      "case": "duplicate",
+      "expected": "-0.50000",
+      "native_difference": "0E-8",
+      "extension_difference": "-0.50000000",
+      "native": {
+        "balance": "99999.81899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          },
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      },
+      "extension": {
+        "balance": "99999.31899982",
+        "funding_callbacks": [
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          },
+          {
+            "event": 1767254400000000000,
+            "next": 1767254400000000000,
+            "rate": "0.001"
+          }
+        ],
+        "cached_rate": "0.001",
+        "fills": [
+          {
+            "ts": 1767254396000000000,
+            "side": "1",
+            "price": "50000.1",
+            "commission": "0.09000018 USDT"
+          },
+          {
+            "ts": 1767254403000000000,
+            "side": "2",
+            "price": "50000.0",
+            "commission": "0.09000000 USDT"
+          }
+        ],
+        "rejections": [],
+        "cashflows": [
+          {
+            "settlement_ns": 1767254400000000000,
+            "signed_qty": "0.01",
+            "mark": "50000",
+            "rate": "0.001",
+            "cashflow": "-0.50000"
+          }
+        ],
+        "closed_position_realized_pnl": [
+          "-0.18100018 USDT"
+        ]
+      }
+    }
+  ],
+  "missing_mark_rejected": true,
+  "installed_source": {
+    "backtest/engine.pyx": {
+      "sha256": "eb404e3558cf00ab9a13e3a1c67b05aab1d1d02647ac67409faa8350d33a1fbb",
+      "funding_mentions": []
+    },
+    "backtest/modules.pyx": {
+      "sha256": "1dd94fa0b76110c9a0a4521384a19e052829525db2dbdde843a24663e16ce4c9",
+      "funding_mentions": []
+    },
+    "backtest/config.py": {
+      "sha256": "75921f1e7db8df57de2a9ce6f79f093107b2de975ab7bd42067272106e8a9d8a",
+      "funding_mentions": []
+    },
+    "data/engine.pyx": {
+      "sha256": "c26e3189860c1573c65099cd6aff07ab546a60a3d44e72482ca181f4cb8878f2",
+      "funding_mentions": [
+        101,
+        112,
+        126,
+        144,
+        630,
+        632,
+        643,
+        961,
+        962,
+        991,
+        992,
+        1222,
+        1226,
+        1227,
+        1810,
+        1814,
+        1816,
+        1817,
+        1995,
+        1996,
+        2064,
+        2155,
+        2156,
+        2225,
+        2226,
+        2558,
+        2559,
+        2771,
+        2773,
+        2776,
+        2777
+      ]
+    }
+  },
+  "script_sha256": "c3b306996da56ba572a37924552cecac9611c5c8d57873ea25b56610b696760d",
+  "conclusion": "Native rate delivery/cache is not cash settlement in this Cython1.x engine. SimulationModule wallet extension works; closed-position PnL remains unchanged. Not full engine qualification.",
+  "harness_correction": "Initial entry_after test tried closing before the pending entry had filled. Close moved one tick later; no library/product changes.",
+  "limits": [
+    "Synthetic fixed mark; no real historical margin/liquidation.",
+    "Custom module is research only, single settlement, not production-ready.",
+    "Same-time fill/settlement ordering, open-position reporting, balance-insufficiency, missing-rate and multi-settlement schedules need further qualification."
+  ]
+}

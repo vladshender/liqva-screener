@@ -1,0 +1,324 @@
+{
+  "pass": false,
+  "branch": "feat/ui-01-penpot-m1",
+  "head_before_review_commit": "f0192f110bccb271c60a41c789213d4e2344f6b2",
+  "tracked_files": 323,
+  "tracked_bytes": 12634976,
+  "history_commits": "29",
+  "tracked_prohibited": [],
+  "tracked_over_1MiB": [],
+  "secret_paths": [],
+  "historical_prohibited": [],
+  "historical_large_blobs": [],
+  "historical_secret_blobs": [],
+  "historical_installer_logs": [
+    "documents/07-Implementation/fresh-npm-install.log",
+    "documents/07-Implementation/fresh-python-install.log"
+  ],
+  "portable_links_checked": 185,
+  "optional_archive_links": [
+    {
+      "source": "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+      "target": "../../../research/documents/01-Research/Phase-2/P2-W1/P2-W1_Approval_Record_2026-11-23.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/02-Decisions/2026-11-25_Working_Decisions_Addendum.md",
+      "target": "../../../research/documents/02-Decisions/History/03_Decision_Register_v1.1.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-1/R1-R8/R8%20-%20Product%20Prioritization%20and%20MVP%20Recommendations.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-2/P2-W2/P2-W2_Accepted_Exclusion_and_Working_Model_2026-11-25.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/01-Research/Phase-2/P2-W2/CURRENT_DATA_QUALIFICATION_CARDS.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/00-Project/FINAL_PRE_DEVELOPMENT_AUDIT.md",
+      "available": true,
+      "required_for_build": false
+    },
+    {
+      "source": "documents/ARCHIVE_TRACEABILITY.md",
+      "target": "../../research/documents/04-Architecture/TECHNOLOGY_RESEARCH.md",
+      "available": true,
+      "required_for_build": false
+    }
+  ],
+  "broken_links": [
+    {
+      "source": "README.md",
+      "target": "documents/README.md",
+      "portable": false
+    },
+    {
+      "source": "README.md",
+      "target": "documents/08-Pivot-20261127/AUDIT.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/CHECKPOINT.md",
+      "target": "../03-PRD/PRD.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/CHECKPOINT.md",
+      "target": "../README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/CHECKPOINT.md",
+      "target": "../08-Pivot-20261127/baseline-and-input-verification.json",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/CHECKPOINT.md",
+      "target": "../08-Pivot-20261127/final-consistency.json",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/CHECKPOINT.md",
+      "target": "../02-Decisions/OPEN_DECISIONS.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/PROJECT_STATUS.md",
+      "target": "../08-Pivot-20261127/AUDIT.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/PROJECT_STATUS.md",
+      "target": "../08-Pivot-20261127/RESEARCH.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/PROJECT_STATUS.md",
+      "target": "../08-Pivot-20261127/RECONCILIATION.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/PROJECT_STATUS.md",
+      "target": "../08-Pivot-20261127/final-consistency.json",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/PROJECT_STATUS.md",
+      "target": "../02-Decisions/OPEN_DECISIONS.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/README.md",
+      "target": "../README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/00-Project/README.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/02-Decisions/CURRENT_DECISION_REGISTER.md",
+      "target": "../08-Pivot-20261127/baseline-and-input-verification.json",
+      "portable": false
+    },
+    {
+      "source": "documents/02-Decisions/CURRENT_DECISION_REGISTER.md",
+      "target": "../03-PRD/PRD.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md",
+      "target": "MARKET_ANALYTICS_AND_SDK.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/INDICATOR_SPECIFICATIONS_PROPOSED.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md",
+      "target": "../04-Architecture/DATA_SOURCES.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/MVP_ECONOMICS_AND_DATA_RIGHTS.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/MVP_PRODUCT_DEFINITION_PROPOSED.md",
+      "target": "PRD.md",
+      "portable": false
+    },
+    {
+      "source": "documents/03-PRD/MVP_PRODUCT_DEFINITION_PROPOSED.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/ADR.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/ADR.md",
+      "target": "../08-Pivot-20261127/RESEARCH.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/API_SPECIFICATION.md",
+      "target": "../90-History/README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/DATA_MODEL.md",
+      "target": "../08-Pivot-20261127/AUDIT.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/SYSTEM_ARCHITECTURE.md",
+      "target": "../08-Pivot-20261127/AUDIT.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/SYSTEM_ARCHITECTURE.md",
+      "target": "../03-PRD/MARKET_ANALYTICS_AND_SDK.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/SYSTEM_ARCHITECTURE.md",
+      "target": "BACKTESTING_AND_EXECUTION.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+      "target": "../08-Pivot-20261127/RESEARCH.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+      "target": "BACKTESTING_AND_EXECUTION.md",
+      "portable": false
+    },
+    {
+      "source": "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+      "target": "../08-Pivot-20261127/RESEARCH.md",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "README.md",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/AUDIT.md",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/baseline-and-input-verification.json",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/source-probes.json",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/backtest-poc.json",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/RESEARCH.md",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/RECONCILIATION.md",
+      "portable": false
+    },
+    {
+      "source": "documents/DEVELOPMENT_HANDOFF.md",
+      "target": "08-Pivot-20261127/final-consistency.json",
+      "portable": false
+    }
+  ],
+  "manifest_errors": [],
+  "ignore_probes": 16,
+  "ignore_failures": [],
+  "remote_names": [
+    "origin"
+  ],
+  "root_directories": [
+    ".cache",
+    ".codex",
+    ".git",
+    ".github",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "backend",
+    "data",
+    "documents",
+    "frontend",
+    "scripts",
+    "tests",
+    "tmp"
+  ],
+  "structure": {
+    "backend/liqva": [
+      "api",
+      "domain",
+      "ingest",
+      "services",
+      "storage"
+    ],
+    "frontend": [
+      "dist",
+      "e2e",
+      "node_modules",
+      "src",
+      "test-results"
+    ],
+    "frontend/src": [
+      "api",
+      "features"
+    ],
+    "tests": [
+      "golden",
+      "integration",
+      "unit"
+    ],
+    "documents": [
+      "00-Project",
+      "02-Decisions",
+      "03-PRD",
+      "04-Architecture",
+      "05-Roadmap-Backlog",
+      "07-Implementation",
+      "08-Pivot-20261127",
+      "90-History"
+    ]
+  },
+  "limits": "High-confidence secret patterns only; no universal secret-detection claim. Historical receipts preserve original commands. Workspace-only research references are plain paths, not portable links."
+}
