@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LogicalRange } from 'lightweight-charts';
-import * as api from '../../api/client';
+import * as api from '../../api/v2';
 import { marketName } from '../import/Data';
 import { Chart } from './Chart';
 import { localTime, utc } from './plot';
@@ -54,15 +54,15 @@ function MarketCard({ market, source, options, choose, state, selected, setSelec
           {kyiv && <p>Kyiv / Київ: {localTime(row.start_us)} (лише відображення; UTC selection не змінюється)</p>}
         </div>}
         <div className="panel-details">
-        <details className="exact-details"><summary>Точні значення</summary><Exact row={row} market={market} /></details>
+        <details className="exact-details"><summary>Точні значення</summary><Exact row={row} market={market} instrument={source.instrument} /></details>
         <details className="numeric-table"><summary>Таблиця <span className="sr-only">· {state.rows.length} UTC слотів</span></summary>
-          <div className="table-scroll"><table><thead><tr><th>UTC</th><th>Якість</th><th>V · BTC</th><th>Δ · BTC</th><th>CVD · BTC</th></tr></thead>
+          <div className="table-scroll"><table><thead><tr><th>UTC</th><th>Якість</th><th>V · {source.instrument.base_currency}</th><th>Δ · {source.instrument.base_currency}</th><th>CVD · {source.instrument.base_currency}</th></tr></thead>
             <tbody>{state.rows.slice(tablePage * 40, tablePage * 40 + 40).map(b => <tr key={b.start_us} aria-selected={b.start_us === selected}>
               <td><button onClick={() => setSelected(b.start_us)}>{utc(b.start_us)}</button></td><td>{coverageName[b.quality.coverage]}</td><td>{b.volume_base ?? '—'}</td><td>{b.delta_base ?? '—'}</td><td>{b.cvd_base ?? '—'}</td></tr>)}</tbody></table></div>
           <button disabled={tablePage === 0} onClick={() => setTablePage(p => p - 1)}>Попередня сторінка</button>
           <button disabled={(tablePage + 1) * 40 >= state.rows.length} onClick={() => setTablePage(p => p + 1)}>Наступна сторінка</button>
         </details>
-        <details className="source-details"><summary>Джерело та якість</summary><p className="source-label">Самостійна серія · BTCUSDT · {source.feed.toUpperCase()} · {source.source_profile}<br />Canonical precision: µs; original precision — у manifest джерела.</p>
+        <details className="source-details"><summary>Джерело та якість</summary><p className="source-label">Самостійна серія · {source.instrument.symbol} · {source.feed.toUpperCase()} · {source.source_profile}<br />Canonical precision: µs · {source.identity.time_profile} · price/qty scales {source.numeric_profile.price_scale}/{source.numeric_profile.qty_scale}.</p>
           <p className="mono break">Series {source.series_id}<br />Revision {source.revision_id}<br />Config {state.config || '—'}<br />Metadata {source.metadata_version} · normalizer {source.normalizer_version}</p>
           <p>Критерій покриття: {source.validation_methods.join(', ')}<br />Фактично імпортовано: {utc(source.observed_at_us)} · історична теоретична доступність бару — його UTC end.</p>
           {row && <><p>{qualityLabel[row.quality.coverage]} · Причини: <span className="mono">{row.quality_reasons.join(', ') || '—'}</span></p><p className="mono break">CVD anchor {utc(row.anchor_us)} · Segment {row.segment_id ?? '—'}</p></>}
@@ -104,7 +104,8 @@ export function Lab({ datasets, selection, choose, refresh, goData }: { datasets
           setPanels(p => ({ ...p, [market]: { ...blank(queryKey), error: api.errorLabel(e), code: e instanceof api.ApiError ? e.code : '' } }));
         } }
       }
-      if (paired && spot && perp && !c.signal.aborted) {
+      if (paired && spot && perp && !api.compatible(spot, perp) && !c.signal.aborted) setPairError('Несумісні instruments / feeds / profiles. Панелі працюють незалежно.');
+      if (paired && spot && perp && api.compatible(spot, perp) && !c.signal.aborted) {
         setPairLoading(true);
         try { const result = await api.pairs(spot, perp, query.start, query.end, query.tf, c.signal); if (!c.signal.aborted) setPairResult({ ...result, key: queryKey }); }
         catch (e) { if (!c.signal.aborted) { setPairError(api.errorLabel(e)); if (e instanceof api.ApiError && e.status === 429) setRetryAt(t => Math.max(t, Date.now() + e.retryAfter * 1000)); } }
@@ -148,7 +149,7 @@ export function Lab({ datasets, selection, choose, refresh, goData }: { datasets
     {paired && <article className="pair-card"><h3 className="sr-only">Парне порівняння · спільна маска</h3>
       {(!spot || !perp) && <p>Оберіть обидва datasets. Панелі працюють незалежно.</p>}{pairLoading && <p role="status">Завантаження парного CVD…</p>}{pairError && <p role="alert">{pairError}</p>}
       {pair && <><p data-testid="opposite">Парне · Delta різного знаку: {pair.opposite_delta === null ? 'недоступно (невідоме / виключене покриття)' : pair.opposite_delta ? 'так' : 'ні'}</p>
-        <p>Spot Δ {pair.spot.delta_base ?? '—'} · CVD {pair.spot.cvd_base ?? '—'} BTC | Perpetual Δ {pair.perp.delta_base ?? '—'} · CVD {pair.perp.cvd_base ?? '—'} BTC</p>
+        <p>Spot Δ {pair.spot.delta_base ?? '—'} · CVD {pair.spot.cvd_base ?? '—'} {spot?.instrument.base_currency} | Perpetual Δ {pair.perp.delta_base ?? '—'} · CVD {pair.perp.cvd_base ?? '—'} {perp?.instrument.base_currency}</p>
         <details><summary>Маска / ревізії</summary><p>{qualityLabel[pair.shared_coverage]}</p><p className="mono break">Spot {pairResult!.meta.spot_revision_id} · {pairResult!.meta.spot_config_hash}<br />Perp {pairResult!.meta.perp_revision_id} · {pairResult!.meta.perp_config_hash}<br />Mask {pairResult!.meta.mask_version}</p><p>Причини Spot: {pair.spot.quality_reasons.join(', ') || '—'} · Perpetual: {pair.perp.quality_reasons.join(', ') || '—'}</p></details></>}
     </article>}
     <details className="query-details"><summary>UTC запит / datasets</summary><p className="mono break">Активний інтервал: [{utc(query.start)}, {utc(query.end)}) · {query.tf} · CVD UTC-day</p><button onClick={() => refresh().catch(e => setValidation(api.errorLabel(e)))}>Оновити datasets</button></details>

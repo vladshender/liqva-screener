@@ -16,11 +16,15 @@ Windows Task Scheduler — проста локальна інтеграція, �
 
 Скрипт/Task registration PIV-02 має бути opt-in install command у VS Code delivery; цей аудит його не створював. Default proposed schedule — щоденна перевірка після boot/user logon плюс щоденний task з retry; конкретний час змінний setting, поки availability lag не виміряно. Daily/monthly corrections refresh hashed manifests, не silently rewrite pinned research. Allowlisted public calls лише; authenticated paid FX bulk route заблокований до budget/channel gate.
 
+FX acquisition reliability: за [benchmark qualification card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) майбутній PR19 має persisted per-symbol/object interval states, attempts/hash/validation/next retry, bounded backoff/jitter/timeouts/concurrency та circuit breaker; verified objects не скачуються заново, unresolved errors/empty не стають complete/closed. Спільний writer/scheduler і atomic publication зберігаються; PR04 crypto planner не є дозволом реалізувати FX online route.
+
 #### Disk policy
 
 Actual baseline D free≈207.9 GB; C≈748 GB, measured once, не резервований volume і не доказ двох незалежних physical drives. Forecast raw130.244 GB безForex/versions/backup. All source ZIP+raw≈336.17 GB. Не планувати full download на D без окремого budget/preflight. Selective streaming download→canonical може зменшити scratch, але provenance/old-version retention мають бути погоджені технічно й реально забезпечені. Існуючі historical originals не видаляти.
 
 Admission uses current free bytes, configured cap/reserve, retained canonical+derived+run artifacts, current job temporary estimate і aggregate reservations. 20 GiB v1 cap лишається до explicit config migration, не піднімати до довільного1TB. Диск stop до publication залишає old snapshot; interrupts не видаляють committed files. Storage settings показують active/pinned/cache/staging/backup usage окремо. Cache purge лише unpinned recomputable artifacts; revision GC — reference reachability + preview, не «старше7 днів».
+
+FX sizing update: Crypto250–350GB +provisional FX50–100GB →300–450GB working envelope **без усіх source ZIP/independent backup**. Збереження всіх listed Crypto ZIP205.924GB додається окремо:≈506–656GB до backup/retention growth/extra futures. Це assumptions, не measured admission. PO500+GB після cleanup — planned, не поточний reserve. FX sample1.106GB/year не є qualified full-history forecast; pins/cap/reserve/retained artifact set перевіряються окремо.
 
 #### Backup / restore
 

@@ -4,6 +4,8 @@
 
 #### Як читати
 
+Поточний implementation gate: PR4/PR01 reviewed PASS і merged d275776; окремо launched PR02 додає API/client compatibility, реально використану в Data/Lab. [PR02 receipt](07-Implementation/piv-01-pr02/README.md), [current checkpoint](00-Project/CHECKPOINT.md). PR02 очікує independent code review; merge/deploy/наступні milestones не авторизовані, PIV-01 Completed не заявлено. Початковий audit/PR01 опис вище зберігає свій historical scope.
+
 | Питання | Єдине джерело |
 |---|---|
 | Що будуємо, сценарії, критерії успіху | [PRD](03-PRD/PRD.md) |

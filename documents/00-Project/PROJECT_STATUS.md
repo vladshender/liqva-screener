@@ -1,5 +1,11 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### Поточний PIV-01 PR02 candidate · 27.11.2026
+
+PR4/PR01 independent review PASS і merge `d27577642c38f99ea7abf372b051ccb3ed65a917` підтверджено; direct PO launch PR02 отримано. Branch `feat/piv-01-pr02-api-client`; inherited FX docs delta окремо в `b23b760a19afae85caa2b8ec5609a94d8ffc2de0`. Additive instrument-aware v2 catalog/datasets/pinned revisions/bars/pairs реально інтегровані у Data/Lab; v1 BTC contracts/import lifecycle збережені. [PR02 receipt](../07-Implementation/piv-01-pr02/README.md) — актуальні checks/CI/compatibility/no-mutation evidence та межі.
+
+PR02 implementation candidate перед independent code review; **весь PIV-01 Completed не заявлено**. Multi-symbol/FX ingest, engine/Journal/durable pins/restore відсутні; FX rights/reliability/storage та engine qualification лишаються відкритими. Merge/deploy/наступні milestones не виконуються. Нижче записи попередніх delivery scopes, які цей current block уточнює.
+
 **Product pivot: Personal Trading Research Laboratory.** Historical-only, local Windows, one user, Crypto 6 feeds + Forex, Python Event Study/Backtest, reproducible research history, real Trading Journal. Старий A→B-S roadmap superseded.
 
 **Readiness PIV-01 PR01: PASS за Independent Final Audit; F-01 закрито на рівні документації після Tech Lead focused review PASS, переданого PO.** Documentation PR3 merged; прямий launch PR01 отримано, implementation candidate очікує independent code review. Повний backtesting MVP не ready до реалізації всім обсягом; engine funding/liquidation, FX data/channel, historical specs і resource gates відкриті. Це не повтор старого DEV-01 readiness.
@@ -7,6 +13,10 @@
 #### PIV-01 PR01 — реалізований slice, independent review pending
 
 Прямий PO launch після merged Documentation PR3 (`7a9680d75226119dc1a944dc9cd5f0e7335c4903`); branch `feat/piv-01-pr01-identity-mapping` від verified origin/main. Реалізовано additive v2 instrument/series/event identities, exact time/numeric profiles, execution/quote capability boundary, scoped legacy mask, read-only v1 adapter та bounded CLI mapping/dry-run без activation. V1 source/storage/API/UI не змінюються. [Receipt](../07-Implementation/piv-01-pr01/README.md) містить commands/runtime/input/code hashes та proof originals unchanged. **Це PR01, не весь PIV-01**; PR02 API/client compatibility не розпочато. STOP для independent code review; merge/deploy/наступні slices не авторизовані.
+
+#### Forex benchmark integration — 27.11.2026
+
+[FX card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md):56daily/1344hourly records і1736JSON/CSV fields звірені;2.887Mreceived quotes →19.196MBZSTD.53days incomplete,583hour errors,3emptyhours та96crossedquotes; full backfill/sync NOT READY. Python3.12/DuckDB1.5.6 benchmark не product3.13/1.4.5 qualification. OD-02 partial, OD-03/07 відкриті; FX-Q2…Q5 плануються окремо.500+GBplanned не measured reserve; allCryptoZIP додають≈206GB до working300–450GB scenario. PIV-01/API/neutral SDK продовжуються. PR4 має independent review PASS на87b53ff; перед наступним launch перевірити merge, який цей FX task не виконує.
 
 #### Implemented baseline
 

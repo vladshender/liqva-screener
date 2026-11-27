@@ -219,6 +219,9 @@ def test_openapi_m1_snapshot() -> None:
         "/api/v1/diagnostics",
     }
     snapshot = app.openapi()
+    snapshot["paths"] = {
+        path: value for path, value in snapshot["paths"].items() if path.startswith("/api/v1/")
+    }
     snapshot["paths"].pop("/api/v1/pairs")  # DEV-07 receipt remains historical.
     assert set(snapshot["paths"]) == expected
     old = json.loads(Path("documents/07-Implementation/dev-07-openapi.json").read_text())

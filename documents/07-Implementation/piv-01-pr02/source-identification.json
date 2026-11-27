@@ -1,0 +1,49 @@
+{
+  "base_sha": "d27577642c38f99ea7abf372b051ccb3ed65a917",
+  "fx_docs_commit": "b23b760a19afae85caa2b8ec5609a94d8ffc2de0",
+  "branch": "feat/piv-01-pr02-api-client",
+  "source_and_input_sha256": {
+    "backend/liqva/api/__init__.py": "29d4f43cabc6a45a29904c3e44d4a38f4e3ddf18f39aa1deff1a50e5ebaa1f92",
+    "backend/liqva/api/v2.py": "eca84025845108e54235a4285051c331739285d85efae703f81400c93615a3e4",
+    "backend/liqva/domain/v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
+    "backend/liqva/migration.py": "576493f6f4601aeec35f2721d73f1deefaa0f30da5d6334f215c0418ea6313a3",
+    "backend/liqva/storage/__init__.py": "54fed2052eb7ebe0f2686723a504e7842133df6327db664844f2c2626dd1cd92",
+    "backend/liqva/services/bars.py": "b49986c3e21459a0adc3ed2593f1684f4c7b333cf76103fef733bb6e7ca1cf68",
+    "backend/liqva/services/pairs.py": "a486325e2b878e2147683bb12afc4490e12b2e8121797415b5b3e29fa1248f13",
+    "frontend/src/api/client.ts": "3bb10d716873f877f16a664c03488d5e0bb672dc5f50e7762a027a5fa5af2c82",
+    "frontend/src/api/v2.ts": "1099511fed3741446929cfa9dbf86cc9063ccb8431f711073d54f5c9d7e94afe",
+    "frontend/src/main.tsx": "ea0f809442ea8aa7fc3ffb3274aa8574ab67e85b3029abbecac3a46b4745e9e8",
+    "frontend/src/features/import/Data.tsx": "8f8625ebd91f4ee717a8af936c1ff355d68eaedccdba89ec86437de93ca92ace",
+    "frontend/src/features/markets/Lab.tsx": "4073cd64e4e724f01fcb85d7b6d95343f9d90d29923b36db179962b611878c57",
+    "frontend/src/features/markets/Exact.tsx": "4b8cff91a99d7d9c4eff7b912053787a9c59748c87540e27a244513e8b1bf7c2",
+    "frontend/src/api/v2.test.ts": "2347fdbd93859c1de6591a57a1a828828008a880ca01a782f89124e5e8808c13",
+    "frontend/e2e/lab.spec.ts": "f2941a7d586bf934955087ddca39e33de6d312f7596bf350aafbdcb966653657",
+    "tests/integration/test_api_v2.py": "09c33d9aaa954745161c7dd5efd75e29afa25d8145a7c6ca2f4862da2c69dd7a",
+    "tests/integration/test_api.py": "d54a01b7b37cb17fea6ba29968c6163f2e2aed971129973361606f0f0fdc2b50",
+    "tests/integration/test_pairs.py": "7fdb77b070b026c5e9c873e2866bb43bbd7990d6fc0a31e7d330b01e9b06f0ee",
+    "requirements.lock": "7d1af3744e5377c0c3a6470d65aea4300d60148426666dd658a6e4325018afb2",
+    "frontend/package-lock.json": "2c696cd89f6fc1475c3817b7024ffe10d0eda15841f5ddea69946fe0f0a55e1a",
+    ".github/workflows/checks.yml": "e5a45c32ecfc022bac8e8575e7c31b7f1812b4704017ac897a520b276cd8e11d",
+    "tests/golden/v1/expected_bars.json": "d31c621c2b18fbd8907ed70b8c476a4548d561c5a4ec2ba34c7ed92a5d567d17",
+    "tests/golden/v1/expected_clusters.json": "62aa291aab712fef1a098f92373fcd0b69b56c05af21326b4917846336943025",
+    "tests/golden/v1/expected_e1.json": "fc93ecb43864a3c77f586094231790b55356d7ee3c0847a2a060103a086bba33",
+    "tests/golden/v1/expected_quality.json": "a53e9e9d2ac3253c9284607c5f4cf2f9faba8c11825e75fdcb0f02cc406819da",
+    "tests/golden/v1/instrument_metadata.json": "b42e0a13f5ca3bda8d4f92ff376afd9baf73e01179e1d8e06892e6d7135d6a4a",
+    "tests/golden/v1/manifest.json": "835b906e1f52361b4c4e7fd851b308145be334872724fc5421059365055ef45d",
+    "tests/golden/v1/source_perp_agg.csv": "0b0b88e9a7b99f3dda058d868866d8c9652b0b407a9c15a902117e7ba7c2101d",
+    "tests/golden/v1/source_perp_raw.csv": "db76d01705a4d518495e077210e53773ff51417cc2402ea2c1da6082cd43cc78",
+    "tests/golden/v1/source_spot_raw.csv": "169337e83787f2aa49494089a992dcabb24785c653e78dc65ca24b6f63d06de1"
+  },
+  "runtime": {
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "packages": {
+      "duckdb": "1.4.5",
+      "fastapi": "0.165.0",
+      "pydantic": "2.14.4",
+      "pytest": "8.3.5"
+    },
+    "node": "v24.22.3"
+  },
+  "scope": "offline synthetic isolated roots; no product runtime root accessed"
+}

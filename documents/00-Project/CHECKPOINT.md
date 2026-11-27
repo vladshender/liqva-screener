@@ -1,6 +1,24 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PIV-01 PR02 — API/client compatibility candidate · 27.11.2026
+
+Direct PO launch після PR4 merged `d27577642c38f99ea7abf372b051ccb3ed65a917`; PR01 independent review PASS прочитано, весь research/audit не повторювався. Actual CWD `D:/projects/liqva screener/app`; branch `feat/piv-01-pr02-api-client` від verified origin/main. Inherited9FXdocs files збережені byte-identical із before copies/hashes/exact diff у ignored `tmp/piv-01-pr02-api-client-20261127/`; окремий commit `b23b760a19afae85caa2b8ec5609a94d8ffc2de0`, standard post-staging hygiene PASS358files/268links.
+
+Реалізовано GET `/api/v2/instruments`, `/datasets`, `/datasets/{s2}/revisions/{UUID}`, `/datasets/{s2}/bars`, `/pairs`. Pure PR01 mapping + already-owned app Store/Bars/read_pairs; pinned legacy UUIDs окремо від i2/s2, без migration CLI/нового writer lock/schema/pointer mutation. Type catalog, imported datasets, model/data qualification та capabilities розділені; catalog/reader/data bounds явні. Реальний Data/Lab read/selection/import-refresh/reload використовує strict typed/runtime-validated v2 client; v1 imports/jobs/cancel/session збережені через adapter. Несумісні pairs блокуються, standalone panels незалежні; redesign немає.
+
+Implementation commit `4d38537`. Actual commands/results/code+input+runtime fingerprints/no-mutation/CI delivery — у [PR02 receipt](../07-Implementation/piv-01-pr02/README.md). Initial full run мав2OpenAPI expectation failures і1browser harness timeout; причини виправлені зі збереженням v1 schemas/history, initial receipt лишився в ignored output. Final local full runner PASS137pytest/2SKIP,41Vitest,build,7Playwright; додатковий browser прогін8PASS перевіряє v2 network path і incompatible feed selection. Exact delivered SHA/remote CI фіксуються у PR delivery після publication; до завершення remote checks PASS не заявлено.
+
+STOP для independent code review PR02; merge/deploy/наступні milestones не авторизовані. PIV-01 Completed не заявлено до review gate. FX rights/reliability/storage, engine/funding/margin, durable v2 store/pins/restore та решта downstream gates відкриті. Нижче збережена історія попередніх checkpoint scopes.
+
+PR5 initial CI на c1ee986: Linux SUCCESS139pytest/41Vitest, Windows browser capacity_busy у новому feed-selection test при passing pytest/build/Vitest. Downloaded artifacts/SHA256 і targeted helper ordering correction описані у receipt: exact new job+refreshedrevision+native heavy exit, без product/guard changes. Required CI final head/result — у PR delivery; failure не підміняється локальним PASS.
+
 27.11.2026 · Stage: documentation/research reconciliation та independent Final Audit завершено; **F-01 docs remediation — focused review PASS, переданий PO; readiness PIV-01 PR01 PASS**. Нова концепція PO: [PRD](../03-PRD/PRD.md), канонічний [index](../README.md).
+
+#### FX benchmark / continuation — 27.11.2026
+
+Новий PO input `research/R3-forex-storage-benchmark-results.md` інтегровано: [qualification card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md), [verification JSON](../08-Pivot-20261127/forex-benchmark-verification.json). Повністю прочитані primary JSON/CSV:56daily/1344hourly entries,1736parsed fields parity і totals PASS; raw-file byte transfer unavailable, report-declared hashes не independently verified; BI5/Parquet/source script відсутні. Full benchmark/network diagnostic/paid calls не повторювалися. OD-02partial: decoder/sourcequality/productruntime/coverage та reliability OPEN; FX-Q2…Q5 і PR08/PR19 AC доповнені. Working envelope300–450GB excludes allCryptoZIP≈206GB; with retained ZIP≈506–656GB before independent backup/retention. Existing originals/caps/config незмінні.
+
+PR4/PR01 independent review PASS на87b53ff збережено у `research/operations/piv-01-pr01-review-20261127/FINAL_REVIEW.md`. До PR02 перевірити merge. Поточний FX docs delta зроблено Work без product edits/index/refs/commit; він не входить у reviewedPR4SHA. Preserve uncommitted docs, не add їх у PR4 автоматично; у наступному авторизованому VSCode delivery зберегти окремим docs commit перед API edits; це може бути в PR02 без нового повного documentation audit. Повтор pivot audit/усіх tests не потрібний.
 
 #### PIV-01 PR01 — launch та implementation, 27.11.2026
 
