@@ -2,6 +2,12 @@
 
 27.11.2026 · Stage: documentation/research reconciliation та independent Final Audit завершено; **F-01 docs remediation — focused review PASS, переданий PO; readiness PIV-01 PR01 PASS**. Нова концепція PO: [PRD](../03-PRD/PRD.md), канонічний [index](../README.md).
 
+#### FX benchmark / continuation — 27.11.2026
+
+Новий PO input `research/R3-forex-storage-benchmark-results.md` інтегровано: [qualification card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md), [verification JSON](../08-Pivot-20261127/forex-benchmark-verification.json). Повністю прочитані primary JSON/CSV:56daily/1344hourly entries,1736parsed fields parity і totals PASS; raw-file byte transfer unavailable, report-declared hashes не independently verified; BI5/Parquet/source script відсутні. Full benchmark/network diagnostic/paid calls не повторювалися. OD-02partial: decoder/sourcequality/productruntime/coverage та reliability OPEN; FX-Q2…Q5 і PR08/PR19 AC доповнені. Working envelope300–450GB excludes allCryptoZIP≈206GB; with retained ZIP≈506–656GB before independent backup/retention. Existing originals/caps/config незмінні.
+
+PR4/PR01 independent review PASS на87b53ff збережено у `research/operations/piv-01-pr01-review-20261127/FINAL_REVIEW.md`. До PR02 перевірити merge. Поточний FX docs delta зроблено Work без product edits/index/refs/commit; він не входить у reviewedPR4SHA. Preserve uncommitted docs, не add їх у PR4 автоматично; у наступному авторизованому VSCode delivery зберегти окремим docs commit перед API edits; це може бути в PR02 без нового повного documentation audit. Повтор pivot audit/усіх tests не потрібний.
+
 #### PIV-01 PR01 — launch та implementation, 27.11.2026
 
 Прямий PO prompt авторизував лише PR01 implementation/tests/branch/commit/push/PR. GitHub підтвердив Documentation PR3 merged, merge `7a9680d75226119dc1a944dc9cd5f0e7335c4903`; fetch→нова `feat/piv-01-pr01-identity-mapping` від verified origin/main, чистий старт. Baseline347file hashes у ignored `app/tmp/piv-01-pr01-20261127/before-state.json`; previous refs і source originals не переписувалися.

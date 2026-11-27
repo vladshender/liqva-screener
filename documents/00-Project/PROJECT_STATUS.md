@@ -8,6 +8,10 @@
 
 Прямий PO launch після merged Documentation PR3 (`7a9680d75226119dc1a944dc9cd5f0e7335c4903`); branch `feat/piv-01-pr01-identity-mapping` від verified origin/main. Реалізовано additive v2 instrument/series/event identities, exact time/numeric profiles, execution/quote capability boundary, scoped legacy mask, read-only v1 adapter та bounded CLI mapping/dry-run без activation. V1 source/storage/API/UI не змінюються. [Receipt](../07-Implementation/piv-01-pr01/README.md) містить commands/runtime/input/code hashes та proof originals unchanged. **Це PR01, не весь PIV-01**; PR02 API/client compatibility не розпочато. STOP для independent code review; merge/deploy/наступні slices не авторизовані.
 
+#### Forex benchmark integration — 27.11.2026
+
+[FX card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md):56daily/1344hourly records і1736JSON/CSV fields звірені;2.887Mreceived quotes →19.196MBZSTD.53days incomplete,583hour errors,3emptyhours та96crossedquotes; full backfill/sync NOT READY. Python3.12/DuckDB1.5.6 benchmark не product3.13/1.4.5 qualification. OD-02 partial, OD-03/07 відкриті; FX-Q2…Q5 плануються окремо.500+GBplanned не measured reserve; allCryptoZIP додають≈206GB до working300–450GB scenario. PIV-01/API/neutral SDK продовжуються. PR4 має independent review PASS на87b53ff; перед наступним launch перевірити merge, який цей FX task не виконує.
+
 #### Implemented baseline
 
 Старт delivery: HEAD f0192f110bccb271c60a41c789213d4e2344f6b2, попередня гілка feat/ui-01-penpot-m1; product code 53d3d49. Remote main dc518aab96575aa062bf4e341e2bc6f15a938bb7, UI-1/PR2 merged; його дерево ідентичне стартовому HEAD. Окрема гілка документації docs/product-pivot-delivery створена зі стартового HEAD зі збереженням усіх 22 tracked modifications і 24 untracked files. Exact BTC trade ingestion, immutable atomic SQLite/Parquet store,1m/5m/15m bars/Delta/CVD, independent/paired Data/Lab, security/cancel/retry. Previous delivery69 pytest/20 Vitest/7 Playwright та CI success; ці тести не запускались заново заради зміни документації.

@@ -5,7 +5,7 @@
 | ID | Питання / evidence | Owner / що закриває | Що блокує |
 |---|---|---|---|
 | OD-01 | Data root/free reserve, первинний bounded backfill, retention/off-device backup; D≈207.9 GB free | PO storage budget/destination; агент measured admission + restore evidence | Full-history download / durable research release; не tiny schema tests |
-| OD-02 | Forex benchmark, hourly/day BI5 variants, scaling, actual per-pair10–20y coverage | PO надає benchmark; агент інтегрує hashes/format/coverage без повтору | FX scale/coverage/storage claims; не synthetic decoder/SDK work |
+| OD-02 | PARTIAL: Forex benchmark отримано;56daily/1344hourly records звірені, але53partialdays/583errors/96crossedquotes. Format/raw verification, acquisition reliability і actual per-pair10–20y coverage OPEN | [FX qualification checkpoints](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md); complete samples і bounded permitted-channel diagnostic, product-runtime sizing; report-declared raw-file hashes не видані за незалежний byte proof | Full FX backfill/sync та scale/coverage claims; не PIV-01/API/synthetic decoder/SDK work |
 | OD-03 | Dukascopy allowed automation channel, website/S3 terms, AWS costs | Source rights/channel confirmation; PO лише якщо paid/budget | Online bulk/daily FX sync; не lawful local samples |
 | OD-04 | Funding/mark/index full coverage, empty early mark, rate interval history | Агент bounded content inventory + source cards, explicit gaps | Strict Perp runs відповідних періодів |
 | OD-05 | Historical ticks/lots/fees/MMR brackets і liquidation model accuracy | Агент evidence/spec profiles; assumed scenario clearly labeled | Historical-verified margin/fees profile; не assumptions-based exploratory after model tests |

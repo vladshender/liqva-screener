@@ -1,0 +1,167 @@
+{
+  "observed_date": "2026-11-27",
+  "pass": true,
+  "scope": "Complete supplied JSON text and CSV parsed values; no BI5/Parquet/scripts supplied; not independent raw decoding or file-byte checksum verification.",
+  "source_report": "research/R3-forex-storage-benchmark-results.md",
+  "primary_sources": [
+    {
+      "library_file_id": "libfile_297fb6cd47288191970e8de158bd33cb",
+      "name": "benchmark(1).json",
+      "size_bytes": 667530,
+      "report_declared_sha256": "2753b01119138259e9e98913b6a9527577e8ed31f573af91c4729da96818b046"
+    },
+    {
+      "library_file_id": "libfile_cc8ea7a4bbb081919af77bbe75bbc70f",
+      "name": "benchmark(1).csv",
+      "size_bytes": 21858,
+      "report_declared_sha256": "cb50ab55c7328625006a683a2adb9bbdadf513217fc592f3e92df984f997d819"
+    }
+  ],
+  "access": "Local report read; signed-url raw materialization failed connection. Primary full text read directly; reconstructed complete JSON and CSV values in memory only. Original file hashes remain report-declared, not independently verified.",
+  "json_csv_fields_checked": 1736,
+  "csv_rows": 56,
+  "csv_discrepancies": [],
+  "daily_hour_reconciliation_errors": [],
+  "planned_hours": 1344,
+  "hour_status": {
+    "OK": 758,
+    "ERROR": 583,
+    "EMPTY_HTTP_200": 3
+  },
+  "attempts": 3068,
+  "elapsed_s": 17256.143,
+  "totals": {
+    "rows": 2887377,
+    "bi5_bytes": 13990058,
+    "csv_bytes": 190769624,
+    "snappy_bytes": 37788100,
+    "zstd_bytes": 19196139,
+    "minute_bytes": 1169744,
+    "zstd_minute_rows": 45056,
+    "decode_csv_s": 7.7511679000126605,
+    "load_validate_s": 1.921862899996995,
+    "zstd_write_s": 0.7032100999913382,
+    "snappy_write_s": 0.5699991999990743,
+    "download_sum_s": 55431.674821699984
+  },
+  "by_symbol": {
+    "EURUSD": {
+      "ok_hours": 115,
+      "rows": 538494,
+      "bi5_bytes": 2706586,
+      "zstd_bytes": 3708335
+    },
+    "GBPUSD": {
+      "ok_hours": 121,
+      "rows": 442558,
+      "bi5_bytes": 2135971,
+      "zstd_bytes": 2951417
+    },
+    "USDJPY": {
+      "ok_hours": 124,
+      "rows": 613010,
+      "bi5_bytes": 2955449,
+      "zstd_bytes": 4048815
+    },
+    "AUDUSD": {
+      "ok_hours": 118,
+      "rows": 289926,
+      "bi5_bytes": 1545153,
+      "zstd_bytes": 2058587
+    },
+    "USDCAD": {
+      "ok_hours": 96,
+      "rows": 368361,
+      "bi5_bytes": 1653679,
+      "zstd_bytes": 2327363
+    },
+    "USDCHF": {
+      "ok_hours": 101,
+      "rows": 331776,
+      "bi5_bytes": 1622090,
+      "zstd_bytes": 2190394
+    },
+    "NZDUSD": {
+      "ok_hours": 83,
+      "rows": 303252,
+      "bi5_bytes": 1371130,
+      "zstd_bytes": 1911228
+    }
+  },
+  "complete_24h_days": [
+    {
+      "symbol": "USDJPY",
+      "date": "2026-10-28",
+      "status": "OK",
+      "crossed_quotes": 0,
+      "rows": 102635
+    },
+    {
+      "symbol": "AUDUSD",
+      "date": "2004-06-16",
+      "status": "OK",
+      "crossed_quotes": 0,
+      "rows": 28844
+    },
+    {
+      "symbol": "AUDUSD",
+      "date": "2007-06-13",
+      "status": "PARTIAL_OR_QUALITY_FLAG",
+      "crossed_quotes": 96,
+      "rows": 6064
+    }
+  ],
+  "crossed_quote_days": [
+    {
+      "symbol": "AUDUSD",
+      "date": "2007-06-13",
+      "crossed_quotes": 96,
+      "rows": 6064
+    }
+  ],
+  "error_strings": {
+    "WinError 10060": 249,
+    "HTTP503": 212,
+    "read timeout": 42,
+    "WinError 10054": 80
+  },
+  "terminal_errors_with_http503": 269,
+  "empty_hours": [
+    {
+      "symbol": "AUDUSD",
+      "date": "2012-06-13",
+      "hour": 0
+    },
+    {
+      "symbol": "AUDUSD",
+      "date": "2012-06-13",
+      "hour": 1
+    },
+    {
+      "symbol": "AUDUSD",
+      "date": "2012-06-13",
+      "hour": 2
+    }
+  ],
+  "reported_codec_verification": true,
+  "max_sampled_rss": 106549248,
+  "sample_bytes_per_tick": 6.648296706664907,
+  "zstd_snappy_reduction": 0.49200571079255107,
+  "zstd_bi5_growth": 0.3721271920388036,
+  "annual_gb_illustrative": 1.1061838410554088,
+  "backfill_10y_days_illustrative": 64.91026012731483,
+  "runtime": {
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "duckdb": "1.5.6",
+    "workers": 4,
+    "threads": 4,
+    "memory_limit": "4GB"
+  },
+  "limitations": [
+    "Highly incomplete/nonrandom sample; 24 successes does not prove historical tick completeness.",
+    "Network cause/allowed download channel unproven; no live diagnostics performed.",
+    "Daily conversion/query and sampled RSS are not production/multi-year qualification.",
+    "50-100GB FX reserve and 300-450GB envelope are assumptions; source ZIP retention/backups must be added explicitly."
+  ],
+  "source_report_sha256": "091e210c3ea876b4a2100f07cef06ab8185ccf6e327f183bd17e677ccf1c4a93"
+}
