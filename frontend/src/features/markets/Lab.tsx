@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { inspectorQuery, type InspectorQuery } from '../../app/navigation';
 import type { LogicalRange } from 'lightweight-charts';
 import * as api from '../../api/v2';
 import { marketName } from '../import/Data';
@@ -15,17 +16,6 @@ type Panel = { rows: api.Bar[]; loading: boolean; error: string; code: string; c
 const blank = (key = ''): Panel => ({ rows: [], loading: false, error: '', code: '', config: '', key });
 const micros = (date: string) => { const ms = Date.parse(date + 'Z'); if (!Number.isFinite(ms)) throw Error('invalid_date'); return (BigInt(ms) * 1000n).toString(); };
 const inputTime = (us: string) => utc(us).slice(0, 16);
-function restoredQuery(fallback: string) {
-  const params = new URLSearchParams(location.search), start = params.get('from_us') ?? fallback;
-  const end = params.get('to_us') ?? (BigInt(fallback) + 15n * 60000000n).toString();
-  const tf = params.get('tf') ?? '1m';
-  try {
-    if (!['1m', '5m', '15m'].includes(tf) || !/^[0-9]{16}$/.test(start) || !/^[0-9]{16}$/.test(end)) throw Error();
-    const width = { '1m': 60000000n, '5m': 300000000n, '15m': 900000000n }[tf as api.TF];
-    if (BigInt(start) < 1735689600000000n || BigInt(end) > 4102444800000000n || BigInt(start) >= BigInt(end) || BigInt(start) % width || BigInt(end) % width || (BigInt(end) - BigInt(start)) / width > 2000n) throw Error();
-    return { start, end, tf: tf as api.TF, run: 0 };
-  } catch { return { start: fallback, end: (BigInt(fallback) + 15n * 60000000n).toString(), tf: '1m' as api.TF, run: 0 }; }
-}
 function MarketCard({ market, source, options, choose, state, selected, setSelected, sync, range, onRange, kyiv }:
   { market: api.Market; source: api.Series | undefined; options: api.Series[]; choose: (id: string) => void; state: Panel;
     selected: string; setSelected: (t: string) => void; sync: boolean; range: LogicalRange | null; onRange: (r: LogicalRange) => void; kyiv: boolean }) {
@@ -72,24 +62,19 @@ function MarketCard({ market, source, options, choose, state, selected, setSelec
   </article>;
 }
 
-export function Lab({ datasets, selection, choose, refresh, goData }: { datasets: api.Series[]; selection: Record<api.Market, string>;
-  choose: (market: api.Market, id: string) => void; refresh: () => Promise<void>; goData: () => void }) {
+export function Lab({ datasets, selection, choose, refresh, goData, query, setQuery }: { datasets: api.Series[]; selection: Record<api.Market, string>;
+  choose: (market: api.Market, id: string) => void; refresh: () => Promise<void>; goData: () => void; query: InspectorQuery; setQuery: (query: InspectorQuery) => void }) {
   const spot = datasets.find(s => s.series_id === selection.spot), perp = datasets.find(s => s.series_id === selection.usd_m_perpetual);
-  const initial = spot?.from_us ?? perp?.from_us ?? (BigInt(Date.now()) / 86400000n * 86400000000n).toString();
-  const [query, setQuery] = useState(() => restoredQuery(initial));
+  const [run, setRun] = useState(0);
   const [from, setFrom] = useState(inputTime(query.start)), [to, setTo] = useState(inputTime(query.end)), [tf, setTF] = useState<api.TF>(query.tf);
   const [panels, setPanels] = useState<Record<api.Market, Panel>>({ spot: blank(), usd_m_perpetual: blank() });
-  const [selected, setSelected] = useState(initial), [sync, setSync] = useState(true), [kyiv, setKyiv] = useState(false), [paired, setPaired] = useState(true);
+  const [selected, setSelected] = useState(query.start), [sync, setSync] = useState(true), [kyiv, setKyiv] = useState(false), [paired, setPaired] = useState(true);
   const [pairResult, setPairResult] = useState<{ data: api.Pair[]; meta: api.PairMeta; key: string } | null>(null), [pairError, setPairError] = useState(''), [pairLoading, setPairLoading] = useState(false);
   const [range, setRange] = useState<{ key: string; value: LogicalRange } | null>(null), [validation, setValidation] = useState('');
   const [retryAt, setRetryAt] = useState(0);
   useEffect(() => { if (!retryAt) return; const timer = setTimeout(() => setRetryAt(0), Math.max(0, retryAt - Date.now())); return () => clearTimeout(timer); }, [retryAt]);
-  const queryKey = JSON.stringify([query, spot?.revision_id, perp?.revision_id, paired]);
-  useEffect(() => {
-    const params = new URLSearchParams({ view: 'lab', from_us: query.start, to_us: query.end, tf: query.tf,
-      spot: spot?.series_id ?? '', perp: perp?.series_id ?? '' });
-    history.replaceState(null, '', location.pathname + '?' + params);
-  }, [query, spot?.series_id, perp?.series_id]);
+  useEffect(() => { setFrom(inputTime(query.start)); setTo(inputTime(query.end)); setTF(query.tf); }, [query.start, query.end, query.tf]);
+  const queryKey = JSON.stringify([query, run, spot?.revision_id, perp?.revision_id, paired]);
   useEffect(() => {
     const c = new AbortController(); setPairResult(null); setPairError(''); setRange(null); setSelected(query.start);
     setPanels({ spot: { ...blank(queryKey), loading: !!spot }, usd_m_perpetual: { ...blank(queryKey), loading: !!perp } });
@@ -114,12 +99,12 @@ export function Lab({ datasets, selection, choose, refresh, goData }: { datasets
     };
     setPairLoading(false); void load();
     return () => c.abort();
-  }, [spot?.series_id, spot?.revision_id, perp?.series_id, perp?.revision_id, query, paired]);
+  }, [spot?.series_id, spot?.revision_id, perp?.series_id, perp?.revision_id, query.start, query.end, query.tf, run, paired]);
   const apply = () => {
     try {
-      const start = micros(from), end = micros(to), width = { '1m': 60000000n, '5m': 300000000n, '15m': 900000000n }[tf];
-      if (BigInt(start) < 1735689600000000n || BigInt(end) > 4102444800000000n || BigInt(start) >= BigInt(end) || BigInt(start) % width || BigInt(end) % width || (BigInt(end) - BigInt(start)) / width > 2000n) throw Error();
-      setValidation(''); setQuery({ start, end, tf, run: query.run + 1 });
+      const next = inspectorQuery(micros(from), micros(to), tf);
+      if (!next) throw Error();
+      setValidation(''); setQuery(next); setRun(r => r + 1);
     } catch { setValidation('Вкажіть UTC [від, до) на межах TF, у 2025–2099, максимум 2000 слотів.'); }
   };
   const currentPanels = { spot: panels.spot.key === queryKey ? panels.spot : { ...blank(queryKey), loading: !!spot }, usd_m_perpetual: panels.usd_m_perpetual.key === queryKey ? panels.usd_m_perpetual : { ...blank(queryKey), loading: !!perp } };
@@ -129,13 +114,13 @@ export function Lab({ datasets, selection, choose, refresh, goData }: { datasets
   return <section aria-labelledby="lab-title" className="lab" data-loading={Object.values(currentPanels).some(p => p.loading) || pairLoading} tabIndex={0} onKeyDown={e => {
     if (cursorKeyTarget(e.target) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); moveCursor(e.key === 'ArrowLeft' ? -1 : 1); }
-  }}><h2 id="lab-title" className="sr-only">Historical Trade Lab</h2>
+  }}><h2 id="lab-title" className="sr-only">Market Inspector</h2>
     {!datasets.length && <div className="empty"><p>Імпортуйте dataset у розділі «Дані».</p><button onClick={goData}>Перейти до Даних →</button></div>}
     <div className="toolbar"><label>Від UTC<input type="datetime-local" value={from} min="2025-01-01T00:00" max="2099-12-31T23:59" onChange={e => setFrom(e.target.value)} /></label>
       <label>До UTC<input aria-label="До UTC (не включно)" type="datetime-local" value={to} onChange={e => setTo(e.target.value)} /></label>
       <label>TF<select aria-label="TF" value={tf} onChange={e => setTF(e.target.value as api.TF)}><option>1m</option><option>5m</option><option>15m</option></select></label>
       <button className="primary" onClick={apply}>Застосувати</button><button onClick={() => { const day = BigInt(query.start) / 86400000000n * 86400000000n; setFrom(inputTime(day.toString())); setTo(inputTime((day + 86400000000n).toString())); }}>Повний UTC день</button>
-      <button disabled={!!retryAt || Object.values(currentPanels).some(p => p.loading) || pairLoading || Object.values(currentPanels).some(p => p.code === 'revision_unavailable')} onClick={() => setQuery(q => ({ ...q, run: q.run + 1 }))}>Повторити запит</button>
+      <button disabled={!!retryAt || Object.values(currentPanels).some(p => p.loading) || pairLoading || Object.values(currentPanels).some(p => p.code === 'revision_unavailable')} onClick={() => setRun(r => r + 1)}>Повторити запит</button>
     </div>
     {validation && <p role="alert" className="error">{validation}</p>}
     {!!retryAt && <p className="warning" role="status">Очікування Retry-After перед повторним запитом.</p>}

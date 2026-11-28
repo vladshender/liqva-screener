@@ -105,7 +105,7 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
         <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
         {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
         <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
-        <button className="primary" onClick={() => openLab(s)}>Відкрити Lab →</button></article>)}
+        <button className="primary" onClick={() => openLab(s)}>Відкрити Inspector →</button></article>)}
     </section>
     <details className="diagnostics"><summary onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Локальний сервер та сховище</summary>
       {diagnostics && <p>Режим: історичне дослідження · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</details>
