@@ -38,6 +38,8 @@ PR01 implementation delivery: additive `domain/v2.py` + read-only `migration.py`
 
 ##### PIV-02 — bounded historical ingestion, ZSTD та daily sync
 
+28.11.2026 current reconciliation: PR04 independent PASS на `d5895df`, PR04-F01 CLOSED; PR7 merged `63f1088`. PIV-02 implementation slices accepted. Real-source/rights/production-volume/resources/actual scheduler/physical-console qualification gates лишаються відкритими; нижче historical PR04 launch state.
+
 Current delivery: PIV-01 accepted у scope types/mapping/API compatibility. PR03 independent PASS (SIGINT F-01 closed на `e0bccb7`), PR6 merged `7d1fc06`; [PR03 receipt](../07-Implementation/piv-02-pr03/README.md). Direct PO launch **PR04**: shared archive planner/config, bounded headless/app sync, persisted per-object progress/retry, opt-in task commands; [PR04 receipt](../07-Implementation/piv-02-pr04/README.md). **PIV-02 In Progress, не Completed**; PR04 candidate для independent review. V2 root окремий, legacy HTTP reader не активує нові artifacts; pins/restore — PIV-03. Merge/deploy/task registration/full backfill не виконуються.
 
 Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements. Reuse ZIP containment/checksum/dedup/atomic publication/cancel/key guards. Update daily registry100-file limit і one-day-only parser; new monthly streaming split, archive planner, source profiles, effective sync config і headless Task Scheduler entry. Remove blind daily-vs-monthly overlap. Ризики: staging/disk, unknown schema, corrected source.
@@ -45,6 +47,8 @@ Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements.
 AC: representative daily + monthly (bounded sample, усі6profile identities)→same semantic daily artifacts; checked exactness; ZSTD explicit; same source repeated no-op; changed payload conflict; other dates і pins unchanged; interruption/429/offline/catch-up/cancel safe. Source integrity не сама coverage. Memory/temp high-water і throughput measured на product runtime, compare зі supplied benchmark без перенесення claims. Deliverables: source qualification cards + sync receipt, opt-in scheduler command. Tests: no huge CI; tiny synthetic month, mixed schemas, missed-run/source correction. **PR03** crypto parser/writer; **PR04** planner/headless scheduler. FX online downloader gated OD-03.
 
 ##### PIV-03 — snapshots, pins, backup/restore та storage control
+
+28.11.2026 direct launch **PR05**: branch `feat/piv-03-pr05-manifests-pins` від main `63f1088`; [implementation receipt](../07-Implementation/piv-03-pr05/README.md). Immutable explicit series/revision data pins, existing manifest/shared artifacts, restart/list/verify/bounded facts та unavailable без fallback. **PIV-03 In Progress; PR05 independent review pending.** PR06 backup/restore/scrub/storage UX/GC deletion не розпочато. Correction/compaction qualification pending: production paths ще немає; pin tests не послаблюють source conflict guard і не заявляють повну run reproducibility або verified restore.
 
 Dependencies:PIV-02. Reuse immutable Parquet+SQLite atomic pointers; update eager all-revision hashing, add shared artifact references/run pins/verified scrubbing і consistent backup. Remove repeated copying unchanged partitions; не delete existing originals. Ризики old data unavailability/GC/recovery.
 

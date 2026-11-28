@@ -1,0 +1,39 @@
+{
+  "base": "63f1088edbed079bb8262f76d4c5b801d401f8ea",
+  "branch": "feat/piv-03-pr05-manifests-pins",
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "sources": {
+    "backend/liqva/dataset_pins.py": {
+      "sha256": "2c589492899e57e5e4a99a01fe1b88fcee2e3eaf96c63d54c202b8ddd8b4ed57",
+      "git_blob": "5814070ac4b13d6397795ceb367e983efd396ed0"
+    },
+    "scripts/dataset_pins.py": {
+      "sha256": "d51548d424b9aacd3d98ca90f44c757f5756423948e09a1d19c97ae6d151cc7a",
+      "git_blob": "51d8f6965c2295da7924de6174cd51ab03e21270"
+    },
+    "tests/integration/test_dataset_pins.py": {
+      "sha256": "34bcbaf1d67a19dc1edbb0376ca56a222cc1648a28e74bc07238624750315310",
+      "git_blob": "247dd8f6b4456faa01d87db21c136cf251907d66"
+    }
+  },
+  "existing_changed_paths": [
+    "documents/00-Project/CHECKPOINT.md",
+    "documents/00-Project/PROJECT_STATUS.md",
+    "documents/04-Architecture/DATA_MODEL.md",
+    "documents/04-Architecture/DEPLOYMENT_AND_OPERATIONS.md",
+    "documents/04-Architecture/SYSTEM_ARCHITECTURE.md",
+    "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+    "documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md",
+    "documents/07-Implementation/piv-02-pr04/README.md",
+    "documents/DEVELOPMENT_HANDOFF.md",
+    "documents/README.md"
+  ],
+  "existing_unchanged_files": 377,
+  "existing_product_test_tooling_dependencies_workflow_unchanged": true,
+  "historical_json_receipts_unchanged": true,
+  "verification": "synthetic isolated roots only; no User Store/real downloads/task registration/restore",
+  "initial_environment": "sandbox TEMP/TMP inherited even in escalated shell; initial default-temp focused process interrupted; explicit workspace temp run completed",
+  "final_full_temp_root": "tmp/piv-03-pr05-20261128/runtime-temp",
+  "limits": "Self-review/tests only; independent PR05 review pending. Correction/compaction/restore/production resources not qualified."
+}

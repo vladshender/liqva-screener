@@ -53,6 +53,8 @@ Catalog updates/history і download checkpoints persisted. Daily/monthly overlap
 
 #### Quality та availability
 
+PR05 data-layer implementation: [pin receipt/schema/CLI](../07-Implementation/piv-03-pr05/README.md), `liqva.dataset_pins`. Additive extension version1 у existing schema2 SQLite: immutable pin→explicit series/revision+manifest SHA256; existing manifest pins усі identity/writer/profile/quality/source/partition hashes без копіювання history. Metadata existence, local integrity verification і full run reproducibility розрізняються. Missing/corrupt/unsafe references → unavailable, active/latest fallback відсутній. Coverage unknown збережено; specs/calendar evidence не вигадуються. PR06/restore/GC/correction/compaction pending; historical PR03 boundary вище не є поточним статусом PR05.
+
 Окремі axes: source integrity, coverage, calendar, lifecycle, model requirements. Coverage: complete/recovered/unknown/excluded; reasons можуть співіснувати. Нуль trade volume лише у перевіреному complete інтервалі без executions. FX market closed — calendar state, не fabricated quote чи нуль trade volume. HTTP404/empty S3 day не стає automatically verified closed: потрібні календар і source evidence.
 
 Legacy exclusion `[2026-11-16 14:50,15:13) UTC` прив'язана до кваліфікованого **BTCUSDT USD-M feed/profile**, не до всіх Perpetual. У v2 versioned masks scoped instrument/feed/source evidence; не поширювати автоматично на ETH/SOL чи новий agg profile без qualification. Paired analyses беруть union mask, standalone Spot не змінюється. Немає forward filling для signals/fills через gaps. CVD починає новий segment; baseline вікна залишають UTC slots, не стискають час.

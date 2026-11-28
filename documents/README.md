@@ -1,5 +1,11 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### Поточний slice — PIV-03 PR05 · 28.11.2026
+
+Прямий PO launch: immutable manifests/dataset pins у separate crypto-v2 root; [PR05 receipt та operator commands](07-Implementation/piv-03-pr05/README.md). PR04 independent PASS на `d5895df`, PR04-F01 closed; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`. PIV-02 implementation slices accepted; real-source/rights/resources/scheduler/physical-console gates відкриті. PIV-03 In Progress; PR05 зупиняється для independent review, PR06 не розпочато. Pin metadata, local availability, integrity і full run reproducibility — різні claims; restore не qualified.
+
+Нижче збережено історичні delivery gates; попередні PR04 candidate/NEEDS FIX superseded наведеним closure.
+
 Канонічний пакет v2 · 28.11.2026. **Personal Trading Research Laboratory, historical-only.** PIV-01 accepted у межах types/mapping/API compatibility; PR03 ingestion accepted після independent review та PR6 merge. Поточний PR04 — candidate перед independent review. Повний engine/MVP NOT QUALIFIED; опис target modules не означає Implemented. Historical audit/readiness та receipts зберігають власний verification scope.
 
 #### Як читати
