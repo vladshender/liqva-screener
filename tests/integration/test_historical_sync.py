@@ -88,6 +88,148 @@ def due(cfg: hs.Config) -> None:
         db.execute("UPDATE objects SET next_retry=0")
 
 
+@pytest.fixture
+def fair_queue(tmp_path, monkeypatch):
+    class Clock(datetime):
+        instant = datetime(2025, 3, 10, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.instant.astimezone(tz) if tz else cls.instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(hs, "datetime", Clock)
+    cfg = replace(
+        config(tmp_path, max_objects=1, retry_seconds=60, refresh_verified=True),
+        instruments=(("ETHUSDT", "spot", "no-header"), ("BTCUSDT", "spot", "no-header")),
+    )
+    objects = {}
+    for event_id, day in enumerate(("2025-01-01", "2025-01-02"), 1):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(archive(day))) as source, zipfile.ZipFile(buffer, "w") as z:
+            z.writestr(
+                "trades.csv", source.read("trades.csv").replace(b"17,", f"{event_id},".encode(), 1)
+            )
+        objects[day] = buffer.getvalue()
+    keys = [
+        "ETHUSDT/spot/no-header/2025-01-01",
+        "ETHUSDT/spot/no-header/2025-01-02",
+        "BTCUSDT/spot/no-header/2025-01-01",
+        "BTCUSDT/spot/no-header/2025-01-02",
+    ]
+    return cfg, Clock, FakeHTTP(objects), keys
+
+
+@pytest.mark.parametrize("seed_verified", [False, True])
+def test_due_queue_fair_across_instruments_periods_and_repeated_runs(fair_queue, seed_verified):
+    cfg, clock, http, keys = fair_queue
+    if seed_verified:
+        seeded = hs.run(replace(cfg, max_objects=4, refresh_verified=False), http=http)
+        assert seeded["attempted"] == 4
+        assert all(item["state"] == "verified" for item in seeded["objects"])
+        http.calls.clear()
+        clock.instant += timedelta(seconds=61)
+    visited = []
+    for _ in range(8):
+        result = hs.run(cfg, http=http)
+        assert result["attempted"] == 1
+        assert result["objects"][0]["state"] == "verified"
+        visited.append(result["objects"][0]["key"])
+        assert result["objects"][0]["next_retry"] == int(clock.instant.timestamp()) + 60
+        clock.instant += timedelta(seconds=61)
+    assert visited == keys * 2
+    assert len(progress(cfg)) == 4
+    # Unchanged refresh visits the whole queue without a second ZIP or ingestion.
+    assert sum(url.endswith(".zip") for url, _ in http.calls) == (0 if seed_verified else 4)
+    assert sum(url.endswith(".CHECKSUM") for url, _ in http.calls) == 8
+
+
+@pytest.mark.parametrize("seed_verified", [False, True])
+def test_fair_order_survives_actual_new_processes(fair_queue, tmp_path, seed_verified):
+    cfg, clock, http, keys = fair_queue
+    if seed_verified:
+        hs.run(replace(cfg, max_objects=4, refresh_verified=False), http=http)
+        clock.instant += timedelta(seconds=61)
+    first = hs.run(cfg, http=http)
+    assert first["objects"][0]["key"] == keys[0]
+    (tmp_path / "fair-config.json").write_text(json.dumps(cfg.payload()))
+    for period, body in http.objects.items():
+        (tmp_path / (period + ".zip")).write_bytes(body)
+    code = """
+from datetime import datetime
+from pathlib import Path
+import hashlib, json, sys
+from liqva import historical_sync as hs
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        value = datetime.fromisoformat(INSTANT)
+        return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+hs.datetime = Clock
+base = Path(sys.argv[1]).parent
+class Local(hs.HTTP):
+    def get(self, url, target, maximum, config, control, **kwargs):
+        control.check()
+        period = url.split('-aggTrades-')[1].split('.zip')[0]
+        body = (base / (period + '.zip')).read_bytes()
+        value = (hashlib.sha256(body).hexdigest() + '  ' + url.rsplit('/',1)[1].removesuffix('.CHECKSUM')).encode() if url.endswith('.CHECKSUM') else body
+        assert len(value) <= maximum
+        target.write_bytes(value)
+        return hashlib.sha256(value).hexdigest()
+print(json.dumps(hs.run(hs.load_config(base / 'fair-config.json'), http=Local())))
+"""
+    for expected in keys[1:] + keys[:1]:
+        clock.instant += timedelta(seconds=61)
+        result = child(code.replace("INSTANT", repr(clock.instant.isoformat())), cfg)
+        assert result.returncode == 0, result.stderr
+        receipt = json.loads(result.stdout)
+        assert receipt["attempted"] == 1
+        assert receipt["objects"][0]["state"] == "verified"
+        assert receipt["objects"][0]["key"] == expected
+    clock.instant += timedelta(seconds=61)
+    assert hs.run(cfg, http=http)["objects"][0]["key"] == keys[1]
+
+
+def test_fair_order_preserves_retry_eligibility_blocked_and_cooldown(fair_queue):
+    cfg, clock, http, keys = fair_queue
+    hs.run(replace(cfg, max_objects=4, refresh_verified=False), http=http)
+    clock.instant += timedelta(seconds=61)
+    now = int(clock.instant.timestamp())
+    with closing(sqlite3.connect(cfg.output_root / "sync.sqlite3")) as db, db:
+        db.execute(
+            "UPDATE objects SET state='retry',attempts=1,next_retry=? WHERE key=?",
+            [now - 10, keys[1]],
+        )
+        db.execute(
+            "UPDATE objects SET state='retry',attempts=1,next_retry=? WHERE key=?",
+            [now + 3600, keys[2]],
+        )
+        db.execute(
+            "UPDATE objects SET state='blocked',next_retry=0,reason='unsupported_schema' WHERE key=?",
+            [keys[3]],
+        )
+    original = {r["key"]: r for r in progress(cfg)}
+    http.calls.clear()
+    first = hs.run(cfg, http=http)
+    assert first["attempted"] == 1
+    assert [r["key"] for r in first["objects"] if r["state"] == "verified"] == [keys[1]]
+    assert all("/ETHUSDT/" in url and "-2025-01-02.zip" in url for url, _ in http.calls)
+    clock.instant += timedelta(seconds=61)
+    second = hs.run(cfg, http=http)
+    assert second["attempted"] == 1
+    assert [r["key"] for r in second["objects"] if r["state"] == "verified"] == [keys[0]]
+    rows = {r["key"]: r for r in progress(cfg)}
+    assert all(rows[key] == original[key] for key in keys[2:])
+    # A server pause must prevent requests even when other queue entries are already due.
+    http.objects["2025-01-02"] = hs.Failure("rate_limited", 3600)
+    clock.instant += timedelta(seconds=61)
+    assert hs.run(cfg, http=http)["status"] == "retry"
+    calls = len(http.calls)
+    clock.instant += timedelta(seconds=61)
+    paused = hs.run(cfg, http=http)
+    assert paused["reason"] == "server_backoff" and paused["attempted"] == 0
+    assert len(http.calls) == calls
+
+
 def test_planner_month_daily_utc_and_no_future(tmp_path):
     cfg = replace(config(tmp_path), start=date(2025, 1, 1), end=date(2025, 3, 8))
     now = datetime(2025, 3, 2, 0, 30, tzinfo=timezone(timedelta(hours=2)))

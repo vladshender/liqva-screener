@@ -1,5 +1,11 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### PR04-F01 — NEEDS FIX до focused re-review · 28.11.2026
+
+Independent PR7 review на `b6a623a912aa77efbcec0a4aea900205278a1423` підтвердив refresh starvation. Scoped remediation: stable oldest-next_retry-first ordering із existing persisted progress, без schema/API/UI/dependency/publication/owner changes. New5regressions red→green: multi-instrument/period catch-up, all-verified refresh, repeated due runs та actual new-process restarts, retry/blocked/cooldown guards. [Current receipt](../07-Implementation/piv-02-pr04/README.md) містить actual evidence/results. Self-tests/CI не закривають PR04-F01; PR03 SIGINT finding лишається closed. **PIV-02 In Progress; STOP для focused independent re-review**, без merge/deploy/task registration/real downloads/PIV-03. Initial delivery results нижче — історія baseline.
+
+Remediation actual local full PASS:271pytest/2physical-symlinkSKIP,41Vitest,8Playwright,build/static/pip і actual child cleanup. New regression red5FAIL→green5PASS. Final code SHA/required Windows full+Linux portable CI — у PR7 focused delivery; independent closure ще немає.
+
 #### Поточний PIV-02 PR04 · 28.11.2026
 
 PR6/PR03 merged `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`; SIGINT F-01 independent PASS на `e0bccb7`. Direct PO launch PR04 виконується на `feat/piv-02-pr04-historical-sync`: shared config/planner, bounded archive acquisition та app/headless service, persisted object progress/retry, opt-in Task Scheduler commands. [PR04 receipt](../07-Implementation/piv-02-pr04/README.md) — operator usage, actual checks/CI, limits та rollback. Existing PR03 parser/publication reused; separate v2 root, actual app writer/heavy coordination; legacy reader/Store schema/UI/dependencies незмінні.

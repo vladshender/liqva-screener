@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PR04-F01 — scoped fairness remediation · 28.11.2026
+
+Actual CWD `D:/projects/liqva screener/app`, clean start на `feat/piv-02-pr04-historical-sync`, baseline/PR7 HEAD `b6a623a912aa77efbcec0a4aea900205278a1423`; open/unmerged підтверджено через GitHub. Прочитано independent FINAL_REVIEW, REMEDIATION_PROMPT, independent_queue_probe.py та queue-probe-expanded.json у companion `research/operations/piv-02-pr04-review-20261128/`. Чужих змін немає; originals/review evidence не змінюються.
+
+PO authorizes focused fix/tests/commit/push/required exact-head CI у тому самому PR7. Product diff3additive lines: stable sort selected objects за existing persisted next_retry, tie = explicit plan order. Schema/eligibility/limits/cooldown/source selection/PR03 publication/native cleanup/ownership unchanged. Regression red5FAIL → green5PASS, включно all-verified queue й8actual child-process restarts. [Receipt/evidence](../07-Implementation/piv-02-pr04/README.md) — актуальні commands/results/identity/limits. **NEEDS FIX до focused independent re-review PR04-F01**; PR03 SIGINT F-01 не перевідкрито. Без merge/deploy/task registration/real downloads/PIV-03. Нижче — historical initial delivery, не current acceptance.
+
+Actual `.venv/Scripts/python -B scripts/check.py --receipt tmp/pr04-f01-20261128/checks-final.json` exit0/PASS:271pytest/2physical-symlinkSKIP,41Vitest,8Playwright,build/pip/Ruff/mypy/native/server cleanup. [Actual full receipt](../07-Implementation/piv-02-pr04/f01-checks.json), [red/green/source identity](../07-Implementation/piv-02-pr04/f01-regression.json);379other baseline files unchanged, historical JSON evidence preserved. Exact final commit/remote CI — у PR7 focused delivery після commit. Local full не повторювати без code change/failure reason.
+
 #### PIV-02 PR04 — поточний slice · 28.11.2026
 
 Startup: CWD `D:/projects/liqva screener/app`, clean `feat/piv-02-pr03-crypto-ingest`, HEAD `e0bccb7c49113bea0dd1cd9721961832512e21da`. Fetch підтвердив actual origin/main `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`, PR6 merged; branch `feat/piv-02-pr04-historical-sync` створена саме від main. Independent `sigint-rereview-20261128/FINAL_REVIEW.md` прочитано: F-01 CLOSED/PASS на e0bccb7. Чужих/concurrent changes на старті немає; reset/stash/history rewrite не виконувалися.

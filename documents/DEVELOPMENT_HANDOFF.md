@@ -1,5 +1,9 @@
 #### Liqva pivot — development handoff
 
+#### PR04-F01 — поточний focused gate · 28.11.2026
+
+PR7 baseline `b6a623a` independent review: **NEEDS FIX** через refresh starvation. Direct scoped remediation використовує existing persisted next_retry для stable fair ordering; нові5regressions red→green охоплюють catch-up/all-verified/multiple instruments+periods/repeated due runs/actual new processes та eligibility/cooldown. [Current PR04 receipt](07-Implementation/piv-02-pr04/README.md) — actual checks/evidence/limits. Next: required exact-head CI → **STOP для focused independent re-review**, NEEDS FIX до closure reviewer-ом. PR03 SIGINT F-01 closed; PIV-02 In Progress. Без merge/deploy/task registration/real downloads/PIV-03; initial delivery нижче historical.
+
 #### PIV-02 PR04 — актуальне продовження · 28.11.2026
 
 PR6/PR03 merged `7d1fc06`, SIGINT F-01 independent PASS на `e0bccb7`. Окремий direct PO launch PR04: branch `feat/piv-02-pr04-historical-sync` від actual origin/main `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`, clean start. Shared archive planner/config та bounded app/headless historical sync reused PR03 parser/writer/publication; persisted progress/retry/cooldown і opt-in Windows task commands. [PR04 receipt](07-Implementation/piv-02-pr04/README.md) — єдине джерело operator usage, actual tests/code identity/CI, limitations/rollback.

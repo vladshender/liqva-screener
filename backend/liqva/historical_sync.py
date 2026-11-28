@@ -395,6 +395,9 @@ def sync_owned(config: Config, control: SyncControl, http: HTTP | None = None) -
                 and (state(db, item)["state"] == "daily_fallback" or daily_started)
                 else [item]
             )
+        # Oldest persisted due time first; stable ties keep the explicit plan order.
+        # Every attempt reschedules next_retry, so refresh cannot monopolize later runs.
+        selected.sort(key=lambda item: state(db, item)["next_retry"])
         attempts = 0
         index = 0
         while index < len(selected):
