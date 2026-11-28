@@ -1,0 +1,35 @@
+{
+  "base": "31ed29f56e8636e1560760598c27a092b868dc27",
+  "inherited_docs_commit": "c576d49fadee0df738ab51be6c87028c50988eec",
+  "branch": "feat/piv-03-pr06-scoped-backup",
+  "source_sha256": {
+    "backend/liqva/backup.py": "62b080cd9b4864500d8c47e25a365030f17702dca62a4bd0672bf8a452be3100",
+    "scripts/scoped_backup.py": "5d4c921ec1ef018b6629b90da83f9431bc16a6ec12a2ad47d0ac5c44d9412acc",
+    "tests/integration/test_scoped_backup.py": "b52ac1e51bfaddfb0f54c0d245a6d19db3ffd6336d1d454ef4f8a1feccad62cf"
+  },
+  "protected_baseline_files_unchanged": 387,
+  "allowed_delivery_document_changes": [
+    "documents/README.md",
+    "documents/DEVELOPMENT_HANDOFF.md",
+    "documents/00-Project/CHECKPOINT.md",
+    "documents/00-Project/PROJECT_STATUS.md",
+    "documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md",
+    "documents/04-Architecture/DATA_MODEL.md",
+    "documents/04-Architecture/TESTING_AND_VALIDATION.md",
+    "documents/04-Architecture/DEPLOYMENT_AND_OPERATIONS.md"
+  ],
+  "inherited_paths_preserved_in_separate_commit": 13,
+  "local_full_pass": true,
+  "local_full_pytest": "368 PASS / 5 physical-symlink SKIP",
+  "focused_final": "50 PASS / 1 physical-symlink SKIP before final DDL guard; all 52 final PR06 cases included in full runner",
+  "source_behavior_changes": "new service/CLI only; no existing product/test/dependency/workflow modification",
+  "limitations": [
+    "no PO store/data read or backup",
+    "no market network calls",
+    "retention/source GC preview only",
+    "physical symlinks require CI",
+    "no full-run/volume/power-loss qualification",
+    "final commit/remote CI recorded in PR metadata"
+  ],
+  "self_review_schema_guard": "red targeted pytest exit1; green related3cases PASS; final full repeated for product change; schema-red-green.json retains prior/current probe"
+}
