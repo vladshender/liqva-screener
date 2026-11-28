@@ -1,5 +1,23 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PR04-F01 — scoped fairness remediation · 28.11.2026
+
+Actual CWD `D:/projects/liqva screener/app`, clean start на `feat/piv-02-pr04-historical-sync`, baseline/PR7 HEAD `b6a623a912aa77efbcec0a4aea900205278a1423`; open/unmerged підтверджено через GitHub. Прочитано independent FINAL_REVIEW, REMEDIATION_PROMPT, independent_queue_probe.py та queue-probe-expanded.json у companion `research/operations/piv-02-pr04-review-20261128/`. Чужих змін немає; originals/review evidence не змінюються.
+
+PO authorizes focused fix/tests/commit/push/required exact-head CI у тому самому PR7. Product diff3additive lines: stable sort selected objects за existing persisted next_retry, tie = explicit plan order. Schema/eligibility/limits/cooldown/source selection/PR03 publication/native cleanup/ownership unchanged. Regression red5FAIL → green5PASS, включно all-verified queue й8actual child-process restarts. [Receipt/evidence](../07-Implementation/piv-02-pr04/README.md) — актуальні commands/results/identity/limits. **NEEDS FIX до focused independent re-review PR04-F01**; PR03 SIGINT F-01 не перевідкрито. Без merge/deploy/task registration/real downloads/PIV-03. Нижче — historical initial delivery, не current acceptance.
+
+Actual `.venv/Scripts/python -B scripts/check.py --receipt tmp/pr04-f01-20261128/checks-final.json` exit0/PASS:271pytest/2physical-symlinkSKIP,41Vitest,8Playwright,build/pip/Ruff/mypy/native/server cleanup. [Actual full receipt](../07-Implementation/piv-02-pr04/f01-checks.json), [red/green/source identity](../07-Implementation/piv-02-pr04/f01-regression.json);379other baseline files unchanged, historical JSON evidence preserved. Exact final commit/remote CI — у PR7 focused delivery після commit. Local full не повторювати без code change/failure reason.
+
+#### PIV-02 PR04 — поточний slice · 28.11.2026
+
+Startup: CWD `D:/projects/liqva screener/app`, clean `feat/piv-02-pr03-crypto-ingest`, HEAD `e0bccb7c49113bea0dd1cd9721961832512e21da`. Fetch підтвердив actual origin/main `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`, PR6 merged; branch `feat/piv-02-pr04-historical-sync` створена саме від main. Independent `sigint-rereview-20261128/FINAL_REVIEW.md` прочитано: F-01 CLOSED/PASS на e0bccb7. Чужих/concurrent changes на старті немає; reset/stash/history rewrite не виконувалися.
+
+Direct PO launch authorizes implementation/tests/commits/push/PR/CI. Shared `historical_sync` config/planner/progress та CLI реалізовано з PR03 pipeline; OS writer exact app root + actual Store.heavy, separate v2 output. Bounded checksum/ZIP/HEAD acquisition, monthly404 fallback, no-op, retry/backoff/cooldown, correction conflict, app worker shutdown join, Task Scheduler opt-in preview/apply commands. [Один PR04 receipt](../07-Implementation/piv-02-pr04/README.md) містить actual commands/results/identity/CI/usage/rollback. Historical receipts/PR03 measurements не регенеруються.
+
+Next gate: **STOP для independent review PR04**, PIV-02 In Progress. Без merge/deployment/task registration/market downloads/full history/FX/pins/restore/engine. Нижче — незмінена історія попередніх verification scopes; старі PR03 NEEDS FIX superseded PASS та merge.
+
+PR04 actual checks: focused129PASS; `.venv/Scripts/python -B scripts/check.py --receipt tmp/piv-02-pr04-20261128/checks-final.json` exit0/PASS —266pytest/2physical-symlinkSKIP,41Vitest,8Playwright,build/static/pip,actual child stop/reap. [Full receipt](../07-Implementation/piv-02-pr04/checks.json), [fingerprints/baseline76unchanged blobs](../07-Implementation/piv-02-pr04/source-identification.json). Initial full failure (obsolete sentinel-append assertion) та pre-verifier-change PASS збережені в ignored tmp; final run виконаний після shared verifier Control change. Final exact commit/PR/remote CI — у delivery report; pending CI не названо PASS.
+
 #### PR6 F-01 — focused SIGINT remediation · 27.11.2026
 
 Independent finding `research/operations/piv-02-pr03-review-20261127/SIGINT_FOLLOWUP.md`: **NEEDS FIX**, supersedes prior PASS/merge recommendation на baseline `d9100491a964f59088dd9eafb505f9ee3361cdaf`. Actual CWD/HEAD/branch перевірено, clean start на `feat/piv-02-pr03-crypto-ingest`; чужого diff немає. Direct PO authorization лише focused fix/tests/PR6 delivery/CI, без merge/deploy/PR04. Historical receipts/research finding збережені.

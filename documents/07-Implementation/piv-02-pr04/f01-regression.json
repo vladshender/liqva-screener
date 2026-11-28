@@ -1,0 +1,63 @@
+{
+  "finding": "PR04-F01",
+  "gate": "NEEDS FIX until focused independent re-review",
+  "baseline": "b6a623a912aa77efbcec0a4aea900205278a1423",
+  "branch": "feat/piv-02-pr04-historical-sync",
+  "product_delta": "Stable sort by persisted next_retry, with existing plan order for ties; no schema or new state.",
+  "red": {
+    "command": [
+      "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/integration/test_historical_sync.py",
+      "-k",
+      "due_queue_fair or fair_order_survives or fair_order_preserves",
+      "--tb=short"
+    ],
+    "exit_code": 1,
+    "stdout": "FFFFF                                                                    [100%]\n================================== FAILURES ===================================\n___ test_due_queue_fair_across_instruments_periods_and_repeated_runs[False] ___\ntests\\integration\\test_historical_sync.py:139: in test_due_queue_fair_across_instruments_periods_and_repeated_runs\n    assert visited == keys * 2\nE   AssertionError: assert ['ETHUSDT/spo...5-01-01', ...] == ['ETHUSDT/spo...5-01-02', ...]\nE     \nE     At index 1 diff: 'ETHUSDT/spot/no-header/2025-01-01' != 'ETHUSDT/spot/no-header/2025-01-02'\nE     Use -v to get more diff\n___ test_due_queue_fair_across_instruments_periods_and_repeated_runs[True] ____\ntests\\integration\\test_historical_sync.py:139: in test_due_queue_fair_across_instruments_periods_and_repeated_runs\n    assert visited == keys * 2\nE   AssertionError: assert ['ETHUSDT/spo...5-01-01', ...] == ['ETHUSDT/spo...5-01-02', ...]\nE     \nE     At index 1 diff: 'ETHUSDT/spot/no-header/2025-01-01' != 'ETHUSDT/spot/no-header/2025-01-02'\nE     Use -v to get more diff\n____________ test_fair_order_survives_actual_new_processes[False] _____________\ntests\\integration\\test_historical_sync.py:187: in test_fair_order_survives_actual_new_processes\n    assert receipt[\"objects\"][0][\"key\"] == expected\nE   AssertionError: assert 'ETHUSDT/spot...er/2025-01-01' == 'ETHUSDT/spot...er/2025-01-02'\nE     \nE     - ETHUSDT/spot/no-header/2025-01-02\nE     ?                                 ^\nE     + ETHUSDT/spot/no-header/2025-01-01\nE     ?                                 ^\n_____________ test_fair_order_survives_actual_new_processes[True] _____________\ntests\\integration\\test_historical_sync.py:187: in test_fair_order_survives_actual_new_processes\n    assert receipt[\"objects\"][0][\"key\"] == expected\nE   AssertionError: assert 'ETHUSDT/spot...er/2025-01-01' == 'ETHUSDT/spot...er/2025-01-02'\nE     \nE     - ETHUSDT/spot/no-header/2025-01-02\nE     ?                                 ^\nE     + ETHUSDT/spot/no-header/2025-01-01\nE     ?                                 ^\n______ test_fair_order_preserves_retry_eligibility_blocked_and_cooldown _______\ntests\\integration\\test_historical_sync.py:214: in test_fair_order_preserves_retry_eligibility_blocked_and_cooldown\n    assert [r[\"key\"] for r in first[\"objects\"] if r[\"state\"] == \"verified\"] == [keys[1]]\nE   AssertionError: assert ['ETHUSDT/spo...r/2025-01-01'] == ['ETHUSDT/spo...r/2025-01-02']\nE     \nE     At index 0 diff: 'ETHUSDT/spot/no-header/2025-01-01' != 'ETHUSDT/spot/no-header/2025-01-02'\nE     Use -v to get more diff\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/integration/test_historical_sync.py::test_due_queue_fair_across_instruments_periods_and_repeated_runs[False]\nFAILED tests/integration/test_historical_sync.py::test_due_queue_fair_across_instruments_periods_and_repeated_runs[True]\nFAILED tests/integration/test_historical_sync.py::test_fair_order_survives_actual_new_processes[False]\nFAILED tests/integration/test_historical_sync.py::test_fair_order_survives_actual_new_processes[True]\nFAILED tests/integration/test_historical_sync.py::test_fair_order_preserves_retry_eligibility_blocked_and_cooldown\n5 failed, 66 deselected, 1 warning in 4.58s\n",
+    "stderr": ""
+  },
+  "green": {
+    "command": [
+      "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/integration/test_historical_sync.py",
+      "-k",
+      "due_queue_fair or fair_order_survives or fair_order_preserves",
+      "--tb=short"
+    ],
+    "exit_code": 0,
+    "stdout": ".....                                                                    [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 66 deselected, 1 warning in 7.92s\n",
+    "stderr": ""
+  },
+  "source_fingerprints": {
+    "backend/liqva/historical_sync.py": {
+      "sha256_lf_utf8": "4283f79416c31f74d9bfec948df2dc4f66a6c632358f119886197ed69ff69041",
+      "git_blob_oid": "6ce7df6150720504d848a2f57d002c292943db1d"
+    },
+    "tests/integration/test_historical_sync.py": {
+      "sha256_lf_utf8": "d429bfc4f7e19621ba57039b7eccdf18d22a099b2badca4285e1ccd02eebb5cb",
+      "git_blob_oid": "30e69c1cffeaa899b94c7012f9a7590b4b4adb62"
+    }
+  },
+  "tracked_changes": [
+    "backend/liqva/historical_sync.py",
+    "documents/00-Project/CHECKPOINT.md",
+    "documents/00-Project/PROJECT_STATUS.md",
+    "documents/07-Implementation/piv-02-pr04/README.md",
+    "documents/DEVELOPMENT_HANDOFF.md",
+    "tests/integration/test_historical_sync.py"
+  ],
+  "other_baseline_tracked_files_unchanged": 379,
+  "historical_receipts_preserved_sha256": {
+    "checks.json": "104c729c705fa029d2cbc366799450b359ec41b53303265b9d1eee84a18ec5e1",
+    "source-identification.json": "61edbabba5214ba56ef348e3feed66323e113ddca20ebd1b797ef50ee45b45ec"
+  },
+  "scope": "Only synthetic isolated roots/mock HTTP; no User Store, real downloads, task registration, merge, deployment, or PIV-03."
+}

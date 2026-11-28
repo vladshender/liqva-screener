@@ -38,7 +38,7 @@ PR01 implementation delivery: additive `domain/v2.py` + read-only `migration.py`
 
 ##### PIV-02 — bounded historical ingestion, ZSTD та daily sync
 
-Current delivery: PIV-01 accepted після PR01+PR02 independent PASS і PR5 merge `c2bb1f8` лише у scope types/mapping/API compatibility. Direct PO launch **PR03** виконано як bounded offline crypto ingest candidate; [receipt](../07-Implementation/piv-02-pr03/README.md). Independent review PR03 pending. **PIV-02 In Progress, не Completed**; PR04 planner/headless scheduler не розпочато. V2 root окремий, legacy HTTP reader не активує нові artifacts; pins/restore — PIV-03.
+Current delivery: PIV-01 accepted у scope types/mapping/API compatibility. PR03 independent PASS (SIGINT F-01 closed на `e0bccb7`), PR6 merged `7d1fc06`; [PR03 receipt](../07-Implementation/piv-02-pr03/README.md). Direct PO launch **PR04**: shared archive planner/config, bounded headless/app sync, persisted per-object progress/retry, opt-in task commands; [PR04 receipt](../07-Implementation/piv-02-pr04/README.md). **PIV-02 In Progress, не Completed**; PR04 candidate для independent review. V2 root окремий, legacy HTTP reader не активує нові artifacts; pins/restore — PIV-03. Merge/deploy/task registration/full backfill не виконуються.
 
 Dependencies:PIV-01; OD-01 before значного backfill; OD-07 measurements. Reuse ZIP containment/checksum/dedup/atomic publication/cancel/key guards. Update daily registry100-file limit і one-day-only parser; new monthly streaming split, archive planner, source profiles, effective sync config і headless Task Scheduler entry. Remove blind daily-vs-monthly overlap. Ризики: staging/disk, unknown schema, corrected source.
 

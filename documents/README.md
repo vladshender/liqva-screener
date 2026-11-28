@@ -1,10 +1,10 @@
 #### Liqva — Personal Trading Research Laboratory
 
-Канонічний пакет v2 · 27.11.2026. **Independent Final Audit: readiness PIV-01 PR01 PASS; F-01 docs remediation — focused review PASS. Після documentation delivery потрібен окремий PO launch PIV-01 PR01. Повний engine/MVP NOT QUALIFIED.** Нова концепція PO замінює Historical Trade Lab → Session Companion. Код baseline M1 залишається без змін; additive PIV-01 PR01 types/read-only mapping candidate реалізовано за окремим launch ([receipt](07-Implementation/piv-01-pr01/README.md)), independent code review pending. Опис інших target modules не означає Implemented.
+Канонічний пакет v2 · 28.11.2026. **Personal Trading Research Laboratory, historical-only.** PIV-01 accepted у межах types/mapping/API compatibility; PR03 ingestion accepted після independent review та PR6 merge. Поточний PR04 — candidate перед independent review. Повний engine/MVP NOT QUALIFIED; опис target modules не означає Implemented. Historical audit/readiness та receipts зберігають власний verification scope.
 
 #### Як читати
 
-Поточний launch — **PIV-02 PR03**, bounded local Crypto ingestion/ZSTD у separate explicit v2 root. PR5 merged `c2bb1f8`; PIV-01 прийнято після independent PASS обох slices саме як types/mapping/API compatibility. [PR03 receipt](07-Implementation/piv-02-pr03/README.md) уточнює profiles, operator command, publication і qualification limits. Candidate перед independent review; PIV-02 не Completed, PR04 planner/scheduler не запущений. Нижче PR02 gate збережений як історичний контекст.
+Поточний launch — **PIV-02 PR04**, archive planner/headless sync: [receipt та operator usage](07-Implementation/piv-02-pr04/README.md). PR6/PR03 merged `7d1fc06`; SIGINT F-01 independent PASS на `e0bccb7`. PIV-02 In Progress; PR04 candidate перед independent review, без merge/deploy/task registration/full backfill. PIV-01 прийнято у scope types/mapping/API compatibility. [PR03 receipt](07-Implementation/piv-02-pr03/README.md) зберігає historical ingestion measurements/limits. Нижче — історичний PR02 gate.
 
 Поточний implementation gate: PR4/PR01 reviewed PASS і merged d275776; окремо launched PR02 додає API/client compatibility, реально використану в Data/Lab. [PR02 receipt](07-Implementation/piv-01-pr02/README.md), [current checkpoint](00-Project/CHECKPOINT.md). PR02 очікує independent code review; merge/deploy/наступні milestones не авторизовані, PIV-01 Completed не заявлено. Початковий audit/PR01 опис вище зберігає свій historical scope.
 

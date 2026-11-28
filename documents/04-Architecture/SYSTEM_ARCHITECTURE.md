@@ -23,6 +23,8 @@ Data Hub owns source adapters, ingest, quality, catalog and versions. Market ana
 
 #### Process та resource contract
 
+PR04 candidate реалізує scheduler owner policy через `liqva.historical_sync`: app lifespan holds writer, background worker takes **actual Store.heavy**, headless takes **same OS owner-root writer.lock**. V2 root окремий і progress binding відхиляє інший owner root. App без sync-config не виконує sync; headless при busy повертає owned-by-app-or-headless. Worker cancel/join перед release app owner; no IPC/новий endpoint. [Receipt](../07-Implementation/piv-02-pr04/README.md) фіксує scope/tests/limits. Persisted archive integrity не підвищує executions coverage вище unknown.
+
 Один backend serving loopback і metadata. Спочатку один shared heavy slot: ingest, heavy DuckDB reads та research/backtest взаємно виключаються. Легка навігація/jobs/cancel залишаються доступними. Для довгих research/strategy runs — окремий child process із власними DuckDB connections і output staging; Python strategy не виконується у HTTP worker. Це fault/cancellation boundary, **не sandbox**. Trusted local code має права користувача Windows.
 
 Scheduler викликає той самий headless application command і той самий writer lock, без UI login, browser cookie чи нового відкритого HTTP endpoint. Якщо app працює — одна контрольована черга/owner; другий process не обходить lock. Протокол IPC/вибір owner кваліфікується PIV-02: simplest policy wait/retry on busy, а не два writers. Не додавати службу/Redis/Celery. Sync due tasks persisted; missed-run catch-up обчислюється з coverage, а не лише часу останнього запуску.
