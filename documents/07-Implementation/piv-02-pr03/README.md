@@ -1,6 +1,6 @@
 #### PIV-02 PR03 — bounded local Crypto ingestion/ZSTD
 
-**Current gate: NEEDS FIX до focused independent re-review SIGINT F-01.** `SIGINT_FOLLOWUP.md` supersedes historical PR03 PASS/merge recommendation на `d910049`; початкові receipts нижче збережено у своєму scope. [Focused remediation](#sigint-f-01-focused-remediation) — актуальні зміни/докази/limits, не independent PASS.
+**Current reconciliation · 28.11.2026: PR03 accepted/merged PR6 `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`.** SIGINT F-01 закрито independent PASS на `e0bccb7c49113bea0dd1cd9721961832512e21da`, companion `research/operations/piv-02-pr03-review-20261127/sigint-rereview-20261128/FINAL_REVIEW.md` прочитано. Це supersedes NEEDS FIX нижче. PIV-02 In Progress; окремий direct launch [PR04](../piv-02-pr04/README.md) — поточний slice. Решта цього receipt і його JSON evidence збережені як історія їхнього verification scope; старі pending/STOP не є поточним gate.
 
 27.11.2026 · Branch `feat/piv-02-pr03-crypto-ingest`, baseline/main `c2bb1f8b44199889d46034c29bcf2e7f12aafb82` (PR5 merged). Direct PO launch authorizes implementation/tests/commits/push/PR, без merge/deploy/full-history/PR04. PR02 independent PASS на `67e995fe842897cdc627c36814699addc2c26617` прочитано. **PIV-01 accepted як types/mapping/API compatibility**; йому не приписуються ingestion, durable research pins або restore.
 

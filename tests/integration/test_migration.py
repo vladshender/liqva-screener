@@ -148,9 +148,9 @@ def test_busy_root_rejected_across_process_and_reader_holds_writer_slot(tmp_path
         }
         with pytest.raises(StorageError, match="writer_busy"):
             Store(root)
-    # Existing Store opens a+b and appends its sentinel before trying the OS lock.
-    # Attribute that explicit contender's lock-metadata write; all facts/DB stay identical.
-    assert (root / "writer.lock").read_bytes() == lock_bytes + b"0"
+    # Shared app/headless acquisition never writes through another owner's lock.
+    # The contender leaves both lock metadata and all facts/DB bytes unchanged.
+    assert (root / "writer.lock").read_bytes() == lock_bytes
     assert {p: h for p, h in hashes(root).items() if p != "writer.lock"} == {
         p: h for p, h in before.items() if p != "writer.lock"
     }

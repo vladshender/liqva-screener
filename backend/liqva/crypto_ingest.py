@@ -675,7 +675,9 @@ def ingest(
                     shutil.rmtree(stage)
 
 
-def verify(root: Path, series_id: str, revision: str | None = None) -> dict[str, Any]:
+def verify(
+    root: Path, series_id: str, revision: str | None = None, *, control: Control | None = None
+) -> dict[str, Any]:
     """Verify one pinned v2 snapshot, without initializing/migrating/activating a root."""
     root = safe_directory(root)
     with contained_open(root, "crypto-v2.json") as handle:
@@ -689,10 +691,14 @@ def verify(root: Path, series_id: str, revision: str | None = None) -> dict[str,
         manifest = snapshot(db, series_id, revision)
     if "revision_id" not in manifest:
         raise ValueError("revision_unavailable_or_corrupt")
-    control = Control()
-    with duckdb.connect(
+    control = control or Control()
+    control.check()
+    native = duckdb.connect(
         config={"memory_limit": "128MiB", "threads": 1, "max_temp_directory_size": "0B"}
-    ) as native:
+    )
+    try:
+        with control.lock:
+            control.native = native
         for part in manifest["partitions"].values():
             with contained_open(root, part["path"]) as handle:
                 if hash_source(handle, control) != part["sha256"]:
@@ -710,6 +716,10 @@ def verify(root: Path, series_id: str, revision: str | None = None) -> dict[str,
                 part["semantic_sha256"],
             ):
                 raise ValueError("artifact_readback_mismatch")
+    finally:
+        with control.lock:
+            control.native = None
+            native.close()
     return manifest
 
 

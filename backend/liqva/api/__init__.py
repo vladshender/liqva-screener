@@ -170,6 +170,7 @@ def create_app(
     sources: list[Source] | None = None,
     startup_token: str | None = None,
     dev: bool = False,
+    sync_config: Path | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -181,9 +182,18 @@ def create_app(
         store = Store(root or Path(os.environ.get("LIQVA_DATA_ROOT", "data/runtime")))
         application.state.store = store
         application.state.jobs = Jobs(store, application.state.sources)
+        sync_worker = None
         try:
+            if sync_config is not None:
+                from liqva.historical_sync import AppSync, load_config
+
+                sync_worker = AppSync(store, load_config(sync_config))
+                application.state.historical_sync = sync_worker
+                sync_worker.start()
             yield
         finally:
+            if sync_worker is not None:
+                sync_worker.close()
             application.state.jobs.close()
             store.close()
 

@@ -1,5 +1,7 @@
 #### Testing & statistical validation v2
 
+PR04 synthetic candidate: `tests/integration/test_historical_sync.py`, [receipt](../07-Implementation/piv-02-pr04/README.md). Tiny generated archives/mock HTTPS, actual PR03 publication, all6identities/variants, monthly/daily UTC/lag, missed/catch-up/no-op, persisted retry/429, correction/CRC/schema failure, actual child crash/SIGINT/restart, app/headless OS writer та actual shared heavy lifetime, scheduler preview/mock apply. OS Task Scheduler registration/execution, real sources/full history/performance/rights не qualified. Required existing Windows full + Linux portable CI unchanged; жодна fixture не використовує User Store.
+
 27.11.2026. Мінімальні гарантії MVP — deterministic accounting, causal access, pinned evidence і чесні statistical denominators. Складні оптимізатори/наукова платформа не потрібні.
 
 #### Що вже перевірено

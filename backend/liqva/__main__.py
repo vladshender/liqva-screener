@@ -2,6 +2,7 @@
 
 import argparse
 import secrets
+from pathlib import Path
 import sys
 from threading import Timer
 import webbrowser
@@ -13,6 +14,7 @@ from liqva.api import ORIGIN, create_app
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true", help="Open local session in browser")
+    parser.add_argument("--sync-config", type=Path, help="Opt-in historical sync configuration")
     parser.add_argument(
         "--dev",
         action="store_true",
@@ -28,7 +30,7 @@ def main() -> None:
     else:
         parser.error("Use an interactive terminal or --open for local session bootstrap")
     uvicorn.run(
-        create_app(startup_token=token, dev=args.dev),
+        create_app(startup_token=token, dev=args.dev, sync_config=args.sync_config),
         host="127.0.0.1",
         port=8765,
         access_log=False,

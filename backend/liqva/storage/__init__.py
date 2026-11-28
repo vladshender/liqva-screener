@@ -4,9 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
-import importlib
 import json
-import sys
 from pathlib import Path
 import shutil
 import sqlite3
@@ -15,6 +13,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from liqva.domain import Identity
+from liqva.ownership import acquire
 
 
 def canonical(value: object) -> str:
@@ -49,21 +48,9 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         self.limits = limits
         self.heavy = Lock()
-        self.writer = (self.root / "writer.lock").open("a+b")
-        self.writer.seek(0)
-        self.writer.write(b"0")
-        self.writer.flush()
-        self.writer.seek(0)
         try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                msvcrt.locking(self.writer.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                fcntl = importlib.import_module("fcntl")
-                fcntl.flock(self.writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.writer = acquire(self.root)
         except OSError:
-            self.writer.close()
             raise StorageError("writer_busy") from None
         try:
             with self.db() as db:

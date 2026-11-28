@@ -1,5 +1,13 @@
 #### Liqva pivot — development handoff
 
+#### PIV-02 PR04 — актуальне продовження · 28.11.2026
+
+PR6/PR03 merged `7d1fc06`, SIGINT F-01 independent PASS на `e0bccb7`. Окремий direct PO launch PR04: branch `feat/piv-02-pr04-historical-sync` від actual origin/main `7d1fc065e0007137f0e3c3656edf938fed0fe5fa`, clean start. Shared archive planner/config та bounded app/headless historical sync reused PR03 parser/writer/publication; persisted progress/retry/cooldown і opt-in Windows task commands. [PR04 receipt](07-Implementation/piv-02-pr04/README.md) — єдине джерело operator usage, actual tests/code identity/CI, limitations/rollback.
+
+App/headless координуються через actual app OS writer root і actual Store.heavy; v2 output окремий. Default sync disabled, task commands preview без `--apply`; task на PO machine не встановлювався, market archives не скачувались. **PIV-02 In Progress; STOP для independent review PR04** після checks/CI. Merge/deploy/UI/FX/pins/restore/engine не починати. Нижче — historical handoffs; їхні pending/NEEDS FIX не є поточним PR03 gate.
+
+PR04 actual local qualification: focused129PASS; Windows full266pytest/2physical-symlinkSKIP,41Vitest,8Playwright/static/build/pip/child-cleanup PASS. Existing76protected blobs unchanged; verifier now accepts shared Control/deadline. Full receipt і source identity — у linked PR04 receipt, final exact code SHA/PR/remote CI — у delivery report. Не повторювати full local runner без code change/failure reason.
+
 27.11.2026. Entry: [Documentation Index](README.md), [Status](00-Project/PROJECT_STATUS.md), [Checkpoint](00-Project/CHECKPOINT.md), [Audit](08-Pivot-20261127/AUDIT.md), [Roadmap](05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md).
 
 #### PIV-02 PR03 — поточне продовження
