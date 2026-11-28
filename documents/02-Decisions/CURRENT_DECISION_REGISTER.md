@@ -12,6 +12,7 @@
 | PO-P06 | Perpetual full Long/Short position simulation; не лише OF source | Approved PO, overrides older alternatives |
 | PO-P07 | Full research/strategy history, reproducibility, results tables/charts, реальний Journal | Approved PO |
 | PO-P08 | Docs/audit/research/isolated PoC автономно; продукт не змінювати | Approved current task boundary |
+| PO-P09 | [Два backup scopes](2026-11-28_Backup_Policy.md): основний application/research без market bytes; окремий manual initial/incremental normalized-market snapshot на ПК/filesystem destination; exact rerun conditional on inputs | Approved PO28.11.2026; implementation/restore qualification Pending |
 | TECH-P01 | Existing monolith/stack/exactness/security reuse | Accepted ADR-P01 |
 | TECH-P02 | Instrument/event aware v2; immutable shared artifacts, pins | Accepted ADR-P02 |
 | TECH-P03 | ZSTD new profile, bounded sync, no full-copy runs | Accepted ADR-P03; product version benchmark Pending |

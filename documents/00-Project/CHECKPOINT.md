@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### Актуальне продовження — PR06 / PO-P09 · 28.11.2026
+
+PR05 independent PASS на `f759faa72c2fd93c6c907f7e306948b882ab8900`; PR8 merged `31ed29f56e8636e1560760598c27a092b868dc27`. Independent report у companion `research/operations/piv-03-pr05-review-20261128/FINAL_REVIEW.md`. Наступний launch — PIV-03 PR06 за [PO-P09](../02-Decisions/2026-11-28_Backup_Policy.md): A application/research backup без market bytes та B separate manual initial/incremental normalized-market filesystem snapshots. App restore не потребує market inputs; exact rerun/data availability окремі. Original ZIP/cache excluded; pins/IDs/latest-fallback guards unchanged. UI/server→PC transport deferred. Код PR06 ще не реалізовано; PIV-03 In Progress. Нижче — historical PR05/older delivery records, не поточні gates.
+
 #### PIV-03 PR05 — manifests/pins · 28.11.2026
 
 Startup: actual CWD `D:/projects/liqva screener/app`, clean `feat/piv-02-pr04-historical-sync`, HEAD `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`. Elevated fetch підтвердив origin/main `63f1088edbed079bb8262f76d4c5b801d401f8ea`; GitHub PR7 merged. Нову `feat/piv-03-pr05-manifests-pins` створено саме від цього main. Independent companion F01 re-review прочитано: PASS на d5895df, PR04-F01 CLOSED. PIV-02 implementation slices accepted; real-source/resources/rights/scheduler/physical-console gates відкриті. Старі receipts не перегенеровано; reset/stash/history rewrite не виконувалися, чужого diff на старті немає.

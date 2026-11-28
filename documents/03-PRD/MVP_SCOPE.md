@@ -1,5 +1,7 @@
 #### Liqva — scope та поступова поставка v2
 
+Backup scope28.11.2026: [PO-P09](../02-Decisions/2026-11-28_Backup_Policy.md) Approved. M-08/PR06 розрізняють A application/research backup без market bytes і B manual initial/incremental normalized-market snapshot. App restore не прирівнюється до exact rerun без inputs; UI/server→PC transport — окрема задача. Scope не додає майбутні Research/Journal/engine modules заради backup.
+
 27.11.2026. Нова концепція Approved PO. Старі A01–A08/B-S і DEV-06…19 більше не є активним delivery contract. Продуктовий scope відділено від readiness реалізації.
 
 #### Перший usable increment — Research Foundation

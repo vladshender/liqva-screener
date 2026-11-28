@@ -61,5 +61,6 @@ test-results/
 # Current canonical pivot documentation only; ZIP archives remain excluded.
 !/documents/02-Decisions/OPEN_DECISIONS.md
 !/documents/02-Decisions/README.md
+!/documents/02-Decisions/2026-11-28_Backup_Policy.md
 !/documents/03-PRD/PRD.md
 !/documents/03-PRD/MARKET_ANALYTICS_AND_SDK.md

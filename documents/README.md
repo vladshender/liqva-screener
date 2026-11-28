@@ -1,5 +1,9 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### Актуальне рішення та наступний launch — 28.11.2026
+
+PR05 independent PASS на `f759faa`; PR8 merged `31ed29f56e8636e1560760598c27a092b868dc27`. Наступний slice — PIV-03 PR06 за [погодженою backup policy PO-P09](02-Decisions/2026-11-28_Backup_Policy.md): A — application/research backup без market files; B — окрема ручна initial/incremental копія normalized market history. App restore та exact market/rerun availability перевіряються окремо. UI/server→PC delivery — окрема задача. Код PR06 ще не реалізовано; старі candidate/STOP paragraphs нижче — historical delivery records. PIV-03 In Progress.
+
 #### Поточний slice — PIV-03 PR05 · 28.11.2026
 
 Прямий PO launch: immutable manifests/dataset pins у separate crypto-v2 root; [PR05 receipt та operator commands](07-Implementation/piv-03-pr05/README.md). PR04 independent PASS на `d5895df`, PR04-F01 closed; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`. PIV-02 implementation slices accepted; real-source/rights/resources/scheduler/physical-console gates відкриті. PIV-03 In Progress; PR05 зупиняється для independent review, PR06 не розпочато. Pin metadata, local availability, integrity і full run reproducibility — різні claims; restore не qualified.
