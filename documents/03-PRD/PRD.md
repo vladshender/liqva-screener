@@ -1,5 +1,7 @@
 #### Liqva — Product Requirements v2
 
+Backup clarification28.11.2026: [Approved PO-P09](../02-Decisions/2026-11-28_Backup_Policy.md) розділяє application/research recovery та optional normalized-market copy. Saved outputs/Journal/own code/metadata відновлюються незалежно від external market files; exact повторення run після restore потребує тих самих inputs та code/environment/execution artifacts. Основний backup не гарантує доступність excluded market bytes. Нижче target reproducibility AC стосуються відновлення з усіма required inputs.
+
 27.11.2026 · Approved product direction із прямого pivot prompt та R2 P-01…P-15; delivery details Accepted під делегованою автономією. Технічні prerequisites не є вже реалізованими функціями.
 
 #### Проблема та користувач

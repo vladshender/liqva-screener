@@ -1,0 +1,15 @@
+{
+  "command": [
+    "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+    "-B",
+    "-m",
+    "pytest",
+    "-q",
+    "tests/integration/test_scoped_backup.py",
+    "--tb=short"
+  ],
+  "exit_code": 0,
+  "seconds": 25.90713950000645,
+  "stdout": "................................s..................                      [100%]\n50 passed, 1 skipped in 25.19s\n",
+  "stderr": ""
+}

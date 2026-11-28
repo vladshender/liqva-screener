@@ -1,0 +1,19 @@
+{
+  "command": ".venv/Scripts/python -B tmp/piv-03-pr06-20261128/schema_red_green.py",
+  "fixture": "isolated SQLite jobs.series_id BLOB instead of TEXT, same column names and copied rows",
+  "prior_source_sha256": "387664818439ce7f52dd934c66e0c34cec34ce7b4f09dec1d57525b26c30acbe",
+  "current_source_sha256": "62b080cd9b4864500d8c47e25a365030f17702dca62a4bd0672bf8a452be3100",
+  "red": {
+    "prior_guard_accepted_invalid_schema": true
+  },
+  "green": {
+    "current_guard_rejected": "unsupported_backup_database_schema"
+  },
+  "original_targeted_pytest": {
+    "command": ".venv/Scripts/python -B -m pytest -q tests/integration/test_scoped_backup.py -k schema_type --tb=short",
+    "red_exit_code": 1,
+    "red_result": "Failed: DID NOT RAISE ValueError",
+    "green_related_cases": "3 PASS / 49 deselected"
+  },
+  "no_user_data": true
+}

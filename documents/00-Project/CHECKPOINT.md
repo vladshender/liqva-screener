@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PR06 candidate — STOP для independent review · 28.11.2026
+
+PR05 independent PASS на `f759faa`, PR8 merged `31ed29f56e8636e1560760598c27a092b868dc27`. Direct launch за [PO-P09](../02-Decisions/2026-11-28_Backup_Policy.md) виконано у `feat/piv-03-pr06-scoped-backup`; inherited12tracked+1policy збережено й включено окремим docs commit `c576d49`. [Один PR06 receipt](../07-Implementation/piv-03-pr06/README.md) містить inventory/CLI/rollback/limits/actual evidence. A backup/restore implemented metadata/manifests/settings без market bytes; B separate manual initial/incremental selected crypto-v2 filesystem snapshots із shared-reference reuse. New-root old/new pins/facts перевірено після source unavailable; backup validity/data integrity/full-run reproducibility розділені. Retention/source GC лише preview, no deletion; UI/server→PC transport deferred.
+
+Local Windows full PASS:368pytest/5physical-symlinkSKIP,41Vitest,8Playwright,build/static/pip та owned-child cleanup. Focused50PASS/1SKIP; initial Windows flush defect і restricted hard-link failure збережені у receipt. Exact final SHA/required Windows full+Linux portable CI — у PR delivery; self-tests не independent PASS. **PIV-03 In Progress; STOP для independent PR06 review після PR/required CI.** Без merge/deploy/actual PO backup/market downloads/task registration/next features. Full-run/engine, production-volume/rights/resources/power-loss/correction/compaction gates відкриті. Нижче — historical delivery records у власному scope.
+
+
 #### PIV-03 PR05 — manifests/pins · 28.11.2026
 
 Startup: actual CWD `D:/projects/liqva screener/app`, clean `feat/piv-02-pr04-historical-sync`, HEAD `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`. Elevated fetch підтвердив origin/main `63f1088edbed079bb8262f76d4c5b801d401f8ea`; GitHub PR7 merged. Нову `feat/piv-03-pr05-manifests-pins` створено саме від цього main. Independent companion F01 re-review прочитано: PASS на d5895df, PR04-F01 CLOSED. PIV-02 implementation slices accepted; real-source/resources/rights/scheduler/physical-console gates відкриті. Старі receipts не перегенеровано; reset/stash/history rewrite не виконувалися, чужого diff на старті немає.

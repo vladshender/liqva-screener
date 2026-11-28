@@ -1,0 +1,107 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "52 files already formatted\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 23 source files\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "........................................................................ [ 19%]\n......................................ss................................ [ 38%]\n........................................................................ [ 57%]\n......................ss....................................s........... [ 77%]\n........................................................................ [ 96%]\n.............                                                            [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n368 passed, 5 skipped, 1 warning in 98.37s (0:01:38)\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\nvite v8.3.8 building client environment for production...\ntransforming...\nвњ“ 30 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB в”‚ gzip:   0.26 kB\ndist/assets/index-Db7lkFGJ.css   11.32 kB в”‚ gzip:   3.22 kB\ndist/assets/index-DUNNi_nO.js   446.66 kB в”‚ gzip: 142.03 kB\n\nвњ“ built in 139ms\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n RUN  v5.1.2 D:/projects/liqva screener/app/frontend\n\n\n Test Files  4 passed (4)\n      Tests  41 passed (41)\n   Start at  15:22:58\n   Duration  203ms (tests 37%, import 34%, transform 18%, worker 11%)\n\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 8 tests using 2 workers\n\n  ok 1 e2e\\foundation.spec.ts:3:1 вЂє local build reaches backend health (227ms)\n  ok 2 e2e\\lab.spec.ts:69:1 вЂє actual import в†’ exact API в†’ independent screen and tri-state pair (1.5s)\n  ok 3 e2e\\lab.spec.ts:97:1 вЂє 2 Г— 1440 slots, resize/DPR/pan/zoom and physical CVD gaps (12.0s)\n  ok 4 e2e\\lab.spec.ts:171:1 вЂє UI-1 approved viewports, exact copy, keyboard, range identity and state presentation (18.1s)\n  ok 5 e2e\\lab.spec.ts:270:1 вЂє UI-1 import lifecycle keeps cancel and retry tied to worker state and cause (2.4s)\n  ok 6 e2e\\lab.spec.ts:322:1 вЂє UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response (1.1s)\n  ok 7 e2e\\lab.spec.ts:378:1 вЂє v2 catalog availability and incompatible feed selection keep standalone panels (1.1s)\n  ok 8 e2e\\lab.spec.ts:402:1 вЂє unknown, busy, failed panel, stale response and reload recovery (4.9s)\n\n  8 passed (42.3s)\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "(node:28568) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:39592) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    }
+  ],
+  "pass": true
+}

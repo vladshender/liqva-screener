@@ -1,0 +1,233 @@
+{
+  "command": ".venv/Scripts/python -B tmp/piv-03-pr06-20261128/record_proof.py",
+  "isolated_root": "tmp\\piv-03-pr06-20261128\\proof-fixtures-final-schema",
+  "source_unavailable_during_proof": true,
+  "series": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+  "literal_oracles": {
+    "old": {
+      "pin": {
+        "version": "dataset-pin-v1",
+        "pin_id": "8c855ce3-237f-4194-990f-a9abd43da2f5",
+        "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+        "revision_id": "8c07785e-560a-4149-aaac-e6747bbb5a79",
+        "manifest_sha256": "6ff02fb39b706c581e8d22fd5fd0b29bb0c4c7020eb9c98bd7427a24950118c1",
+        "created_at_us": "1795872087390336"
+      },
+      "expected": [
+        [
+          "90071992547409931234567890123456789012",
+          "1735689600007000",
+          "123.00000001",
+          "0.12345678",
+          false,
+          "99071992547409931234567890123456789010",
+          "99071992547409931234567890123456789012"
+        ]
+      ],
+      "market_restore_actual": {
+        "status": "integrity_verified_local",
+        "pin_id": "8c855ce3-237f-4194-990f-a9abd43da2f5",
+        "revision_id": "8c07785e-560a-4149-aaac-e6747bbb5a79",
+        "coverage": "unknown",
+        "columns": [
+          "source_event_id",
+          "trade_time_us",
+          "price",
+          "qty_base",
+          "buyer_is_maker",
+          "first_trade_id",
+          "last_trade_id"
+        ],
+        "facts": [
+          [
+            "90071992547409931234567890123456789012",
+            "1735689600007000",
+            "123.00000001",
+            "0.12345678",
+            false,
+            "99071992547409931234567890123456789010",
+            "99071992547409931234567890123456789012"
+          ]
+        ]
+      },
+      "application_restore_query": {
+        "status": "unavailable",
+        "reason": "pinned_artifact_missing"
+      }
+    },
+    "new": {
+      "pin": {
+        "version": "dataset-pin-v1",
+        "pin_id": "2d4b8635-798a-40f0-9a06-18cfc11642b0",
+        "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+        "revision_id": "54d1fd67-47b6-4f46-92b2-1fb62499572c",
+        "manifest_sha256": "8dc2a6140fa305abe43f63fe903c02b8cd879eaa06ebafdc15691cc6f89e71d6",
+        "created_at_us": "1795872087860088"
+      },
+      "expected": [
+        [
+          "90071992547409931234567890123456789012",
+          "1735689600007000",
+          "123.00000001",
+          "0.12345678",
+          false,
+          "99071992547409931234567890123456789010",
+          "99071992547409931234567890123456789012"
+        ],
+        [
+          "2",
+          "1735776000007000",
+          "124.25000000",
+          "0.20000000",
+          false,
+          "99071992547409931234567890123456789010",
+          "99071992547409931234567890123456789012"
+        ]
+      ],
+      "market_restore_actual": {
+        "status": "integrity_verified_local",
+        "pin_id": "2d4b8635-798a-40f0-9a06-18cfc11642b0",
+        "revision_id": "54d1fd67-47b6-4f46-92b2-1fb62499572c",
+        "coverage": "unknown",
+        "columns": [
+          "source_event_id",
+          "trade_time_us",
+          "price",
+          "qty_base",
+          "buyer_is_maker",
+          "first_trade_id",
+          "last_trade_id"
+        ],
+        "facts": [
+          [
+            "90071992547409931234567890123456789012",
+            "1735689600007000",
+            "123.00000001",
+            "0.12345678",
+            false,
+            "99071992547409931234567890123456789010",
+            "99071992547409931234567890123456789012"
+          ],
+          [
+            "2",
+            "1735776000007000",
+            "124.25000000",
+            "0.20000000",
+            false,
+            "99071992547409931234567890123456789010",
+            "99071992547409931234567890123456789012"
+          ]
+        ]
+      },
+      "application_restore_query": {
+        "status": "unavailable",
+        "reason": "pinned_artifact_missing"
+      }
+    }
+  },
+  "first_statistics": {
+    "scanned_files": 5,
+    "artifact_hash_read_bytes": 78111,
+    "artifact_copy_read_bytes": 4349,
+    "sqlite_staged_bytes": 73728,
+    "verified_reuse_bytes": 0,
+    "copied_bytes": 78111,
+    "reused_files": 0
+  },
+  "second_statistics": {
+    "scanned_files": 7,
+    "artifact_hash_read_bytes": 91412,
+    "artifact_copy_read_bytes": 5109,
+    "sqlite_staged_bytes": 81920,
+    "verified_reuse_bytes": 37151,
+    "copied_bytes": 54261,
+    "reused_files": 4
+  },
+  "first_market_files": {
+    "market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet": {
+      "sha256": "4e664f87a000d8f68a5605bc6b021aa166dcbadfd5bcd4ff6e60cf99b0078e8c",
+      "size": 2160,
+      "storage": "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet"
+    }
+  },
+  "second_market_files": {
+    "market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/2025-01-02.parquet": {
+      "sha256": "29e4a9dcb8f399f800b07484622e34fccedf7e97c305b6a57df439e55244b477",
+      "size": 2154,
+      "storage": "snapshots/a5e9f757-0f97-40ce-b95a-d68a59a203eb/files/market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/2025-01-02.parquet"
+    },
+    "market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet": {
+      "sha256": "4e664f87a000d8f68a5605bc6b021aa166dcbadfd5bcd4ff6e60cf99b0078e8c",
+      "size": 2160,
+      "storage": "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet"
+    }
+  },
+  "actual_unique_parquet_files_in_repository": 2,
+  "application_external_market_refs": {
+    "market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet": "4e664f87a000d8f68a5605bc6b021aa166dcbadfd5bcd4ff6e60cf99b0078e8c",
+    "market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/2025-01-02.parquet": "29e4a9dcb8f399f800b07484622e34fccedf7e97c305b6a57df439e55244b477"
+  },
+  "application_required_paths": [
+    "market/crypto-v2.json",
+    "market/crypto-v2.sqlite3",
+    "market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/manifest.json",
+    "market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/manifest.json",
+    "owner/control.sqlite3"
+  ],
+  "application_verify": {
+    "status": "backup_verified",
+    "snapshot_id": "d3544048-3b13-41e6-8b68-27ab5d9cc534",
+    "scope": "application",
+    "market": "excluded",
+    "full_strategy_rerun": "not_qualified"
+  },
+  "market_verify": {
+    "status": "backup_verified",
+    "snapshot_id": "a5e9f757-0f97-40ce-b95a-d68a59a203eb",
+    "scope": "market",
+    "market": "selected_verified",
+    "full_strategy_rerun": "not_qualified"
+  },
+  "retention_preview": {
+    "mode": "preview_only",
+    "snapshot_validation": "manifest_only_not_scrubbed",
+    "keep": 2,
+    "newest_retained": [
+      "a5e9f757-0f97-40ce-b95a-d68a59a203eb",
+      "69833a17-0579-4f5e-a632-827257695833"
+    ],
+    "older_snapshot_candidates": [],
+    "protected_shared_files": [
+      "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/crypto-v2.json",
+      "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/crypto-v2.sqlite3",
+      "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/2025-01-01.parquet",
+      "snapshots/69833a17-0579-4f5e-a632-827257695833/files/market/revision-8c07785e-560a-4149-aaac-e6747bbb5a79/manifest.json",
+      "snapshots/69833a17-0579-4f5e-a632-827257695833/files/owner/control.sqlite3",
+      "snapshots/a5e9f757-0f97-40ce-b95a-d68a59a203eb/files/market/crypto-v2.sqlite3",
+      "snapshots/a5e9f757-0f97-40ce-b95a-d68a59a203eb/files/market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/2025-01-02.parquet",
+      "snapshots/a5e9f757-0f97-40ce-b95a-d68a59a203eb/files/market/revision-54d1fd67-47b6-4f46-92b2-1fb62499572c/manifest.json"
+    ],
+    "unique_repository_bytes": 137723,
+    "deletion": "not_qualified_unknown_and_in_use_protected"
+  },
+  "source_storage_preview": {
+    "mode": "preview_only",
+    "unique_bytes": 58644,
+    "referenced_bytes": 58644,
+    "active_revisions": [
+      "54d1fd67-47b6-4f46-92b2-1fb62499572c"
+    ],
+    "pinned_revisions": [
+      "54d1fd67-47b6-4f46-92b2-1fb62499572c",
+      "8c07785e-560a-4149-aaac-e6747bbb5a79"
+    ],
+    "unclassified_protected": [],
+    "deletion_candidates": [],
+    "deletion": "not_qualified"
+  },
+  "claims": {
+    "full_strategy_rerun": "not_qualified",
+    "off_device": "not_tested",
+    "power_loss": "not_tested"
+  }
+}
