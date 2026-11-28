@@ -1,5 +1,9 @@
 #### PIV-03 PR05 — Immutable Manifests & Dataset Pins
 
+##### CI portability follow-up · 28.11.2026
+
+Initial CI run46127450823 на source HEAD `6ea05a7befa9b0975e6ecbf5a149a40fbb2d1cc6`: обидва platforms319pytestPASS/1FAIL; усі інші checks, включно Windows8Playwright, PASS. Failure лише у test expectation: external symlink справедливо відхилено existing containment guard із `source_outside_root`, test очікував `source_link`. Product code/guards незмінні. Test тепер окремо перевіряє internal→`source_link` і external→`source_outside_root`, explicit unavailable без facts. Focused final48cases:46PASS/2physical-symlinkSKIP,12.25s; Ruff/format PASS. [Follow-up source/commands/evidence](ci-portability.json). Final exact-head required Windows/Linux CI фіксується у PR8 delivery; original full317PASS/3SKIP та source-identification JSON нижче належать code/test snapshot6ea05a7 і не перегенеровані. Final product blob той самий; test blob зафіксовано у follow-up evidence. Full local runner після test-only expectation correction не повторюється; real physical cases перевіряє required CI.
+
 ##### Scope та стан
 
 28.11.2026 · Direct PO launch. Branch `feat/piv-03-pr05-manifests-pins`, base actual origin/main `63f1088edbed079bb8262f76d4c5b801d401f8ea` (PR7 merged). Independent PR04 PASS на `d5895df`, PR04-F01 CLOSED; PIV-02 implementation slices accepted. Real-source/rights/resources/scheduler/physical-console gates лишаються відкритими. **PIV-03 In Progress; PR05 candidate, STOP для independent review.**

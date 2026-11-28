@@ -341,11 +341,12 @@ def test_unknown_schema_versions_immutability_and_bounds(tmp_path: Path) -> None
     assert facts(root, pin)["status"] == "unavailable"
 
 
-def test_symlink_artifact_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outside", [False, True])
+def test_symlink_artifact_refused(tmp_path: Path, outside: bool) -> None:
     root, _, _, pin = seeded(tmp_path)
     _, manifest = resolve(root, pin["pin_id"])
     path = root / manifest["partitions"]["2025-01-01"]["path"]
-    target = tmp_path / "external.parquet"
+    target = (tmp_path if outside else root) / "link-target.parquet"
     target.write_bytes(path.read_bytes())
     link = tmp_path / "test-link"
     try:
@@ -354,7 +355,11 @@ def test_symlink_artifact_refused(tmp_path: Path) -> None:
         pytest.skip("Physical symlinks unavailable for this Windows user")
     path.unlink()
     path.symlink_to(target)
-    assert facts(root, pin)["reason"] == "source_link"
+    result = facts(root, pin)
+    assert result == {
+        "status": "unavailable",
+        "reason": "source_outside_root" if outside else "source_link",
+    }
 
 
 def test_cli_does_not_initialize_unmarked_root(tmp_path: Path) -> None:

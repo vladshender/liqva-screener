@@ -1,0 +1,73 @@
+{
+  "original_head": "6ea05a7befa9b0975e6ecbf5a149a40fbb2d1cc6",
+  "initial_run": 46127450823,
+  "initial_artifacts": {
+    "linux": 15256143137,
+    "windows": 15256521390
+  },
+  "reason": "Existing guard correctly rejects external symlink with source_outside_root. Test expected source_link. Product code unchanged; test now checks both internal and external links and exact unavailable reason.",
+  "failures": {
+    "linux": {
+      "checks_sha256": "3247ba9bbc2f5f9b114b54fc69ef92c9f17e73f1ca8693eb6e7db2ef014be3d4",
+      "failed_commands": [
+        {
+          "command": [
+            "/home/runner/work/liqva-screener/liqva-screener/.venv/bin/python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "exit_code": 1,
+          "stdout": "........................................................................ [ 22%]\n......................................F................................. [ 45%]\n........................................................................ [ 67%]\n........................................................................ [ 90%]\n................................                                         [100%]\n=================================== FAILURES ===================================\n________________________ test_symlink_artifact_refused _________________________\n\ntmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_symlink_artifact_refused0')\n\n    def test_symlink_artifact_refused(tmp_path: Path) -> None:\n        root, _, _, pin = seeded(tmp_path)\n        _, manifest = resolve(root, pin[\"pin_id\"])\n        path = root / manifest[\"partitions\"][\"2025-01-01\"][\"path\"]\n        target = tmp_path / \"external.parquet\"\n        target.write_bytes(path.read_bytes())\n        link = tmp_path / \"test-link\"\n        try:\n            link.symlink_to(target)\n        except OSError:\n            pytest.skip(\"Physical symlinks unavailable for this Windows user\")\n        path.unlink()\n        path.symlink_to(target)\n>       assert facts(root, pin)[\"reason\"] == \"source_link\"\nE       AssertionError: assert 'source_outside_root' == 'source_link'\nE         \nE         - source_link\nE         + source_outside_root\n\ntests/integration/test_dataset_pins.py:357: AssertionError\n=============================== warnings summary ===============================\n.venv/lib/python3.13/site-packages/fastapi/testclient.py:1\n  /home/runner/work/liqva-screener/liqva-screener/.venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/integration/test_dataset_pins.py::test_symlink_artifact_refused - AssertionError: assert 'source_outside_root' == 'source_link'\n  \n  - source_link\n  + source_outside_root\n1 failed, 319 passed, 1 warning in 52.25s\n",
+          "stderr": ""
+        }
+      ],
+      "other_commands_all_exit_zero": true
+    },
+    "windows": {
+      "checks_sha256": "db4f34dd30dfd6f7a1f7703b880cc8e1fec876b24fabb88696342ece084771b2",
+      "failed_commands": [
+        {
+          "command": [
+            "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "exit_code": 1,
+          "stdout": "........................................................................ [ 22%]\n......................................F................................. [ 45%]\n........................................................................ [ 67%]\n........................................................................ [ 90%]\n................................                                         [100%]\n================================== FAILURES ===================================\n________________________ test_symlink_artifact_refused ________________________\n\ntmp_path = WindowsPath('C:/Users/runneradmin/AppData/Local/Temp/pytest-of-runneradmin/pytest-0/test_symlink_artifact_refused0')\n\n    def test_symlink_artifact_refused(tmp_path: Path) -> None:\n        root, _, _, pin = seeded(tmp_path)\n        _, manifest = resolve(root, pin[\"pin_id\"])\n        path = root / manifest[\"partitions\"][\"2025-01-01\"][\"path\"]\n        target = tmp_path / \"external.parquet\"\n        target.write_bytes(path.read_bytes())\n        link = tmp_path / \"test-link\"\n        try:\n            link.symlink_to(target)\n        except OSError:\n            pytest.skip(\"Physical symlinks unavailable for this Windows user\")\n        path.unlink()\n        path.symlink_to(target)\n>       assert facts(root, pin)[\"reason\"] == \"source_link\"\nE       AssertionError: assert 'source_outside_root' == 'source_link'\nE         \nE         - source_link\nE         + source_outside_root\n\ntests\\integration\\test_dataset_pins.py:357: AssertionError\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/integration/test_dataset_pins.py::test_symlink_artifact_refused - AssertionError: assert 'source_outside_root' == 'source_link'\n  \n  - source_link\n  + source_outside_root\n1 failed, 319 passed, 1 warning in 166.90s (0:02:46)\n",
+          "stderr": ""
+        }
+      ],
+      "other_commands_all_exit_zero": true
+    }
+  },
+  "final_sources": {
+    "backend/liqva/dataset_pins.py": {
+      "sha256": "2c589492899e57e5e4a99a01fe1b88fcee2e3eaf96c63d54c202b8ddd8b4ed57",
+      "git_blob": "5814070ac4b13d6397795ceb367e983efd396ed0"
+    },
+    "scripts/dataset_pins.py": {
+      "sha256": "d51548d424b9aacd3d98ca90f44c757f5756423948e09a1d19c97ae6d151cc7a",
+      "git_blob": "51d8f6965c2295da7924de6174cd51ab03e21270"
+    },
+    "tests/integration/test_dataset_pins.py": {
+      "sha256": "16ccb87b4d0e867988aa7ad5bd8103800f00542cd6cd2756b2d45a89cb44474b",
+      "git_blob": "a7211bc188586b1041cdd03a524dd18c0113a636"
+    }
+  },
+  "local_command": ".venv/Scripts/python -B -m pytest -q tests/integration/test_dataset_pins.py --tb=short --basetemp=tmp/pr05-pytest-portability",
+  "local_result": {
+    "exit_code": 0,
+    "passed": 46,
+    "skipped": 2,
+    "seconds": "12.25",
+    "skip_reason": "Physical symlink privilege unavailable; actual physical cases remain required CI."
+  },
+  "static_checks": "ruff check and ruff format --check exit0",
+  "original_receipts_preserved": [
+    "checks.json",
+    "source-identification.json"
+  ],
+  "next_gate": "Exact final head Windows full/Linux portable CI, then STOP independent PR05 review."
+}

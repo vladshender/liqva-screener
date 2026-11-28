@@ -8,6 +8,8 @@ PO authorizes bounded PR05 implementation/tests/commits/push/PR/required CI. Min
 
 Actual final Windows full:317pytestPASS/3physical-symlinkSKIP,41Vitest,8Playwright,static/build/pip та actual child cleanup PASS; [raw receipt/source identity](../07-Implementation/piv-03-pr05/README.md).377baseline files і78historical JSON receipts поза scoped docs збережені. Final SHA/PR/required Windows full+Linux portable CI — у PR delivery після commit; independent PR05 PASS не заявлено.
 
+PR05 CI follow-up: initial run46127450823 на6ea05a7 виявив test-only reason mismatch external symlink (`source_outside_root` замість очікуваного `source_link`); product guard працював fail-closed. Assertion виправлено, додано internal/external cases; focused46PASS/2physical-symlinkSKIP, staticPASS. Original full JSON/source receipts збережено на6ea05a7; final test fingerprint/evidence — [CI portability](../07-Implementation/piv-03-pr05/ci-portability.json), actual final head/CI — PR8 delivery. Product code unchanged; independent review PR05 pending.
+
 #### PR04-F01 — scoped fairness remediation · 28.11.2026
 
 Actual CWD `D:/projects/liqva screener/app`, clean start на `feat/piv-02-pr04-historical-sync`, baseline/PR7 HEAD `b6a623a912aa77efbcec0a4aea900205278a1423`; open/unmerged підтверджено через GitHub. Прочитано independent FINAL_REVIEW, REMEDIATION_PROMPT, independent_queue_probe.py та queue-probe-expanded.json у companion `research/operations/piv-02-pr04-review-20261128/`. Чужих змін немає; originals/review evidence не змінюються.
