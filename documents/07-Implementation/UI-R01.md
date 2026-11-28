@@ -2,6 +2,8 @@
 
 28.11.2026 · **Implementation candidate; independent UI/code review pending.** Direct PO launch авторизував implementation/tests/branch/commits/push/PR/required CI. **STOP для independent review; без merge/deployment/UI-R02.**
 
+[PR #10 — actual delivery HEAD та required CI](https://github.com/vladshender/liqva-screener/pull/10). Code `40cd1b1`, docs/evidence commit `8a6dee18be64b0b2b3ef6ee366a72021f7f7c705`; наступний docs-only checkpoint додає цей PR link без executable changes. PR description містить final delivered SHA/CI result; на момент checkpoint CI pending. Відновлення: actual HEAD/checks PR #10 → required CI завершення → independent review STOP; full local runner не повторювати.
+
 ##### Scope / source / baseline
 
 CWD/Git root `D:/projects/liqva screener/app`; clean start `feat/piv-03-pr06-scoped-backup` на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9`. GitHub PR #9 confirmed merged, `git fetch origin` повернув actual main **`a20287dc3e9b027264f723b1d87bded59d778a9f`**, tree без additional delta проти reviewed PR06. Branch **`feat/ui-r01-paper-foundation`** створено від цього main. Initial restricted Git writes вимагали дозволеного elevated execution; reset/stash/force/history rewrite не виконувалися, concurrent diff на старті відсутній. Originals/rollback доступні у immutable base commit.
