@@ -1,0 +1,61 @@
+{
+  "code_sha": "40cd1b1af58446a764747aa0418218cee4cd93fe",
+  "reference": "Paper Research v1.1 accepted local PNG/manifest; Penpot MCP not called",
+  "reviewed_final_examples": [
+    "paper-inspector-1440-dpr1.png",
+    "paper-data-1024-dpr1.png",
+    "paper-session-locked.png"
+  ],
+  "sample_text_focus_contrast": {
+    "ink/paper": {
+      "colors": [
+        "#1D241F",
+        "#FFFFFF"
+      ],
+      "ratio": 15.856
+    },
+    "muted/paper": {
+      "colors": [
+        "#626D65",
+        "#FFFFFF"
+      ],
+      "ratio": 5.392
+    },
+    "muted/bg": {
+      "colors": [
+        "#626D65",
+        "#FAFBF8"
+      ],
+      "ratio": 5.191
+    },
+    "blue/paper": {
+      "colors": [
+        "#436D92",
+        "#FFFFFF"
+      ],
+      "ratio": 5.467
+    },
+    "amber/amberBg": {
+      "colors": [
+        "#795B23",
+        "#F8F2E5"
+      ],
+      "ratio": 5.646
+    },
+    "green/paper": {
+      "colors": [
+        "#2C6A49",
+        "#FFFFFF"
+      ],
+      "ratio": 6.432
+    },
+    "red/paper": {
+      "colors": [
+        "#A34745",
+        "#FFFFFF"
+      ],
+      "ratio": 5.925
+    }
+  },
+  "limits": "Sampled text/focus contrast only; no blanket WCAG, screen-reader, cross-browser or performance qualification. System fonts; no font-identical claim."
+}

@@ -1,0 +1,86 @@
+{
+  "code_sha": "40cd1b1af58446a764747aa0418218cee4cd93fe",
+  "base_sha": "a20287dc3e9b027264f723b1d87bded59d778a9f",
+  "branch": "feat/ui-r01-paper-foundation",
+  "code_files": {
+    "frontend/e2e/foundation.spec.ts": {
+      "sha256_lf": "e54eaedb0279ef1009f89453dc623f121a07beeca3de4d3bf9c2d36230013f49",
+      "git_blob": "4686586a7964d7c54bc8cab76d3a17a91e2b8f99"
+    },
+    "frontend/e2e/lab.spec.ts": {
+      "sha256_lf": "b29d624423822c63b62b253253b5110b8f69b314f5765ca80b70bc6b5f5bd9a4",
+      "git_blob": "312f77835cbefd13aebdde49e1c5cd3d9c8c476c"
+    },
+    "frontend/src/app/App.tsx": {
+      "sha256_lf": "047968e4d56eae47ad6731ac528fa38ac0d05d4283f7cd9f1a6f65809d32abf6",
+      "git_blob": "f678496fccbeca1861f298aaceb7cab125b6ccf9"
+    },
+    "frontend/src/app/navigation.test.ts": {
+      "sha256_lf": "4b0c7d54a15a7644df191f94e2eca5280327170a6b441d4dd6e3342bf44b7384",
+      "git_blob": "eded91481b97e5dd6169135c81879a9304bea68f"
+    },
+    "frontend/src/app/navigation.ts": {
+      "sha256_lf": "a7fc43f0d592477b65e8e33b18d5bfa230bfd70adfd089103c902ccb4c2b3677",
+      "git_blob": "6b41ad72a9778b46c735c193c68bf6a2faa436b1"
+    },
+    "frontend/src/app/session.ts": {
+      "sha256_lf": "ba781ac1d53c3c39d10f35b8791e77c5b89ae146af810a277a38ca7cbe3eabfd",
+      "git_blob": "f63d5303f40887fb74c69b74acb63716baf46054"
+    },
+    "frontend/src/features/import/Data.tsx": {
+      "sha256_lf": "9074f015f73af53f9f69a6165ee15aab42bfb4472b63991a1aed49681413f153",
+      "git_blob": "9bfa124fe947102b8594077b291e4a2c24db78dc"
+    },
+    "frontend/src/features/markets/Lab.tsx": {
+      "sha256_lf": "c9b8fb19d3faa15160911e0b17412343ea2ce599832ebc1485e01d432be8f02a",
+      "git_blob": "3ce57248703444b5ab677b0c776b71974e72dcce"
+    },
+    "frontend/src/main.tsx": {
+      "sha256_lf": "730642f7e0120c7076a78f5e60ca813af342ae877775fe04204a2faaeb344f02",
+      "git_blob": "8dbc9f3180cf3adc9924e1091c39ee5a009067ab"
+    },
+    "frontend/src/style.css": {
+      "sha256_lf": "90dcf6556bd99a23bf233b92130aa9ec9b164a712aa44375de37d6f15735a67d",
+      "git_blob": "b8ab61506060a41dc0450ed9b27cbf705a49a78c"
+    }
+  },
+  "fixture_and_protected_hashes": {
+    "scripts/provision_fixture.py": "f8a0003d187a78def9817f69faf22ff81f3f30a69a690f9c25b344b74ae49138",
+    "requirements.lock": "7d1af3744e5377c0c3a6470d65aea4300d60148426666dd658a6e4325018afb2",
+    "frontend/package-lock.json": "2c696cd89f6fc1475c3817b7024ffe10d0eda15841f5ddea69946fe0f0a55e1a",
+    "frontend/src/features/markets/Chart.tsx": "90f1381f8bc5c7bf101ba0132c5d8b93e16debc4f3749751d1579869dbb5af30",
+    "frontend/src/features/markets/plot.ts": "b83be412bccd1dd96dae000a6f21584b372953cea0f367af9cca38bdd270807c",
+    "tests/golden/v1/expected_bars.json": "d31c621c2b18fbd8907ed70b8c476a4548d561c5a4ec2ba34c7ed92a5d567d17",
+    "tests/golden/v1/expected_clusters.json": "62aa291aab712fef1a098f92373fcd0b69b56c05af21326b4917846336943025",
+    "tests/golden/v1/expected_e1.json": "fc93ecb43864a3c77f586094231790b55356d7ee3c0847a2a060103a086bba33",
+    "tests/golden/v1/expected_quality.json": "a53e9e9d2ac3253c9284607c5f4cf2f9faba8c11825e75fdcb0f02cc406819da",
+    "tests/golden/v1/instrument_metadata.json": "b42e0a13f5ca3bda8d4f92ff376afd9baf73e01179e1d8e06892e6d7135d6a4a",
+    "tests/golden/v1/manifest.json": "835b906e1f52361b4c4e7fd851b308145be334872724fc5421059365055ef45d",
+    "tests/golden/v1/source_perp_agg.csv": "0b0b88e9a7b99f3dda058d868866d8c9652b0b407a9c15a902117e7ba7c2101d",
+    "tests/golden/v1/source_perp_raw.csv": "db76d01705a4d518495e077210e53773ff51417cc2402ea2c1da6082cd43cc78",
+    "tests/golden/v1/source_spot_raw.csv": "169337e83787f2aa49494089a992dcabb24785c653e78dc65ca24b6f63d06de1"
+  },
+  "source_hashes": {
+    "UI-R01_LAUNCH_PROMPT.md": "af047546bc25d8b6c10b872bf802875380c1abdffac7d32895f4e7e0303f6898",
+    "UI_IMPLEMENTATION_PLAN.md": "955c6291574ee722e155cca9aadec21a432e4050e3aa5397c619a697e689435c",
+    "design-package/DESIGN_HANDOFF.md": "f2ac1ffee8ba0c82975e0bc83a7820d66733063e33ba53c44a0bfb8802c0d65c",
+    "design-package/design-manifest.json": "09b520680b6741bf9ac945ae5cc2a245b23555f68439aa108f363cc6cd977572"
+  },
+  "unchanged_boundaries": [
+    "backend",
+    "tests",
+    "scripts",
+    ".github",
+    "requirements.lock",
+    "requirements.in",
+    "pyproject.toml",
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "AGENTS.md",
+    "frontend/src/api",
+    "frontend/src/features/markets/Chart.tsx",
+    "frontend/src/features/markets/plot.ts"
+  ],
+  "source_match": "All ten working frontend source/test files match committed code after LF normalization. Final docs/evidence commit must preserve this code tree.",
+  "fixture_scope": "Disposable synthetic backend imports and actual built loopback app; no PO Store/network market data."
+}

@@ -1,10 +1,12 @@
 #### UX / інформаційна архітектура та Trading Journal v2
 
-27.11.2026. Reuse затвердженого Penpot D3.2 і UI-1: neutral dark surfaces, muted green/rose/lavender chart palette, restrained blue accent, spacing4/8/12/16/24/32/48, body14+ і numeric tabular font, controls32+, keyboard focus та exact details/table fallback. Penpot frames10–16 лишаються історичним market-inspector design baseline; нові екрани тут специфіковані, **не намальовані й не реалізовані**.
+28.11.2026. **Paper Research v1.1 — current, PO approved.** Світлий фон #FAFBF8, white panels, ink #1D241F, muted green/red/blue; body/table14px, controls40px, focus2px, radius0–4, desktop sidebar192px і1024top navigation/stack/scroll. [Canonical UI plan / provenance / frame refs](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [UI-R01 implementation/verification](../07-Implementation/UI-R01.md). Inter Tight/IBM Plex Mono у design; product UI-R01 використовує offline Segoe UI/Consolas/system fallback через відсутні licensed source assets, font-identical rendering не заявлено.
+
+D3.2/neutral dark, M1 frames10–16 і UI-1 screenshots — **historical baseline** у saved Penpot version Before Research Lab redesign · 2026-11-28. Historical receipts не перегенеровуються. Current canvas Paper Research — target; UI-R01 реалізує foundation, повна Data/Inspector hierarchy належить UI-R02; решта views ще не implemented.
 
 #### Навігація без зайвих екранів
 
-Target primary: **Data Hub · Research · Strategies · Backtests · Journal**. Analytics — контекстний result view / Compare всередині Research/Backtests, не дубльована сторінка з іншими числами. Settings — utility entry. На кожному milestone показувати лише реалізовані маршрути; без disabled майбутнього меню. До появи Research лишити працездатні Data/Lab, перейменування поступове. Lab стає optional Market Inspector, а не головний trading terminal.
+Target primary: **Data Hub · Research · Strategies · Backtests · Journal**. Analytics — контекстний result view / Compare всередині Research/Backtests, не дубльована сторінка з іншими числами. Settings — utility entry. На кожному milestone показувати лише реалізовані маршрути; без disabled майбутнього меню. До появи Research лишити працездатні Дані/Market Inspector; `?view=lab` — legacy alias. Lab стає optional Market Inspector, а не головний trading terminal.
 
 | Екран | Основні controls / дані | Progressive disclosure |
 |---|---|---|
@@ -38,4 +40,4 @@ Create→validate→save→attach raster screenshots→review→new edit version
 
 #### UI acceptance
 
-Design implementation після contract milestones, малими feature slices з реальним API. 1440/1280/1024 DPR1/2, keyboard editing/cursor isolation, no horizontal page overflow, exact copy/export, stale response guards, warning visibility, persistent job reload. Screen-reader/other browser та PO utility залишаються окремими acceptance; старий screenshot не підтверджує нові екрани. Optional Penpot refinement перед конкретним UI slice, без повторного redesign якісної основи.
+Design implementation після contract milestones, малими feature slices з реальним API. 1440/1280/1024 DPR1/2, keyboard editing/cursor isolation, no horizontal page overflow, exact copy/export, stale response guards, warning visibility, persistent job reload. Screen-reader/other browser та PO utility залишаються окремими acceptance; старий screenshot не підтверджує нові екрани. Paper Research PO approval чинне; read-only frame properties за потреби, без нового design audit.

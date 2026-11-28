@@ -1,0 +1,59 @@
+#### Paper Research — UI implementation plan
+
+28.11.2026 · Прийнятий PO напрям **Paper Research v1.1**. Canonical implementation queue; functional contracts лишаються у [UX](../03-PRD/UX_UI_DESIGN.md), [roadmap](DEVELOPMENT_BACKLOG.md), [API](../04-Architecture/API_SPECIFICATION.md) та [operations](../04-Architecture/DEPLOYMENT_AND_OPERATIONS.md). UI-Rxx — work IDs, а не GitHub PR numbers або старий UI-1.
+
+##### Provenance та прийнятий дизайн
+
+Source package: `research/Liqva_Research_UI_Review_2026-11-28.zip`, SHA256 `c76791d7c216dbc04c4df9de48c64ac525dc25e7bffc8b361166800ec85bb0c6`. Незмінені `UI_IMPLEMENTATION_PLAN.md`, `design-package/DESIGN_HANDOFF.md`, `design-manifest.json` і 26 PNG зберігаються поза app у `research/operations/ui-implementation-plan-20261128/`. Вони не build/runtime dependencies; необхідні reviewer-у вимоги наведені тут.
+
+Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`; прийнята version **Liqva Research Paper v1.1 · Reviewed layout · 2026-11-28**, savedAt `2026-11-28T12:04:55.185Z`. Pages Research / System & States / Responsive: 21 main frames + 5 sheets/variants, 149 prototype transitions; це target design, не 149 implemented actions. Initial Proposed у source handoff superseded прямим PO approval/launch. Старий M1 збережений у version **Before Research Lab redesign · 2026-11-28**; historical receipts не перемальовуються.
+
+| Reference | Frame ID | Використання |
+|---|---|---|
+| Foundations | `7339e546-090b-808c-8009-03965c866e98` | UI-R01 tokens/type/controls |
+| Data | `7339e546-090b-808c-8009-03950594fdaa` | UI-R01 shell; UI-R02 hierarchy |
+| Inspector | `7339e546-090b-808c-8009-0395cd7d629a` | UI-R01 light chart; UI-R02 hierarchy |
+| 1280 / 1024 | `7339e546-090b-808c-8009-0396f187473b` / `7339e546-090b-808c-8009-0396f4da4c36` | Adjacent / stacked-scroll patterns |
+
+Foundation: bg `#FAFBF8`, paper `#FFFFFF`, ink `#1D241F`, muted `#626D65`, line `#D9DFD8`, grid `#ECEFE9`, soft `#F0F3ED`, green `#2C6A49`, red `#A34745`, blue `#436D92`, amber `#795B23`; state backgrounds `#F8F2E5/#EDF4ED/#FAEEEB`, primary hover `#34473A`. Spacing 4/8/12/16/24/32/40/48; type 12/14/16/20/28/32. Body/table14, controls40, focus2, radius0–4, separators1px. Inter Tight / IBM Plex Mono require local licensed Ukrainian glyph assets and notices; absent assets → documented offline system fallback. No runtime CDN/theme switcher.
+
+##### Послідовність поставок
+
+PR #9 / PR06 independent PASS на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9`, merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`. UI-R01 launched окремо від refreshed main. Один writer; наступний slice лише після review/merge і відповідного launch.
+
+| Work | Поставка / frames | Залежність / gate |
+|---|---|---|
+| **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | PR06 accepted+merged; [receipt](../07-Implementation/UI-R01.md); independent UI/code review pending |
+| **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | UI-R01 review/merge + separate launch; existing legacy BTC APIs |
+| API-UI-01 | Native-root metadata/revision/pin DTO; bars bridge окремо | PR06; bars після PIV-04 PR07; no global validator relaxation |
+| UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01 metadata; SDK/bars окремий gate |
+| API-UI-02 | Secure persisted sync/backup/pins/settings facade | Same owner/heavy, registered IDs, bounded jobs/status/cancel/idempotency |
+| UI-R04 | Import/sync plan + persisted operations/settings; dataJob/settings/state-data | API-UI-02; PO-P09 A/B; remote server→PC transport окремо |
+| UI-R05 | Research/setup/results/events/history/lineage; research/eventSetup/eventResults/eventDetails/state-research | PIV-04 SDK + PIV-05 PR09 runner/persistence; UI у PR10 |
+| UI-R06 | Strategy registry/trusted version registration; strategies/strategyRegister | PIV-06 PR11/12; edits у VS Code |
+| UI-R07 | Spot setup/results/history/trades/cashflows; backtestSetup/backtests/backtestHistory/backtestTables/blocked | PIV-06 + qualified PIV-07 engine + PIV-08 PR14; UI у PR15 |
+| UI-R08 | Context Compare / saved-result reproduction; compare/lineage | Actual persisted results + comparability contract |
+| UI-R09 | Qualified Perpetual та FX increments у тих самих views | PIV-09 PR16/17; PIV-10 PR18/19; strict prerequisites |
+| UI-R10 | Real Journal fills/costs/risk/history/attachments; journal/journalEntry | PIV-06 + PIV-11 PR20; UI у PR21; може передувати blocked engine |
+
+##### UI-R01 acceptance та межі
+
+Reuse React/CSS/current chart library. Виділити лише потрібні shell/session/navigation; no router/UI-kit/store/framework migration. Desktop sidebar192px; 1024 top nav, stacked content, vertical scroll. Дані — primary; Market Inspector — доступний context route під Даними. Future Research/Strategies/Backtests/Journal/Settings menus відсутні до working capability.
+
+`?view=lab` лишається alias Inspector; unknown view відкриває Дані. Market IDs перевіряються за actual datasets і market; explicit empty counterpart зберігається. UTC range/TF bounded/aligned; route transitions push history, applied query/selection replace current entry; popstate/reload відновлюють validated identity. Hash bootstrap secret видаляється до fetch/render, не router state; session/cookies/CSRF/Host/Origin незмінні. Дані лишаються mounted; Inspector після першого відкриття зберігає context під час navigation. Import lifecycle/request keys/cancel/retry/polling не переписуються.
+
+Light charts/axes/legends/loading/errors/locked UI; crypto panes48/14/18/20, physical CVD gaps, standalone Spot при missing Perp, paired masks, exact strings/copy/table, keyboard, selected candle та linked pan/zoom збережені. Plot floats не authoritative facts. Native TradingView attribution лишається видимою.
+
+Actual fixture flow: Data→import/job→Inspector→selection/keyboard→table/copy→reload/back/forward. Meaningful route/session/state tests + existing client/E2E behavior, typecheck/build, full Windows/Linux portable CI. Screenshots Data/Inspector1440/1280/1024 DPR1/2, operational900px height; no horizontal page overflow; focus/skip link/labels/reduced motion/offline fonts. Native controls/font/attribution differences — у receipt. Browser evidence не замінюється Penpot QA; tiny fixtures не production-volume/FPS/full-history qualification.
+
+##### Спільні contracts та відкриті gates
+
+UI-R02 змінює presentation existing APIs; не активує ETH/SOL через CSS. Native API має читати actual configured crypto-v2 root і discriminated source profiles; catalog13≠13readable datasets. Instrument/venue/market/event/feed/profile/spec окремі. FX Bid/Ask/activity≠executed Volume/Delta/CVD. Unknown/excluded/censored≠zero; nofuturejoin, available_at/confirmation lag/precision contracts збережені.
+
+Operations facade — same owner/heavy до actual native exit; parent owns SQLite/publication. POST повертає persisted identity, reload reconnects; cancel-requested не terminal, committing не cancel. Lost response reuses key; explicit new terminal attempt gets new key. Browser використовує registered IDs; no arbitrary URL/path/SQL/shell/Python endpoint. Trusted Python worker не security sandbox.
+
+PO-P09 overrides settings demo: A — implemented own application artifacts/metadata, market files excluded; B — manual selected normalized-market initial/incremental filesystem snapshots. Missing market inputs можуть coexist із saved results, але rerun unavailable. Latest valid copy зберігається до verified new; source GC/retention only preview. Demo50GiB/10GiB не defaults і не змінює20GiB policy; CLI backup не означає copy на ПК.
+
+Research — persisted versioned definitions/protocol/results with pins/artifacts; Study forward returns не trade PnL. Spot long/flat first; Perp/FX тільки qualified profiles. Fees/funding/mark/margin/conversion/calendar missing блокують strict run; assumptions видимі до run. Compare disclose differing data/code/cost/spec/calendar/trials/denominators. Journal реальні fills/costs/initial risk відділені від simulations; unknown risk→R unavailable; private attachments bounded/hash-verified.
+
+Engine/funding/margin/FX/rights/resources, correction/compaction, production-volume/restore/power-loss/off-device transport, utility/screen-reader/other-browser acceptance лишаються open. UI не закриває PIV-03 або target MVP. No actual PO Store/downloads/tasks/backups/deploy у UI-R01. **STOP після PR/required CI для independent UI/code review; без merge/UI-R02.**

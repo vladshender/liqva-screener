@@ -1,13 +1,21 @@
 #### Liqva pivot — development handoff
 
-#### PR06 candidate — STOP для independent review · 28.11.2026
+#### Поточний slice — UI-R01 Paper Research · 28.11.2026
+
+PR #9 / PIV-03 PR06 отримав independent **PASS** на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9` і merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`; GitHub та fetched origin/main перевірено. Новий direct PO launch: `feat/ui-r01-paper-foundation` від цього main. Paper shell/tokens/controls/session-safe navigation поверх чинних Data/Inspector APIs; backend/schema/locks/dependencies без змін. [Canonical UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [UI-R01 receipt](07-Implementation/UI-R01.md).
+
+Code `40cd1b1af58446a764747aa0418218cee4cd93fe`; final local full exit0:368pytest/5physical-symlinkSKIP,49Vitest,9Playwright/static/build/child cleanup PASS. Required exact-delivery CI та final docs SHA — у PR delivery.
+
+**UI-R01 candidate — independent UI/code review pending. STOP після PR/required CI**, без merge/deployment/UI-R02. Наступний UI-R02 — Data Hub/Inspector presentation за окремим launch. PIV-03 In Progress; native reader/operations HTTP bridges, engine/FX/rights/resources/production-volume/restore gates відкриті. Нижче — historical delivery records; їхні pending/STOP не є поточною чергою.
+
+#### Історично: PR06 candidate — STOP для independent review · 28.11.2026
 
 PR05 independent PASS на `f759faa`, PR8 merged `31ed29f56e8636e1560760598c27a092b868dc27`. Direct launch за [PO-P09](02-Decisions/2026-11-28_Backup_Policy.md) виконано у `feat/piv-03-pr06-scoped-backup`; inherited12tracked+1policy збережено й включено окремим docs commit `c576d49`. [Один PR06 receipt](07-Implementation/piv-03-pr06/README.md) містить inventory/CLI/rollback/limits/actual evidence. A backup/restore implemented metadata/manifests/settings без market bytes; B separate manual initial/incremental selected crypto-v2 filesystem snapshots із shared-reference reuse. New-root old/new pins/facts перевірено після source unavailable; backup validity/data integrity/full-run reproducibility розділені. Retention/source GC лише preview, no deletion; UI/server→PC transport deferred.
 
 Local Windows full PASS:368pytest/5physical-symlinkSKIP,41Vitest,8Playwright,build/static/pip та owned-child cleanup. Focused50PASS/1SKIP; initial Windows flush defect і restricted hard-link failure збережені у receipt. Exact final SHA/required Windows full+Linux portable CI — у PR delivery; self-tests не independent PASS. **PIV-03 In Progress; STOP для independent PR06 review після PR/required CI.** Без merge/deploy/actual PO backup/market downloads/task registration/next features. Full-run/engine, production-volume/rights/resources/power-loss/correction/compaction gates відкриті. Нижче — historical delivery records у власному scope.
 
 
-#### PIV-03 PR05 — поточне продовження · 28.11.2026
+#### Історично: PIV-03 PR05 · 28.11.2026
 
 PR04 independent PASS на `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`, PR04-F01 CLOSED; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`, підтверджено GitHub і actual origin/main. Прочитано companion `research/operations/piv-02-pr04-review-20261128/f01-rereview-20261128/FINAL_REVIEW.md`; historical receipts/JSON збережені. PIV-02 implementation slices accepted; real-source/rights/resources/Task Scheduler/physical-console qualification лишаються відкритими.
 

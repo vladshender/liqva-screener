@@ -1,0 +1,12 @@
+{
+  "fixture": "synthetic-chart-v1",
+  "legacy_alias": true,
+  "history_back_forward": true,
+  "retained_chart_and_cursor": true,
+  "explicit_unselected_reload": true,
+  "skip_link": true,
+  "light_theme": true,
+  "offline_system_fonts": true,
+  "external_requests": [],
+  "secret_request_urls": []
+}
