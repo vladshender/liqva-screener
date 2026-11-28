@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PIV-03 PR05 — manifests/pins · 28.11.2026
+
+Startup: actual CWD `D:/projects/liqva screener/app`, clean `feat/piv-02-pr04-historical-sync`, HEAD `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`. Elevated fetch підтвердив origin/main `63f1088edbed079bb8262f76d4c5b801d401f8ea`; GitHub PR7 merged. Нову `feat/piv-03-pr05-manifests-pins` створено саме від цього main. Independent companion F01 re-review прочитано: PASS на d5895df, PR04-F01 CLOSED. PIV-02 implementation slices accepted; real-source/resources/rights/scheduler/physical-console gates відкриті. Старі receipts не перегенеровано; reset/stash/history rewrite не виконувалися, чужого diff на старті немає.
+
+PO authorizes bounded PR05 implementation/tests/commits/push/PR/required CI. Minimal additive immutable pin tables у crypto-v2.sqlite3, existing manifests/revisions/active/shared bytes reused; bounded offline CLI/application service. [PR05 receipt](../07-Implementation/piv-03-pr05/README.md) — фактичні commands/results/source identity/limits/rollback. Baseline hashes і originals: ignored `tmp/piv-03-pr05-20261128/`; User Store не відкривався. **PIV-03 In Progress; STOP для independent review PR05**, без merge/deploy/downloads/task registration/PR06/SDK/engine/UI integration. Наступні historical records збережено у власному verification scope.
+
+Actual final Windows full:317pytestPASS/3physical-symlinkSKIP,41Vitest,8Playwright,static/build/pip та actual child cleanup PASS; [raw receipt/source identity](../07-Implementation/piv-03-pr05/README.md).377baseline files і78historical JSON receipts поза scoped docs збережені. Final SHA/PR/required Windows full+Linux portable CI — у PR delivery після commit; independent PR05 PASS не заявлено.
+
 #### PR04-F01 — scoped fairness remediation · 28.11.2026
 
 Actual CWD `D:/projects/liqva screener/app`, clean start на `feat/piv-02-pr04-historical-sync`, baseline/PR7 HEAD `b6a623a912aa77efbcec0a4aea900205278a1423`; open/unmerged підтверджено через GitHub. Прочитано independent FINAL_REVIEW, REMEDIATION_PROMPT, independent_queue_probe.py та queue-probe-expanded.json у companion `research/operations/piv-02-pr04-review-20261128/`. Чужих змін немає; originals/review evidence не змінюються.

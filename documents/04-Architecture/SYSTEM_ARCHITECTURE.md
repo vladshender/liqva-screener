@@ -4,6 +4,8 @@
 
 #### Компоненти
 
+PR05 implementation slice: `liqva.dataset_pins`, [receipt](../07-Implementation/piv-03-pr05/README.md). Caller-owned app writer/heavy до synchronous native close; offline CLI бере actual owner lock та existing v2 writer lock. Immutable dataset pin публікується одним SQLite commit поверх already-published PR03 bytes. HTTP/UI/worker framework не додаються; metadata readers бачать committed old/new state. PR04 independent PASS/F01 closed, PR7 merged `63f1088`; production/resource/scheduler gates відкриті.
+
 Зберегти local modular monolith: Python 3.13 / FastAPI, React + TypeScript + Vite, SQLite control plane, immutable Parquet + DuckDB. Поточні pins Python3.13.17 / DuckDB1.4.5 / Node24.22.3 не змінено. Benchmark1.5.6 та ізольований Nautilus не є дозволом оновити product lockfiles. Використання бібліотеки з Rust core не означає Rust rewrite Liqva.
 
 ```mermaid

@@ -1,5 +1,9 @@
 #### PIV-02 PR04 — Archive Planner & Headless Historical Sync
 
+##### Independent closure · 28.11.2026
+
+PR04-F01 CLOSED: focused independent re-review **PASS** на `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`, companion `research/operations/piv-02-pr04-review-20261128/f01-rereview-20261128/FINAL_REVIEW.md`. PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`, підтверджено actual origin/main/GitHub. PIV-02 implementation slices accepted; real-source/rights/resources/Task Scheduler/physical-console qualification gates відкриті. NEEDS FIX і candidate gates нижче superseded цим closure; historical measurements/JSON receipts незмінні. Окремий direct launch PR05 наведено у current checkpoint.
+
 ##### PR04-F01 — focused remediation · 28.11.2026
 
 **Current gate: NEEDS FIX до focused independent re-review PR04-F01.** Independent `research/operations/piv-02-pr04-review-20261128/FINAL_REVIEW.md` на baseline `b6a623a912aa77efbcec0a4aea900205278a1423` підтвердив P2 starvation: refresh першого due object при max_objects=1 відсував решту catch-up/refresh назавжди. PR03 SIGINT F-01 залишається closed; це окремий finding. Direct PO remediation дозволяє scoped implementation/tests/commit/push/required CI у PR7; без merge/deploy/task registration/real downloads/PIV-03. Нижче initial PR04 receipts збережено у власному historical scope; їхній зелений CI не закривав цей finding.

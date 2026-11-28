@@ -1,5 +1,13 @@
 #### Liqva pivot — development handoff
 
+#### PIV-03 PR05 — поточне продовження · 28.11.2026
+
+PR04 independent PASS на `d5895df16139a4f5fe7cbab161bcb11bc3b1e035`, PR04-F01 CLOSED; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`, підтверджено GitHub і actual origin/main. Прочитано companion `research/operations/piv-02-pr04-review-20261128/f01-rereview-20261128/FINAL_REVIEW.md`; historical receipts/JSON збережені. PIV-02 implementation slices accepted; real-source/rights/resources/Task Scheduler/physical-console qualification лишаються відкритими.
+
+Прямий PO launch PR05: branch `feat/piv-03-pr05-manifests-pins` від `63f1088`, immutable explicit-series/revision pin у existing metadata, read/list/verify і bounded exact facts. [Один PR05 receipt](07-Implementation/piv-03-pr05/README.md) містить schema compatibility, commands, actual checks/evidence/rollback/limits. New pin tables мають власний version guard; main metadata user_version=2, existing revisions/active/jobs/sync progress збережені. App caller owns writer/heavy до synchronous return; offline CLI бере actual owner і v2 writer.
+
+**PIV-03 In Progress; STOP для independent review PR05.** Без merge/deploy/real downloads/task registration, PR06/backup/restore/GC/correction/compaction/engine/SDK/UI integration. Data pin не доводить full run reproducibility; historical gates нижче superseded лише у відповідному scope.
+
 #### PR04-F01 — поточний focused gate · 28.11.2026
 
 PR7 baseline `b6a623a` independent review: **NEEDS FIX** через refresh starvation. Direct scoped remediation використовує existing persisted next_retry для stable fair ordering; нові5regressions red→green охоплюють catch-up/all-verified/multiple instruments+periods/repeated due runs/actual new processes та eligibility/cooldown. [Current PR04 receipt](07-Implementation/piv-02-pr04/README.md) — actual checks/evidence/limits. Next: required exact-head CI → **STOP для focused independent re-review**, NEEDS FIX до closure reviewer-ом. PR03 SIGINT F-01 closed; PIV-02 In Progress. Без merge/deploy/task registration/real downloads/PIV-03; initial delivery нижче historical.

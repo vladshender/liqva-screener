@@ -1,5 +1,11 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### Поточний PIV-03 PR05 · 28.11.2026
+
+PR04 independent PASS на `d5895df`, PR04-F01 CLOSED; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`. PIV-02 implementation slices accepted; real-source/rights/resources/scheduler/physical-console qualification gates відкриті. Попередні NEEDS FIX/candidate paragraphs нижче — історія своїх baseline.
+
+Direct launch PR05 дозволяє implementation/tests/branch/commit/push/PR/required CI. Branch `feat/piv-03-pr05-manifests-pins` від actual main `63f1088`: immutable pins explicit series/revision, shared crypto-snapshot-v2 references, durable metadata/list/verify і bounded exact facts. [PR05 receipt](../07-Implementation/piv-03-pr05/README.md) — commands, actual results, source identity, compatibility та rollback. **PIV-03 In Progress; STOP для independent review PR05.** Full run reproducibility/restore не qualified; PR06/GC/correction/compaction/SDK/engine/UI integration не реалізовано.
+
 #### PR04-F01 — NEEDS FIX до focused re-review · 28.11.2026
 
 Independent PR7 review на `b6a623a912aa77efbcec0a4aea900205278a1423` підтвердив refresh starvation. Scoped remediation: stable oldest-next_retry-first ordering із existing persisted progress, без schema/API/UI/dependency/publication/owner changes. New5regressions red→green: multi-instrument/period catch-up, all-verified refresh, repeated due runs та actual new-process restarts, retry/blocked/cooldown guards. [Current receipt](../07-Implementation/piv-02-pr04/README.md) містить actual evidence/results. Self-tests/CI не закривають PR04-F01; PR03 SIGINT finding лишається closed. **PIV-02 In Progress; STOP для focused independent re-review**, без merge/deploy/task registration/real downloads/PIV-03. Initial delivery results нижче — історія baseline.
