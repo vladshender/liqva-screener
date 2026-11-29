@@ -1,5 +1,9 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### CI-T01 current · 29.11.2026
+
+UI-R02 PR #11 independent PASS і merged `4e68621`. CI-T01 bounded tooling fix у `fix/ci-t01-check-timeouts`, [receipt](../07-Implementation/CI-T01.md); required CI та focused review pending. Без merge/API-UI-01/UI-R03. Нижчі UI-R02 candidate records historical.
+
 #### UI-R02 — поточний launch · 29.11.2026
 
 PR #10 / UI-R01 independent focused PASS на `671eab9`, merged `9c91470`; CI-T01 initial Windows timeout пройшов після одного targeted rerun. UI-R02 у branch `feat/ui-r02-data-inspector`: Data Hub / Inspector presentation, один PR та required CI, потім focused review; без merge/UI-R03. Попередні candidate/STOP записи нижче історичні. [UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [operating policy](../00-Project/DEVELOPMENT_OPERATING_POLICY.md).

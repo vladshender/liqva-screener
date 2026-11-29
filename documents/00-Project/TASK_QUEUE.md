@@ -1,5 +1,7 @@
 #### Current task queue — Liqva Research
 
+29.11.2026 current: UI-R02 PR #11 independent PASS, merged `4e68621`. **CI-T01** у роботі, [receipt](../07-Implementation/CI-T01.md); required CI → targeted harness review. Після окремого launch — API-UI-01 native metadata; UI-R03 чекає bridge. Таблиця нижче — snapshot до PR #11 merge.
+
 29.11.2026. Поточний direct PO launch — UI-R02; [canonical UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [roadmap/AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md). UI-R01 independent PASS, PR #10 merged `9c91470`.
 
 | Порядок | Task | State / gate |

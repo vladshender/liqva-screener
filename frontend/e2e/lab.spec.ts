@@ -413,6 +413,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
   const p = await view.newPage();
   const external: string[] = [], secrets: string[] = [], reads: string[] = [];
   let releaseSession = () => {};
+  let releaseSelection = () => {};
   p.on('request', request => {
     const url = new URL(request.url());
     if (url.origin !== 'http://127.0.0.1:8765') external.push(url.origin);
@@ -441,11 +442,52 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
     await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
     expect(reads.length).toBe(readCount);
+    // Healthy reload must follow the new selection's actual request, not abort it.
+    // Hold a real backend response to make the formerly racy ordering deterministic.
+    let selectionRequested!: () => void;
+    const requested = new Promise<void>(resolve => { selectionRequested = resolve; });
+    const selectionGate = new Promise<void>(resolve => { releaseSelection = resolve; });
+    await p.route('**/api/v2/datasets/*/bars?**', async route => {
+      selectionRequested();
+      await selectionGate;
+      await route.continue();
+    });
+    const selectionResponse = p.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith('/bars') && url.searchParams.get('from_us') === '1794873600000000'
+        && url.searchParams.get('to_us') === '1794873900000000';
+    });
     await p.getByLabel('Dataset Perpetual').selectOption('');
+    await requested;
+    await expect(p.getByLabel('Dataset Perpetual')).toHaveValue('');
+    await expect(p.locator('.lab')).toHaveAttribute('data-loading', 'true');
+    expect(new URL(p.url()).searchParams.get('perp')).toBe('');
+    releaseSelection();
+    const response = await selectionResponse;
+    expect(response.status()).toBe(200);
+    await response.finished();
+    await expect(p.locator('.lab')).toHaveAttribute('data-loading', 'false');
+    await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
+    await expect(p.getByTestId('chart-usd_m_perpetual')).toHaveCount(0);
+    // Client completion/abort alone does not prove native worker release.
+    await expect.poll(async () => {
+      const diagnostics = await view.request.get('/api/v1/diagnostics');
+      expect(diagnostics.status()).toBe(200);
+      return (await diagnostics.json()).data.heavy_busy;
+    }).toBe(false);
+    const settledURL = p.url();
+    await p.unrouteAll({ behavior: 'wait' });
     await p.reload();
     await expect(p.getByLabel('Dataset Perpetual')).toHaveValue('');
     await expect(p.getByTestId('chart-spot')).toBeVisible();
     await expect(p.getByLabel('TF', { exact: true })).toHaveValue('1m');
+    expect(p.url()).toBe(settledURL);
+    writeFileSync(resolve(evidence, 'healthy-reload-boundary.json'), JSON.stringify({
+      actual_backend: true, controlled_selection_request: true, response_status: response.status(),
+      selected_spot: spot, empty_perpetual: true, settled_loading: false, heavy_busy_before_reload: false,
+      url_preserved_after_reload: p.url() === settledURL,
+    }, null, 2) + '\n');
     await p.keyboard.press('Tab');
     await p.locator('.skip-link').focus();
     await expect(p.locator('.skip-link')).toBeVisible();
@@ -470,7 +512,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await expect(p.getByRole('navigation')).toHaveCount(0);
     await p.screenshot({ path: resolve(evidence, 'paper-session-locked.png'), fullPage: true });
     writeFileSync(resolve(evidence, 'paper-navigation.json'), JSON.stringify({ fixture: 'synthetic-chart-v1', legacy_alias: true, history_back_forward: true, retained_chart_and_cursor: true, explicit_unselected_reload: true, skip_link: true, light_theme: true, offline_system_fonts: true, external_requests: external, secret_request_urls: secrets }, null, 2) + '\n');
-  } finally { releaseSession(); await view.close(); }
+  } finally { releaseSelection(); releaseSession(); await view.close(); }
 });
 
 test('unknown, busy, failed panel, stale response and reload recovery', async () => {
@@ -544,6 +586,8 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.
   const spotId = await selectedV2('Spot');
   let delayed = false, releaseOld!: () => void, requested!: () => void;
+  let oldDelivered!: () => void;
+  const delivered = new Promise<void>(resolve => { oldDelivered = resolve; });
   const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
   const requestGate = new Promise<void>(resolve => { requested = resolve; });
   await page.route('**/api/v2/datasets/*/bars?**', async route => {
@@ -553,6 +597,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
       const response = await context.request.get(url), body = await response.body(); requested();
       await oldGate;
       await route.fulfill({ status: 200, contentType: 'application/json', body }).catch(() => {});
+      oldDelivered();
     } else await route.continue();
   });
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
@@ -560,10 +605,16 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await setRange('2026-11-17T00:03', '2026-11-17T00:06', '1m', true);
   await expect(page.getByTestId('exact-spot')).toContainText('2026-11-17T00:03:00Z');
   releaseOld();
-  await page.waitForTimeout(100);
+  await delivered;
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
   await expect(page.getByTestId('utc-cursor')).toContainText('2026-11-17T00:03:00Z');
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: 'wait' });
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await expect.poll(async () => {
+    const diagnostics = await context.request.get('/api/v1/diagnostics');
+    expect(diagnostics.status()).toBe(200);
+    return (await diagnostics.json()).data.heavy_busy;
+  }).toBe(false);
   await page.reload();
   await expect(page.getByTestId('utc-cursor')).toContainText('2026-11-17T00:03:00Z');
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
