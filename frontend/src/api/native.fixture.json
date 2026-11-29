@@ -1,0 +1,759 @@
+{
+  "datasets": {
+    "data": {
+      "items": [
+        {
+          "instrument_id": "i2_11bce36adabdc63dd5711826a4c2119708e1a2f3da222de52c5c5cecafca7e18",
+          "manifest_sha256": "40a3391f34a04050ec0d3c317e61348f019d8e78def13f4aa803aad1ab57de22",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "f64a532e-baf9-4e84-801e-06c21079cfdb",
+            "series_id": "s2_428171878a6a270d0081a69be14925767ba1bbb3174b85d139572a3f5abaae82",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "usd_m_perpetual",
+                "symbol": "BTCUSDT",
+                "base_currency": "BTC",
+                "quote_currency": "USDT",
+                "settlement_currency": "USDT"
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-perp-epoch-ms-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-f64a532e-baf9-4e84-801e-06c21079cfdb/2025-01-01.parquet",
+                "sha256": "20dfaf16ae5f1f7c64bf0d3d538ba0fa8181f47dcefeb6925088700fe2fa7069",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "cd922663711c6df63938e8c34a4928100633b3b9146071bfba704e78c907cde2": {
+                "sha256": "167394d3bbbf1e6ab34d1826f8ce361f13e2b58729d094a24cbce5efd5437f42",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_428171878a6a270d0081a69be14925767ba1bbb3174b85d139572a3f5abaae82",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878219032"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        },
+        {
+          "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+          "manifest_sha256": "0eec528e9d2c5f8da406e6dd0a0bde21481dff64a8ada721ec543fd478064f5c",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "5bafb2a6-e042-43d0-bed2-9a8e23fc5a77",
+            "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "BTCUSDT",
+                "base_currency": "BTC",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-5bafb2a6-e042-43d0-bed2-9a8e23fc5a77/2025-01-01.parquet",
+                "sha256": "8572c28d4f71805634f48d2679ab018eb76bb7606f680b8a572e66ce113e094e",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "f12c69c591ad3c79026c9f3455446c1595589a7a969f24c1b4231d29f3653805": {
+                "sha256": "2a645dd7c1ab33171e2e643ae37062aea9e25ce73a1050e8c2761b7c119ee4a9",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878085226"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        },
+        {
+          "instrument_id": "i2_b1d3f7879e7716a1f2d347a26a483414c0500d4987a99df772f57a0eb09606fc",
+          "manifest_sha256": "2579cacbe38f808f9bbd91645ef09c9019f8856dd10513085535e7d218d16ccb",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "df6076ea-4c44-48d2-b738-80afd8610f23",
+            "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "ETHUSDT",
+                "base_currency": "ETH",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-df6076ea-4c44-48d2-b738-80afd8610f23/2025-01-01.parquet",
+                "sha256": "6d2e08a3f90595e70f92d7b60f6bceca31aba740f681d78dd1652541cb8bf21d",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "17c052330d41c3cc155cf2201b30805c94862b4a0a36b1562bec7859915c4e43": {
+                "sha256": "8c0063b724f53325c8a49a76a981752d2f6471c2f068fc7dc7d7271f502fadc9",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878342240"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        },
+        {
+          "instrument_id": "i2_53a80b17decbf93388885b2699d23946d3e1cf75131567881e1e8d1868772c04",
+          "manifest_sha256": "103f8032d47e2cbf38491a9ace27473e073a3fd221b35de098b721fc084a21d9",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "a039cad9-aafc-4d65-9bf3-3caea27b6368",
+            "series_id": "s2_71d0951c8f2370bf4b0b6309c33c6da544ceffcffed56af10ce46c1cb86c36d8",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "usd_m_perpetual",
+                "symbol": "ETHUSDT",
+                "base_currency": "ETH",
+                "quote_currency": "USDT",
+                "settlement_currency": "USDT"
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-perp-epoch-ms-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-a039cad9-aafc-4d65-9bf3-3caea27b6368/2025-01-01.parquet",
+                "sha256": "20dfaf16ae5f1f7c64bf0d3d538ba0fa8181f47dcefeb6925088700fe2fa7069",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "0377897229ac33df0601d76e27cff078762e60c51b34ec9ec0345d0be33f42d7": {
+                "sha256": "167394d3bbbf1e6ab34d1826f8ce361f13e2b58729d094a24cbce5efd5437f42",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_71d0951c8f2370bf4b0b6309c33c6da544ceffcffed56af10ce46c1cb86c36d8",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878447373"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        },
+        {
+          "instrument_id": "i2_5ad034342f03f8630d1b0506e81f5defcf39727e93683672b6bc9dd2ad018a9c",
+          "manifest_sha256": "f3b9b988f1d7ed84a582a3b6b0043f0d469701db6e4c7bb42a2abf846bbd4250",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "519d42e4-f42c-42d6-8e2e-682621480040",
+            "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "usd_m_perpetual",
+                "symbol": "SOLUSDT",
+                "base_currency": "SOL",
+                "quote_currency": "USDT",
+                "settlement_currency": "USDT"
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-perp-epoch-ms-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-9a7297ef-ecbc-4f7a-97a2-2152e0e4c3b4/2025-01-01.parquet",
+                "sha256": "20dfaf16ae5f1f7c64bf0d3d538ba0fa8181f47dcefeb6925088700fe2fa7069",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              },
+              "2025-01-02": {
+                "path": "revision-519d42e4-f42c-42d6-8e2e-682621480040/2025-01-02.parquet",
+                "sha256": "d76008e1b4671c894e3c9c6b0c59a82a9bcd46bd04e47d060a418e04eeb4166d",
+                "semantic_sha256": "0776d4096453df0e39fa5e5efebb69e6831a4f45e7855159436026235524cc02",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "15033a06d4313a40f478d9108a7daa8fc1761221cd642765877df691478a13c8": {
+                "sha256": "93023022867c978fa8d4ff979a1d2733fa21228474cee55367bafc7fbdd94642",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-02",
+                "range_start_us": "1735776000000000",
+                "range_end_us": "1735862400000000",
+                "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+                "qualification": "synthetic-tested-real-source-pending"
+              },
+              "dc5826126322c580dbd6744440f461c7fba89a57bd0e6ca16ec5cf6b90a687ce": {
+                "sha256": "167394d3bbbf1e6ab34d1826f8ce361f13e2b58729d094a24cbce5efd5437f42",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878860288"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        },
+        {
+          "instrument_id": "i2_5fa35ce35d2c68ee3cd61a42d8a4e2e2822f4015e6f4b88b68a10c19a5554966",
+          "manifest_sha256": "6e41b476e81ef56325471dec1e7df81a7d0ac78519552000f27e68c161763d1c",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "ab2c45d6-7e52-4dbf-9750-be91c4e3539a",
+            "series_id": "s2_cba918452036fbb190b130b80801ed8d3a8e2d25fc683d34d989b179dadb6aa0",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "SOLUSDT",
+                "base_currency": "SOL",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-ab2c45d6-7e52-4dbf-9750-be91c4e3539a/2025-01-01.parquet",
+                "sha256": "6d2e08a3f90595e70f92d7b60f6bceca31aba740f681d78dd1652541cb8bf21d",
+                "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+                "rows": "1",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "a94148249deeaed0317a1c9d635b57654cecb6076421a0a1a5aa1baa3079190d": {
+                "sha256": "8c0063b724f53325c8a49a76a981752d2f6471c2f068fc7dc7d7271f502fadc9",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_cba918452036fbb190b130b80801ed8d3a8e2d25fc683d34d989b179dadb6aa0",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1795957878549770"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "acb400f6-0fd0-4a45-bb92-193df579fc3d",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "pins": {
+    "data": {
+      "items": [
+        {
+          "version": "dataset-pin-v1",
+          "pin_id": "905881aa-5c4c-4d9c-b43b-8838d95ba6f3",
+          "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+          "revision_id": "9a7297ef-ecbc-4f7a-97a2-2152e0e4c3b4",
+          "manifest_sha256": "92598c18e955642102c725b4833dfe6a8d370d55ab91c1a9f64174f5d744fa51",
+          "created_at_us": "1795957878731040"
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "d86f832b-0803-4d92-bcdd-f88634de2b65",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "pin": {
+    "data": {
+      "pin": {
+        "version": "dataset-pin-v1",
+        "pin_id": "905881aa-5c4c-4d9c-b43b-8838d95ba6f3",
+        "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+        "revision_id": "9a7297ef-ecbc-4f7a-97a2-2152e0e4c3b4",
+        "manifest_sha256": "92598c18e955642102c725b4833dfe6a8d370d55ab91c1a9f64174f5d744fa51",
+        "created_at_us": "1795957878731040"
+      },
+      "dataset": {
+        "instrument_id": "i2_5ad034342f03f8630d1b0506e81f5defcf39727e93683672b6bc9dd2ad018a9c",
+        "manifest_sha256": "92598c18e955642102c725b4833dfe6a8d370d55ab91c1a9f64174f5d744fa51",
+        "manifest": {
+          "version": "crypto-snapshot-v2",
+          "revision_id": "9a7297ef-ecbc-4f7a-97a2-2152e0e4c3b4",
+          "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+          "identity": {
+            "identity_version": "series-v2",
+            "instrument": {
+              "identity_version": "instrument-v2",
+              "provider": "binance",
+              "venue": "binance",
+              "asset_class": "crypto",
+              "market": "usd_m_perpetual",
+              "symbol": "SOLUSDT",
+              "base_currency": "SOL",
+              "quote_currency": "USDT",
+              "settlement_currency": "USDT"
+            },
+            "event_kind": "agg_trade",
+            "feed": "agg",
+            "source_profile": "vision_archive",
+            "source_profile_version": "binance-agg-archive-v1",
+            "time_profile": "binance-perp-epoch-ms-v1",
+            "numeric_profile": {
+              "id": "decimal38-8-8-v1",
+              "price_scale": "8",
+              "qty_scale": "8",
+              "precision": "38"
+            },
+            "instrument_spec_version": "unqualified-spec-v1",
+            "normalizer_version": "v2",
+            "schema_version": "v2"
+          },
+          "writer": {
+            "id": "crypto-agg-zstd-v1",
+            "schema": {
+              "buyer_is_maker": "BOOLEAN",
+              "first_trade_id": "DECIMAL(38,0)",
+              "last_trade_id": "DECIMAL(38,0)",
+              "original_precision": "VARCHAR",
+              "original_timestamp": "BIGINT",
+              "price": "DECIMAL(38,8)",
+              "qty_base": "DECIMAL(38,8)",
+              "source_event_id": "DECIMAL(38,0)",
+              "source_hash": "VARCHAR",
+              "source_ordinal": "BIGINT",
+              "trade_time_us": "BIGINT"
+            },
+            "compression": "ZSTD",
+            "level": "3",
+            "row_group_size": "122880",
+            "ordering": [
+              "trade_time_us",
+              "source_event_id"
+            ]
+          },
+          "partitions": {
+            "2025-01-01": {
+              "path": "revision-9a7297ef-ecbc-4f7a-97a2-2152e0e4c3b4/2025-01-01.parquet",
+              "sha256": "20dfaf16ae5f1f7c64bf0d3d538ba0fa8181f47dcefeb6925088700fe2fa7069",
+              "semantic_sha256": "973ad2bf07863c757387fe3beff9ca44b1317207569da59ddc10bac5e7ebaab0",
+              "rows": "1",
+              "coverage": "unknown",
+              "reasons": [
+                "observations-do-not-prove-completeness"
+              ]
+            }
+          },
+          "sources": {
+            "dc5826126322c580dbd6744440f461c7fba89a57bd0e6ca16ec5cf6b90a687ce": {
+              "sha256": "167394d3bbbf1e6ab34d1826f8ce361f13e2b58729d094a24cbce5efd5437f42",
+              "profile": "binance-agg-archive-v1",
+              "variant": "no-header",
+              "period": "2025-01-01",
+              "range_start_us": "1735689600000000",
+              "range_end_us": "1735776000000000",
+              "series_id": "s2_85bc594d418e4fc15e0e713702aee28095b50e3a4a3c62042e15bbcc63f2833b",
+              "qualification": "synthetic-tested-real-source-pending"
+            }
+          },
+          "coverage": "unknown",
+          "unobserved_days": "unknown-not-zero",
+          "availability": "latest-final-not-point-in-time",
+          "observed_at_us": "1795957878648051"
+        },
+        "availability": {
+          "metadata": "readable",
+          "manifest_file": "matches_metadata",
+          "artifacts": "not_checked",
+          "integrity": "not_checked",
+          "rerun": "unknown"
+        },
+        "capabilities": []
+      }
+    },
+    "meta": {
+      "request_id": "ecaea720-414e-4ef9-90c6-643cc6dc4229",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "status": {
+    "data": {
+      "state": "metadata_readable",
+      "reason": "metadata_connection_validated"
+    },
+    "meta": {
+      "request_id": "67258e18-beeb-435e-8b2c-7d74318b3509",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "provenance": {
+    "base": "7663f90c28c733c506d1eafb1dfede3f0cf633bf",
+    "command": ".venv/Scripts/python -B tmp/api-ui-01b/capture.py",
+    "kind": "actual TestClient HTTP; synthetic six identities, old pin after publication; isolated temporary roots"
+  }
+}
