@@ -15,7 +15,7 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; openLab: (source: api.Series) => void }) {
+export function Data({ onImported, datasets, selection, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void }) {
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<api.CatalogEntry[]>([]);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
@@ -70,7 +70,17 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
   const busy = pending || !!(active && !terminal.includes(active.job.state));
   const recovery = importRecovery(active?.job.error_code ?? null);
   return <section aria-labelledby="data-title">
-    <div className="section-heading data-heading"><h2 id="data-title">Зареєстровані джерела</h2>
+    <section className="datasets" aria-labelledby="datasets-title"><div className="hub-section-heading"><div><p className="eyebrow">DATASETS / ІСТОРІЯ</p><h2 id="datasets-title">Готові datasets</h2><p className="muted">Імпортовані серії та їхні ревізії</p></div></div>
+      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність даних</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'Дані не імпортовано; читання недоступне'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
+      {!datasets.length && <p className="empty">Готових datasets немає. Імпортуйте зареєстроване джерело.</p>}
+      {datasets.map(s => <article className="dataset" key={s.series_id} data-selected={selection[s.market] === s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
+        <p className="dataset-state">{selection[s.market] === s.series_id ? 'Вибрано для Inspector' : 'Не вибрано для Inspector'} · {s.available ? 'ревізія доступна' : 'ревізія недоступна'}</p>
+        <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
+        {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
+        <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
+        <button className="primary" onClick={() => openLab(s)}>Відкрити Inspector →</button></article>)}
+    </section>
+    <div className="section-heading data-heading"><div><p className="eyebrow">IMPORT / ДЖЕРЕЛА</p><h2 id="data-title">Зареєстровані джерела</h2><p className="muted">Імпорт із локально зареєстрованих джерел</p></div>
       <button onClick={refresh} disabled={loading}>Оновити список</button></div>
     {loading && <p role="status">Завантаження каталогу…</p>}
     {error && <p role="alert" className="error">{error}</p>}
@@ -98,15 +108,6 @@ export function Data({ onImported, datasets, openLab }: { onImported: (job: api.
       {recovery.retry && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button disabled={pending} onClick={() => start(active.source, active.job.job_id)}>Нова спроба</button>}
       <details><summary>Деталі операції</summary><p className="mono break">Job {active.job.job_id} · {active.job.phase}<br />Revision {active.job.revision_id ?? '—'}</p></details></div>
     </article>}
-    <section className="datasets" aria-labelledby="datasets-title"><h2 id="datasets-title">Готові datasets</h2>
-      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність даних</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'Дані не імпортовано; читання недоступне'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
-      {!datasets.length && <p className="empty">Готових datasets немає. Імпортуйте зареєстроване джерело.</p>}
-      {datasets.map(s => <article className="dataset" key={s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
-        <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
-        {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
-        <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
-        <button className="primary" onClick={() => openLab(s)}>Відкрити Inspector →</button></article>)}
-    </section>
     <details className="diagnostics"><summary onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Локальний сервер та сховище</summary>
       {diagnostics && <p>Режим: історичне дослідження · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</details>
   </section>;

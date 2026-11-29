@@ -43,7 +43,7 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
   return <Shell status={status} view={route.view} navigate={navigate}>
     <div className="page-heading"><p className="eyebrow">DATA HUB / {route.view === 'inspector' ? 'INSPECTOR' : 'SOURCES'}</p><h2>{route.view === 'inspector' ? 'Market Inspector' : 'Дані'}</h2>
       <p className="muted">{route.view === 'inspector' ? 'Історичний перегляд · незалежні Spot / Perpetual серії.' : 'Імпорт, якість та незмінні історичні datasets.'}</p></div>
-    <div hidden={route.view !== 'data'}><Data datasets={datasets} openLab={s => update({ ...route, view: 'inspector', selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
+    <div hidden={route.view !== 'data'}><Data datasets={datasets} selection={route.selection} openLab={s => update({ ...route, view: 'inspector', selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;
           update({ ...current, query: !datasets.length && !queryExplicit.current ? readNavigation('', updated).query : current.query, selection: { ...current.selection, [source.market]: s.series_id } }); } }} /></div>

@@ -18,6 +18,8 @@ Current pivot task Work дозволяє docs/AGENTS/research/isolatedPoC, **н�
 
 #### Delivery
 
+Для model/effort, bounded tasks, risk-based review та required CI застосовуй [development operating policy](documents/00-Project/DEVELOPMENT_OPERATING_POLICY.md). Прямий launch визначає scope і gate; historical blanket review wording нижче застосовуй разом із risk policy.
+
 Quantitative-reporting extension: qualified float64 statistical/volatility/CI profiles дозволені за Testing contract; exact prices/qty/execution/accounting лишаються Decimal/integer. Research child пише staging; parent owns SQLite/publication і heavy slot до actual child exit. Не копіювати process-local lock як shared lock між processes.
 
 Issue→small branch→code+tests+selfreview→PR→independentreview→authorizedmerge. Одинverticalslice, KISS/DRY/YAGNI; nofuture skeletons. Product dependencies exactpins/locks/notices після Windowsqualification, не переносити researchenv уapp. Git publication/paidcalls/full historydownload/deploy потребують відповідногоexplicitPOscope; не вимагай повторного дозволу для вже авторизованого кроку. Force/reset/historyrewrite не виконувати.

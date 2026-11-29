@@ -19,12 +19,12 @@ Foundation: bg `#FAFBF8`, paper `#FFFFFF`, ink `#1D241F`, muted `#626D65`, line 
 
 ##### Послідовність поставок
 
-PR #9 / PR06 independent PASS на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9`, merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`. UI-R01 launched окремо від refreshed main. Один writer; наступний slice лише після review/merge і відповідного launch.
+PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c80c244d0`, merged у `9c9147044ff96d9928bb46690e847a8a16d7ec2a`. UI-R02 direct launch на refreshed main; один writer, один PR. [Risk-based operating policy](../00-Project/DEVELOPMENT_OPERATING_POLICY.md).
 
 | Work | Поставка / frames | Залежність / gate |
 |---|---|---|
-| **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | PR06 accepted+merged; [receipt](../07-Implementation/UI-R01.md); independent UI/code review pending |
-| **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | UI-R01 review/merge + separate launch; existing legacy BTC APIs |
+| **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | [Receipt](../07-Implementation/UI-R01.md); independent PASS, PR #10 merged |
+| **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | Direct launch після UI-R01 PASS/merge; existing legacy BTC APIs; focused visual/state review після PR/CI |
 | API-UI-01 | Native-root metadata/revision/pin DTO; bars bridge окремо | PR06; bars після PIV-04 PR07; no global validator relaxation |
 | UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01 metadata; SDK/bars окремий gate |
 | API-UI-02 | Secure persisted sync/backup/pins/settings facade | Same owner/heavy, registered IDs, bounded jobs/status/cancel/idempotency |
@@ -56,4 +56,4 @@ PO-P09 overrides settings demo: A — implemented own application artifacts/meta
 
 Research — persisted versioned definitions/protocol/results with pins/artifacts; Study forward returns не trade PnL. Spot long/flat first; Perp/FX тільки qualified profiles. Fees/funding/mark/margin/conversion/calendar missing блокують strict run; assumptions видимі до run. Compare disclose differing data/code/cost/spec/calendar/trials/denominators. Journal реальні fills/costs/initial risk відділені від simulations; unknown risk→R unavailable; private attachments bounded/hash-verified.
 
-Engine/funding/margin/FX/rights/resources, correction/compaction, production-volume/restore/power-loss/off-device transport, utility/screen-reader/other-browser acceptance лишаються open. UI не закриває PIV-03 або target MVP. No actual PO Store/downloads/tasks/backups/deploy у UI-R01. **STOP після PR/required CI для independent UI/code review; без merge/UI-R02.**
+Engine/funding/margin/FX/rights/resources, correction/compaction, production-volume/restore/power-loss/off-device transport, utility/screen-reader/other-browser acceptance лишаються open. UI не закриває PIV-03 або target MVP. No actual PO Store/downloads/tasks/backups/deploy у UI-R02. **STOP після PR/required CI для focused UI/state review; без merge/UI-R03.**

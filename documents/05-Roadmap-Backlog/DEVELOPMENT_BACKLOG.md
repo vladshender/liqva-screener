@@ -1,5 +1,7 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
+29.11.2026 · PIV-04/07/09/10 qualification refinements: [FX/Perpetual source follow-up](../04-Architecture/DATA_SOURCES.md), [OD-02…06](../02-Decisions/OPEN_DECISIONS.md), [independent fixtures](../04-Architecture/TESTING_AND_VALIDATION.md). Не змінює milestone IDs, dependencies або target seven FX pairs; gates відкриті. UI-R02 direct launch після PR #10 independent PASS/merge `9c91470`.
+
 27.11.2026 · Target delivery design Accepted. Нова namespace **PIV-01…12**; старі DEV-01…08/UI-1 є implementation history, DEV-06/09…19 не активна черга. PIV-01 PR01 **readiness PASS після OD-12 audit та F-01 focused review; launch окремо після documentation delivery**. Нічого з цього roadmap не реалізовувалося у Work.
 
 #### Поточна UI черга · 28.11.2026

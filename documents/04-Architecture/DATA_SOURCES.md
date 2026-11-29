@@ -1,5 +1,9 @@
 #### Liqva — historical data sources та qualification
 
+#### Follow-up FX / Perpetual · 29.11.2026
+
+S3-first — порядок дослідження Dukascopy channel, не підтверджений доступ: права, account, ціна та content inventory відкриті. HistData — окремий candidate feed із fixed UTC−05 без DST, не interchangeable fallback. Funding rate, settlement mark, schedule і exposure потребують окремої evidence; каталог або metadata не є CONTENT_QUALIFIED. [OD-02…06](../02-Decisions/OPEN_DECISIONS.md), [FX benchmark follow-up](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md).
+
 27.11.2026. Evidence hierarchy: supplied raw receipts → independent recomputation → bounded live probe → official documentation → assumption. `METADATA_ONLY`, `SAMPLE_VALIDATED`, `CONTENT_QUALIFIED` і `ASSUMED` не синоніми. [Research evidence](../08-Pivot-20261127/RESEARCH.md) містить URLs і локальні receipts.
 
 #### Coverage / capability matrix

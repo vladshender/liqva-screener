@@ -1,6 +1,6 @@
 #### Current task queue — Liqva Research
 
-28.11.2026. Поточний direct PO launch — UI-R01; [canonical UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [roadmap/AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md), [receipt](../07-Implementation/UI-R01.md).
+29.11.2026. Поточний direct PO launch — UI-R02; [canonical UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [roadmap/AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md). UI-R01 independent PASS, PR #10 merged `9c91470`.
 
 | Порядок | Task | State / gate |
 |---|---|---|
@@ -8,8 +8,8 @@
 | 2 | PIV-01 types/mapping/API compatibility | Accepted у bounded scope |
 | 3 | PIV-02 ingestion/planner/sync | Implementation slices accepted; real-source/rights/resources/scheduler gates open |
 | 4 | PIV-03 PR05 pins / PR06 scoped backup CLI | Independent PASS; PR8 merged31ed29f; PR9 mergeda20287d; PIV-03 In Progress |
-| 5 | **UI-R01 Paper foundation** | Candidate; independent UI/code review pending; STOP без merge |
-| 6 | **UI-R02 Data Hub / Market Inspector presentation** | Next; separate launch після UI-R01 review/merge |
+| 5 | **UI-R01 Paper foundation** | Independent PASS, PR #10 merged; [receipt](../07-Implementation/UI-R01.md) |
+| 6 | **UI-R02 Data Hub / Market Inspector presentation** | Direct launch; один PR, required CI, focused review gate |
 | 7 | Native reader/operations bridges + UI-R03/04 | Planned; API-UI-01/02 prerequisites |
 | 8 | SDK/Event Study/Strategy/qualified Backtest/Journal | PIV-04…12 та UI-R05…10 за roadmap; не launched |
 

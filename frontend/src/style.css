@@ -121,3 +121,24 @@ footer { border-top: 1px solid var(--grid); margin-top: var(--space-24); padding
   .app-content { padding-inline: var(--space-16); }
   .page-heading { margin-top: var(--space-24); }
 }
+
+/* UI-R02: hierarchy for actual imported datasets and existing source jobs. */
+.datasets { margin-top: 0; }
+.hub-section-heading { margin-bottom: var(--space-16); }
+.hub-section-heading h2, .data-heading h2 { margin: var(--space-4) 0; }
+.datasets > details { margin-bottom: var(--space-16); }
+.dataset { border: 1px solid var(--border); border-left: 3px solid var(--border); padding: var(--space-24); }
+.dataset[data-selected=true] { border-left-color: var(--positive); }
+.dataset-state { color: var(--muted); font-size: var(--type-12); margin: var(--space-8) 0; }
+.data-heading { margin-top: var(--space-48); padding-top: var(--space-24); border-top: 1px solid var(--border); }
+.source-head { text-transform: uppercase; font: var(--type-12)/1.5 var(--font-mono); }
+.source { border-bottom-color: var(--border); }
+.source:nth-child(even) { background: var(--surface); }
+.job { border-top: 1px solid var(--border); padding-top: var(--space-24); }
+.import-progress { border: 1px solid var(--border); }
+.diagnostics { padding: var(--space-16) var(--space-24); background: var(--surface); border-top: 1px solid var(--border); }
+.inspector-query { padding: var(--space-16); background: var(--surface); border-top: 1px solid var(--border); }
+.inspector-query .eyebrow { margin-bottom: var(--space-8); }
+.market-card { padding: var(--space-24); }
+.quality-summary { min-height: 42px; }
+@media (max-width: 700px) { .data-heading { flex-wrap: wrap; } .dataset { padding: var(--space-16); } .market-card { padding: var(--space-16); } }

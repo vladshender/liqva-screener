@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### UI-R02 launch · 29.11.2026
+
+Delivery candidate: code `f81a6630c9603bf25559906c2bf5f22bb9e676ec`, final local full PASS368pytest/5physical-symlinkSKIP,49Vitest,9Playwright; [receipt](../07-Implementation/UI-R02.md). Далі docs/evidence commit, push, один PR та required Windows/Linux CI, потім STOP focused visual/state review; без merge/UI-R03. Нижче recovery і launch записи — historical.
+
+PR #10 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c80c244d0`, merged `9c9147044ff96d9928bb46690e847a8a16d7ec2a`; push Windows CI initial pytest timeout усунуто одним targeted rerun, final checks SUCCESS (CI-T01 лишається open). Clean старт, branch `feat/ui-r02-data-inspector` від fetched origin/main. Direct launch D0 → Data Hub → Inspector → states послідовно, один PR; required CI, STOP без merge/UI-R03. Нижче UI-R01 candidate/recovery records historical.
+
+Recovery: робота розпочата, **UI-R02 не завершено**. Незакомічений diff: portable operating policy/AGENTS pointer, часткові FX/Perp qualification notes та UI plan, перший крок Data hierarchy — datasets перенесено перед джерелами без зміни job logic. `npm --prefix frontend run build` PASS; `npm --prefix frontend test` 49 PASS на цьому проміжному стані. Потрібно завершити D0 (benchmark follow-up, navigation/status/queue reconciliation), Data/Inspector/state presentation, visual/behavior acceptance, receipt, hygiene, commit/push/один PR і required CI. Не називати проміжні перевірки фінальним acceptance; не запускати UI-R03/merge. Джерело: `research/operations/ui-implementation-plan-20261128/UI-R02_LAUNCH_PROMPT.md`; робоче дерево зберегти, no reset/stash.
+
 #### Поточний slice — UI-R01 Paper Research · 28.11.2026
 
 Delivery checkpoint: [PR #10](https://github.com/vladshender/liqva-screener/pull/10) OPEN, branch `feat/ui-r01-paper-foundation`; code `40cd1b1`, docs/evidence delivery `8a6dee18be64b0b2b3ef6ee366a72021f7f7c705`. Push виконано; standard hygiene PASS441files/416links/16ignoreprobes, violations0. Цей checkpoint є наступним docs-only commit; executable tree і final local receipts незмінні. Залишилося перевірити required Windows full/Linux portable CI на actual PR HEAD і доповнити PR delivery; після SUCCESS — STOP independent UI/code review. Якщо роботу знову перервано, почати з PR #10/actual HEAD/CI, не повторювати implementation або full local runner. Без merge/UI-R02.
