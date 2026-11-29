@@ -1,5 +1,9 @@
 #### Liqva pivot — development handoff
 
+#### API-UI-01B current · 29.11.2026
+
+API-UI-01A independent focused PASS на `0c9bd54`, PR #13 merged `7663f90`; research FINAL_REVIEW прочитано. Clean launch від refreshed main у `feat/api-ui-01b-native-client`. Code `3bfb5337de457d180ad34a53ca4148449635aa83`: окремий strict native metadata client, без visible UI/backend/schema/dependency змін. Actual synthetic backend HTTP fixtures6identities/old pin, native+legacy Vitest76PASS, typecheck/build PASS. [Receipt](07-Implementation/API-UI-01B.md). Required Windows/Linux CI → **STOP focused R1 review** parsing/identity/linkage/pages/errors; без merge/deploy/UI-R03. Наступне UI-R03 лише окремим launch. PIV/SDK/engine/FX/rights/resources/production gates open. Нижчі launch/candidate записи історичні.
+
 #### API-UI-01A — поточний launch · 29.11.2026
 
 Clean branch `feat/api-ui-01a-native-metadata` від refreshed `origin/main=c9a5b12` після merged PR #12. Research retrospective focused PASS / F-01 CLOSED на `63bbd43` прочитано; historical NEEDS FIX нижче superseded. [Contract](04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt/code/checks/limits](07-Implementation/API-UI-01A.md), [checkpoint](00-Project/CHECKPOINT.md). Reader/HTTP implemented; **required CI → STOP independent R2 focused review**, без merge/deploy/UI-R03. Next окремий API-UI-01B strict native client consumption, потім dependent UI-R03. PIV-03 In Progress; native SDK/engine/FX/rights/resources/production-volume/restore gates open. Нижчі launch/STOP paragraphs історичні.

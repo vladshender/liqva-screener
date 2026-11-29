@@ -1,5 +1,9 @@
 #### Paper Research — UI implementation plan
 
+#### API-UI-01B current · 29.11.2026
+
+API-UI-01A independent focused PASS на `0c9bd54`, PR #13 merged `7663f90`; research FINAL_REVIEW прочитано. Clean launch від refreshed main у `feat/api-ui-01b-native-client`. Code `3bfb5337de457d180ad34a53ca4148449635aa83`: окремий strict native metadata client, без visible UI/backend/schema/dependency змін. Actual synthetic backend HTTP fixtures6identities/old pin, native+legacy Vitest76PASS, typecheck/build PASS. [Receipt](../07-Implementation/API-UI-01B.md). Required Windows/Linux CI → **STOP focused R1 review** parsing/identity/linkage/pages/errors; без merge/deploy/UI-R03. Наступне UI-R03 лише окремим launch. PIV/SDK/engine/FX/rights/resources/production gates open. Нижчі launch/candidate записи історичні.
+
 ##### API-UI-01A current · 29.11.2026
 
 UI-R02 PR #11 merged `4e68621`; CI-T01 PR #12 merged `c9a5b12`, research retrospective focused PASS / F-01 CLOSED на `63bbd43`. Direct launch API-UI-01A від refreshed main: [read-only native metadata contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt](../07-Implementation/API-UI-01A.md), branch `feat/api-ui-01a-native-metadata`. Reader/HTTP implemented; required CI → **STOP independent R2 focused review**, без merge/UI-R03. API-UI-01B strict client consumption і UI-R03 ще не launched. Нижчий UI-R02 launch/gate wording історичний; qualification gates збережені.
