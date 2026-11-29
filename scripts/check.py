@@ -1,51 +1,102 @@
 """Deterministic tiny checks; capture actual commands and stdout in a review receipt."""
 
-import json
 import argparse
+import json
 import platform
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
-parser = argparse.ArgumentParser()
-parser.add_argument("--receipt", default="tmp/checks.json")
-parser.add_argument("--portable", action="store_true", help="Skip platform launcher/browser smoke")
-arguments = parser.parse_args()
-commands = [
-    ([sys.executable, "-m", "pip", "check"], ROOT),
-    ([sys.executable, "-m", "ruff", "check", "backend", "scripts", "tests"], ROOT),
-    ([sys.executable, "-m", "ruff", "format", "--check", "backend", "scripts", "tests"], ROOT),
-    ([sys.executable, "-m", "mypy", "backend"], ROOT),
-    ([sys.executable, "-m", "pytest", "-q"], ROOT),
-    (["npm.cmd" if sys.platform == "win32" else "npm", "run", "build"], ROOT / "frontend"),
-    (["npm.cmd" if sys.platform == "win32" else "npm", "test"], ROOT / "frontend"),
-    ([sys.executable, "scripts/smoke.py", "--browser"], ROOT),
-]
-if arguments.portable:
-    commands = commands[:-1]
-results = []
-for command, cwd in commands:
-    result = subprocess.run(command, cwd=cwd, text=True, capture_output=True, timeout=180)
-    print(f"{command}: {result.returncode}", flush=True)
-    results.append(
-        {
-            "command": command,
-            "cwd": str(cwd.relative_to(ROOT)),
-            "exit_code": result.returncode,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-        }
+
+
+def command_list(portable: bool) -> list[tuple[list[str], Path]]:
+    commands = [
+        ([sys.executable, "-m", "pip", "check"], ROOT),
+        ([sys.executable, "-m", "ruff", "check", "backend", "scripts", "tests"], ROOT),
+        ([sys.executable, "-m", "ruff", "format", "--check", "backend", "scripts", "tests"], ROOT),
+        ([sys.executable, "-m", "mypy", "backend"], ROOT),
+        ([sys.executable, "-m", "pytest", "-q"], ROOT),
+        (["npm.cmd" if sys.platform == "win32" else "npm", "run", "build"], ROOT / "frontend"),
+        (["npm.cmd" if sys.platform == "win32" else "npm", "test"], ROOT / "frontend"),
+        ([sys.executable, "scripts/smoke.py", "--browser"], ROOT),
+    ]
+    return commands[:-1] if portable else commands
+
+
+def timeout_seconds(command: list[str], platform_name: str) -> int:
+    return 360 if platform_name == "win32" and command[1:3] == ["-m", "pytest"] else 180
+
+
+def output_text(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+
+
+def run_checks(commands: list[tuple[list[str], Path]], out: Path) -> bool:
+    results = []
+    for command, cwd in commands:
+        timeout = timeout_seconds(command, sys.platform)
+        print(f"Running {command} (timeout={timeout}s)", flush=True)
+        started = time.monotonic()
+        try:
+            result = subprocess.run(
+                command, cwd=cwd, text=True, capture_output=True, timeout=timeout
+            )
+            exit_code, stdout, stderr, timed_out = (
+                result.returncode,
+                result.stdout,
+                result.stderr,
+                False,
+            )
+        except subprocess.TimeoutExpired as error:
+            # subprocess.run kills and waits for its direct child before raising.
+            exit_code, stdout, stderr, timed_out = (
+                1,
+                output_text(error.stdout),
+                output_text(error.stderr),
+                True,
+            )
+        elapsed = time.monotonic() - started
+        print(f"{command}: {exit_code}" + (" (timeout)" if timed_out else ""), flush=True)
+        results.append(
+            {
+                "command": command,
+                "cwd": str(cwd.relative_to(ROOT)),
+                "exit_code": exit_code,
+                "stdout": stdout,
+                "stderr": stderr,
+                "timed_out": timed_out,
+                "timeout_seconds": timeout,
+                "elapsed_seconds": elapsed,
+            }
+        )
+        if timed_out:
+            break
+    receipt = {
+        "python": sys.version,
+        "platform": platform.platform(),
+        "bits": struct.calcsize("P") * 8,
+        "results": results,
+        "pass": all(item["exit_code"] == 0 for item in results),
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return receipt["pass"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--receipt", default="tmp/checks.json")
+    parser.add_argument(
+        "--portable", action="store_true", help="Skip platform launcher/browser smoke"
     )
-receipt = {
-    "python": sys.version,
-    "platform": platform.platform(),
-    "bits": struct.calcsize("P") * 8,
-    "results": results,
-    "pass": all(item["exit_code"] == 0 for item in results),
-}
-out = ROOT / arguments.receipt
-out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-sys.exit(0 if receipt["pass"] else 1)
+    arguments = parser.parse_args()
+    return 0 if run_checks(command_list(arguments.portable), ROOT / arguments.receipt) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
