@@ -1,5 +1,9 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### API-UI-01A current · 29.11.2026
+
+PR #12 merged `c9a5b12`; research retrospective focused closure **PASS / F-01 CLOSED** на `63bbd43` прочитано, historical NEEDS FIX superseded. Direct launch у `feat/api-ui-01a-native-metadata` від refreshed main: additive read-only native metadata HTTP, actual manifests/identity/pins та explicit opt-in root без AppSync. [Contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt/checks/code identity](../07-Implementation/API-UI-01A.md). **Candidate для independent R2 focused review після required CI; без merge/UI-R03.** API-UI-01B strict client consumption — наступний окремий launch, потім dependent UI-R03. PIV-03 In Progress; engine/FX/rights/resources/production-volume/restore та native SDK gates open. Нижче — historical records.
+
 #### CI-T01 current · 29.11.2026
 
 UI-R02 PR #11 independent PASS і merged `4e68621`. CI-T01 bounded tooling fix у `fix/ci-t01-check-timeouts`, [receipt](../07-Implementation/CI-T01.md); required CI та focused review pending. Без merge/API-UI-01/UI-R03. Нижчі UI-R02 candidate records historical.

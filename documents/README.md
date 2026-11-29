@@ -1,5 +1,9 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### API-UI-01A — поточний launch · 29.11.2026
+
+PR #12 merged `c9a5b12`; research retrospective focused PASS / F-01 CLOSED на `63bbd43`. Окрема branch `feat/api-ui-01a-native-metadata`: additive read-only native metadata для existing crypto-v2 root. [Contract](04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt](07-Implementation/API-UI-01A.md), [current queue](00-Project/TASK_QUEUE.md). **Candidate; required CI → STOP independent R2 focused review, без merge/UI-R03.** Next окремий API-UI-01B strict client consumption, потім dependent UI-R03. Старі candidate/STOP records нижче історичні; PIV/engine/production gates open.
+
 #### UI-R02 — поточний launch · 29.11.2026
 
 PR #10 / UI-R01 independent focused PASS на `671eab9`, merged `9c91470`; CI-T01 initial Windows timeout пройшов після одного targeted rerun. UI-R02 у branch `feat/ui-r02-data-inspector`: Data Hub / Inspector presentation, один PR та required CI, потім focused review; без merge/UI-R03. Попередні candidate/STOP записи нижче історичні. [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [operating policy](00-Project/DEVELOPMENT_OPERATING_POLICY.md).

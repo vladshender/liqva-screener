@@ -1,5 +1,7 @@
 #### Current task queue — Liqva Research
 
+29.11.2026 current: **API-UI-01A** у `feat/api-ui-01a-native-metadata` від fetched `origin/main=c9a5b12`. PR #12 merged; research retrospective CI-T01 focused PASS / F-01 CLOSED на `63bbd43`. [Native metadata contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [implementation receipt](../07-Implementation/API-UI-01A.md): reader/HTTP implemented, required CI → **STOP independent R2 focused review**. Без merge/deploy/UI-R03. Next окремий launch: **API-UI-01B strict native client consumption**, потім **UI-R03**. Native bars/SDK/operations і всі PIV/engine/FX/rights/resources/production gates окремі. Нижчі queue snapshots історичні.
+
 29.11.2026 current: UI-R02 PR #11 independent PASS, merged `4e68621`. **CI-T01** у роботі, [receipt](../07-Implementation/CI-T01.md); required CI → targeted harness review. Після окремого launch — API-UI-01 native metadata; UI-R03 чекає bridge. Таблиця нижче — snapshot до PR #11 merge.
 
 29.11.2026. Поточний direct PO launch — UI-R02; [canonical UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [roadmap/AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md). UI-R01 independent PASS, PR #10 merged `9c91470`.

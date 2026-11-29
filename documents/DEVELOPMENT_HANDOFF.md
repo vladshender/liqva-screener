@@ -1,5 +1,9 @@
 #### Liqva pivot — development handoff
 
+#### API-UI-01A — поточний launch · 29.11.2026
+
+Clean branch `feat/api-ui-01a-native-metadata` від refreshed `origin/main=c9a5b12` після merged PR #12. Research retrospective focused PASS / F-01 CLOSED на `63bbd43` прочитано; historical NEEDS FIX нижче superseded. [Contract](04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt/code/checks/limits](07-Implementation/API-UI-01A.md), [checkpoint](00-Project/CHECKPOINT.md). Reader/HTTP implemented; **required CI → STOP independent R2 focused review**, без merge/deploy/UI-R03. Next окремий API-UI-01B strict native client consumption, потім dependent UI-R03. PIV-03 In Progress; native SDK/engine/FX/rights/resources/production-volume/restore gates open. Нижчі launch/STOP paragraphs історичні.
+
 #### UI-R02 — поточний launch · 29.11.2026
 
 PR #10 / UI-R01 independent focused PASS на `671eab9`, merged `9c91470`; CI-T01 initial Windows timeout пройшов після одного targeted rerun. UI-R02 у branch `feat/ui-r02-data-inspector`: Data Hub / Inspector presentation, один PR та required CI, потім focused review; без merge/UI-R03. Попередні candidate/STOP записи нижче історичні. [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [operating policy](00-Project/DEVELOPMENT_OPERATING_POLICY.md).

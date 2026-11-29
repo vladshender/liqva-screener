@@ -1,0 +1,61 @@
+{
+  "base_sha": "c9a5b129045502e61f7652f0975a992d105b61fb",
+  "code_sha": "1bf4f34ab1322c50e5a8d4a273a059080e81db97",
+  "branch": "feat/api-ui-01a-native-metadata",
+  "changed_product_test_paths": [
+    "backend/liqva/__main__.py",
+    "backend/liqva/api/__init__.py",
+    "backend/liqva/api/native.py",
+    "backend/liqva/native_metadata.py",
+    "tests/integration/test_native_metadata.py"
+  ],
+  "source_fingerprints": {
+    "backend/liqva/__main__.py": {
+      "sha256_actual_file": "fdf2e7503cb390aad6a6958a7698c20bcff4a54bff474f7dceaead2f8c08aaa6",
+      "git_blob": "455f6d71dbe742d4af9456962ae30e5951e169df"
+    },
+    "backend/liqva/api/__init__.py": {
+      "sha256_actual_file": "06ba8e433e3ccc8a1d86823be460bd61bb9c7171d35a58c15803902dd2160a35",
+      "git_blob": "5099eb03840d402483e236b74d4729c2ac81df62"
+    },
+    "backend/liqva/api/native.py": {
+      "sha256_actual_file": "51ddfc198e839e75ddb86e554acebb7984bd1c0274537f1ebff3d25168dbdfbc",
+      "git_blob": "99a9ff939bc3588eda301b1a04795ee2939ab95b"
+    },
+    "backend/liqva/native_metadata.py": {
+      "sha256_actual_file": "80614d5ba4fa7a5cf2b7a4c4a97e4c7e321a7add9b4407845c883d18f745c896",
+      "git_blob": "85797d7cf031c3d017a046b5c0eabf25a3574e68"
+    },
+    "tests/integration/test_native_metadata.py": {
+      "sha256_actual_file": "3e225e8550c6f8aee4e77a154ad27e8699a948fa2521b092da25052e40963146",
+      "git_blob": "963f3735797dfbd00c5ee10feaf0ff22dc7fc606"
+    }
+  },
+  "product_test_delta_after_final_full": [],
+  "dependencies_frontend_workflows_changed": false,
+  "self_review": [
+    "additive namespace and strict native models",
+    "explicit server-only root without AppSync inference/start",
+    "no writer/init/schema activation or native scan on reads",
+    "one read transaction, explicit revisions/pins, no latest fallback",
+    "exact strings, separate metadata/artifact/integrity/rerun claims",
+    "normal WAL reader sidecars allowed; hardlinks rejected before SQLite",
+    "frozen v1/v2 and frontend/security preserved"
+  ],
+  "local_full": {
+    "pass": true,
+    "pytest_pass": 396,
+    "pytest_skip": 5,
+    "vitest_pass": 49,
+    "playwright_pass": 9,
+    "new_native_tests_pass": 22,
+    "new_native_tests_skip": 0
+  },
+  "required_remote_ci": "pending",
+  "independent_focused_review": "pending",
+  "limits": [
+    "isolated synthetic roots only",
+    "no production-volume/performance qualification",
+    "no native bars/FX/engine/client/UI integration or full-run reproducibility claim"
+  ]
+}

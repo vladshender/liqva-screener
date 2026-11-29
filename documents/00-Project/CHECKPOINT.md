@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### API-UI-01A · 29.11.2026
+
+Code `1bf4f34ab1322c50e5a8d4a273a059080e81db97`; final local full exit0:396pytest/5existing physical-symlinkSKIP,49Vitest,9Playwright/static/build/pip/child cleanup PASS. Усі22нові native tests PASS, physical hardlinks включені. [Actual commands/fingerprints/receipts](../07-Implementation/API-UI-01A.md). Product/test diff після full відсутній. Required exact-delivery Windows/Linux CI і final docs SHA — у PR delivery; **independent focused review pending**, не self-PASS. Next review targets: explicit root/security, real profiles/exact strings, pinned failure/availability та read-only/WAL old/new boundary.
+
+Direct PO launch із companion `API-UI-01A_LAUNCH_PROMPT.md`: CWD/Git/concurrent changes перевірено, clean start; PR #12 merged і fetched `origin/main=c9a5b129045502e61f7652f0975a992d105b61fb`. Branch `feat/api-ui-01a-native-metadata` створена саме від main. Research `ci-t01-review-20261129/CLOSURE.md`: retrospective focused **PASS / F-01 CLOSED** на `63bbd43`; historical NEEDS FIX нижче superseded лише у CI-T01 scope.
+
+Additive metadata-only reader/routes/explicit server root implemented; [contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt](../07-Implementation/API-UI-01A.md) — commands, code SHA, checks, limitations. Одна SQLite read transaction, actual manifests/profiles/exact strings, existing pins без latest fallback, no sync startup/DDL/market scan. **R2 candidate: required CI → STOP independent focused review; без merge/deploy/UI-R03.** Далі лише за окремим launch API-UI-01B strict client consumption, потім dependent UI-R03. PIV-03/engine/FX/rights/resources/production-volume/restore gates лишаються open. Нижчі candidate/STOP records історичні у власних scopes.
+
 #### CI-T01 · 29.11.2026
 
 PR #12 F-01: harness reviewed PASS, overall NEEDS FIX через push Windows browser capacity_busy при immediate reload, не pytest timeout. Прямий scope amendment — лише deterministic E2E request/state/worker completion перед healthy reload. Actual response + diagnostics heavy_busy=false, Spot/emptyPerp/URL/history збережені; product/locks без змін. Targeted regression → same PR push → push і PR exact-head CI → STOP focused F-01 re-review. Без merge/API-UI-01/UI-R03.
