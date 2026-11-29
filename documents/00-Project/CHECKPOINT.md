@@ -1,5 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### UI-R03 current · 29.11.2026
+
+API-UI-01B independent focused R1 PASS на `ece9f87`, PR #14 merged `e1e1656`. UI-R03 у `feat/ui-r03-native-data` від merged main: native datasets, explicit revisions і existing pins у Data Hub; [receipt](../07-Implementation/UI-R03.md). Code `fa73aa6fa30fdf672337af21169ff58fd5f1eb84`, local browser10PASS, typecheck/build та76Vitest PASS; screenshots synthetic fixture. Required Windows/Linux CI → **STOP focused UI/state review і PO visual acceptance**, без merge/deploy. Native Inspector/bars потребують SDK; наступний API-UI-02 лише окремим launch, UI-R04 залежить від нього. PIV/engine/FX/rights/resources/production/restore gates open. Нижчі launch/candidate записи історичні.
+
+#### UI-R03 — launch checkpoint · 29.11.2026
+
+Direct launch із `research/operations/ui-implementation-plan-20261128/UI-R03_LAUNCH_PROMPT.md`. GitHub підтвердив PR #14 merged `e1e16568f28169a5a3f18f6ca59f6ece1bbd4e54`; `git fetch origin` оновив main до цього SHA. Clean start, branch `feat/ui-r03-native-data` створено від refreshed `origin/main`; до цього запису сторонніх змін не було. Operating policy, current checkpoint/queue/UI plan, launch та початок design handoff прочитані. Existing Data Hub і native client оглянуто. Product code, tests, screenshots, CI і PR ще не виконано. API-UI-01B independent PASS наведено у launch, окремий review evidence ще потрібно прочитати.
+
+Продовження: перевірити `git status --short; git rev-parse HEAD`, прочитати `research/operations/api-ui-01b-review-20261129/FINAL_REVIEW.md`, design manifest/previews та relevant UX/API contracts; реалізувати isolated native Data Hub з manual pagination, explicit pinned revision, independent abort/stale guards і чесними availability states. Далі targeted state/browser tests, final screenshots1440/1280/1024, required Windows/Linux CI, receipt та окремий PR. STOP для focused UI/state review і PO visual acceptance, без merge/deploy/API-UI-02/UI-R04. Цей checkpoint — незавершена робота, не acceptance або CI PASS.
+
 #### API-UI-01B current · 29.11.2026
 
 API-UI-01A independent focused PASS на `0c9bd54`, PR #13 merged `7663f90`; research FINAL_REVIEW прочитано. Clean launch від refreshed main у `feat/api-ui-01b-native-client`. Code `3bfb5337de457d180ad34a53ca4148449635aa83`: окремий strict native metadata client, без visible UI/backend/schema/dependency змін. Actual synthetic backend HTTP fixtures6identities/old pin, native+legacy Vitest76PASS, typecheck/build PASS. [Receipt](../07-Implementation/API-UI-01B.md). Required Windows/Linux CI → **STOP focused R1 review** parsing/identity/linkage/pages/errors; без merge/deploy/UI-R03. Наступне UI-R03 лише окремим launch. PIV/SDK/engine/FX/rights/resources/production gates open. Нижчі launch/candidate записи історичні.
