@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### CI-T01 · 29.11.2026
+
+PR #11 / UI-R02 independent focused PASS на `65b5d29`, merged `4e686219613101c3872061bb3cd0c9616db18c76`. Clean start; direct launch CI-T01 у `fix/ci-t01-check-timeouts` від actual origin/main. Code `f0712a89b6325d755cee4abc67c4764eca3e2949`: Windows pytest360s, інші180s, timeout receipt із partial output і зупинкою. [Receipt](../07-Implementation/CI-T01.md); targeted6PASS. Final Windows full PASS374pytest/5physical-symlinkSKIP,49Vitest,9Playwright; pytest95.20s/budget360s. Required CI та PR delivery pending; потім один PR і STOP для focused tooling review, без merge/API-UI-01/UI-R03. Нижче UI-R02 candidate/recovery — historical.
+
 #### UI-R02 launch · 29.11.2026
 
 Delivery candidate: code `f81a6630c9603bf25559906c2bf5f22bb9e676ec`, final local full PASS368pytest/5physical-symlinkSKIP,49Vitest,9Playwright; [receipt](../07-Implementation/UI-R02.md). Далі docs/evidence commit, push, один PR та required Windows/Linux CI, потім STOP focused visual/state review; без merge/UI-R03. Нижче recovery і launch записи — historical.

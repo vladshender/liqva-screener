@@ -1,0 +1,131 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.9402521999999749
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.1670065000000136
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "53 files already formatted\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.08193239999997104
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 23 source files\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 3.9464108000000238
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "........................................................................ [ 18%]\n......................................ss................................ [ 37%]\n........................................................................ [ 56%]\n......................ss....................................s........... [ 75%]\n........................................................................ [ 94%]\n...................                                                      [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n374 passed, 5 skipped, 1 warning in 92.80s (0:01:32)\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 360,
+      "elapsed_seconds": 95.19671340000002
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\nvite v8.3.8 building client environment for production...\ntransforming...\nвњ“ 33 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB в”‚ gzip:   0.26 kB\ndist/assets/index-B18Nr6XY.css   14.96 kB в”‚ gzip:   3.87 kB\ndist/assets/index-ZUjwBiLk.js   449.81 kB в”‚ gzip: 142.98 kB\n\nвњ“ built in 222ms\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 2.0650550000000294
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n RUN  v5.1.2 D:/projects/liqva screener/app/frontend\n\n\n Test Files  5 passed (5)\n      Tests  49 passed (49)\n   Start at  10:54:36\n   Duration  359ms (import 42%, tests 25%, transform 22%, worker 10%)\n\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.1933663000000365
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 9 tests using 2 workers\n\n  ok 1 e2e\\foundation.spec.ts:3:1 вЂє local build reaches backend health (374ms)\n  ok 2 e2e\\lab.spec.ts:69:1 вЂє actual import в†’ exact API в†’ independent screen and tri-state pair (1.4s)\n  ok 3 e2e\\lab.spec.ts:97:1 вЂє 2 Г— 1440 slots, resize/DPR/pan/zoom and physical CVD gaps (11.5s)\n  ok 4 e2e\\lab.spec.ts:171:1 вЂє UI-R01 approved viewports, exact copy, keyboard, range identity and state presentation (13.6s)\n  ok 5 e2e\\lab.spec.ts:274:1 вЂє UI-1 import lifecycle keeps cancel and retry tied to worker state and cause (2.3s)\n  ok 6 e2e\\lab.spec.ts:331:1 вЂє UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response (2.2s)\n  ok 7 e2e\\lab.spec.ts:387:1 вЂє v2 catalog availability and incompatible feed selection keep standalone panels (5.9s)\n  ok 8 e2e\\lab.spec.ts:411:1 вЂє UI-R01 history, mounted context, session boundary and offline Paper shell (1.5s)\n  ok 9 e2e\\lab.spec.ts:476:1 вЂє unknown, busy, failed panel, stale response and reload recovery (5.7s)\n\n  9 passed (45.3s)\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "(node:19996) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:10672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 47.95174300000002
+    }
+  ],
+  "pass": true
+}
