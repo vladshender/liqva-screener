@@ -1,6 +1,10 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### Поточний slice — UI-R01 Paper Research · 28.11.2026
+#### UI-R02 — поточний launch · 29.11.2026
+
+PR #10 / UI-R01 independent focused PASS на `671eab9`, merged `9c91470`; CI-T01 initial Windows timeout пройшов після одного targeted rerun. UI-R02 у branch `feat/ui-r02-data-inspector`: Data Hub / Inspector presentation, один PR та required CI, потім focused review; без merge/UI-R03. Попередні candidate/STOP записи нижче історичні. [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [operating policy](00-Project/DEVELOPMENT_OPERATING_POLICY.md).
+
+#### Історично: UI-R01 Paper Research · 28.11.2026
 
 PR #9 / PIV-03 PR06 отримав independent **PASS** на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9` і merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`; GitHub та fetched origin/main перевірено. Новий direct PO launch: `feat/ui-r01-paper-foundation` від цього main. Paper shell/tokens/controls/session-safe navigation поверх чинних Data/Inspector APIs; backend/schema/locks/dependencies без змін. [Canonical UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [UI-R01 receipt](07-Implementation/UI-R01.md).
 

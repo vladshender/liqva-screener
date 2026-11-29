@@ -19,11 +19,11 @@ Foundation: bg `#FAFBF8`, paper `#FFFFFF`, ink `#1D241F`, muted `#626D65`, line 
 
 ##### Послідовність поставок
 
-PR #9 / PR06 independent PASS на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9`, merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`. UI-R01 launched окремо від refreshed main. Один writer; наступний slice лише після review/merge і відповідного launch.
+PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c80c244d0`, merged у `9c9147044ff96d9928bb46690e847a8a16d7ec2a`. UI-R02 direct launch на refreshed main; один writer, один PR. [Risk-based operating policy](../00-Project/DEVELOPMENT_OPERATING_POLICY.md).
 
 | Work | Поставка / frames | Залежність / gate |
 |---|---|---|
-| **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | PR06 accepted+merged; [receipt](../07-Implementation/UI-R01.md); independent UI/code review pending |
+| **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | [Receipt](../07-Implementation/UI-R01.md); independent PASS, PR #10 merged |
 | **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | UI-R01 review/merge + separate launch; existing legacy BTC APIs |
 | API-UI-01 | Native-root metadata/revision/pin DTO; bars bridge окремо | PR06; bars після PIV-04 PR07; no global validator relaxation |
 | UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01 metadata; SDK/bars окремий gate |

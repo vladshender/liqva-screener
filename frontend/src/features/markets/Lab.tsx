@@ -116,12 +116,12 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); moveCursor(e.key === 'ArrowLeft' ? -1 : 1); }
   }}><h2 id="lab-title" className="sr-only">Market Inspector</h2>
     {!datasets.length && <div className="empty"><p>Імпортуйте dataset у розділі «Дані».</p><button onClick={goData}>Перейти до Даних →</button></div>}
-    <div className="toolbar"><label>Від UTC<input type="datetime-local" value={from} min="2025-01-01T00:00" max="2099-12-31T23:59" onChange={e => setFrom(e.target.value)} /></label>
+    <div className="inspector-query"><p className="eyebrow">ІНТЕРВАЛ / UTC</p><div className="toolbar"><label>Від UTC<input type="datetime-local" value={from} min="2025-01-01T00:00" max="2099-12-31T23:59" onChange={e => setFrom(e.target.value)} /></label>
       <label>До UTC<input aria-label="До UTC (не включно)" type="datetime-local" value={to} onChange={e => setTo(e.target.value)} /></label>
       <label>TF<select aria-label="TF" value={tf} onChange={e => setTF(e.target.value as api.TF)}><option>1m</option><option>5m</option><option>15m</option></select></label>
       <button className="primary" onClick={apply}>Застосувати</button><button onClick={() => { const day = BigInt(query.start) / 86400000000n * 86400000000n; setFrom(inputTime(day.toString())); setTo(inputTime((day + 86400000000n).toString())); }}>Повний UTC день</button>
       <button disabled={!!retryAt || Object.values(currentPanels).some(p => p.loading) || pairLoading || Object.values(currentPanels).some(p => p.code === 'revision_unavailable')} onClick={() => setRun(r => r + 1)}>Повторити запит</button>
-    </div>
+    </div></div>
     {validation && <p role="alert" className="error">{validation}</p>}
     {!!retryAt && <p className="warning" role="status">Очікування Retry-After перед повторним запитом.</p>}
     <div className="view-controls"><div className="toggles"><label><input type="checkbox" checked={kyiv} onChange={e => setKyiv(e.target.checked)} />Час Києва</label><label><input type="checkbox" checked={sync} onChange={e => setSync(e.target.checked)} />Зв’язати pan/zoom</label>

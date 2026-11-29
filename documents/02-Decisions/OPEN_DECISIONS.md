@@ -1,5 +1,9 @@
 #### Open decisions / pending evidence
 
+#### Qualification follow-up · 29.11.2026
+
+OD-02/03: FX-Q2 channel documentation встановлена, але права/account/cost/inventory unresolved; S3-first — investigation order, FX-Q3 plan після layout inventory; OD-02 PARTIAL, OD-03 OPEN. OD-04/05/06: окремо перевірити settlement mark coverage, versioned funding schedule/exposure та dated tier effective intervals і oracle cases. Немає нового mandatory L2/vendor dependency або network PASS. [Source context](../04-Architecture/DATA_SOURCES.md), [testing](../04-Architecture/TESTING_AND_VALIDATION.md).
+
 27.11.2026. Не всі open items потребують PO рішення. Технічні qualification виконує агент; PO потрібен для бюджету/платного каналу або власних торгових правил. Незалежні milestones продовжуються.
 
 | ID | Питання / evidence | Owner / що закриває | Що блокує |

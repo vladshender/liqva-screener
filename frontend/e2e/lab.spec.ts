@@ -192,7 +192,7 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       const panes = await p.getByTestId('chart-spot').locator('.chart table tr').count();
       expect(panes).toBeGreaterThanOrEqual(4);
       await p.mouse.move(0, 0);
-      await p.screenshot({ path: resolve(evidence, `paper-inspector-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.screenshot({ path: resolve(evidence, `ui-r02-inspector-${width}-dpr${dpr}.png`), fullPage: true });
       const details = p.getByTestId('market-spot').locator('.exact-details > summary');
       await details.focus(); await p.keyboard.press('Enter');
       await expect(p.getByTestId('exact-spot')).toBeVisible();
@@ -215,10 +215,14 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       const identity = new URL(p.url()).search;
       await p.getByLabel('Час Києва').check();
       expect(new URL(p.url()).search).toBe(identity);
-      await p.screenshot({ path: resolve(evidence, `paper-expanded-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.screenshot({ path: resolve(evidence, `ui-r02-expanded-${width}-dpr${dpr}.png`), fullPage: true });
       await p.getByRole('button', { name: 'Дані', exact: true }).click();
       await expect(p.locator('.dataset')).toHaveCount(2);
-      await p.screenshot({ path: resolve(evidence, `paper-data-${width}-dpr${dpr}.png`), fullPage: true });
+      await expect(p.locator('.dataset[data-selected=true]')).toHaveCount(2);
+      expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const sections = await p.locator('#datasets-title, #data-title').evaluateAll(nodes => nodes.map(n => n.id));
+      expect(sections).toEqual(['datasets-title', 'data-title']);
+      await p.screenshot({ path: resolve(evidence, `ui-r02-data-${width}-dpr${dpr}.png`), fullPage: true });
       await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Inspector →' }).click();
       await expect(p.getByTestId('chart-spot')).toBeVisible();
       await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();

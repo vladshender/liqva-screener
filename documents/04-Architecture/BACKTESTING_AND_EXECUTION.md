@@ -1,5 +1,9 @@
 #### Backtesting architecture & execution contract
 
+#### Qualification уточнення · 29.11.2026
+
+Friday/NZD calendar specificity, dated tier changes із невизначеним effective time та intrabar-position ambiguity потребують versioned evidence і explicit unavailable/assumption behavior. Це не змінює approved strict-after FX exit, funding signs/ledger або engine ownership. [Tests](TESTING_AND_VALIDATION.md), [OD](../02-Decisions/OPEN_DECISIONS.md).
+
 27.11.2026. Hybrid adapter architecture Accepted; конкретний production engine **Pending qualification** (ADR-P04). [PoC](../08-Pivot-20261127/backtest-poc.json) перевіряє tiny synthetic scenarios, не multi-year performance або біржову fidelity.
 
 #### Рушій і межі відповідальності

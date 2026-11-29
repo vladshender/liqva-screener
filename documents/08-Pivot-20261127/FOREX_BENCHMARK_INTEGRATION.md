@@ -1,5 +1,9 @@
 #### Forex benchmark — qualification card та уточнення плану
 
+#### Follow-up · 29.11.2026
+
+FX-Q2: S3-first investigation; документація каналу встановлена, rights/access/cost/content inventory відкриті. FX-Q3 планувати після inventory layout; HistData fixed UTC−05 — окремий кандидат. Friday/NZD calendar та historical policy versions потребують qualification. Первинні 56-day benchmark measurements не повторювалися і не змінюються. [Sources](../04-Architecture/DATA_SOURCES.md), [OD-02/03](../02-Decisions/OPEN_DECISIONS.md), [fixtures](../04-Architecture/TESTING_AND_VALIDATION.md).
+
 27.11.2026. **Benchmark report/value reconciliation PASS; FX full backfill NOT READY; production decoder/storage NOT QUALIFIED цим benchmark.** Стек Python/DuckDB/Parquet ZSTD зберігається. Identity/API/neutral SDK milestones не блокуються. Це документаційна інтеграція нових PO inputs, не новий дозвіл на downloads, paid access, engine installation або feature launch.
 
 #### Provenance та факти
