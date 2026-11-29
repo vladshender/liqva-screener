@@ -16,6 +16,11 @@ def main() -> None:
     parser.add_argument("--open", action="store_true", help="Open local session in browser")
     parser.add_argument("--sync-config", type=Path, help="Opt-in historical sync configuration")
     parser.add_argument(
+        "--native-metadata-root",
+        type=Path,
+        help="Read-only existing crypto-v2 root; no sync startup",
+    )
+    parser.add_argument(
         "--dev",
         action="store_true",
         help="Allow exact development origin only; no Vite proxy is configured",
@@ -30,7 +35,12 @@ def main() -> None:
     else:
         parser.error("Use an interactive terminal or --open for local session bootstrap")
     uvicorn.run(
-        create_app(startup_token=token, dev=args.dev, sync_config=args.sync_config),
+        create_app(
+            startup_token=token,
+            dev=args.dev,
+            sync_config=args.sync_config,
+            native_metadata_root=args.native_metadata_root,
+        ),
         host="127.0.0.1",
         port=8765,
         access_log=False,

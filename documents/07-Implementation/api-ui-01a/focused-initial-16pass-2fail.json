@@ -1,0 +1,27 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/integration/test_native_metadata.py",
+        "--tb=short",
+        "--basetemp=tmp/api-ui-01a/pytest-focused"
+      ],
+      "cwd": ".",
+      "exit_code": 1,
+      "stdout": "............F...F.                                                       [100%]\n================================== FAILURES ===================================\n_________ test_exact_large_integer_strings_and_no_pin_schema_creation _________\ntests\\integration\\test_native_metadata.py:244: in test_exact_large_integer_strings_and_no_pin_schema_creation\n    assert bytes_at(root) == before\nE   AssertionError: assert {'crypto-v2.j...cd6892f', ...} == {'crypto-v2.j...cd6892f', ...}\nE     \nE     Omitting 4 identical items, use -vv to show\nE     Differing items:\nE     {'crypto-v2.sqlite3': '998d586b7ee3cfb5594feb2da8df8eea2ed4e6572cbaabd73777a9646288d0cd'} != {'crypto-v2.sqlite3': '50ca2bfea225a3b961c665f7b093c59fdee5c1a2de9ff6a6c42c1b752ff585b5'}\nE     Use -v to get more diff\n___________ test_uncommitted_publication_and_readonly_wal_sidecars ____________\ntests\\integration\\test_native_metadata.py:349: in test_uncommitted_publication_and_readonly_wal_sidecars\n    before = logical(root), bytes_at(root)\ntests\\integration\\test_native_metadata.py:47: in bytes_at\n    str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()\nC:\\Users\\shend\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\pathlib\\_abc.py:626: in read_bytes\n    return f.read()\nE   PermissionError: [Errno 13] Permission denied\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/integration/test_native_metadata.py::test_exact_large_integer_strings_and_no_pin_schema_creation\nFAILED tests/integration/test_native_metadata.py::test_uncommitted_publication_and_readonly_wal_sidecars\n2 failed, 16 passed, 1 warning in 8.58s\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 9.333461099999113
+    }
+  ],
+  "pass": false
+}

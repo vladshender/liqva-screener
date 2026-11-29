@@ -1,5 +1,9 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
+#### API-UI-01A — поточний bounded slice · 29.11.2026
+
+PR #11 / UI-R02 merged `4e68621`; PR #12 / CI-T01 merged `c9a5b12`, research retrospective focused PASS / F-01 CLOSED на `63bbd43`. Direct PO launch API-UI-01A у `feat/api-ui-01a-native-metadata` від refreshed main: existing crypto-v2 configured-store status, bounded deterministic active dataset listing, explicit revision та existing pin metadata. [Contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt](../07-Implementation/API-UI-01A.md). Actual profiles/exact strings; read-only schema/pointers/pins/source bytes, WAL-consistent old/new snapshot; no latest fallback, AppSync startup або native artifact scan. **Candidate; required CI → STOP independent R2 focused review, без merge/UI-R03.** Наступний окремий **API-UI-01B strict client consumption**, потім dependent **UI-R03**; bars/SDK/FX/engine/operations/pin mutations excluded. PIV-03 та qualification gates не закриті. Нижчі UI launch/queue записи історичні.
+
 29.11.2026 · PIV-04/07/09/10 qualification refinements: [FX/Perpetual source follow-up](../04-Architecture/DATA_SOURCES.md), [OD-02…06](../02-Decisions/OPEN_DECISIONS.md), [independent fixtures](../04-Architecture/TESTING_AND_VALIDATION.md). Не змінює milestone IDs, dependencies або target seven FX pairs; gates відкриті. UI-R02 direct launch після PR #10 independent PASS/merge `9c91470`.
 
 27.11.2026 · Target delivery design Accepted. Нова namespace **PIV-01…12**; старі DEV-01…08/UI-1 є implementation history, DEV-06/09…19 не активна черга. PIV-01 PR01 **readiness PASS після OD-12 audit та F-01 focused review; launch окремо після documentation delivery**. Нічого з цього roadmap не реалізовувалося у Work.

@@ -24,6 +24,28 @@ HTTP mapping використовує лише pure PR01 `legacy_identity/legacy
 
 Sync/backfill, multi-symbol ingest, FX decoder, durable v2 store/pins/restore, research/engine/Journal endpoints не реалізовані PR02.
 
+#### API-UI-01A — native metadata v1
+
+Additive read-only namespace `/api/v2/native`, `meta.contract_version=native-metadata-v1`. Legacy `/api/v2/datasets` і його strict client не отримують native rows. API-UI-01B — наступний окремий strict client slice, UI-R03 залежить від нього; native bars/SDK та operations мають власні gates.
+
+Серверний opt-in: `create_app(native_metadata_root=Path(<absolute-existing-root>))` або `python -m liqva --native-metadata-root '<absolute-existing-root>'`. Default root відсутній; немає discovery, auto-init або inference із sync config. Ця настройка не запускає AppSync/download. Actual app owner і native root мають бути окремими; existing sync binding повинен збігатися з actual owner. Root не повертається browser-у; paths/URLs/SQL у query заборонені. Existing exact Host/Origin/session guards застосовуються до всіх routes; mutation endpoint не додано.
+
+| GET route | Контракт |
+|---|---|
+| `/status` | `data:{state,reason}`; state=`unconfigured/unavailable/corrupt/metadata_readable`. HTTP200 для діагностики стану; readable означає доступність metadata connection/schema, не перевірку всіх datasets/artifacts |
+| `/datasets?after=<s2>&limit=20` | `data:{items:NativeDataset[],next_after:s2|null}`; actual active series, lexical s2 order, keyset pagination, limit1…100, query бере limit+1. Порожній configured store — empty items; missing/corrupt reference не стає empty success |
+| `/datasets/{s2}/revisions/{UUID}` | Один `NativeDataset` для explicit revision тієї самої series, без latest fallback |
+| `/pins?after=<UUID>&limit=20` | `data:{items:NativePin[],next_after:UUID|null}`; existing immutable pin metadata, lexical UUID order, limit1…100. Відсутня additive pin schema означає empty list, без DDL; listing не resolve-ить artifacts/revisions |
+| `/pins/{UUID}` | `data:{pin:NativePin,dataset:NativeDataset}`; existing pin → exact series/revision → matching manifest SHA256 і physical manifest file. Missing pinned revision/manifest — error; fallback відсутній |
+
+`NativeDataset={instrument_id,manifest_sha256,manifest,availability,capabilities:[]}`. Full strict manifest походить із crypto-snapshot-v2: series/revision IDs, actual instrument/series identity, source/time/numeric/spec/schema/normalizer versions, writer schema/codec/order, partition relative refs/hashes/exact row counts/quality, source hashes/profiles/ranges і observed_at_us. No legacy UUID mapping або fabricated numeric profile. Native PR03 profile наразі має actual `decimal38-8-8-v1`, `binance-agg-archive-v1`, `unqualified-spec-v1` та market-specific time profile; непідтримані profiles відхиляються existing manifest validator. Decimal/integers/times/scales/counts залишаються JSON strings, без float conversion. NativePin — exact existing `dataset-pin-v1` payload з pin/series/revision IDs, manifest_sha256 і created_at_us.
+
+`availability={metadata:readable,manifest_file:matches_metadata,artifacts:not_checked,integrity:not_checked,rerun:unknown}`: bounded physical manifest bytes порівнюються з metadata; Parquet presence/schema/hash/semantic integrity не читаються. Missing Parquet може coexist із metadata-readable. Native bars/Delta/CVD/execution/full-run reproducibility не заявлені. Немає heavy/native analytical connection.
+
+Кожна відповідь читає pointers/revisions/pins в одній SQLite `BEGIN` transaction через existing `mode=ro` helper + query_only. Publication, яка commit-иться посеред читання, не змішує old/new; новий HTTP request бачить наступний committed state. Pages окремих requests не є frozen multi-page snapshot. Immutable manifests/ancestor refs перевіряються existing helpers; кожний manifest/pin payload≤1MiB, `data` payload≤4MiB; overflow413 без partial success. Read transaction busy_timeout=1000ms; preliminary existing metadata/binding helper opens зберігають default SQLite timeout5s. No full-history hashing/Parquet/root scan. WAL-aware read допускає звичайні SQLite reader WAL/SHM sidecar зміни; schema/rows/active/pins/immutable/source bytes не змінюються. Не використовувати immutable SQLite mode для live WAL store і не видаляти sidecars. Metadata/sidecar hardlinks, symlinks/reparse/outside-root refs відхиляються.
+
+Errors у чинному sanitized envelope: invalid namespace/UUID/limit422, unknown/duplicate query422; pin_not_found404; missing revision410; physical manifest missing/mismatch410 `native_manifest_unavailable`; corrupt metadata/profile/schema/binding409 `native_metadata_corrupt`; unconfigured503 `native_store_unconfigured`; missing/inaccessible/busy store503 `native_store_unavailable`; response bound413 `native_metadata_limit`. Без paths/raw exception text. Відповідний [receipt](../07-Implementation/API-UI-01A.md) зберігає actual evidence; independent R2 focused review pending.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.

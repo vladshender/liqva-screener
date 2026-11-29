@@ -171,7 +171,11 @@ def create_app(
     startup_token: str | None = None,
     dev: bool = False,
     sync_config: Path | None = None,
+    native_metadata_root: Path | None = None,
 ) -> FastAPI:
+    if native_metadata_root is not None and not native_metadata_root.is_absolute():
+        raise ValueError("absolute_native_metadata_root_required")
+
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         inbox = os.environ.get("LIQVA_INBOX")
@@ -184,6 +188,9 @@ def create_app(
         application.state.jobs = Jobs(store, application.state.sources)
         sync_worker = None
         try:
+            from liqva.native_metadata import Reader
+
+            application.state.native_metadata = Reader(native_metadata_root, store.root)
             if sync_config is not None:
                 from liqva.historical_sync import AppSync, load_config
 
@@ -587,6 +594,10 @@ def create_app(
     from liqva.api.v2 import install
 
     install(application)
+
+    from liqva.api.native import install as install_native
+
+    install_native(application)
 
     @application.get("/bootstrap", include_in_schema=False)
     def bootstrap_page() -> FileResponse:

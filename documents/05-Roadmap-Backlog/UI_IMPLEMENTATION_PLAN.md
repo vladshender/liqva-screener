@@ -1,5 +1,9 @@
 #### Paper Research — UI implementation plan
 
+##### API-UI-01A current · 29.11.2026
+
+UI-R02 PR #11 merged `4e68621`; CI-T01 PR #12 merged `c9a5b12`, research retrospective focused PASS / F-01 CLOSED на `63bbd43`. Direct launch API-UI-01A від refreshed main: [read-only native metadata contract](../04-Architecture/API_SPECIFICATION.md#api-ui-01a--native-metadata-v1), [receipt](../07-Implementation/API-UI-01A.md), branch `feat/api-ui-01a-native-metadata`. Reader/HTTP implemented; required CI → **STOP independent R2 focused review**, без merge/UI-R03. API-UI-01B strict client consumption і UI-R03 ще не launched. Нижчий UI-R02 launch/gate wording історичний; qualification gates збережені.
+
 28.11.2026 · Прийнятий PO напрям **Paper Research v1.1**. Canonical implementation queue; functional contracts лишаються у [UX](../03-PRD/UX_UI_DESIGN.md), [roadmap](DEVELOPMENT_BACKLOG.md), [API](../04-Architecture/API_SPECIFICATION.md) та [operations](../04-Architecture/DEPLOYMENT_AND_OPERATIONS.md). UI-Rxx — work IDs, а не GitHub PR numbers або старий UI-1.
 
 ##### Provenance та прийнятий дизайн
@@ -24,9 +28,10 @@ PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c8
 | Work | Поставка / frames | Залежність / gate |
 |---|---|---|
 | **UI-R01** | Shell, light tokens/type/controls, safe session/navigation; foundation/data/inspector | [Receipt](../07-Implementation/UI-R01.md); independent PASS, PR #10 merged |
-| **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | Direct launch після UI-R01 PASS/merge; existing legacy BTC APIs; focused visual/state review після PR/CI |
-| API-UI-01 | Native-root metadata/revision/pin DTO; bars bridge окремо | PR06; bars після PIV-04 PR07; no global validator relaxation |
-| UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01 metadata; SDK/bars окремий gate |
+| **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | Independent PASS, PR #11 merged `4e68621`; CI-T01 F-01 research closure PASS, PR #12 merged `c9a5b12` |
+| **API-UI-01A** | Existing native-root status/metadata/revisions/pins read-only HTTP | Direct launch; [receipt](../07-Implementation/API-UI-01A.md); required CI → independent R2 focused review; без merge |
+| API-UI-01B | Strict native metadata client consumption; preserve legacy validators/isolation | Наступний окремий launch після API-UI-01A review/merge; ще не launched |
+| UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01A metadata + API-UI-01B strict client; SDK/bars окремий gate; ще не launched |
 | API-UI-02 | Secure persisted sync/backup/pins/settings facade | Same owner/heavy, registered IDs, bounded jobs/status/cancel/idempotency |
 | UI-R04 | Import/sync plan + persisted operations/settings; dataJob/settings/state-data | API-UI-02; PO-P09 A/B; remote server→PC transport окремо |
 | UI-R05 | Research/setup/results/events/history/lineage; research/eventSetup/eventResults/eventDetails/state-research | PIV-04 SDK + PIV-05 PR09 runner/persistence; UI у PR10 |
