@@ -1,0 +1,10 @@
+{
+  "actual_backend": true,
+  "controlled_selection_request": true,
+  "response_status": 200,
+  "selected_spot": "7841822b-59c0-5fc1-beb6-b4e5ac2256e1",
+  "empty_perpetual": true,
+  "settled_loading": false,
+  "heavy_busy_before_reload": false,
+  "url_preserved_after_reload": true
+}
