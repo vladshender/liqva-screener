@@ -1,0 +1,10 @@
+{
+  "actual_backend": true,
+  "pending_post_count": 1,
+  "total_import_posts": 3,
+  "new_key_for_terminal_job": true,
+  "transport_retry_same_key": true,
+  "transport_retry_same_job": true,
+  "new_job_after_interruption": true,
+  "final_state": "succeeded"
+}

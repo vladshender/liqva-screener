@@ -1,11 +1,19 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### PR06 candidate — STOP для independent review · 28.11.2026
+#### Поточний slice — UI-R01 Paper Research · 28.11.2026
+
+PR #9 / PIV-03 PR06 отримав independent **PASS** на `889eb54095e3457fc6e66edc24cd52e6bd71a5c9` і merged у `a20287dc3e9b027264f723b1d87bded59d778a9f`; GitHub та fetched origin/main перевірено. Новий direct PO launch: `feat/ui-r01-paper-foundation` від цього main. Paper shell/tokens/controls/session-safe navigation поверх чинних Data/Inspector APIs; backend/schema/locks/dependencies без змін. [Canonical UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [UI-R01 receipt](07-Implementation/UI-R01.md).
+
+Code `40cd1b1af58446a764747aa0418218cee4cd93fe`; final local full exit0:368pytest/5physical-symlinkSKIP,49Vitest,9Playwright/static/build/child cleanup PASS. Required exact-delivery CI та final docs SHA — у PR delivery.
+
+**UI-R01 candidate — independent UI/code review pending. STOP після PR/required CI**, без merge/deployment/UI-R02. Наступний UI-R02 — Data Hub/Inspector presentation за окремим launch. PIV-03 In Progress; native reader/operations HTTP bridges, engine/FX/rights/resources/production-volume/restore gates відкриті. Нижче — historical delivery records; їхні pending/STOP не є поточною чергою.
+
+#### Історично: PR06 candidate — STOP для independent review · 28.11.2026
 
 PR05 independent PASS на `f759faa`; PR8 merged `31ed29f`. [PO-P09](02-Decisions/2026-11-28_Backup_Policy.md) реалізовано як A application backup без market files та B manual selected crypto-v2 initial/incremental filesystem snapshots. [PR06 receipt/CLI/evidence](07-Implementation/piv-03-pr06/README.md): actual new-root restores, preserved old/new pins/facts, shared reuse, WAL/ownership/crash/retention preview. Local full368pytest/5SKIP,41Vitest,8Playwright PASS; required exact-head CI та final SHA — у PR delivery. **PIV-03 In Progress; independent review pending.** UI/server→PC transport, deletion/pruning, deployment та full-run/production-volume/power-loss qualification не реалізовані. Нижче — historical candidate/STOP records.
 
 
-#### Поточний slice — PIV-03 PR05 · 28.11.2026
+#### Історично: PIV-03 PR05 · 28.11.2026
 
 Прямий PO launch: immutable manifests/dataset pins у separate crypto-v2 root; [PR05 receipt та operator commands](07-Implementation/piv-03-pr05/README.md). PR04 independent PASS на `d5895df`, PR04-F01 closed; PR7 merged `63f1088edbed079bb8262f76d4c5b801d401f8ea`. PIV-02 implementation slices accepted; real-source/rights/resources/scheduler/physical-console gates відкриті. PIV-03 In Progress; PR05 зупиняється для independent review, PR06 не розпочато. Pin metadata, local availability, integrity і full run reproducibility — різні claims; restore не qualified.
 
@@ -15,9 +23,7 @@ PR05 independent PASS на `f759faa`; PR8 merged `31ed29f`. [PO-P09](02-Decision
 
 #### Як читати
 
-Поточний launch — **PIV-02 PR04**, archive planner/headless sync: [receipt та operator usage](07-Implementation/piv-02-pr04/README.md). PR6/PR03 merged `7d1fc06`; SIGINT F-01 independent PASS на `e0bccb7`. PIV-02 In Progress; PR04 candidate перед independent review, без merge/deploy/task registration/full backfill. PIV-01 прийнято у scope types/mapping/API compatibility. [PR03 receipt](07-Implementation/piv-02-pr03/README.md) зберігає historical ingestion measurements/limits. Нижче — історичний PR02 gate.
-
-Поточний implementation gate: PR4/PR01 reviewed PASS і merged d275776; окремо launched PR02 додає API/client compatibility, реально використану в Data/Lab. [PR02 receipt](07-Implementation/piv-01-pr02/README.md), [current checkpoint](00-Project/CHECKPOINT.md). PR02 очікує independent code review; merge/deploy/наступні milestones не авторизовані, PIV-01 Completed не заявлено. Початковий audit/PR01 опис вище зберігає свій historical scope.
+Починай з current UI-R01 вище, потім [status](00-Project/PROJECT_STATUS.md), [checkpoint](00-Project/CHECKPOINT.md), [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md) та конкретного AC. Старі PR01…PR06 delivery records нижче зберігають власний historical verification scope.
 
 | Питання | Єдине джерело |
 |---|---|

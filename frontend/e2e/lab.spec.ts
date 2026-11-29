@@ -68,13 +68,13 @@ async function setRange(start: string, end: string, tf = '1m', allowPending = fa
 }
 test('actual import → exact API → independent screen and tri-state pair', async () => {
   await importFile('source_spot_raw.zip');
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   const spot = page.getByTestId('market-spot'), perp = page.getByTestId('market-usd_m_perpetual');
   await expect(spot.getByTestId('exact-spot')).toContainText('0.70000000');
   await expect(perp).toContainText('Імпортуйте dataset Perpetual');
   await page.screenshot({ path: resolve(evidence, 'one-market.png'), fullPage: true });
   await importFile('source_perp_raw.zip');
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('-0.20000000');
   await page.getByLabel('Парне порівняння').check();
   await expect(page.getByTestId('opposite')).toContainText('так');
@@ -98,7 +98,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
   test.setTimeout(90000);
   await importFile('chart_spot_raw.zip');
   await importFile('chart_perp_raw.zip');
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await setRange('2026-11-18T00:00', '2026-11-19T00:00');
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '1440');
   await expect(page.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-slots', '1440');
@@ -112,7 +112,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     p.on('pageerror', e => errors.push(e.message));
     const started = Date.now();
     await p.goto('/');
-    await p.getByRole('button', { name: 'Lab', exact: true }).click();
+    await p.getByRole('button', { name: 'Market Inspector', exact: true }).click();
     await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
     await p.getByLabel('Від UTC', { exact: true }).fill('2026-11-18T00:00');
     await p.getByLabel('До UTC (не включно)').fill('2026-11-19T00:00');
@@ -168,7 +168,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     scope: 'functional smoke; not DEV-17A performance qualification' }, null, 2) + '\n');
 });
 
-test('UI-1 approved viewports, exact copy, keyboard, range identity and state presentation', async ({ browser }) => {
+test('UI-R01 approved viewports, exact copy, keyboard, range identity and state presentation', async ({ browser }) => {
   test.setTimeout(90000);
   await page.getByLabel('Час Києва').uncheck();
   await setRange('2026-11-18T11:50', '2026-11-18T12:20');
@@ -192,7 +192,7 @@ test('UI-1 approved viewports, exact copy, keyboard, range identity and state pr
       const panes = await p.getByTestId('chart-spot').locator('.chart table tr').count();
       expect(panes).toBeGreaterThanOrEqual(4);
       await p.mouse.move(0, 0);
-      await p.screenshot({ path: resolve(evidence, `ui-1-lab-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.screenshot({ path: resolve(evidence, `paper-inspector-${width}-dpr${dpr}.png`), fullPage: true });
       const details = p.getByTestId('market-spot').locator('.exact-details > summary');
       await details.focus(); await p.keyboard.press('Enter');
       await expect(p.getByTestId('exact-spot')).toBeVisible();
@@ -215,11 +215,11 @@ test('UI-1 approved viewports, exact copy, keyboard, range identity and state pr
       const identity = new URL(p.url()).search;
       await p.getByLabel('Час Києва').check();
       expect(new URL(p.url()).search).toBe(identity);
-      await p.screenshot({ path: resolve(evidence, `ui-1-expanded-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.screenshot({ path: resolve(evidence, `paper-expanded-${width}-dpr${dpr}.png`), fullPage: true });
       await p.getByRole('button', { name: 'Дані', exact: true }).click();
       await expect(p.locator('.dataset')).toHaveCount(2);
-      await p.screenshot({ path: resolve(evidence, `ui-1-data-${width}-dpr${dpr}.png`), fullPage: true });
-      await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Lab →' }).click();
+      await p.screenshot({ path: resolve(evidence, `paper-data-${width}-dpr${dpr}.png`), fullPage: true });
+      await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Inspector →' }).click();
       await expect(p.getByTestId('chart-spot')).toBeVisible();
       await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
       expect(new URL(p.url()).search).toBe(identity);
@@ -279,6 +279,11 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     await start(); await expect(page.locator('.job h3')).toContainText('У черзі');
     job = { ...job, state: 'running', phase: 'running' };
     await expect(page.locator('.job h3')).toContainText('Нормалізація');
+    await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+    job = { ...job, state: 'validating', phase: 'validating' };
+    // Polling continues while Data is hidden; navigation neither cancels nor restarts this job.
+    await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
+    await page.getByRole('button', { name: 'Дані', exact: true }).click();
     await page.getByRole('button', { name: 'Скасувати імпорт' }).click();
     await expect(page.locator('.job')).toContainText('Скасування запитано');
     await expect(page.getByRole('button', { name: 'Скасувати імпорт' })).toBeDisabled();
@@ -315,7 +320,7 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     }
     await page.screenshot({ path: resolve(evidence, 'ui-1-import-disk-error.png'), fullPage: true });
   } finally { await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
@@ -371,7 +376,7 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
       transport_retry_same_job: imported[0].jobId === imported[1].jobId,
       new_job_after_interruption: imported[0].jobId !== interruptedId, final_state: 'succeeded' }, null, 2) + '\n');
   } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
@@ -381,7 +386,7 @@ test('v2 catalog availability and incompatible feed selection keep standalone pa
   await catalog.click();
   await expect(page.getByText('ETHUSDT · spot · Дані не імпортовано;', { exact: false })).toBeVisible();
   await expect(page.getByText('EURUSD · forex · Дані не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');
   await expect(page.getByTestId('exact-spot')).toContainText('0.70000000');
@@ -397,6 +402,71 @@ test('v2 catalog availability and incompatible feed selection keep standalone pa
   expect(readPaths.has('/api/v2/pairs')).toBe(true);
   expect([...readPaths].filter(p => p.startsWith('/api/v1/'))).toEqual([]);
   writeFileSync(resolve(evidence, 'piv-01-pr02-client-workflow.json'), JSON.stringify({ read_paths: [...readPaths], legacy_read_requests: 0, incompatible_feed_blocked: true, independent_panels: true }, null, 2) + '\n');
+});
+
+test('UI-R01 history, mounted context, session boundary and offline Paper shell', async ({ browser }) => {
+  const view = await browser.newContext({ storageState: await context.storageState(), viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  const p = await view.newPage();
+  const external: string[] = [], secrets: string[] = [], reads: string[] = [];
+  let releaseSession = () => {};
+  p.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin !== 'http://127.0.0.1:8765') external.push(url.origin);
+    if (url.hash || url.searchParams.has('token')) secrets.push('secret in request URL');
+    if (url.pathname.endsWith('/bars') || url.pathname.endsWith('/pairs')) reads.push(url.pathname);
+  });
+  try {
+    await p.goto('/?view=lab&from_us=1794873600000000&to_us=1794873900000000&tf=1m');
+    await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect(p.locator('.lab')).toHaveAttribute('data-loading', 'false');
+    await p.locator('.lab').focus(); await p.keyboard.press('ArrowRight');
+    const cursor = await p.getByTestId('utc-cursor').innerText();
+    const spot = await p.getByLabel('Dataset Spot').inputValue();
+    const readCount = reads.length;
+    await p.getByTestId('chart-spot').evaluate(el => el.setAttribute('data-retained', 'yes'));
+    await p.getByRole('button', { name: 'Дані', exact: true }).click();
+    const dataURL = p.url();
+    await p.goBack();
+    await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
+    await expect(p.getByTestId('chart-spot')).toHaveAttribute('data-retained', 'yes');
+    await p.goForward();
+    expect(p.url()).toBe(dataURL);
+    await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
+    await p.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+    await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
+    await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
+    expect(reads.length).toBe(readCount);
+    await p.getByLabel('Dataset Perpetual').selectOption('');
+    await p.reload();
+    await expect(p.getByLabel('Dataset Perpetual')).toHaveValue('');
+    await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect(p.getByLabel('TF', { exact: true })).toHaveValue('1m');
+    await p.keyboard.press('Tab');
+    await p.locator('.skip-link').focus();
+    await expect(p.locator('.skip-link')).toBeVisible();
+    await p.keyboard.press('Enter');
+    await expect(p.locator('#workspace')).toBeFocused();
+    expect(await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+    expect(await p.evaluate(() => document.fonts.status)).toBe('loaded');
+    expect(external).toEqual([]); expect(secrets).toEqual([]);
+    await p.goto('/?view=journal&spot=../../private&perp=spot-id&tf=1s');
+    await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
+    await expect(p.getByRole('navigation').getByRole('button')).toHaveCount(2);
+    await view.clearCookies();
+    const gate = new Promise<void>(resolve => { releaseSession = resolve; });
+    await p.route('**/api/v1/session/bootstrap', async route => { await gate; await route.continue(); });
+    await p.goto('/?view=inspector#token=invalid-fixture-token');
+    await expect(p.getByText('Відкриття локальної сесії…', { exact: true })).toBeVisible();
+    expect(new URL(p.url()).hash).toBe('');
+    await p.screenshot({ path: resolve(evidence, 'paper-session-loading.png'), fullPage: true });
+    releaseSession();
+    await expect(p.getByRole('heading', { name: 'Потрібна локальна сесія' })).toBeVisible();
+    await expect(p.getByRole('alert')).toContainText('Bootstrap-посилання некоректне');
+    await expect(p.getByRole('navigation')).toHaveCount(0);
+    await p.screenshot({ path: resolve(evidence, 'paper-session-locked.png'), fullPage: true });
+    writeFileSync(resolve(evidence, 'paper-navigation.json'), JSON.stringify({ fixture: 'synthetic-chart-v1', legacy_alias: true, history_back_forward: true, retained_chart_and_cursor: true, explicit_unselected_reload: true, skip_link: true, light_theme: true, offline_system_fonts: true, external_requests: external, secret_request_urls: secrets }, null, 2) + '\n');
+  } finally { releaseSession(); await view.close(); }
 });
 
 test('unknown, busy, failed panel, stale response and reload recovery', async () => {
@@ -464,7 +534,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.unrouteAll();
   await page.reload();
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.

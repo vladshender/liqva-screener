@@ -1,14 +1,16 @@
-#### Current task queue — Liqva Research pivot
+#### Current task queue — Liqva Research
 
-27.11.2026. Поточна робота Work: documentation/research/architecture package DONE; independent Final Audit завершено, F-01 docs focused review PASS переданий PO. Прямий PO launch PIV-01 PR01 отримано після merged PR3; реалізовано лише цей slice.
+28.11.2026. Поточний direct PO launch — UI-R01; [canonical UI plan](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [roadmap/AC](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md), [receipt](../07-Implementation/UI-R01.md).
 
 | Порядок | Task | State / gate |
 |---|---|---|
-| 1 | Незалежний Final Audit canonical pivot package | DONE; readiness PIV-01 PR01 PASS; F-01 docs focused review PASS |
-| 2 | Documentation-only delivery PR із наявного diff | DONE; PR3 merged 7a9680d, окремий PO launch PR01 отримано |
-| 3 | PIV-01 PR01 identity/time/schema/mapping | Direct PO launch отримано після merged PR3; реалізовано types/read-only mapping/dry-run; independent code review pending; [receipt](../07-Implementation/piv-01-pr01/README.md); PR02 не розпочато |
-| 4 | PIV-02 bounded ingest/sync; PIV-03 pins/restore | Planned; OD-01 перед значним backfill |
-| 5 | PIV-04/05 SDK/Event Study; PIV-07 qualification parallel | Planned; engine не блокує data/research contracts |
-| 6 | PIV-06/08…12 Strategy/Backtest/Journal/validation | Gated per [roadmap](../05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md) |
+| 1 | Pivot Final Audit / docs F-01 / docs delivery | DONE; PR3 merged |
+| 2 | PIV-01 types/mapping/API compatibility | Accepted у bounded scope |
+| 3 | PIV-02 ingestion/planner/sync | Implementation slices accepted; real-source/rights/resources/scheduler gates open |
+| 4 | PIV-03 PR05 pins / PR06 scoped backup CLI | Independent PASS; PR8 merged31ed29f; PR9 mergeda20287d; PIV-03 In Progress |
+| 5 | **UI-R01 Paper foundation** | Candidate; independent UI/code review pending; STOP без merge |
+| 6 | **UI-R02 Data Hub / Market Inspector presentation** | Next; separate launch після UI-R01 review/merge |
+| 7 | Native reader/operations bridges + UI-R03/04 | Planned; API-UI-01/02 prerequisites |
+| 8 | SDK/Event Study/Strategy/qualified Backtest/Journal | PIV-04…12 та UI-R05…10 за roadmap; не launched |
 
-Старі DEV tasks не активні. Не auto-start live/DEV06/09 за historical backlog. Forex benchmark і R4 очікуються від PO, їх не повторювати. Paid/full history downloads/real orders/deployment не дозволені. Усі AC/DoD/залежності мають єдине джерело — roadmap, ця queue їх не дублює.
+Старі DEV/UI-1 receipts — history. No auto-start наступного slice. Actual PO Store/downloads/tasks/backups/deploy у UI-R01 не дозволені. PIV-03/engine/funding/FX/rights/resources/production-volume/power-loss/off-device gates лишаються open. Нові PO inputs інтегруються до відповідного contract/OD, без rerun всього research.
