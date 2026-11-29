@@ -1,0 +1,28 @@
+{
+  "code_sha": "f81a6630c9603bf25559906c2bf5f22bb9e676ec",
+  "base": "9c9147044ff96d9928bb46690e847a8a16d7ec2a",
+  "fixture": "disposable synthetic inputs; built loopback application",
+  "screenshots": {
+    "ui-r02-data-1024-dpr1.png": "09f69611ed682c39eb1c917dfb1f64003414ca84745162cf532225f07a8282bc",
+    "ui-r02-data-1024-dpr2.png": "4081e42e2d06bafc27d15d8d6ab67b87bc5a9c7b73a4b7172ec3fb6ec80ed6d9",
+    "ui-r02-data-1280-dpr1.png": "bd17f4095a8583d17f94cce96f36743280e9598cb521901700c290c5c4316f81",
+    "ui-r02-data-1280-dpr2.png": "af408d94c8474bb64526b44463bdde3a37aafb732fc5453e3cc3515770269cb2",
+    "ui-r02-data-1440-dpr1.png": "4c66823dc34f1acb3e1f6ce98b2968f07d69bfca400620d2b1a466762fccaac2",
+    "ui-r02-data-1440-dpr2.png": "2b8c7c0f2458ea498c8df00e0d44f099acf4c6e3e761580f3d1e156963d0e891",
+    "ui-r02-inspector-1024-dpr1.png": "4f1d754e1da0f136113d4adf9557a7b37b7fdd408cca9d7ff894d24babd5e9a7",
+    "ui-r02-inspector-1024-dpr2.png": "603e30da88d4d0f53573cdb9f83e053e816eef42669d4248e096e6546ec92e72",
+    "ui-r02-inspector-1280-dpr1.png": "a885c3fcfd7e7982dc9ef596a2becd5ef18de4e34f58cc9e4030e74d07f4e4d0",
+    "ui-r02-inspector-1280-dpr2.png": "30258a572b65958def348babbb2265c108eb1ea49b02c272f826b0aea9740dab",
+    "ui-r02-inspector-1440-dpr1.png": "ba7a1c2e6ee77aa033ace3275ce50b8409bb3d5e55b4c09878137a66c1e92f71",
+    "ui-r02-inspector-1440-dpr2.png": "7415bc7110c0cd70cb06dfd9ccc7281be0b077bc6d0f861da83aabcdac388ace",
+    "ui-r02-expanded-1024-dpr1.png": "abb9b3ad9a6b404b6f1702831e10e75cad63fc559346bd7767634afc4322413e",
+    "ui-r02-expanded-1440-dpr1.png": "7967e74eb4ce0372cddb3d6af1344a0b7597be702f77624304e7e92b80d6a9c9"
+  },
+  "source_blobs": {
+    "frontend/src/app/App.tsx": "56cc11f4af9d65084aaa6594216211c9aba18588",
+    "frontend/src/features/import/Data.tsx": "4501033f687c7ccb423e948eceae2cfe78f36cf5",
+    "frontend/src/features/markets/Lab.tsx": "e7675bd9542b42c22cfcca2d32b4967d858feafe",
+    "frontend/src/style.css": "5247476fb29d4f330a59e3d9aef380e04ca8a064",
+    "frontend/e2e/lab.spec.ts": "54bf073d2a089ea31f04d0ddd019a578120022f2"
+  }
+}
