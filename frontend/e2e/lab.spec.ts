@@ -586,6 +586,8 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.
   const spotId = await selectedV2('Spot');
   let delayed = false, releaseOld!: () => void, requested!: () => void;
+  let oldDelivered!: () => void;
+  const delivered = new Promise<void>(resolve => { oldDelivered = resolve; });
   const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
   const requestGate = new Promise<void>(resolve => { requested = resolve; });
   await page.route('**/api/v2/datasets/*/bars?**', async route => {
@@ -595,6 +597,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
       const response = await context.request.get(url), body = await response.body(); requested();
       await oldGate;
       await route.fulfill({ status: 200, contentType: 'application/json', body }).catch(() => {});
+      oldDelivered();
     } else await route.continue();
   });
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
@@ -602,10 +605,16 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await setRange('2026-11-17T00:03', '2026-11-17T00:06', '1m', true);
   await expect(page.getByTestId('exact-spot')).toContainText('2026-11-17T00:03:00Z');
   releaseOld();
-  await page.waitForTimeout(100);
+  await delivered;
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
   await expect(page.getByTestId('utc-cursor')).toContainText('2026-11-17T00:03:00Z');
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: 'wait' });
+  await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
+  await expect.poll(async () => {
+    const diagnostics = await context.request.get('/api/v1/diagnostics');
+    expect(diagnostics.status()).toBe(200);
+    return (await diagnostics.json()).data.heavy_busy;
+  }).toBe(false);
   await page.reload();
   await expect(page.getByTestId('utc-cursor')).toContainText('2026-11-17T00:03:00Z');
   await expect(page.getByTestId('exact-spot')).toContainText('-0.10000000');
