@@ -1,0 +1,13 @@
+#### API-UI-01B — strict native metadata client
+
+29.11.2026 · Candidate, focused R1 review pending. Branch `feat/api-ui-01b-native-client`; base `7663f90c28c733c506d1eafb1dfede3f0cf633bf` після verified merged PR13. Code SHA `3bfb5337de457d180ad34a53ca4148449635aa83`. Independent API-UI-01A review PASS на0c9bd54 прочитано у companion research; не повторювався.
+
+Окремий `frontend/src/api/native.ts`: typed parsers з inferred exact shapes, п'ять GET wrappers через existing request/session/credentials/AbortSignal/timeout/ApiError. Unknown/missing fields/types/versions/profiles/writer schemas відхиляються; actual native payload збережений. Canonical i2/s2 digest reused із v2; explicit request/revision/pin/manifest linkage, lexical unique page order/after/limit/next_after. Exact integers/times/scales залишаються strings; Date використовується лише для calendar day validation, Number лише для transport page size. Capabilities=[], artifacts/integrity not_checked, rerun unknown; no browser artifact-integrity claim.
+
+Actual backend→client captured fixture `frontend/src/api/native.fixture.json`: synthetic6crypto identities, old pin після new active publication, HTTP TestClient із isolated temporary roots. Provenance у fixture; [capture source](api-ui-01b/capture.py). Capture command `.venv/Scripts/python -B tmp/api-ui-01b/capture.py` exit0; без PO Store/downloads. Fixture включає complete actual envelopes, без ручного rewrite identity/profile.
+
+Actual commands: `npm.cmd test --prefix frontend` exit0 **76PASS/6files**, включно27нових native cases і existing v1/v2 tests; `npm.cmd run build --prefix frontend` exit0 (tsc --noEmit + Vite). New cases: all6 actual identities, old revision/pin, exact >2^53, malformed shapes/profiles/types/versions/IDs/writer/path/linkage, pagination, four diagnostic states,503/409/410/404/422/413 ApiError status/code/retryAfter, GET routing/credentials, caller abort propagation. No initial test failures. Self-review done; tests не independent PASS.
+
+Required exact-delivery Windows full/Linux portable CI та delivered docs SHA фіксуються у PR description. Full local backend/browser pipeline не повторюється: backend/UI behavior unchanged, required workflow виконує обидві lanes. Native module ще не підключений до visible Data/Inspector; backend/schema/locks/mutations/SDK/engine/operations/dependencies незмінні. No implicit fetch-all/retry/poll/latest fallback. Pages різних requests не frozen snapshot.
+
+**STOP focused R1 review** після PR/required CI; без merge/deployment/UI-R03. Next UI-R03 — окремий launch. PIV/engine/rights/resources/production qualification лишається open. Rollback — revert цього isolated client PR; persisted state не змінювався.

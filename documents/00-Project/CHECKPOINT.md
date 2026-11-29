@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### API-UI-01B current · 29.11.2026
+
+API-UI-01A independent focused PASS на `0c9bd54`, PR #13 merged `7663f90`; research FINAL_REVIEW прочитано. Clean launch від refreshed main у `feat/api-ui-01b-native-client`. Code `3bfb5337de457d180ad34a53ca4148449635aa83`: окремий strict native metadata client, без visible UI/backend/schema/dependency змін. Actual synthetic backend HTTP fixtures6identities/old pin, native+legacy Vitest76PASS, typecheck/build PASS. [Receipt](../07-Implementation/API-UI-01B.md). Required Windows/Linux CI → **STOP focused R1 review** parsing/identity/linkage/pages/errors; без merge/deploy/UI-R03. Наступне UI-R03 лише окремим launch. PIV/SDK/engine/FX/rights/resources/production gates open. Нижчі launch/candidate записи історичні.
+
 #### API-UI-01A · 29.11.2026
 
 Code `1bf4f34ab1322c50e5a8d4a273a059080e81db97`; final local full exit0:396pytest/5existing physical-symlinkSKIP,49Vitest,9Playwright/static/build/pip/child cleanup PASS. Усі22нові native tests PASS, physical hardlinks включені. [Actual commands/fingerprints/receipts](../07-Implementation/API-UI-01A.md). Product/test diff після full відсутній. Required exact-delivery Windows/Linux CI і final docs SHA — у PR delivery; **independent focused review pending**, не self-PASS. Next review targets: explicit root/security, real profiles/exact strings, pinned failure/availability та read-only/WAL old/new boundary.
