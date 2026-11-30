@@ -1,0 +1,142 @@
+
+
+> liqva-screener-ui@0.1.0 e2e
+
+> playwright test
+
+
+
+
+
+Running 21 tests using 4 workers
+
+
+
+.venv/Scripts/python : (node:5648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+At line:16 char:145
+
++ ... /ui-r04a'); .venv/Scripts/python -B scripts/smoke.py --browser *> tmp ...
+
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : NotSpecified: ((node:5648) War... env being set.:String) [], RemoteException
+
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:6384) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:27112) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:24808) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ok  1 e2e\foundation.spec.ts:3:1 › local build reaches backend health (415ms)
+
+  ok  2 e2e\sync.spec.ts:62:1 › configuration states, bounded manual pages, stale plan and fresh consent (1.1s)
+
+  ok  3 e2e\native.spec.ts:8:1 › native metadata selection, pages, old pin and unavailable states (1.5s)
+
+  ok  5 e2e\sync.spec.ts:78:1 › busy admission and malformed response retain one exact pending intent without phantom job (356ms)
+
+  ok  6 e2e\sync.spec.ts:89:1 › malformed mutation success remains uncertain after reload; no implicit POST or replacement (450ms)
+
+  ok  4 e2e\lab.spec.ts:69:1 › actual import → exact API → independent screen and tri-state pair (2.5s)
+
+  ok  7 e2e\sync.spec.ts:96:1 › known current ID, visible polling, cancel requested and late publication terminal (2.5s)
+
+  ok  9 e2e\sync.spec.ts:111:1 › old config operation stays bound and history never auto-selects a UUID as latest (427ms)
+
+  ok 10 e2e\sync.spec.ts:118:1 › late poll cannot undo cancel intent; polling pauses outside Data and never overlaps (1.8s)
+
+  ok 11 e2e\sync.spec.ts:131:1 › different current config never retargets stored operation or cancel (211ms)
+
+  ok 12 e2e\sync.spec.ts:139:1 › truncated receipt renders only a bounded page and retains exact results (384ms)
+
+  ok 13 e2e\sync.spec.ts:148:3 › honest retry outcome without automatic restart (447ms)
+
+  ok 14 e2e\sync.spec.ts:148:3 › honest attention outcome without automatic restart (221ms)
+
+  ok 15 e2e\sync.spec.ts:148:3 › honest interrupted outcome without automatic restart (265ms)
+
+  ok  8 e2e\lab.spec.ts:97:1 › 2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps (13.4s)
+
+  ok 16 e2e\lab.spec.ts:171:1 › UI-R01 approved viewports, exact copy, keyboard, range identity and state presentation (18.7s)
+
+  ok 17 e2e\lab.spec.ts:274:1 › UI-1 import lifecycle keeps cancel and retry tied to worker state and cause (3.5s)
+
+  ok 18 e2e\lab.spec.ts:331:1 › UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response (367ms)
+
+  ok 19 e2e\lab.spec.ts:387:1 › v2 catalog availability and incompatible feed selection keep standalone panels (1.4s)
+
+  ok 20 e2e\lab.spec.ts:411:1 › UI-R01 history, mounted context, session boundary and offline Paper shell (959ms)
+
+  ok 21 e2e\lab.spec.ts:518:1 › unknown, busy, failed panel, stale response and reload recovery (5.5s)
+
+
+
+  21 passed (48.1s)
+
+npm notice
+
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+
+npm notice To update run: npm install -g npm@12.2.3
+
+npm notice
+
+D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `htt
+
+px` with `starlette.testclient` is deprecated; install `httpx2` instead.
+
+  from starlette.testclient import TestClient as TestClient  # noqa
+
+D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `htt
+
+px` with `starlette.testclient` is deprecated; install `httpx2` instead.
+
+  from starlette.testclient import TestClient as TestClient  # noqa
+
+
+
+> liqva-screener-ui@0.1.0 e2e
+
+> playwright test
+
+
+
+
+
+Running 1 test using 1 worker
+
+
+
+(node:13172) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ok 1 e2e\sync-real.spec.ts:4:1 › real offline mutation: duplicate/lost response, reload retry, cancel and explicit new bounded cycle (4.5s)
+
+
+
+  1 passed (5.1s)
+
+PASS: injected offline source calls=3, owner closed
+
+PASS: owned sync child stopped and reaped
+
+PASS: actual loopback health + built UI
+
+PASS: owned child stopped and reaped
+

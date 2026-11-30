@@ -1,5 +1,13 @@
 #### Paper Research — UI implementation plan
 
+#### UI-R04A current · 30.11.2026
+
+API-UI-02A independent overall **PASS; F-01/F-02 CLOSED** на `cf8c2b3`; companion F02_CLOSURE прочитано. PR #16 merged `17285c9bd8bff574d628a5b459371b27a7aae131`, GitHub/fetched main verified. Нижчі API-UI-02A NEEDS FIX/pending records історичні й superseded цим closure у bounded backend scope.
+
+Direct UI-R04A launch у `feat/ui-r04a-manual-sync` від цього main. [Receipt, checks, screenshots і scope](../07-Implementation/UI-R04A.md); code `86bd99164e27ea89604e02a393fa0a206fd11aac`. Strict manual-sync client + Data Hub config/plan/page5/explicit bounded start/status/receipt/cancel; reload-safe original intent, explicit same-key retry, known-ID GET reconnect, visible polling/stale guards. Local117Vitest/36targeted pytest/build/static та21+1Playwright PASS;12screenshots1440/1280/1024. Required exact-delivery Windows/Linux CI → **STOP focused state/idempotency review + PO visual acceptance**, без merge/deploy. Self-tests не independent PASS.
+
+Решта API-UI-02/UI-R04 operations/settings/pins/backup deferred; actual PO config/Store/market downloads/backup/Scheduler не активовано. SDK/engine/FX/rights/resources/production/restore gates open. Старі launch/STOP snapshots нижче historical; наступний scope не запускається автоматично.
+
 #### API-UI-02A current · 30.11.2026
 
 UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual acceptance за direct launch; PR #15 merged `29b0ee7`, verified GitHub/main. [API-UI-02A receipt](../07-Implementation/API-UI-02A.md): manual-only registered sync plan/start/persisted status/list/cancel/recovery, backend-only candidate; required CI → **STOP independent focused R2 review**, без merge. API-UI-02 решта operations/settings/backup/pins — separate launches. **UI-R04 не ready/не launched**; жодного frontend change. Нижчі UI-R03 pending/NEEDS FIX snapshots історичні. Engine/FX/rights/real-source/resources/production/scheduler/restore gates open.
@@ -44,9 +52,10 @@ PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c8
 | **API-UI-01A** | Existing native-root status/metadata/revisions/pins read-only HTTP | Direct launch; [receipt](../07-Implementation/API-UI-01A.md); required CI → independent R2 focused review; без merge |
 | API-UI-01B | Strict native metadata client consumption; preserve legacy validators/isolation | Наступний окремий launch після API-UI-01A review/merge; ще не launched |
 | UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | Technical PASS/F-01/F-02 CLOSED e885ea2; PO visual accepted; PR #15 merged29b0ee7; SDK/bars окремий gate |
-| API-UI-02A | Manual registered bounded sync plan/start/status/list/cancel/recovery | [Receipt](../07-Implementation/API-UI-02A.md); required CI → STOP independent R2 review; без merge |
+| API-UI-02A | Manual registered bounded sync plan/start/status/list/cancel/recovery | Independent PASS/F-01/F-02 CLOSED cf8c2b3; PR #16 merged17285c9 |
 | API-UI-02 remaining | Automatic operations/settings/backup/pin mutations facade | Separate bounded launches; same owner/heavy, registered IDs; не launched |
-| UI-R04 | Import/sync plan + persisted operations/settings; dataJob/settings/state-data | API-UI-02; PO-P09 A/B; remote server→PC transport окремо |
+| **UI-R04A** | Manual-sync client/panel; config/plan/explicit start/reload/status/cancel | [Receipt](../07-Implementation/UI-R04A.md); required CI → focused state/idempotency review + PO visual acceptance; без merge |
+| UI-R04 remaining | Operations/settings/pins/backup beyond bounded manual sync | Deferred; окремі API/scope launches; PO-P09 A/B/remote server→PC transport окремо |
 | UI-R05 | Research/setup/results/events/history/lineage; research/eventSetup/eventResults/eventDetails/state-research | PIV-04 SDK + PIV-05 PR09 runner/persistence; UI у PR10 |
 | UI-R06 | Strategy registry/trusted version registration; strategies/strategyRegister | PIV-06 PR11/12; edits у VS Code |
 | UI-R07 | Spot setup/results/history/trades/cashflows; backtestSetup/backtests/backtestHistory/backtestTables/blocked | PIV-06 + qualified PIV-07 engine + PIV-08 PR14; UI у PR15 |

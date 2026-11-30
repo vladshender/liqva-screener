@@ -1,0 +1,152 @@
+.venv/Scripts/python : D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDepreca
+
+tionWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+
+At line:16 char:51
+
++ ... ONUTF8='1'; .venv/Scripts/python -B tests/browser_sync.py *> tmp/ui-r ...
+
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : NotSpecified: (D:\projects\liq...ttpx2` instead.:String) [], RemoteException
+
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+
+  from starlette.testclient import TestClient as TestClient  # noqa
+
+D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `htt
+
+px` with `starlette.testclient` is deprecated; install `httpx2` instead.
+
+  from starlette.testclient import TestClient as TestClient  # noqa
+
+
+
+> liqva-screener-ui@0.1.0 e2e
+
+> playwright test
+
+
+
+
+
+Running 1 test using 1 worker
+
+
+
+(node:6284) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  x  1 e2e\sync-real.spec.ts:4:1 › real offline mutation: duplicate/lost response, reload retry, cancel and explicit new bounded cycle (7.6s)
+
+
+
+
+
+  1) e2e\sync-real.spec.ts:4:1 › real offline mutation: duplicate/lost response, reload retry, cancel and explicit new bounded cycle
+
+
+
+    Error: expect(locator).toBeVisible() failed
+
+
+
+    Locator: getByRole('region', { name: 'Оновлення архіву вручну' }).getByRole('heading', { name: 'Один цикл завершено' })
+
+    Expected: visible
+
+    Timeout: 5000ms
+
+    Error: element(s) not found
+
+
+
+    Call log:
+
+      - Expect "toBeVisible" getByRole('region', { name: 'Оновлення архіву вручну' }).getByRole('heading', { name: 'Один цикл завершено' }) with timeout 5000ms
+
+      - waiting for getByRole('region', { name: 'Оновлення архіву вручну' }).getByRole('heading', { name: 'Один цикл завершено' })
+
+
+
+
+
+      32 |   writeFileSync(process.env.LIQVA_SYNC_RELEASE!,'release');
+
+      33 |   await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();
+
+    > 34 |   await start.click();await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
+
+         |                                                                                             ^
+
+      35 |   expect(posts).toHaveLength(3);expect(posts[2].key).not.toBe(posts[0].key);
+
+      36 |   await panel.getByText('Звіт, точні значення та причини').click();
+
+      37 |   await expect(panel.getByText('Результат циклу: bounded',{exact:false})).toBeVisible();
+
+        at D:\projects\liqva screener\app\frontend\e2e\sync-real.spec.ts:34:93
+
+
+
+    Error Context: test-results\sync-real-real-offline-mut-3f3a5--explicit-new-bounded-cycle\error-context.md
+
+
+
+  1 failed
+
+    e2e\sync-real.spec.ts:4:1 › real offline mutation: duplicate/lost response, reload retry, cancel and explicit new bounded cycle
+
+npm notice
+
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+
+npm notice To update run: npm install -g npm@12.2.3
+
+npm notice
+
+PASS: injected offline source calls=3, owner closed
+
+PASS: owned sync child stopped and reaped
+
+Traceback (most recent call last):
+
+  File "D:\projects\liqva screener\app\tests\browser_sync.py", line 121, in <module>
+
+    main()
+
+    ~~~~^^
+
+  File "D:\projects\liqva screener\app\tests\browser_sync.py", line 97, in main
+
+    subprocess.run(
+
+    ~~~~~~~~~~~~~~^
+
+        ["npm.cmd" if os.name == "nt" else "npm", "run", "e2e"],
+
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+    ...<8 lines>...
+
+        },
+
+        ^^
+
+    )
+
+    ^
+
+  File "C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\subprocess.py", line 578, in run
+
+    raise CalledProcessError(retcode, process.args,
+
+                             output=stdout, stderr=stderr)
+
+subprocess.CalledProcessError: Command '['npm.cmd', 'run', 'e2e']' returned non-zero exit status 1.
+

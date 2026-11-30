@@ -1,5 +1,13 @@
 #### Current task queue — Liqva Research
 
+#### UI-R04A current · 30.11.2026
+
+API-UI-02A independent overall **PASS; F-01/F-02 CLOSED** на `cf8c2b3`; companion F02_CLOSURE прочитано. PR #16 merged `17285c9bd8bff574d628a5b459371b27a7aae131`, GitHub/fetched main verified. Нижчі API-UI-02A NEEDS FIX/pending records історичні й superseded цим closure у bounded backend scope.
+
+Direct UI-R04A launch у `feat/ui-r04a-manual-sync` від цього main. [Receipt, checks, screenshots і scope](../07-Implementation/UI-R04A.md); code `86bd99164e27ea89604e02a393fa0a206fd11aac`. Strict manual-sync client + Data Hub config/plan/page5/explicit bounded start/status/receipt/cancel; reload-safe original intent, explicit same-key retry, known-ID GET reconnect, visible polling/stale guards. Local117Vitest/36targeted pytest/build/static та21+1Playwright PASS;12screenshots1440/1280/1024. Required exact-delivery Windows/Linux CI → **STOP focused state/idempotency review + PO visual acceptance**, без merge/deploy. Self-tests не independent PASS.
+
+Решта API-UI-02/UI-R04 operations/settings/pins/backup deferred; actual PO config/Store/market downloads/backup/Scheduler не активовано. SDK/engine/FX/rights/resources/production/restore gates open. Старі launch/STOP snapshots нижче historical; наступний scope не запускається автоматично.
+
 F-02 verification follow-up:3b802cf PR CI PASS/push Windows1FAIL/430PASS (observer race). Test-only `f3b4f05` Event synchronization,119targeted/static PASS; [failure/final proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). Required new exact-head CI → STOP independent re-review, F-01 CLOSED/product preserved; overall NEEDS FIX/F-02 pending. Без merge/next stage.
 
 30.11.2026 current: PR #16 **overall NEEDS FIX**; F-01 CLOSED independently на1e7e1d9 і preserved. F-02 discussion_r4739820534 addressed candidate `f02440a`, [receipt/tests](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026),119targeted/static PASS; required CI → **STOP focused independent R2 re-review**, F-02 pending closure. Previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04; gates unchanged. Нижчі F-01 pending snapshots historical.

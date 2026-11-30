@@ -65,7 +65,7 @@ Operation DTO: operation_id/config_id/config_version/config_fingerprint, state=`
 
 Admission uses actual Store.heavy nonblocking: busy409 `job_busy`, no new ledger row/key reservation. Duplicate lookup precedes admission, concurrent starts serialized. Worker borrows app owner, calls existing sync_owned/SyncControl, retains slot through native/temp/DB cleanup; request cancellation/disconnect не скасовує durable operation. Shutdown requests cancel and joins non-daemon worker before Store.close. Additive version1 sync ledger in owner control.sqlite3, без зміни import_jobs/user_version1. Restart recovery marks unfinished operations interrupted/process_interrupted only after Store OS owner acquired; output progress/revisions untouched, no relaunch.
 
-Unknown/duplicate query/body fields, malformed IDs/keys/pages422; unknown config404; unconfigured503 `sync_unconfigured`, disabled409 `sync_disabled`, stale config409 `sync_config_conflict`. Runtime errors sanitized `sync_failed`; safe receipt reasons allowlisted. Scheduling/settings/backup/pin mutations/frontend/UI-R04 excluded; independent focused R2 review pending.
+Unknown/duplicate query/body fields, malformed IDs/keys/pages422; unknown config404; unconfigured503 `sync_unconfigured`, disabled409 `sync_disabled`, stale config409 `sync_config_conflict`. Runtime errors sanitized `sync_failed`; safe receipt reasons allowlisted. API-UI-02A independent focused R2 PASS/F-01/F-02 CLOSED на cf8c2b3; PR #16 merged17285c9. Frontend consumption — bounded UI-R04A slice з окремим focused review/PO visual gate. Scheduling/settings/backup/pin mutations та решта UI-R04 excluded.
 
 #### Existing v1 baseline
 
