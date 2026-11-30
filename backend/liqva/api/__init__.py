@@ -228,7 +228,9 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
-        responses={s: {"model": ErrorResponse} for s in (*ERRORS, 500)},
+        # New feature availability errors are declared only on its own router;
+        # preserve the historical v1 OpenAPI response contract.
+        responses={s: {"model": ErrorResponse} for s in (*ERRORS, 500) if s != 503},
     )
     from liqva.api.sync import router as sync_router
 

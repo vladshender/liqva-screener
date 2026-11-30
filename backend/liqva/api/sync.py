@@ -6,12 +6,12 @@ from fastapi import APIRouter, Header, Query, Request
 from pydantic import Field, StrictStr
 
 from liqva.api import envelope, query_fields, require_uuid
-from liqva.api.contracts import Empty, Envelope, StrictModel
+from liqva.api.contracts import Empty, Envelope, ErrorResponse, StrictModel
 from liqva.services.sync_operations import SyncOperations
 from liqva.storage import StorageError
 from liqva.storage import canonical
 
-router = APIRouter(prefix="/api/v2/sync")
+router = APIRouter(prefix="/api/v2/sync", responses={503: {"model": ErrorResponse}})
 
 
 def result(request: Request, data: object) -> dict[str, object]:
