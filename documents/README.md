@@ -1,5 +1,9 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### API-UI-02A F-01 current · 30.11.2026
+
+PR #16 independent **NEEDS FIX** на `2c8080a`; [focused shutdown remediation](07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026), code `3a4b155`,117relevant tests/static PASS. Required Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 pending closure. Без merge/наступного етапу/UI-R04; gates unchanged. Нижчі initial candidate записи історичні.
+
 #### API-UI-02A current · 30.11.2026
 
 UI-R03 independent technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual acceptance підтверджено direct launch; PR #15 merged `29b0ee7` (GitHub/fetch verified). Окрема `feat/api-ui-02a-manual-sync` від актуального main: [manual sync HTTP contract](04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1), [receipt](07-Implementation/API-UI-02A.md). Persisted bounded manual cycles, idempotency/status/cancel/recovery; required CI → **STOP independent focused R2 review**, без merge. Решта API-UI-02 operations/settings/backup/pins лишається окремими slices; UI-R04 не ready і не launched. Qualification gates збережені. Нижчі UI-R03 candidate/NEEDS FIX записи історичні.

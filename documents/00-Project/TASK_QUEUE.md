@@ -1,5 +1,7 @@
 #### Current task queue — Liqva Research
 
+30.11.2026 current: PR #16 **NEEDS FIX**, reviewed `2c8080a`; F-01 shutdown remediation `3a4b155` у тій самій branch, [receipt](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static PASS; required Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 pending closure. No merge/next stage/UI-R04; решта gates unchanged. Нижчі API-UI-02A initial candidate записи історичні.
+
 30.11.2026 current: UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за direct launch, PR #15 merged `29b0ee7` verified. **API-UI-02A** у `feat/api-ui-02a-manual-sync` від refreshed main: [contract](../04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1), [receipt](../07-Implementation/API-UI-02A.md). Persisted manual sync candidate → required CI → **STOP independent focused R2 review**, без merge. Remaining API-UI-02 operations/settings/backup/pins не launched; UI-R04 не ready. Qualification gates open; нижчі candidate/NEEDS FIX snapshots superseded accepted UI-R03 closure.
 
 30.11.2026: UI-R03 PR #15 **NEEDS FIX** на reviewed `e25d1c8`; F-01/F-02 scoped remediation `2292b11`, [receipt](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026). Required CI → STOP focused re-review і PO visual acceptance; без merge/API-UI-02/UI-R04. Попередні candidate states нижче історичні.

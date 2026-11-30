@@ -1,5 +1,9 @@
 #### Liqva pivot — development handoff
 
+#### API-UI-02A F-01 current · 30.11.2026
+
+PR #16 independent **NEEDS FIX** reviewed `2c8080a`; scoped exception-safe shutdown remediation code `3a4b155`, [receipt/checks/probe](07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static PASS; final required Windows/Linux CI → **STOP independent R2 re-review**, F-01 pending closure. No merge/next stage/UI-R04/market downloads/PO activation; qualification gates unchanged. Нижчі initial candidate records історичні.
+
 #### API-UI-02A · 30.11.2026
 
 Direct launch після accepted UI-R03: technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за launch, PR #15 merged `29b0ee796e3fdc77919a9f6baf005c3eef155131`. Clean start і refreshed main verified; branch `feat/api-ui-02a-manual-sync`. [Contract](04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1), [receipt/checks/limitations](07-Implementation/API-UI-02A.md). Backend manual-sync facade implemented candidate; **required Windows/Linux CI → STOP independent focused R2 review**. No merge/deploy/UI-R04/PO config activation/downloads/task registration/backup. Remaining API-UI-02 operations separate, SDK/engine/FX/rights/resources/production/restore gates open. Нижчі launch states історичні.

@@ -1,0 +1,5 @@
+{
+  "exit_exception": null,
+  "worker_alive": false,
+  "store_owner_closed_after_lifespan": true
+}

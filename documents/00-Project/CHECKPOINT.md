@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### API-UI-02A F-01 remediation · 30.11.2026
+
+PR #16 independent **NEEDS FIX** на `2c8080a`; clean continuation у тій самій `feat/api-ui-02a-manual-sync`. Code `3a4b1551bf58a27a9795adf3e1db3d6d797f5e2d`: best-effort shutdown cancel intent, mandatory cancel/join, independent ordered lifespan cleanup та exception-safe AppSync/Jobs joins перед owner release. [Receipt/raw red→green/probe/fingerprints](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026). New9lifecycle cases;117relevantpytest/Ruff/mypy PASS, reviewer probe now owner closed/worker stopped/no exception. Required final exact-head Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 лишається pending reviewer closure. Без merge/deploy/наступного етапу/UI-R04/market downloads/PO activation; усі qualification gates unchanged. Initial candidate/CI нижче не independent closure F-01.
+
 #### API-UI-02A current · 30.11.2026
 
 UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`; PO visual acceptance прийнято direct launch; PR #15 merged `29b0ee796e3fdc77919a9f6baf005c3eef155131`, GitHub та fetched main verified. Clean start, branch `feat/api-ui-02a-manual-sync` від цього main; inherited diff відсутній. [Contract](../04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1) додано перед implementation; [receipt](../07-Implementation/API-UI-02A.md) містить actual checks/failures/evidence та code SHA.
