@@ -16,6 +16,11 @@ def main() -> None:
     parser.add_argument("--open", action="store_true", help="Open local session in browser")
     parser.add_argument("--sync-config", type=Path, help="Opt-in historical sync configuration")
     parser.add_argument(
+        "--manual-sync-config",
+        type=Path,
+        help="Register manual historical sync only; no scheduling or startup download",
+    )
+    parser.add_argument(
         "--native-metadata-root",
         type=Path,
         help="Read-only existing crypto-v2 root; no sync startup",
@@ -39,6 +44,7 @@ def main() -> None:
             startup_token=token,
             dev=args.dev,
             sync_config=args.sync_config,
+            manual_sync_config=args.manual_sync_config,
             native_metadata_root=args.native_metadata_root,
         ),
         host="127.0.0.1",

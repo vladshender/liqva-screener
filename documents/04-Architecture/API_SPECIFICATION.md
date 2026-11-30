@@ -46,6 +46,27 @@ Additive read-only namespace `/api/v2/native`, `meta.contract_version=native-met
 
 Errors у чинному sanitized envelope: invalid namespace/UUID/limit422, unknown/duplicate query422; pin_not_found404; missing revision410; physical manifest missing/mismatch410 `native_manifest_unavailable`; corrupt metadata/profile/schema/binding409 `native_metadata_corrupt`; unconfigured503 `native_store_unconfigured`; missing/inaccessible/busy store503 `native_store_unavailable`; response bound413 `native_metadata_limit`. Без paths/raw exception text. Відповідний [receipt](../07-Implementation/API-UI-01A.md) зберігає actual evidence; independent R2 focused review pending.
 
+#### API-UI-02A — manual historical-sync v1
+
+Additive backend-only contract, 30.11.2026. Server opt-in `create_app(manual_sync_config=Path(...))` / `--manual-sync-config` реєструє один local Config, без AppSync loop/download/init output root. Default unconfigured; `enabled=false` дозволяє plan, забороняє start. Existing `--sync-config` лишається automatic opt-in. Config owner дорівнює actual Store.root; separate roots/containment/existing binding перевіряються existing guards. Browser не задає paths/URLs/SQL/config.
+
+Префікс `/api/v2/sync`, existing envelope та exact Host/Origin/session/CSRF/body limits:
+
+| Method / suffix | Contract |
+|---|---|
+| GET `/config` | `{state:unconfigured\|disabled\|enabled, config:null\|summary}`; summary: opaque config_id, version=`historical-sync-config-v1`, SHA256 fingerprint, explicit dates/instruments/identities/profiles, caps, coverage=`unknown` |
+| GET `/plan?config_id=&after=0&limit=20` | dry-run existing planner, UTC completed periods; 1…100 items, numeric offset≤60000, next_after, total, availability=`unprobed`, coverage=`unknown`; no progress DB open/DDL, activation/network |
+| POST `/operations` | required single printable ASCII `Idempotency-Key` 1…128; strict body `{config_id,config_version,config_fingerprint}`. 202 лише після FULL/WAL durable acceptance. Same normalized body + current config fingerprint/key → same operation even after reload/restart; changed body/config →409 idempotency_conflict; stale fingerprint/version→409 sync_config_conflict |
+| GET `/operations?after=&limit=20` | UUID keyset pagination, 1…100; persisted items, next_after; no automatic relaunch |
+| GET `/operations/{operation_id}` | durable detail; missing404 |
+| POST `/operations/{operation_id}/cancel` | strict empty JSON, persisted cancellation_requested; targets only this operation; terminal immutable, repeated cancel safe |
+
+Operation DTO: operation_id/config_id/config_version/config_fingerprint, state=`accepted\|running\|succeeded\|failed\|cancelled\|interrupted`, cancellation_requested bool, created_at_us/updated_at_us exact strings, error_code nullable, receipt nullable. Receipt projects actual existing sync result: status/coverage/attempted/states, at most100 object results (object key/state/attempts/next_retry/hash/series/revision, allowlisted reason), total_objects/truncated. No paths/raw exceptions/config payload. `succeeded` means one bounded cycle (`ok` or `bounded`), не full-range completeness; retry/attention → failed with explicit receipt, cancellation може зберегти вже published revisions. Commit semantics existing ingestion не змінюються; cancellation after publication не перетворює published success у rollback claim.
+
+Admission uses actual Store.heavy nonblocking: busy409 `job_busy`, no new ledger row/key reservation. Duplicate lookup precedes admission, concurrent starts serialized. Worker borrows app owner, calls existing sync_owned/SyncControl, retains slot through native/temp/DB cleanup; request cancellation/disconnect не скасовує durable operation. Shutdown requests cancel and joins non-daemon worker before Store.close. Additive version1 sync ledger in owner control.sqlite3, без зміни import_jobs/user_version1. Restart recovery marks unfinished operations interrupted/process_interrupted only after Store OS owner acquired; output progress/revisions untouched, no relaunch.
+
+Unknown/duplicate query/body fields, malformed IDs/keys/pages422; unknown config404; unconfigured503 `sync_unconfigured`, disabled409 `sync_disabled`, stale config409 `sync_config_conflict`. Runtime errors sanitized `sync_failed`; safe receipt reasons allowlisted. Scheduling/settings/backup/pin mutations/frontend/UI-R04 excluded; independent focused R2 review pending.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.
