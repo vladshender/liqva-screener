@@ -22,8 +22,13 @@ from tests.integration.test_historical_sync import FakeHTTP, archive, config
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def fixture_config(scratch: Path) -> hs.Config:
+    # Hosted Windows TEMP may contain RUNNER~1. Match Store's canonical owner path.
+    return replace(config(scratch.resolve()), max_objects=1)
+
+
 def serve(scratch: Path) -> None:
-    cfg = replace(config(scratch), max_objects=1)
+    cfg = fixture_config(scratch)
     config_path = scratch / "manual.json"
     config_path.write_text(json.dumps(cfg.payload()), encoding="utf-8")
     release = scratch / "release"
