@@ -2,6 +2,8 @@
 
 #### API-UI-02A F-02 remediation · 30.11.2026
 
+CI follow-up: initial3b802cf PR Windows/Linux PASS, push Windows1FAIL/430PASS через existing F-01 observer race stopping-before-intent. Deterministic reproduction збережено; test-only `f3b4f0568732f88c802f8eb4e871fffebd37daff` додає bounded Event barriers із preserved assertions, F-01 product untouched. Final119targeted/static PASS; [failed receipt/final proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). Новий required exact-head CI після actual test delta → STOP re-review; не rerun unchanged code. Overall NEEDS FIX/F-02 pending, F-01 CLOSED.
+
 Independent F02_REVIEW_AND_PROMPT.md: **overall NEEDS FIX**, previous overall PASS/merge recommendation withdrawn; **F-01 CLOSED** на `1e7e1d9`, preserved. Actual PR #16 comments прочитано: один unresolved P2 discussion_r4739820534 = F-02. Clean continuation тієї самої branch. Code `f02440aca6d55256649ecaa6e4f12bcbd711b39a`: current-control guard для cancellation terminal mapping; historical reasons/backoff/publication/keys/owner/shutdown незмінні. [Receipt/red→green/actual tests/preservation](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026):2new real retry/blocked regressions,119targeted tests/Ruff/mypy PASS. Required exact-head Windows/Linux CI → **STOP independent focused R2 re-review**; F-02 pending closure, не self-PASS. Без merge/наступного етапу/UI-R04/market downloads/activation; qualification gates unchanged. Нижчі F-01 pending/initial records historical.
 
 #### API-UI-02A F-01 remediation · 30.11.2026

@@ -2,6 +2,8 @@
 
 #### API-UI-02A F-02 current · 30.11.2026
 
+Verification follow-up: initial push Windows observer race виправлено test-only `f3b4f05`, F-01 product preserved; final119targeted/static PASS. [Actual failure/final proof](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). New exact-head required CI → STOP re-review; overall NEEDS FIX/F-02 pending, F-01 CLOSED.
+
 PR #16 **overall NEEDS FIX**: F-01 independently CLOSED на1e7e1d9 і preserved; F-02 [current-control remediation](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026), code `f02440a`,119targeted tests/static PASS. Required CI → **STOP independent focused R2 re-review**, F-02 pending closure. Previous overall PASS/merge recommendation withdrawn; no merge/next stage/UI-R04, gates unchanged. Нижчі F-01 pending entries historical.
 
 #### API-UI-02A F-01 current · 30.11.2026

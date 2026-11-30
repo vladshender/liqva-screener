@@ -1,0 +1,131 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-2025Server-10.0.26100-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.3698808999999983
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.09919809999996687
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "59 files already formatted\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.10032280000001492
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 27 source files\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 7.157743000000039
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 1,
+      "stdout": "........................................................................ [ 16%]\n........................................................................ [ 33%]\n........................................................................ [ 50%]\n........................................................................ [ 66%]\n......................................................F................. [ 83%]\n.......................................................................  [100%]\n================================== FAILURES ===================================\n_________________ test_lifespan_shutdown_waits_actual_worker __________________\n\ntmp_path = WindowsPath('C:/Users/runneradmin/AppData/Local/Temp/pytest-of-runneradmin/pytest-0/test_lifespan_shutdown_waits_a0')\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001A83210B700>\n\n    def test_lifespan_shutdown_waits_actual_worker(tmp_path, monkeypatch):\n        entered, observed, release = Event(), Event(), Event()\n        original = hs.sync_owned\n    \n        def blocked(*args):\n            entered.set()\n            assert release.wait(10)\n            return original(*args)\n    \n        with client_at(tmp_path, monkeypatch) as (client, cfg, _):\n            monkeypatch.setattr(hs, \"sync_owned\", blocked)\n            operation_id = start(client, login(client)).json()[\"data\"][\"operation_id\"]\n            assert entered.wait(5)\n            service = client.app.state.sync_operations\n            store = client.app.state.store\n            errors = []\n    \n            def observe_shutdown():\n                try:\n                    deadline = time.monotonic() + 5\n                    while not service.stopping:\n                        assert time.monotonic() < deadline\n                        Event().wait(0.01)\n                    assert not store.writer.closed and not store.heavy.acquire(blocking=False)\n                    assert service.detail(operation_id)[\"cancellation_requested\"]\n                    assert_owner_busy(cfg.owner_root)\n                    observed.set()\n                except BaseException as exc:\n                    errors.append(exc)\n                finally:\n                    release.set()\n    \n            observer = Thread(target=observe_shutdown)\n            observer.start()\n        observer.join(10)\n>       assert not observer.is_alive() and not errors and observed.is_set()\nE       AssertionError: assert (not False and not [AssertionError('assert False')])\nE        +  where False = is_alive()\nE        +    where is_alive = <Thread(Thread-291 (observe_shutdown), stopped 8480)>.is_alive\n\ntests\\integration\\test_sync_operations.py:659: AssertionError\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/integration/test_sync_operations.py::test_lifespan_shutdown_waits_actual_worker - AssertionError: assert (not False and not [AssertionError('assert False')])\n +  where False = is_alive()\n +    where is_alive = <Thread(Thread-291 (observe_shutdown), stopped 8480)>.is_alive\n1 failed, 430 passed, 1 warning in 251.19s (0:04:11)\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 360,
+      "elapsed_seconds": 254.22675329999998
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\n\u001b[36mvite v8.3.8 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\ntransforming...\n✓ 35 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB │ gzip:   0.26 kB\ndist/assets/index-skqK0Gss.css   15.99 kB │ gzip:   4.03 kB\ndist/assets/index-ptU3PDaF.js   464.07 kB │ gzip: 146.90 kB\n\n\u001b[32m✓ built in 214ms\u001b[39m\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 2.6304528000000573
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.1.2 \u001b[39m\u001b[90mD:/a/liqva-screener/liqva-screener/frontend\u001b[39m\n\n \u001b[32m✓\u001b[39m src/api/v2.test.ts \u001b[2m(\u001b[22m\u001b[2m21 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 66\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/api/native.test.ts \u001b[2m(\u001b[22m\u001b[2m27 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 61\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/api/client.test.ts \u001b[2m(\u001b[22m\u001b[2m17 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 12\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/app/navigation.test.ts \u001b[2m(\u001b[22m\u001b[2m8 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 7\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/features/markets/presentation.test.ts \u001b[2m(\u001b[22m\u001b[2m2 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 4\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/features/import/NativeData.test.ts \u001b[2m(\u001b[22m\u001b[2m2 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 4\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m✓\u001b[39m src/api/status.test.ts \u001b[2m(\u001b[22m\u001b[2m1 test\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 3\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m7 passed\u001b[39m\u001b[22m\u001b[90m (7)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m78 passed\u001b[39m\u001b[22m\u001b[90m (78)\u001b[39m\n\u001b[2m   Start at \u001b[22m 14:46:33\n\u001b[2m   Duration \u001b[22m 1.43s\u001b[2m (transform 41%, tests 31%, import 21%, worker 6%)\u001b[22m\n\n\u001b[2m    Isolate \u001b[22m \u001b[33m7 workers spawned\u001b[39m\u001b[2m · ~123ms startup each (spawn + environment, per file)\u001b[22m\n\u001b[2m            \u001b[22m \u001b[2mat least ~740ms faster with \u001b[22m\u001b[33misolate: false\u001b[39m\u001b[2m — reuses workers across files instead of one per file\u001b[22m\n\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 2.276361999999949
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 10 tests using 1 worker\n··········\n  10 passed (1.5m)\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 92.02558870000007
+    }
+  ],
+  "pass": false
+}

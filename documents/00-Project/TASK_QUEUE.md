@@ -1,5 +1,7 @@
 #### Current task queue — Liqva Research
 
+F-02 verification follow-up:3b802cf PR CI PASS/push Windows1FAIL/430PASS (observer race). Test-only `f3b4f05` Event synchronization,119targeted/static PASS; [failure/final proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). Required new exact-head CI → STOP independent re-review, F-01 CLOSED/product preserved; overall NEEDS FIX/F-02 pending. Без merge/next stage.
+
 30.11.2026 current: PR #16 **overall NEEDS FIX**; F-01 CLOSED independently на1e7e1d9 і preserved. F-02 discussion_r4739820534 addressed candidate `f02440a`, [receipt/tests](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026),119targeted/static PASS; required CI → **STOP focused independent R2 re-review**, F-02 pending closure. Previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04; gates unchanged. Нижчі F-01 pending snapshots historical.
 
 30.11.2026 current: PR #16 **NEEDS FIX**, reviewed `2c8080a`; F-01 shutdown remediation `3a4b155` у тій самій branch, [receipt](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static PASS; required Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 pending closure. No merge/next stage/UI-R04; решта gates unchanged. Нижчі API-UI-02A initial candidate записи історичні.

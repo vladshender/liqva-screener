@@ -2,6 +2,8 @@
 
 #### API-UI-02A F-02 current · 30.11.2026
 
+Verification follow-up `f3b4f05`: deterministic Event synchronization fixes observed initial push Windows observer race, без product/contract delta; F-01 CLOSED/product preserved.119targeted/static PASS, [failed/final evidence](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). New exact-head required CI → STOP independent re-review F-02; overall NEEDS FIX.
+
 PR #16 overall **NEEDS FIX**, reviewed `1e7e1d9`; scoped F-01 CLOSED/preserved, F-02 code `f02440a` current-control guard. [Receipt/actual comments/tests/preservation](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026),119targeted/static PASS. Required CI → **STOP independent focused R2 re-review** F-02; no self-closure, previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04/downloads/activation; gates unchanged. Нижчі pending F-01 записи historical.
 
 #### API-UI-02A F-01 current · 30.11.2026
