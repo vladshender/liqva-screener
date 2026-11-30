@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../api/v2';
 import { utc } from '../markets/plot';
+import { NativeData } from './NativeData';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
 const terminal = ['succeeded', 'failed', 'cancelled', 'interrupted'];
@@ -70,9 +71,10 @@ export function Data({ onImported, datasets, selection, openLab }: { onImported:
   const busy = pending || !!(active && !terminal.includes(active.job.state));
   const recovery = importRecovery(active?.job.error_code ?? null);
   return <section aria-labelledby="data-title">
-    <section className="datasets" aria-labelledby="datasets-title"><div className="hub-section-heading"><div><p className="eyebrow">DATASETS / ІСТОРІЯ</p><h2 id="datasets-title">Готові datasets</h2><p className="muted">Імпортовані серії та їхні ревізії</p></div></div>
-      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність даних</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'Дані не імпортовано; читання недоступне'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
-      {!datasets.length && <p className="empty">Готових datasets немає. Імпортуйте зареєстроване джерело.</p>}
+    <NativeData />
+    <section className="datasets" aria-labelledby="datasets-title"><div className="hub-section-heading"><div><p className="eyebrow">LEGACY / INSPECTOR</p><h2 id="datasets-title">Legacy datasets для Inspector</h2><p className="muted">Серії попереднього сховища та їхні ревізії</p></div></div>
+      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність у legacy Inspector</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'У legacy сховищі не імпортовано; legacy Inspector недоступний'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
+      {!datasets.length && <p className="empty">У legacy сховищі немає datasets для Inspector. Імпортуйте зареєстроване джерело.</p>}
       {datasets.map(s => <article className="dataset" key={s.series_id} data-selected={selection[s.market] === s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
         <p className="dataset-state">{selection[s.market] === s.series_id ? 'Вибрано для Inspector' : 'Не вибрано для Inspector'} · {s.available ? 'ревізія доступна' : 'ревізія недоступна'}</p>
         <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>

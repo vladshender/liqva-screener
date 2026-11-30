@@ -386,10 +386,10 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
 
 test('v2 catalog availability and incompatible feed selection keep standalone panels', async () => {
   await importFile('source_perp_agg.zip');
-  const catalog = page.getByText('Каталог інструментів · доступність даних', { exact: true });
+  const catalog = page.getByText('Каталог інструментів · доступність у legacy Inspector', { exact: true });
   await catalog.click();
-  await expect(page.getByText('ETHUSDT · spot · Дані не імпортовано;', { exact: false })).toBeVisible();
-  await expect(page.getByText('EURUSD · forex · Дані не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
+  await expect(page.getByText('ETHUSDT · spot · У legacy сховищі не імпортовано;', { exact: false })).toBeVisible();
+  await expect(page.getByText('EURUSD · forex · У legacy сховищі не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
   await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');

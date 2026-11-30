@@ -54,6 +54,16 @@ button.primary:hover { background: var(--hover); }
 .source:nth-child(even) { background: var(--raised); } .source h3 { overflow-wrap: anywhere; } .source-list + p { margin-top: var(--space-16); }
 .source details { margin-top: 4px; } .source summary { padding: 0; background: none; border: 0; min-height: auto; }
 .source-label, .muted, .bar-status { color: var(--muted); }
+.native-hub { margin: var(--space-24) 0 var(--space-32); min-width: 0; }
+.native-hub > h3 { margin: var(--space-24) 0 var(--space-12); }
+.native-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-16); padding: var(--space-16); background: var(--surface); border-bottom: 1px solid var(--border); min-width: 0; }
+.native-row > div { min-width: 0; overflow-wrap: anywhere; }
+.native-pages { display: flex; gap: var(--space-8); flex-wrap: wrap; margin-top: var(--space-12); }
+.native-details { margin-top: var(--space-24); padding: var(--space-24); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.native-details p { margin-top: var(--space-8); } .native-details details { margin-top: var(--space-16); overflow-wrap: anywhere; }
+.native-detail-scroll { max-height: 600px; overflow: auto; overscroll-behavior: contain; padding: var(--space-12); }
+.native-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-8); overflow-wrap: anywhere; }
+.native-copy code { word-break: break-all; } .native-copy button { min-height: 32px; padding: 4px 8px; }
 .badge { display: inline-block; border: 1px solid var(--border); border-radius: 0; padding: 3px 8px; color: var(--muted); font-size: var(--type-14); background: var(--raised); vertical-align: middle; }
 .job { margin-top: var(--space-32); } .job > .section-heading { margin-bottom: var(--space-16); } .job h3 { font-size: var(--type-20); }
 .import-progress { padding: var(--space-16); background: var(--surface); } .import-progress p { margin-top: var(--space-16); }
