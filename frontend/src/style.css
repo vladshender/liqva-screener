@@ -61,6 +61,7 @@ button.primary:hover { background: var(--hover); }
 .native-pages { display: flex; gap: var(--space-8); flex-wrap: wrap; margin-top: var(--space-12); }
 .native-details { margin-top: var(--space-24); padding: var(--space-24); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
 .native-details p { margin-top: var(--space-8); } .native-details details { margin-top: var(--space-16); overflow-wrap: anywhere; }
+.native-detail-scroll { max-height: 600px; overflow: auto; overscroll-behavior: contain; padding: var(--space-12); }
 .native-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-8); overflow-wrap: anywhere; }
 .native-copy code { word-break: break-all; } .native-copy button { min-height: 32px; padding: 4px 8px; }
 .badge { display: inline-block; border: 1px solid var(--border); border-radius: 0; padding: 3px 8px; color: var(--muted); font-size: var(--type-14); background: var(--raised); vertical-align: middle; }
