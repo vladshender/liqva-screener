@@ -1,0 +1,301 @@
+{
+  "provenance": "Actual isolated TestClient HTTP; FakeHTTP tiny ZIP/checksum; real parser/publication. tests/capture_sync_fixture.py",
+  "config": {
+    "data": {
+      "state": "enabled",
+      "config": {
+        "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+        "version": "historical-sync-config-v1",
+        "fingerprint": "8a4da3dcbfbf60b848e73f72a988a32290714863e6bff07c17f031ad0b1bde42",
+        "start": "2025-01-01",
+        "end": "2025-01-03",
+        "instruments": [
+          {
+            "symbol": "ETHUSDT",
+            "market": "spot",
+            "variant": "no-header",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "ETHUSDT",
+                "base_currency": "ETH",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            }
+          }
+        ],
+        "coverage": "unknown",
+        "limits": {
+          "max_objects": "1",
+          "max_seconds": "300",
+          "timeout": "10",
+          "max_download_bytes": "67108864",
+          "max_attempts": "5",
+          "retry_seconds": "300"
+        },
+        "refresh_verified": false
+      }
+    },
+    "meta": {
+      "request_id": "06161d54-d164-430c-bdee-3d3166e173ca",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "plan0": {
+    "data": {
+      "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+      "config_fingerprint": "8a4da3dcbfbf60b848e73f72a988a32290714863e6bff07c17f031ad0b1bde42",
+      "coverage": "unknown",
+      "availability": "unprobed",
+      "total": "2",
+      "items": [
+        {
+          "key": "ETHUSDT/spot/no-header/2025-01-01",
+          "symbol": "ETHUSDT",
+          "market": "spot",
+          "variant": "no-header",
+          "period": "2025-01-01"
+        }
+      ],
+      "next_after": "1"
+    },
+    "meta": {
+      "request_id": "ca64cf04-49e3-43f9-91da-6953cb8177ff",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "plan1": {
+    "data": {
+      "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+      "config_fingerprint": "8a4da3dcbfbf60b848e73f72a988a32290714863e6bff07c17f031ad0b1bde42",
+      "coverage": "unknown",
+      "availability": "unprobed",
+      "total": "2",
+      "items": [
+        {
+          "key": "ETHUSDT/spot/no-header/2025-01-02",
+          "symbol": "ETHUSDT",
+          "market": "spot",
+          "variant": "no-header",
+          "period": "2025-01-02"
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "70e086bf-1f2b-46bd-ae1b-7eb447fee649",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "succeeded": {
+    "data": {
+      "operation_id": "91b72f1a-89b9-4159-9756-e93bad01f27d",
+      "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+      "config_version": "historical-sync-config-v1",
+      "config_fingerprint": "8a4da3dcbfbf60b848e73f72a988a32290714863e6bff07c17f031ad0b1bde42",
+      "state": "succeeded",
+      "cancellation_requested": false,
+      "created_at_us": "1796060615762007",
+      "updated_at_us": "1796060615978281",
+      "error_code": null,
+      "receipt": {
+        "attempted": "1",
+        "coverage": "unknown",
+        "objects": [
+          {
+            "attempts": "0",
+            "key": "ETHUSDT/spot/no-header/2025-01-01",
+            "next_retry": "1796060915",
+            "reason": null,
+            "revision_id": "22e132d8-a364-4e94-8405-f576f9f97190",
+            "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+            "sha256": "2fb83d6304c1e4ce3b5e5774698345724cf26f6bf4cb5546f81cdcb8a7f74b3d",
+            "state": "verified"
+          }
+        ],
+        "reason": null,
+        "states": {
+          "verified": "1"
+        },
+        "status": "bounded",
+        "total_objects": "1",
+        "truncated": false
+      }
+    },
+    "meta": {
+      "request_id": "f7bcfa18-72e1-4d6a-a5bd-2b08b19883e1",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "history": {
+    "data": {
+      "items": [
+        {
+          "operation_id": "91b72f1a-89b9-4159-9756-e93bad01f27d",
+          "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+          "config_version": "historical-sync-config-v1",
+          "config_fingerprint": "8a4da3dcbfbf60b848e73f72a988a32290714863e6bff07c17f031ad0b1bde42",
+          "state": "succeeded",
+          "cancellation_requested": false,
+          "created_at_us": "1796060615762007",
+          "updated_at_us": "1796060615978281",
+          "error_code": null,
+          "receipt": {
+            "attempted": "1",
+            "coverage": "unknown",
+            "objects": [
+              {
+                "attempts": "0",
+                "key": "ETHUSDT/spot/no-header/2025-01-01",
+                "next_retry": "1796060915",
+                "reason": null,
+                "revision_id": "22e132d8-a364-4e94-8405-f576f9f97190",
+                "series_id": "s2_68e7d3ba16473f940901e03f012c7d23b88062e771e6e0fbe7b8deb1af6b0f98",
+                "sha256": "2fb83d6304c1e4ce3b5e5774698345724cf26f6bf4cb5546f81cdcb8a7f74b3d",
+                "state": "verified"
+              }
+            ],
+            "reason": null,
+            "states": {
+              "verified": "1"
+            },
+            "status": "bounded",
+            "total_objects": "1",
+            "truncated": false
+          }
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "a5a11cca-b2c2-465c-9ff0-846f7ee32490",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "disabled": {
+    "data": {
+      "state": "disabled",
+      "config": {
+        "config_id": "9d75d66d-6eb7-52c5-a316-dbfd54917c81",
+        "version": "historical-sync-config-v1",
+        "fingerprint": "f644086c4a88464ba03dd5a46756cc2ebdca24589dad06179feb134aaf46e8cc",
+        "start": "2025-01-01",
+        "end": "2025-01-03",
+        "instruments": [
+          {
+            "symbol": "ETHUSDT",
+            "market": "spot",
+            "variant": "no-header",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "ETHUSDT",
+                "base_currency": "ETH",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            }
+          }
+        ],
+        "coverage": "unknown",
+        "limits": {
+          "max_objects": "1",
+          "max_seconds": "300",
+          "timeout": "10",
+          "max_download_bytes": "67108864",
+          "max_attempts": "5",
+          "retry_seconds": "300"
+        },
+        "refresh_verified": false
+      }
+    },
+    "meta": {
+      "request_id": "efa4bb81-ff0d-4b4f-88a1-72d58e33ed8b",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "unconfigured": {
+    "data": {
+      "state": "unconfigured",
+      "config": null
+    },
+    "meta": {
+      "request_id": "9de99da0-bcb1-494e-a35e-cc132fb3f850",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  }
+}

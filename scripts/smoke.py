@@ -86,6 +86,14 @@ def main() -> None:
             raise RuntimeError("owned server did not stop gracefully") from None
         scratch.cleanup()
         print("PASS: owned child stopped and reaped")
+    if "--browser" in sys.argv:
+        subprocess.run(
+            [sys.executable, "tests/browser_sync.py"],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "backend"), str(ROOT)])},
+            check=True,
+            timeout=120,
+        )
 
 
 if __name__ == "__main__":

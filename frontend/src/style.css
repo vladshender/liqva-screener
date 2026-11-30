@@ -116,6 +116,21 @@ footer { border-top: 1px solid var(--grid); margin-top: var(--space-24); padding
 @media (max-width: 700px) { .workspace-name { display: none; } .app-header { gap: 16px; } .source-head { display: none; } .source { grid-template-columns: 1fr; gap: 8px; } .source > button { width: 100%; } .dataset { flex-wrap: wrap; } .metric-grid { grid-template-columns: 1fr 1fr; } .bar-status { white-space: normal; } .cursor-toolbar { min-width: 0; width: 100%; } .panel-details { grid-template-columns: 1fr; } .import-stages { gap: 8px; } .chart-tooltip { right: 10px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; } }
 .source-label { overflow-wrap: anywhere; }
+.manual-sync { margin: var(--space-24) 0 var(--space-32); padding: var(--space-24); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.manual-sync h2 { margin-block: var(--space-4); }
+.manual-sync p { margin-block: var(--space-12); }
+.manual-sync > details { margin-top: var(--space-16); }
+.sync-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.sync-plan, .sync-job, .sync-pending { margin-top: var(--space-24); padding: var(--space-16); border: 1px solid var(--border); background: var(--raised); }
+.sync-job { background: var(--surface); border-left: 3px solid var(--positive); }
+.sync-plan ul { padding-left: var(--space-24); line-height: 1.8; }
+.sync-exact, .sync-history li { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; justify-content: space-between; margin-block: var(--space-8); }
+.sync-exact > span:first-child, .sync-history li > div { flex: 1; min-width: 220px; overflow-wrap: anywhere; }
+.sync-detail-scroll { max-height: 400px; overflow-y: auto; padding: var(--space-16); }
+.sync-history { padding: 0; list-style: none; }
+.sync-history code { display: block; overflow-wrap: anywhere; }
+.sync-result { border-top: 1px solid var(--border); padding-block: var(--space-8); }
+.manual-sync .section-heading { flex-wrap: wrap; }
 
 @media (max-width: 1099px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }

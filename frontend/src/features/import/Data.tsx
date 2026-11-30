@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../../api/v2';
 import { utc } from '../markets/plot';
 import { NativeData } from './NativeData';
+import { ManualSync } from './ManualSync';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
 const terminal = ['succeeded', 'failed', 'cancelled', 'interrupted'];
@@ -16,7 +17,8 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, selection, openLab }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void }) {
+export function Data({ onImported, datasets, selection, openLab, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; visible:boolean }) {
+  const [nativeRefresh,setNativeRefresh]=useState(0);
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<api.CatalogEntry[]>([]);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
@@ -71,7 +73,8 @@ export function Data({ onImported, datasets, selection, openLab }: { onImported:
   const busy = pending || !!(active && !terminal.includes(active.job.state));
   const recovery = importRecovery(active?.job.error_code ?? null);
   return <section aria-labelledby="data-title">
-    <NativeData />
+    <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} />
+    <NativeData refreshToken={nativeRefresh} />
     <section className="datasets" aria-labelledby="datasets-title"><div className="hub-section-heading"><div><p className="eyebrow">LEGACY / INSPECTOR</p><h2 id="datasets-title">Legacy datasets для Inspector</h2><p className="muted">Серії попереднього сховища та їхні ревізії</p></div></div>
       {catalog.length > 0 && <details><summary>Каталог інструментів · доступність у legacy Inspector</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'У legacy сховищі не імпортовано; legacy Inspector недоступний'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
       {!datasets.length && <p className="empty">У legacy сховищі немає datasets для Inspector. Імпортуйте зареєстроване джерело.</p>}

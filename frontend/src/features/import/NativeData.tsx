@@ -46,7 +46,7 @@ function Details({data, selection}: {data: native.NativeDataset; selection: Sele
     </details>
   </section>;
 }
-export function NativeData() {
+export function NativeData({refreshToken=0}:{refreshToken?:number}) {
   const [status,setStatus]=useState<native.NativeStatus|null>(null), [busy,setBusy]=useState(true), [error,setError]=useState('');
   const [datasets,setDatasets]=useState<native.Page<native.NativeDataset>|null>(null), [pins,setPins]=useState<native.Page<native.NativePin>|null>(null);
   const [datasetAfter,setDatasetAfter]=useState<string|undefined>(), [pinAfter,setPinAfter]=useState<string|undefined>();
@@ -57,13 +57,13 @@ export function NativeData() {
       const [d,p]=await Promise.all([native.nativeDatasets({after:datasetAfter,limit:PAGE},c.signal),native.nativePins({after:pinAfter,limit:PAGE},c.signal)]);
       if(!c.signal.aborted){setDatasets(d);setPins(p);}
     }).catch(e=>{if(!c.signal.aborted)setError(reason(e));}).finally(()=>{if(!c.signal.aborted)setBusy(false);});return()=>c.abort();
-  },[datasetAfter,pinAfter,refresh]);
+  },[datasetAfter,pinAfter,refresh,refreshToken]);
   useEffect(()=>{const c=new AbortController();const key=++selectionKey.current;setDetail(null);setDetailError('');
     if(!selection){setDetailBusy(false);return()=>c.abort();} setDetailBusy(true);
     const task=selection.kind==='pin'?native.nativePin(selection.id,c.signal).then(r=>r.dataset):native.nativeRevision(selection.series,selection.revision,c.signal);
     task.then(d=>{if(!c.signal.aborted&&key===selectionKey.current)setDetail(d);}).catch(e=>{if(!c.signal.aborted&&key===selectionKey.current)setDetailError(reason(e));}).finally(()=>{if(!c.signal.aborted&&key===selectionKey.current)setDetailBusy(false);});
     return()=>c.abort();
-  },[selection,refresh]);
+  },[selection,refresh,refreshToken]);
   return <section className="native-hub" aria-labelledby="native-title"><div className="section-heading"><div><p className="eyebrow">CRYPTO V2 / METADATA</p><h2 id="native-title">Native datasets</h2><p className="muted">Окреме сховище історичних серій</p></div><button onClick={()=>{setDatasetAfter(undefined);setPinAfter(undefined);setRefresh(n=>n+1);}}>Оновити native</button></div>
     {busy&&<p role="status">Завантаження native metadata…</p>}{error&&<p role="alert" className="warning">{error}</p>}
     {status?.state==='unconfigured'&&<p className="empty">Native сховище не налаштовано. Увімкніть його в налаштуваннях запуску сервера.</p>}
