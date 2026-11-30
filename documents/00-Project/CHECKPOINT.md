@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### API-UI-02A F-02 remediation · 30.11.2026
+
+Independent F02_REVIEW_AND_PROMPT.md: **overall NEEDS FIX**, previous overall PASS/merge recommendation withdrawn; **F-01 CLOSED** на `1e7e1d9`, preserved. Actual PR #16 comments прочитано: один unresolved P2 discussion_r4739820534 = F-02. Clean continuation тієї самої branch. Code `f02440aca6d55256649ecaa6e4f12bcbd711b39a`: current-control guard для cancellation terminal mapping; historical reasons/backoff/publication/keys/owner/shutdown незмінні. [Receipt/red→green/actual tests/preservation](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026):2new real retry/blocked regressions,119targeted tests/Ruff/mypy PASS. Required exact-head Windows/Linux CI → **STOP independent focused R2 re-review**; F-02 pending closure, не self-PASS. Без merge/наступного етапу/UI-R04/market downloads/activation; qualification gates unchanged. Нижчі F-01 pending/initial records historical.
+
 #### API-UI-02A F-01 remediation · 30.11.2026
 
 PR #16 independent **NEEDS FIX** на `2c8080a`; clean continuation у тій самій `feat/api-ui-02a-manual-sync`. Code `3a4b1551bf58a27a9795adf3e1db3d6d797f5e2d`: best-effort shutdown cancel intent, mandatory cancel/join, independent ordered lifespan cleanup та exception-safe AppSync/Jobs joins перед owner release. [Receipt/raw red→green/probe/fingerprints](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026). New9lifecycle cases;117relevantpytest/Ruff/mypy PASS, reviewer probe now owner closed/worker stopped/no exception. Required final exact-head Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 лишається pending reviewer closure. Без merge/deploy/наступного етапу/UI-R04/market downloads/PO activation; усі qualification gates unchanged. Initial candidate/CI нижче не independent closure F-01.

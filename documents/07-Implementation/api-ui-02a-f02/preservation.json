@@ -1,0 +1,30 @@
+{
+  "base": "1e7e1d9380058fe2970c0196f43b35c1ebb54aee",
+  "protected_files": [
+    "backend/liqva/api/__init__.py",
+    "backend/liqva/historical_sync.py",
+    "backend/liqva/services/jobs.py"
+  ],
+  "unchanged_sync_methods": [
+    "__init__",
+    "validate_config",
+    "registered",
+    "summary",
+    "plan",
+    "payload",
+    "detail",
+    "list",
+    "start",
+    "finish",
+    "cancel",
+    "persist_cancel",
+    "close"
+  ],
+  "all_original_top_level_test_functions_unchanged": true,
+  "new_test_functions": [
+    "test_historical_ingest_cancelled_does_not_cancel_new_operation"
+  ],
+  "finding_thread": "https://github.com/vladshender/liqva-screener/pull/16#discussion_r4739820534",
+  "F01": "CLOSED; shutdown implementation and original tests preserved",
+  "F02": "addressed in candidate; pending independent focused re-review"
+}

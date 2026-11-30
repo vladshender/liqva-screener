@@ -1,5 +1,9 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### API-UI-02A F-02 current · 30.11.2026
+
+PR #16 **overall NEEDS FIX** на reviewed `1e7e1d9`; F-01 independently CLOSED і preserved, F-02 current cancellation guard candidate `f02440a`, [receipt/preservation](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026).119targeted tests/static PASS; required CI → STOP independent focused R2 re-review F-02. Actual bot P2 thread unresolved/pending closure; previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04, gates unchanged. Нижчі F-01 pending записи historical.
+
 #### API-UI-02A F-01 · 30.11.2026
 
 PR #16 **NEEDS FIX** на `2c8080a`; focused shutdown remediation code `3a4b155`, [receipt/regressions](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static checks PASS; required exact-head Windows/Linux CI → STOP independent R2 re-review. F-01 pending independent closure. Без merge/наступного етапу/UI-R04; qualification gates unchanged.

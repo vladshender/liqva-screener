@@ -1,5 +1,9 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### API-UI-02A F-02 current · 30.11.2026
+
+PR #16 **overall NEEDS FIX**: F-01 independently CLOSED на1e7e1d9 і preserved; F-02 [current-control remediation](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026), code `f02440a`,119targeted tests/static PASS. Required CI → **STOP independent focused R2 re-review**, F-02 pending closure. Previous overall PASS/merge recommendation withdrawn; no merge/next stage/UI-R04, gates unchanged. Нижчі F-01 pending entries historical.
+
 #### API-UI-02A F-01 current · 30.11.2026
 
 PR #16 independent **NEEDS FIX** на `2c8080a`; [focused shutdown remediation](07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026), code `3a4b155`,117relevant tests/static PASS. Required Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 pending closure. Без merge/наступного етапу/UI-R04; gates unchanged. Нижчі initial candidate записи історичні.
