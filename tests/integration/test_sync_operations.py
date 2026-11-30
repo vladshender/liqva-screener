@@ -637,20 +637,32 @@ def test_lifespan_shutdown_waits_actual_worker(tmp_path, monkeypatch):
         service = client.app.state.sync_operations
         store = client.app.state.store
         errors = []
+        intent_started, allow_intent, intent_committed = Event(), Event(), Event()
+        original_persist_cancel = service.persist_cancel
+
+        def persist_cancel(operation_id):
+            intent_started.set()
+            assert allow_intent.wait(5)
+            original_persist_cancel(operation_id)
+            intent_committed.set()
+
+        monkeypatch.setattr(service, "persist_cancel", persist_cancel)
 
         def observe_shutdown():
             try:
-                deadline = time.monotonic() + 5
-                while not service.stopping:
-                    assert time.monotonic() < deadline
-                    Event().wait(0.01)
+                assert intent_started.wait(5) and service.stopping
+                # Stopping precedes durable intent; force and verify that exact window.
+                assert not service.detail(operation_id)["cancellation_requested"]
                 assert not store.writer.closed and not store.heavy.acquire(blocking=False)
+                allow_intent.set()
+                assert intent_committed.wait(5)
                 assert service.detail(operation_id)["cancellation_requested"]
                 assert_owner_busy(cfg.owner_root)
                 observed.set()
             except BaseException as exc:
                 errors.append(exc)
             finally:
+                allow_intent.set()
                 release.set()
 
         observer = Thread(target=observe_shutdown)
