@@ -1,0 +1,125 @@
+.venv/Scripts/python : D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDepreca
+tionWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+At line:16 char:123
++ ... ONUTF8='1'; .venv/Scripts/python -B tmp/ui-r04a/short_path_red.py *>  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (D:\projects\liq...ttpx2` instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+  from starlette.testclient import TestClient as TestClient  # noqa
+.F                                                                       [100%]
+================================== FAILURES ===================================
+___ test_offline_browser_owner_registration_uses_store_resolved_path[True] ____
+
+tmp_path = WindowsPath('C:/Users/shend/AppData/Local/Packages/sandbox.{f38dc34f-ed66-4b5e-9266-2cce06ba7713}/AC/Temp/pytest-of-shend/pytest-0/test_offline_browser_owner_reg1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001443CA4EFD0>
+short_path = True
+
+    @pytest.mark.parametrize("short_path", [False, True])
+    def test_offline_browser_owner_registration_uses_store_resolved_path(
+        tmp_path, monkeypatch, short_path
+    ):
+        scratch = tmp_path / "long offline browser temporary directory"
+        scratch.mkdir()
+        alias = scratch
+        if short_path:
+            if sys.platform != "win32":
+                pytest.skip("Windows short path alias regression")
+            buffer = ctypes.create_unicode_buffer(32768)
+            size = ctypes.windll.kernel32.GetShortPathNameW(str(scratch), buffer, len(buffer))
+            assert 0 < size < len(buffer)
+            alias = Path(buffer.value)
+            if alias == scratch:
+                pytest.skip("filesystem has 8.3 aliases disabled")
+            assert alias.resolve() == scratch.resolve()
+
+        def forbidden(*args, **kwargs):
+            pytest.fail("browser startup must not use market network")
+
+        monkeypatch.setattr(hs.HTTP, "get", forbidden)
+        cfg = fixture_config(alias)
+        path = scratch / "manual.json"
+        path.write_text(json.dumps(cfg.payload()), encoding="utf-8")
+>       with TestClient(
+            create_app(cfg.owner_root, [], TOKEN, manual_sync_config=path), base_url=ORIGIN
+        ) as client:
+
+tests\test_browser_sync_harness.py:42:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\starlette\testclient.py:572: in __enter__
+    portal.call(self.wait_startup)
+.venv\Lib\site-packages\anyio\from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:460: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:608: in wait_startup
+    await receive()
+.venv\Lib\site-packages\starlette\testclient.py:599: in receive
+    self.task.result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:453: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:589: in lifespan
+    await self.app(scope, self.stream_receive.receive, self.stream_send.send)
+.venv\Lib\site-packages\fastapi\applications.py:1211: in __call__
+    await lifespan(
+.venv\Lib\site-packages\fastapi\telemetry\_runtime.py:238: in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+.venv\Lib\site-packages\starlette\applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\errors.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\telemetry\_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\base.py:103: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\exceptions.py:49: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\fastapi\routing.py:2916: in app
+    await self.lifespan(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:661: in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+.venv\Lib\site-packages\fastapi\routing.py:257: in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+backend\liqva\api\__init__.py:207: in lifespan
+    manual_worker = SyncOperations(
+backend\liqva\services\sync_operations.py:96: in __init__
+    self.validate_config()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <liqva.services.sync_operations.SyncOperations object at 0x000001443CE59310>
+
+    def validate_config(self) -> None:
+        config = self.config
+        assert config is not None
+        if safe_directory(self.store.root) != config.owner_root or self.store.writer.closed:
+>           raise ValueError("sync_owner_root_mismatch")
+E           ValueError: sync_owner_root_mismatch
+
+backend\liqva\services\sync_operations.py:131: ValueError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\_pytest\config\__init__.py:1277
+  D:\projects\liqva screener\app\.venv\Lib\site-packages\_pytest\config\__init__.py:1277: PytestAssertRewriteWarning: Module already imported so cannot be rewritten: anyio
+    self._mark_plugins_for_rewrite(hook)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_browser_sync_harness.py::test_offline_browser_owner_registration_uses_store_resolved_path[True]
+1 failed, 1 passed, 1 warning in 0.75s

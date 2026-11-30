@@ -53,5 +53,13 @@
     "tests/browser_sync.py": "0f710efff48090b76d2b92c80453c0ca17022e8e199ce3425732a7b21fb82599",
     "tests/capture_sync_fixture.py": "b68d802c6484c360ab3bbd1ffe932a3b280946538c0f0cf238d254c28d02df9a"
   },
-  "note": "sha256 records tested workspace bytes/screenshots; repository_code_sha256 records Git blobs before checkout newline conversion. Raw transcripts in tmp remain unchanged; tracked transcripts normalize newlines/trailing whitespace only."
+  "note": "sha256 records tested workspace bytes/screenshots; repository_code_sha256 records Git blobs before checkout newline conversion. Raw transcripts in tmp remain unchanged; tracked transcripts normalize newlines/trailing whitespace only.",
+  "harness_followup": {
+    "code_sha": "ee4acf0123176275fd13b4b0f28a6e6e5d358369",
+    "frontend_files_byte_identical_to_screenshot_code": true,
+    "repository_sha256": {
+      "tests/browser_sync.py": "38c82e32fd264039a3c3d3b0a73d3f1683e283de554655185f3f04c70638bdb7",
+      "tests/test_browser_sync_harness.py": "095af0893f3c6a29e67cfdcf144e67022f63cdd62f36ccd5943a4e41e6ed11fc"
+    }
+  }
 }

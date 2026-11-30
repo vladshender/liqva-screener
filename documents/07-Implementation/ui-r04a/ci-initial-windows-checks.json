@@ -1,0 +1,131 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-2025Server-10.0.26100-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.27834649999999783
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.08561339999999973
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "61 files already formatted\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.1023524000000009
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 27 source files\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 5.305971499999998
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "........................................................................ [ 16%]\n........................................................................ [ 33%]\n........................................................................ [ 50%]\n........................................................................ [ 66%]\n........................................................................ [ 83%]\n.......................................................................  [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n431 passed, 1 warning in 172.68s (0:02:52)\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 360,
+      "elapsed_seconds": 175.3501162
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\n\u001b[36mvite v8.3.8 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\ntransforming...\nвњ“ 38 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB в”‚ gzip:   0.26 kB\ndist/assets/index-D22rPBAG.css   17.17 kB в”‚ gzip:   4.23 kB\ndist/assets/index-Ds9-DcTd.js   486.35 kB в”‚ gzip: 152.92 kB\n\n\u001b[32mвњ“ built in 227ms\u001b[39m\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.5349026000000094
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.1.2 \u001b[39m\u001b[90mD:/a/liqva-screener/liqva-screener/frontend\u001b[39m\n\n \u001b[32mвњ“\u001b[39m src/api/v2.test.ts \u001b[2m(\u001b[22m\u001b[2m21 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 56\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/api/sync.test.ts \u001b[2m(\u001b[22m\u001b[2m36 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 42\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/api/native.test.ts \u001b[2m(\u001b[22m\u001b[2m27 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 62\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/api/client.test.ts \u001b[2m(\u001b[22m\u001b[2m17 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 9\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/features/import/syncIntent.test.ts \u001b[2m(\u001b[22m\u001b[2m3 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 5\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/app/navigation.test.ts \u001b[2m(\u001b[22m\u001b[2m8 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 5\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/features/markets/presentation.test.ts \u001b[2m(\u001b[22m\u001b[2m2 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 3\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/features/import/NativeData.test.ts \u001b[2m(\u001b[22m\u001b[2m2 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 4\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32mвњ“\u001b[39m src/api/status.test.ts \u001b[2m(\u001b[22m\u001b[2m1 test\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 2\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m9 passed\u001b[39m\u001b[22m\u001b[90m (9)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m117 passed\u001b[39m\u001b[22m\u001b[90m (117)\u001b[39m\n\u001b[2m   Start at \u001b[22m 17:59:30\n\u001b[2m   Duration \u001b[22m 1.53s\u001b[2m (transform 39%, tests 33%, import 22%, worker 6%)\u001b[22m\n\n\u001b[2m    Isolate \u001b[22m \u001b[33m9 workers spawned\u001b[39m\u001b[2m В· ~100ms startup each (spawn + environment, per file)\u001b[22m\n\u001b[2m            \u001b[22m \u001b[2mat least ~797ms faster with \u001b[22m\u001b[33misolate: false\u001b[39m\u001b[2m вЂ” reuses workers across files instead of one per file\u001b[22m\n\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 2.1052205999999956
+    },
+    {
+      "command": [
+        "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": ".",
+      "exit_code": 1,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 21 tests using 1 worker\nВ·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·В·\n  21 passed (1.1m)\nPASS: injected offline source calls=0, owner closed\nPASS: owned sync child stopped and reaped\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n  from starlette.testclient import TestClient as TestClient  # noqa\nD:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n  from starlette.testclient import TestClient as TestClient  # noqa\nERROR:    Traceback (most recent call last):\n  File \"D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\starlette\\routing.py\", line 661, in lifespan\n    async with self.lifespan_context(app) as maybe_state:\n               ~~~~~~~~~~~~~~~~~~~~~^^^^^\n  File \"C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\contextlib.py\", line 214, in __aenter__\n    return await anext(self.gen)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\a\\liqva-screener\\liqva-screener\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 257, in merged_lifespan\n    async with original_context(app) as maybe_original_state:\n               ~~~~~~~~~~~~~~~~^^^^^\n  File \"C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\contextlib.py\", line 214, in __aenter__\n    return await anext(self.gen)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\a\\liqva-screener\\liqva-screener\\backend\\liqva\\api\\__init__.py\", line 207, in lifespan\n    manual_worker = SyncOperations(\n        store, load_config(manual_sync_config) if manual_sync_config is not None else None\n    )\n  File \"D:\\a\\liqva-screener\\liqva-screener\\backend\\liqva\\services\\sync_operations.py\", line 96, in __init__\n    self.validate_config()\n    ~~~~~~~~~~~~~~~~~~~~^^\n  File \"D:\\a\\liqva-screener\\liqva-screener\\backend\\liqva\\services\\sync_operations.py\", line 131, in validate_config\n    raise ValueError(\"sync_owner_root_mismatch\")\nValueError: sync_owner_root_mismatch\n\nERROR:    Application startup failed. Exiting.\nTraceback (most recent call last):\n  File \"D:\\a\\liqva-screener\\liqva-screener\\tests\\browser_sync.py\", line 121, in <module>\n    main()\n    ~~~~^^\n  File \"D:\\a\\liqva-screener\\liqva-screener\\tests\\browser_sync.py\", line 88, in main\n    raise RuntimeError(\"owned sync server exited before readiness\")\nRuntimeError: owned sync server exited before readiness\nTraceback (most recent call last):\n  File \"D:\\a\\liqva-screener\\liqva-screener\\scripts\\smoke.py\", line 100, in <module>\n    main()\n    ~~~~^^\n  File \"D:\\a\\liqva-screener\\liqva-screener\\scripts\\smoke.py\", line 90, in main\n    subprocess.run(\n    ~~~~~~~~~~~~~~^\n        [sys.executable, \"tests/browser_sync.py\"],\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n        timeout=120,\n        ^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\subprocess.py\", line 578, in run\n    raise CalledProcessError(retcode, process.args,\n                             output=stdout, stderr=stderr)\nsubprocess.CalledProcessError: Command '['D:\\\\a\\\\liqva-screener\\\\liqva-screener\\\\.venv\\\\Scripts\\\\python.exe', 'tests/browser_sync.py']' returned non-zero exit status 1.\n",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 67.60028370000003
+    }
+  ],
+  "pass": false
+}
