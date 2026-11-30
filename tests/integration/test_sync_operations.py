@@ -1024,6 +1024,122 @@ def test_lifespan_attempts_remaining_cleanup_after_close_error(tmp_path, monkeyp
             store.close()
 
 
+@pytest.mark.parametrize("historical_state", ["retry", "blocked"])
+def test_historical_ingest_cancelled_does_not_cancel_new_operation(
+    tmp_path, monkeypatch, historical_state
+):
+    from datetime import date, datetime, timezone
+    import io
+    import zipfile
+
+    from liqva.dataset_pins import metadata
+    from liqva.storage import file_hash
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(hs, "datetime", Clock)
+    with client_at(
+        tmp_path,
+        monkeypatch,
+        end=date(2025, 1, 4),
+        max_objects=2,
+        max_attempts=1 if historical_state == "blocked" else 5,
+    ) as (client, cfg, fake):
+        # Distinct source event IDs across days preserve the accepted conflict policy.
+        for day, event_id in (("2025-01-02", 18), ("2025-01-03", 19)):
+            buffer = io.BytesIO()
+            with (
+                zipfile.ZipFile(io.BytesIO(archive(day))) as source,
+                zipfile.ZipFile(buffer, "w") as target,
+            ):
+                target.writestr(
+                    "trades.csv",
+                    source.read("trades.csv").replace(b"17,", f"{event_id},".encode(), 1),
+                )
+            fake.objects[day] = buffer.getvalue()
+        entered = Event()
+        original = fake.get
+
+        def download(url, target, maximum, config, control, **kwargs):
+            if url.endswith("2025-01-02.zip"):
+                entered.set()
+                assert control.cancelled.wait(10)
+                control.check()
+            return original(url, target, maximum, config, control, **kwargs)
+
+        monkeypatch.setattr(fake, "get", download)
+        headers = login(client)
+        first_id = start(client, headers, key="cancel-first").json()["data"]["operation_id"]
+        try:
+            assert entered.wait(10)
+            assert (
+                client.post(
+                    BASE + "/operations/" + first_id + "/cancel", headers=headers, json={}
+                ).status_code
+                == 200
+            )
+        finally:
+            client.app.state.sync_operations.cancel(first_id)
+        first = wait_job(client, first_id)
+        assert first["state"] == "cancelled" and first["cancellation_requested"]
+        assert client.app.state.sync_operations.control.is_cancelled()
+        historical_key = "ETHUSDT/spot/no-header/2025-01-02"
+
+        def progress_row():
+            with closing(
+                sqlite3.connect((cfg.output_root / "sync.sqlite3").as_uri() + "?mode=ro", uri=True)
+            ) as db:
+                db.row_factory = sqlite3.Row
+                return dict(
+                    db.execute("SELECT * FROM objects WHERE key=?", (historical_key,)).fetchone()
+                )
+
+        historical = progress_row()
+        assert (
+            historical["state"] == historical_state and historical["reason"] == "ingest_cancelled"
+        )
+        assert historical["next_retry"] > int(Clock.now(timezone.utc).timestamp())
+        old = next(o for o in first["receipt"]["objects"] if o["state"] == "verified")
+        with metadata(cfg.output_root) as db:
+            old_snapshot = snapshot(db, old["series_id"], old["revision_id"])
+        old_part = old_snapshot["partitions"]["2025-01-01"]
+        assert file_hash(cfg.output_root / old_part["path"]) == old_part["sha256"]
+        calls = len(fake.calls)
+        expected_status = "attention" if historical_state == "blocked" else "retry"
+        for key in ("new-key-with-publication", "new-key-without-publication"):
+            operation_id = start(client, headers, key=key).json()["data"]["operation_id"]
+            actual = wait_job(client, operation_id)
+            assert not actual["cancellation_requested"]
+            assert not client.app.state.sync_operations.control.is_cancelled()
+            assert actual["receipt"]["status"] == expected_status
+            retained = next(o for o in actual["receipt"]["objects"] if o["key"] == historical_key)
+            assert (
+                retained["state"] == historical_state and retained["reason"] == "ingest_cancelled"
+            )
+            assert progress_row() == historical  # No erased reason/backoff or forced retry.
+            assert actual["state"] == "failed" and actual["error_code"] == "sync_" + expected_status
+            if key == "new-key-with-publication":
+                published = next(
+                    o for o in actual["receipt"]["objects"] if o["state"] == "verified"
+                )
+                assert published["key"].endswith("2025-01-03")
+                with metadata(cfg.output_root) as db:
+                    active = snapshot(db, old["series_id"])
+                    assert active["revision_id"] == published["revision_id"] != old["revision_id"]
+                assert actual["receipt"]["attempted"] == "1"
+            else:
+                assert actual["receipt"]["attempted"] == "0"
+            with metadata(cfg.output_root) as db:
+                assert snapshot(db, old["series_id"], old["revision_id"]) == old_snapshot
+            assert file_hash(cfg.output_root / old_part["path"]) == old_part["sha256"]
+        assert len(fake.calls[calls:]) == 2
+        assert all("2025-01-03.zip" in url for url, _ in fake.calls[calls:])
+
+
 @pytest.mark.parametrize("resource", ["manual", "automatic", "jobs"])
 def test_lifespan_close_error_still_joins_active_workers(tmp_path, monkeypatch, resource):
     cfg, path = config_file(tmp_path)

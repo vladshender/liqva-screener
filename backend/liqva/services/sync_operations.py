@@ -328,9 +328,10 @@ class SyncOperations:
             assert self.config is not None
             actual = hs.sync_owned(self.config, control)
             receipt = public_receipt(actual)
-            cancelled = actual.get("reason") == "cancelled_or_deadline" and control.is_cancelled()
-            cancelled = cancelled or any(
-                i.get("reason") == "ingest_cancelled" for i in actual.get("objects", [])
+            # Deferred objects may retain cancellation reasons from an earlier cycle.
+            cancelled = control.is_cancelled() and (
+                actual.get("reason") == "cancelled_or_deadline"
+                or any(i.get("reason") == "ingest_cancelled" for i in actual.get("objects", []))
             )
             state = (
                 "cancelled"
