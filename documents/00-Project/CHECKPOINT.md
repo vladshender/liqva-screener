@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### UI-R03 F-01/F-02 remediation · 30.11.2026
+
+PR #15 independent review **NEEDS FIX** на `e25d1c8`; direct scoped remediation у тій самій `feat/ui-r03-native-data`, clean start. Code `2292b11f3ef779622d0a46a01ffa3b243ea96ea8`: legacy-only labels, lazy bounded10-entry partition/source pages, exact-copy disclosure, compact revision IDs і UTC display. [Receipt/actual checks/screenshots](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026): build/78Vitest/10Playwright PASS, initial legacy selector failure preserved. Required Windows/Linux CI → **STOP independent focused re-review + PO visual acceptance**; F-01/F-02 залишаються NEEDS FIX до reviewer closure. Без merge/deploy/API-UI-02/UI-R04. Нижчі candidate записи історичні.
+
 #### UI-R03 current · 29.11.2026
 
 API-UI-01B independent focused R1 PASS на `ece9f87`, PR #14 merged `e1e1656`. UI-R03 у `feat/ui-r03-native-data` від merged main: native datasets, explicit revisions і existing pins у Data Hub; [receipt](../07-Implementation/UI-R03.md). Code `fa73aa6fa30fdf672337af21169ff58fd5f1eb84`, local browser10PASS, typecheck/build та76Vitest PASS; screenshots synthetic fixture. Required Windows/Linux CI → **STOP focused UI/state review і PO visual acceptance**, без merge/deploy. Native Inspector/bars потребують SDK; наступний API-UI-02 лише окремим launch, UI-R04 залежить від нього. PIV/engine/FX/rights/resources/production/restore gates open. Нижчі launch/candidate записи історичні.

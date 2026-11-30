@@ -1,5 +1,19 @@
 #### UI-R03 — native metadata в Data Hub
 
+##### F-01/F-02 focused remediation · 30.11.2026
+
+Independent review `research/operations/ui-r03-review-20261129/FINAL_REVIEW.md`: **NEEDS FIX** на `e25d1c898da1a820802e42f7079248675a6dc52a`; F-01 legacy availability wording і F-02 unbounded mounted detail DOM. Direct remediation у тому самому PR #15/branch, clean start. Code `2292b11f3ef779622d0a46a01ffa3b243ea96ea8`. F-01/F-02 **pending independent focused re-review**, не self-closed; PO visual acceptance також pending.
+
+Legacy heading/empty/catalog позначають лише legacy store/Inspector. Native details монтують partition/source списки тільки після disclosure; окремі локальні сторінки≤10 entries, bounded scroll, next/previous та exact copies без data loss. Primary rows мають короткий ID і UTC display з усіма шістьма microsecond digits; invalid/out-of-range дає exact-string fallback, original timestamp/revision/ID доступні у disclosure/copy. Native client/backend/API/schema/dependencies не змінено.
+
+Actual commands: `npm.cmd run build --prefix frontend` PASS; `npm.cmd test --prefix frontend` **78PASS** (два нових timestamp tests). `.venv/Scripts/python -B scripts/smoke.py --browser` із `LIQVA_UI_R03_FIX_EVIDENCE=tmp/ui-r03-fix/screenshots`: final **10 Playwright PASS**, legacy import→Inspector, old pin/410, stale, status і cleanup PASS. Synthetic captured backend fixture розширений до24valid partitions/sources: closed DOM0, open≤10 кожного, second page exact hashes і clipboard, keyboard, 1024/1280/1440 no horizontal overflow; native+empty legacy і відкритий catalog показують лише scoped legacy claims. Немає performance/production-volume claim; mocked browser fixture не actual configured-root integration.
+
+Initial browser suite мала 7PASS/1FAIL/2not-run: existing legacy catalog test шукав попередній label; це F-01 test-selector delta. Після оновлення selector і expected scoped text browser повторено один раз на final code/test. [Initial output](ui-r03-fix/browser-initial-fail.txt), [final output](ui-r03-fix/browser-final.txt) збережено. Self-review і тести не independent PASS.
+
+Final changed screenshots, DPR1: список [1440](ui-r03-fix/native-list-1440.png), [1280](ui-r03-fix/native-list-1280.png), [1024](ui-r03-fix/native-list-1024.png); disclosure сторінка2 [1440](ui-r03-fix/native-disclosure-1440.png), [1280](ui-r03-fix/native-disclosure-1280.png), [1024](ui-r03-fix/native-disclosure-1024.png). Agent переглянув disclosure1024; PO acceptance не виконано. Попередні screenshots/receipt нижче збережено без переписування.
+
+Required Windows full/Linux portable CI на delivery HEAD фіксується в PR description. **STOP focused delta re-review + PO visual acceptance**, без merge/deploy/API-UI-02/UI-R04. Незалежний reviewer визначає closure обох findings.
+
 29.11.2026 · candidate для focused UI/state review і PO visual acceptance. Branch `feat/ui-r03-native-data`, base `e1e16568f28169a5a3f18f6ca59f6ece1bbd4e54`, code `fa73aa6fa30fdf672337af21169ff58fd5f1eb84`. API-UI-01B independent R1 PASS на `ece9f87`, PR #14 merged; companion FINAL_REVIEW прочитано. Початковий checkpoint збережено без видалення; копія та SHA256 `601362491c6bff392d8df4f88aa0db1c4f7a3e081c730291e4a838bbc164eab7` у ignored `tmp/ui-r03/checkpoint-original.md`.
 
 Native розділ використовує accepted client: status, manual bounded pages datasets/pins, explicit active revision і pinned old revision; окремі abort/stale guards, refresh/410 без latest fallback. Metadata-readable, physical manifest match, artifact/integrity not checked та rerun unknown розділені; coverage unknown, native Inspector недоступний. Legacy import/Inspector залишаються незалежними. IDs/hashes/counts та actual profiles у disclosure з copy; немає native mutations, browser paths, автоматичного fetch-all або Parquet claims.
