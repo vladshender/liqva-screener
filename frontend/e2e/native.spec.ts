@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const fixture = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
+const syncFixture = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
 
 test('native metadata selection, pages, old pin and unavailable states', async ({ page }) => {
   // Extend an actual captured manifest with valid synthetic refs; keys and hashes are deterministic.
@@ -28,6 +29,7 @@ test('native metadata selection, pages, old pin and unavailable states', async (
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/api/v1/health') return json({status:'ok'});
+    if (path === '/api/v2/sync/config') return json(syncFixture.unconfigured);
     if (path === '/api/v1/session') return json({data:{csrf_token:'x'.repeat(32),mode:'historical_research'}});
     if (path === '/api/v2/instruments') return json(catalog);
     if (path === '/api/v2/datasets') return json({data:[],meta:{request_id:fixture.status.meta.request_id,contract_version:'v2',truncated:false,availability:'unavailable',reason:'no_imported_datasets'}});

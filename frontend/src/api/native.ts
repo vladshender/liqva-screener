@@ -83,6 +83,8 @@ async function page<T>(value:unknown,p:PageParams,id:Parser<string>,parse:(v:unk
   return {items,next_after:raw.next_after};
 }
 const get = (path:string,signal?:AbortSignal) => request('/native'+path,signal,undefined,undefined,'v2');
+// Shared strict metadata primitives; sync consumes the same native profile contract.
+export { shape, one, pattern, array, uuid, hash, day, identity as nativeIdentity };
 export async function nativeStatus(signal?:AbortSignal):Promise<NativeStatus> { return status(envelope(await get('/status',signal))); }
 export async function nativeDatasets(p:PageParams={},signal?:AbortSignal):Promise<Page<NativeDataset>> {
   const q=params(p,series); return page(await get('/datasets?'+new URLSearchParams({after:q.after,limit:String(q.limit)}),signal),p,series,parseDataset,d=>d.manifest.series_id);

@@ -1,5 +1,16 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### UI-R04A current · 30.11.2026
+
+API-UI-02A independent overall **PASS; F-01/F-02 CLOSED** на `cf8c2b3`; companion F02_CLOSURE прочитано. PR #16 merged `17285c9bd8bff574d628a5b459371b27a7aae131`, GitHub/fetched main verified. Нижчі API-UI-02A NEEDS FIX/pending records історичні й superseded цим closure у bounded backend scope.
+
+Direct UI-R04A launch у `feat/ui-r04a-manual-sync` від цього main. [Receipt, checks, screenshots і scope](../07-Implementation/UI-R04A.md); code `86bd99164e27ea89604e02a393fa0a206fd11aac`. Strict manual-sync client + Data Hub config/plan/page5/explicit bounded start/status/receipt/cancel; reload-safe original intent, explicit same-key retry, known-ID GET reconnect, visible polling/stale guards. Local117Vitest/36targeted pytest/build/static та21+1Playwright PASS;12screenshots1440/1280/1024. Required exact-delivery Windows/Linux CI → **STOP focused state/idempotency review + PO visual acceptance**, без merge/deploy. Self-tests не independent PASS.
+
+Test-only CI follow-up `ee4acf0`: initial Windows push/PR CI failed у real-browser harness startup через TEMP8.3alias→Store resolved path mismatch; product/static/431pytest/117Vitest/21browser passed. Actual alias reproducer1FAIL/1PASS→2PASS; canonical scratch.resolve() fix, real offline browser1PASS. [Failure/digests/commands](../07-Implementation/UI-R04A.md#hosted-windows-ci-follow-up--30112026). Frontend/screenshot bytes unchanged; new required exact-head CI після actual harness code change → той самий STOP review/PO gate.
+
+
+Решта API-UI-02/UI-R04 operations/settings/pins/backup deferred; actual PO config/Store/market downloads/backup/Scheduler не активовано. SDK/engine/FX/rights/resources/production/restore gates open. Старі launch/STOP snapshots нижче historical; наступний scope не запускається автоматично.
+
 #### API-UI-02A F-02 remediation · 30.11.2026
 
 CI follow-up: initial3b802cf PR Windows/Linux PASS, push Windows1FAIL/430PASS через existing F-01 observer race stopping-before-intent. Deterministic reproduction збережено; test-only `f3b4f0568732f88c802f8eb4e871fffebd37daff` додає bounded Event barriers із preserved assertions, F-01 product untouched. Final119targeted/static PASS; [failed receipt/final proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). Новий required exact-head CI після actual test delta → STOP re-review; не rerun unchanged code. Overall NEEDS FIX/F-02 pending, F-01 CLOSED.
