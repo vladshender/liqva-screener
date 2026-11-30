@@ -1,0 +1,24 @@
+{
+  "reviewed_base": "1e7e1d9380058fe2970c0196f43b35c1ebb54aee",
+  "code_sha": "f02440aca6d55256649ecaa6e4f12bcbd711b39a",
+  "branch": "feat/api-ui-02a-manual-sync",
+  "files": {
+    "backend/liqva/services/sync_operations.py": {
+      "sha256": "b242ee2399b5f56b5f3fb2882a19379289f881a183caf7917ac3cdeea925e6b9",
+      "git_blob": "ba272ff15ecd0c8172d2acd4b634c8b69a6edbd5"
+    },
+    "tests/integration/test_sync_operations.py": {
+      "sha256": "32f2fe29ea5d931ffa8f729d27de87c273f6af71a660c8611281fc5581bcbbf5",
+      "git_blob": "ea539e7845aa21fa00cbed5af6974755b3bb39dc"
+    }
+  },
+  "scope": "F-02 current-control guard and real isolated retry/blocked regressions; F-01 preserved; no market HTTP or PO Store",
+  "targeted_command": ".venv/Scripts/python -B -m pytest -q tests/integration/test_sync_operations.py tests/integration/test_historical_sync.py tests/integration/test_api_lifecycle.py tests/integration/test_storage.py tests/integration/test_api.py --tb=short",
+  "targeted_result": "119 passed, 1 warning in 49.74s; exit0",
+  "static_checks_from_tool_transcript": {
+    "ruff_check": "PASS",
+    "ruff_format": "59 files formatted",
+    "mypy": "27 source files PASS"
+  },
+  "evidence_format": "UTF8 stdout/stderr, display trailing whitespace normalized; raw originals retained under ignored tmp/api-ui-02a-f02"
+}

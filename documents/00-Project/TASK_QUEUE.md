@@ -1,5 +1,13 @@
 #### Current task queue — Liqva Research
 
+F-02 verification follow-up:3b802cf PR CI PASS/push Windows1FAIL/430PASS (observer race). Test-only `f3b4f05` Event synchronization,119targeted/static PASS; [failure/final proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). Required new exact-head CI → STOP independent re-review, F-01 CLOSED/product preserved; overall NEEDS FIX/F-02 pending. Без merge/next stage.
+
+30.11.2026 current: PR #16 **overall NEEDS FIX**; F-01 CLOSED independently на1e7e1d9 і preserved. F-02 discussion_r4739820534 addressed candidate `f02440a`, [receipt/tests](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026),119targeted/static PASS; required CI → **STOP focused independent R2 re-review**, F-02 pending closure. Previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04; gates unchanged. Нижчі F-01 pending snapshots historical.
+
+30.11.2026 current: PR #16 **NEEDS FIX**, reviewed `2c8080a`; F-01 shutdown remediation `3a4b155` у тій самій branch, [receipt](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static PASS; required Windows/Linux CI → **STOP independent focused R2 re-review**, F-01 pending closure. No merge/next stage/UI-R04; решта gates unchanged. Нижчі API-UI-02A initial candidate записи історичні.
+
+30.11.2026 current: UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за direct launch, PR #15 merged `29b0ee7` verified. **API-UI-02A** у `feat/api-ui-02a-manual-sync` від refreshed main: [contract](../04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1), [receipt](../07-Implementation/API-UI-02A.md). Persisted manual sync candidate → required CI → **STOP independent focused R2 review**, без merge. Remaining API-UI-02 operations/settings/backup/pins не launched; UI-R04 не ready. Qualification gates open; нижчі candidate/NEEDS FIX snapshots superseded accepted UI-R03 closure.
+
 30.11.2026: UI-R03 PR #15 **NEEDS FIX** на reviewed `e25d1c8`; F-01/F-02 scoped remediation `2292b11`, [receipt](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026). Required CI → STOP focused re-review і PO visual acceptance; без merge/API-UI-02/UI-R04. Попередні candidate states нижче історичні.
 
 #### UI-R03 current · 29.11.2026

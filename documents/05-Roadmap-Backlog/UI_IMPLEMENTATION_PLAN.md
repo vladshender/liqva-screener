@@ -1,5 +1,9 @@
 #### Paper Research — UI implementation plan
 
+#### API-UI-02A current · 30.11.2026
+
+UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual acceptance за direct launch; PR #15 merged `29b0ee7`, verified GitHub/main. [API-UI-02A receipt](../07-Implementation/API-UI-02A.md): manual-only registered sync plan/start/persisted status/list/cancel/recovery, backend-only candidate; required CI → **STOP independent focused R2 review**, без merge. API-UI-02 решта operations/settings/backup/pins — separate launches. **UI-R04 не ready/не launched**; жодного frontend change. Нижчі UI-R03 pending/NEEDS FIX snapshots історичні. Engine/FX/rights/real-source/resources/production/scheduler/restore gates open.
+
 #### UI-R03 current · 29.11.2026
 
 API-UI-01B independent focused R1 PASS на `ece9f87`, PR #14 merged `e1e1656`. UI-R03 у `feat/ui-r03-native-data` від merged main: native datasets, explicit revisions і existing pins у Data Hub; [receipt](../07-Implementation/UI-R03.md). Code `fa73aa6fa30fdf672337af21169ff58fd5f1eb84`, local browser10PASS, typecheck/build та76Vitest PASS; screenshots synthetic fixture. Required Windows/Linux CI → **STOP focused UI/state review і PO visual acceptance**, без merge/deploy. Native Inspector/bars потребують SDK; наступний API-UI-02 лише окремим launch, UI-R04 залежить від нього. PIV/engine/FX/rights/resources/production/restore gates open. Нижчі launch/candidate записи історичні.
@@ -39,8 +43,9 @@ PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c8
 | **UI-R02** | Data Hub / Inspector hierarchy; existing import running/cancel/recovery states; data/inspector/state-data/dataRunning/dataCancel | Independent PASS, PR #11 merged `4e68621`; CI-T01 F-01 research closure PASS, PR #12 merged `c9a5b12` |
 | **API-UI-01A** | Existing native-root status/metadata/revisions/pins read-only HTTP | Direct launch; [receipt](../07-Implementation/API-UI-01A.md); required CI → independent R2 focused review; без merge |
 | API-UI-01B | Strict native metadata client consumption; preserve legacy validators/isolation | Наступний окремий launch після API-UI-01A review/merge; ще не launched |
-| UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | API-UI-01A metadata + API-UI-01B strict client; SDK/bars окремий gate; ще не launched |
-| API-UI-02 | Secure persisted sync/backup/pins/settings facade | Same owner/heavy, registered IDs, bounded jobs/status/cancel/idempotency |
+| UI-R03 | Native Data/versions/pins/lineage; native Inspector за actual capabilities | Technical PASS/F-01/F-02 CLOSED e885ea2; PO visual accepted; PR #15 merged29b0ee7; SDK/bars окремий gate |
+| API-UI-02A | Manual registered bounded sync plan/start/status/list/cancel/recovery | [Receipt](../07-Implementation/API-UI-02A.md); required CI → STOP independent R2 review; без merge |
+| API-UI-02 remaining | Automatic operations/settings/backup/pin mutations facade | Separate bounded launches; same owner/heavy, registered IDs; не launched |
 | UI-R04 | Import/sync plan + persisted operations/settings; dataJob/settings/state-data | API-UI-02; PO-P09 A/B; remote server→PC transport окремо |
 | UI-R05 | Research/setup/results/events/history/lineage; research/eventSetup/eventResults/eventDetails/state-research | PIV-04 SDK + PIV-05 PR09 runner/persistence; UI у PR10 |
 | UI-R06 | Strategy registry/trusted version registration; strategies/strategyRegister | PIV-06 PR11/12; edits у VS Code |

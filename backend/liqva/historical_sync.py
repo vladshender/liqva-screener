@@ -625,9 +625,11 @@ class AppSync:
 
     def close(self) -> None:
         self.stop.set()
-        self.control.cancel()
-        if self.thread.ident is not None:
-            self.thread.join()  # Never release Store owner/heavy before actual cleanup.
+        try:
+            self.control.cancel()
+        finally:
+            if self.thread.ident is not None:
+                self.thread.join()  # Never release Store owner/heavy before actual cleanup.
 
 
 def task_script(config_path: Path, name: str, hour: int, remove: bool = False) -> str:

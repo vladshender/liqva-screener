@@ -1,0 +1,187 @@
+FFFFF                                                                    [100%]
+================================== FAILURES ===================================
+_______________ test_shutdown_does_not_depend_on_ledger_detail ________________
+tests\integration\test_sync_operations.py:784: in test_shutdown_does_not_depend_on_ledger_detail
+    with client_at(tmp_path, monkeypatch) as (client, cfg, _):
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:148: in __exit__
+    next(self.gen)
+tests\integration\test_sync_operations.py:53: in client_at
+    with TestClient(app, base_url=ORIGIN) as client:
+.venv\Lib\site-packages\starlette\testclient.py:584: in __exit__
+    self.exit_stack.close()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:627: in close
+    self.__exit__(None, None, None)
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:619: in __exit__
+    raise exc
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:604: in __exit__
+    if cb(*exc_details):
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:482: in _exit_wrapper
+    callback(*args, **kwds)
+.venv\Lib\site-packages\starlette\testclient.py:576: in wait_shutdown
+    portal.call(self.wait_shutdown)
+.venv\Lib\site-packages\anyio\from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:460: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:624: in wait_shutdown
+    await receive()
+.venv\Lib\site-packages\starlette\testclient.py:614: in receive
+    self.task.result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:453: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:589: in lifespan
+    await self.app(scope, self.stream_receive.receive, self.stream_send.send)
+.venv\Lib\site-packages\fastapi\applications.py:1211: in __call__
+    await lifespan(
+.venv\Lib\site-packages\fastapi\telemetry\_runtime.py:238: in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+.venv\Lib\site-packages\starlette\applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\errors.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\telemetry\_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\base.py:103: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\exceptions.py:49: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\fastapi\routing.py:2916: in app
+    await self.lifespan(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:661: in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:221: in __aexit__
+    await anext(self.gen)
+.venv\Lib\site-packages\fastapi\routing.py:257: in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:221: in __aexit__
+    await anext(self.gen)
+backend\liqva\api\__init__.py:220: in lifespan
+    manual_worker.close()
+backend\liqva\services\sync_operations.py:388: in close
+    self.cancel(active_id)
+backend\liqva\services\sync_operations.py:369: in cancel
+    job = self.detail(operation_id)
+tests\integration\test_sync_operations.py:794: in unavailable
+    raise OSError("synthetic private ledger detail failure")
+E   OSError: synthetic private ledger detail failure
+________ test_shutdown_ledger_cancel_write_failure_joins_every_worker _________
+tests\integration\test_sync_operations.py:942: in test_shutdown_ledger_cancel_write_failure_joins_every_worker
+    client.__exit__(None, None, None)
+.venv\Lib\site-packages\starlette\testclient.py:584: in __exit__
+    self.exit_stack.close()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:627: in close
+    self.__exit__(None, None, None)
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:619: in __exit__
+    raise exc
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:604: in __exit__
+    if cb(*exc_details):
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:482: in _exit_wrapper
+    callback(*args, **kwds)
+.venv\Lib\site-packages\starlette\testclient.py:576: in wait_shutdown
+    portal.call(self.wait_shutdown)
+.venv\Lib\site-packages\anyio\from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:460: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:624: in wait_shutdown
+    await receive()
+.venv\Lib\site-packages\starlette\testclient.py:614: in receive
+    self.task.result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:453: in result
+    return self.__get_result()
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py:402: in __get_result
+    raise self._exception
+.venv\Lib\site-packages\anyio\from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+.venv\Lib\site-packages\starlette\testclient.py:589: in lifespan
+    await self.app(scope, self.stream_receive.receive, self.stream_send.send)
+.venv\Lib\site-packages\fastapi\applications.py:1211: in __call__
+    await lifespan(
+.venv\Lib\site-packages\fastapi\telemetry\_runtime.py:238: in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+.venv\Lib\site-packages\starlette\applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\errors.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\telemetry\_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\base.py:103: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\middleware\exceptions.py:49: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv\Lib\site-packages\fastapi\routing.py:2916: in app
+    await self.lifespan(scope, receive, send)
+.venv\Lib\site-packages\starlette\routing.py:661: in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:221: in __aexit__
+    await anext(self.gen)
+.venv\Lib\site-packages\fastapi\routing.py:257: in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+C:\Users\shend\AppData\Local\Programs\Python\Python313\Lib\contextlib.py:221: in __aexit__
+    await anext(self.gen)
+backend\liqva\api\__init__.py:220: in lifespan
+    manual_worker.close()
+backend\liqva\services\sync_operations.py:388: in close
+    self.cancel(active_id)
+backend\liqva\services\sync_operations.py:372: in cancel
+    db.execute(
+tests\integration\test_sync_operations.py:883: in execute
+    raise OSError("D:/private/synthetic-ledger-path")
+E   OSError: D:/private/synthetic-ledger-path
+_____ test_lifespan_attempts_remaining_cleanup_after_close_error[manual] ______
+tests\integration\test_sync_operations.py:996: in test_lifespan_attempts_remaining_cleanup_after_close_error
+    assert order == ["manual", "automatic", "jobs"]
+E   AssertionError: assert ['manual'] == ['manual', 'a...atic', 'jobs']
+E
+E     Right contains 2 more items, first extra item: 'automatic'
+E     Use -v to get more diff
+____ test_lifespan_attempts_remaining_cleanup_after_close_error[automatic] ____
+tests\integration\test_sync_operations.py:996: in test_lifespan_attempts_remaining_cleanup_after_close_error
+    assert order == ["manual", "automatic", "jobs"]
+E   AssertionError: assert ['manual', 'automatic'] == ['manual', 'a...atic', 'jobs']
+E
+E     Right contains one more item: 'jobs'
+E     Use -v to get more diff
+______ test_lifespan_attempts_remaining_cleanup_after_close_error[jobs] _______
+tests\integration\test_sync_operations.py:997: in test_lifespan_attempts_remaining_cleanup_after_close_error
+    assert store.writer.closed
+E   AssertionError: assert False
+E    +  where False = <_io.BufferedRandom name='C:\\Users\\shend\\AppData\\Local\\Packages\\sandbox.{7f1428d9-c7e0-4343-8925-5307b628e057}\\AC\\Temp\\pytest-of-shend\\pytest-0\\test_lifespan_attempts_remaini2\\owner with spaces\\writer.lock'>.closed
+E    +    where <_io.BufferedRandom name='C:\\Users\\shend\\AppData\\Local\\Packages\\sandbox.{7f1428d9-c7e0-4343-8925-5307b628e057}\\AC\\Temp\\pytest-of-shend\\pytest-0\\test_lifespan_attempts_remaini2\\owner with spaces\\writer.lock'> = <liqva.storage.Store object at 0x00000172B5ADF820>.writer
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/integration/test_sync_operations.py::test_shutdown_does_not_depend_on_ledger_detail
+FAILED tests/integration/test_sync_operations.py::test_shutdown_ledger_cancel_write_failure_joins_every_worker
+FAILED tests/integration/test_sync_operations.py::test_lifespan_attempts_remaining_cleanup_after_close_error[manual]
+FAILED tests/integration/test_sync_operations.py::test_lifespan_attempts_remaining_cleanup_after_close_error[automatic]
+FAILED tests/integration/test_sync_operations.py::test_lifespan_attempts_remaining_cleanup_after_close_error[jobs]
+5 failed, 19 deselected, 1 warning in 12.70s

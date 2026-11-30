@@ -1,5 +1,19 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### API-UI-02A F-02 current · 30.11.2026
+
+Initial3b802cf PR CI PASS, push Windows observer race1FAIL/430PASS diagnosed/reproduced. Test-only correction `f3b4f05`, final119targeted/static PASS; [actual receipt/proof](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). New exact-head CI pending після code/test delta; F-01 product CLOSED/preserved, overall NEEDS FIX до F-02 independent closure.
+
+PR #16 **overall NEEDS FIX** на reviewed `1e7e1d9`; F-01 independently CLOSED і preserved, F-02 current cancellation guard candidate `f02440a`, [receipt/preservation](../07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026).119targeted tests/static PASS; required CI → STOP independent focused R2 re-review F-02. Actual bot P2 thread unresolved/pending closure; previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04, gates unchanged. Нижчі F-01 pending записи historical.
+
+#### API-UI-02A F-01 · 30.11.2026
+
+PR #16 **NEEDS FIX** на `2c8080a`; focused shutdown remediation code `3a4b155`, [receipt/regressions](../07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static checks PASS; required exact-head Windows/Linux CI → STOP independent R2 re-review. F-01 pending independent closure. Без merge/наступного етапу/UI-R04; qualification gates unchanged.
+
+#### API-UI-02A current · 30.11.2026
+
+UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за direct launch; PR #15 merged `29b0ee7`, GitHub/fetch verified. `feat/api-ui-02a-manual-sync` від main: [persisted manual sync facade receipt](../07-Implementation/API-UI-02A.md), backend-only candidate, required Windows/Linux CI → **STOP independent focused R2 review**. API-UI-02 не complete: automatic operations/settings/backup/pin mutations окремо; UI-R04 не ready/не launched. Без merge/deploy/PO activation/task registration/market downloads/backup; engine/FX/rights/resources/production/restore gates open. Нижчі UI-R03 pending/NEEDS FIX records історичні.
+
 #### UI-R03 focused remediation · 30.11.2026
 
 PR #15 independent **NEEDS FIX** на `e25d1c8`; scoped F-01/F-02 remediation code `2292b11`, [receipt та screenshots](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026). Required CI → STOP independent focused re-review і PO visual acceptance; findings не закриваються self-tests. Без merge/API-UI-02/UI-R04.

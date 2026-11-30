@@ -1,0 +1,36 @@
+{
+  "reviewed_base": "2c8080aa95f1de3418493663f278c459ee008cfa",
+  "code_sha": "3a4b1551bf58a27a9795adf3e1db3d6d797f5e2d",
+  "branch": "feat/api-ui-02a-manual-sync",
+  "files": {
+    "backend/liqva/api/__init__.py": {
+      "sha256": "413dc5e6d9b42ed00c994737a3e26619518312ad0e29f696b15133f9a05354f4",
+      "git_blob": "f894197060a81c6479c9bdb5efdd75b8cb22dc96"
+    },
+    "backend/liqva/historical_sync.py": {
+      "sha256": "8718a67c34a56fe5e05c24da3300a70d6039b3c71a481c881e2e92cc398cde1a",
+      "git_blob": "db3160dd60533aa123afb633e66a8b3ab5f65a13"
+    },
+    "backend/liqva/services/jobs.py": {
+      "sha256": "48f2ba43b0e264654fa77bbbb3a1a42f60b2cf678cf8afb490a9d68d70b55242",
+      "git_blob": "59664e5f7aa384600caf812f9b5d9dc3aa233572"
+    },
+    "backend/liqva/services/sync_operations.py": {
+      "sha256": "36d9c2bf30b6e8646b527cb6abcb5b3e90755e6404de31552d6b516a107934b3",
+      "git_blob": "52068c7145b2c26a5c50bde5429b20e95ac0d80b"
+    },
+    "tests/integration/test_sync_operations.py": {
+      "sha256": "472213cb897f3b692e1263ca9ceb8fa3c1d42fb7697aad6d9178d0791b0458c6",
+      "git_blob": "7ec694b5162421407d7e43d8178d2d5f46bcbd6d"
+    }
+  },
+  "scope": "F-01 shutdown only; synthetic isolated fixtures, no market network or PO Store",
+  "static_checks_from_tool_transcript": {
+    "ruff_check": "PASS",
+    "ruff_format": "59 files formatted",
+    "mypy": "27 source files PASS"
+  },
+  "reproducer_sha256": "8230b52ad0248f16a5ed3b9155b304ec814747f408f61a349567f5d0537dc055",
+  "reproducer_import_harness": "PYTHONPATH=backend plus current repository root; first copied-script attempt without tests path failed import, not product failure",
+  "evidence_format": "PowerShell UTF16 redirected text normalized to UTF8; red display trailing whitespace removed; raw originals retained under ignored tmp/api-ui-02a-f01"
+}

@@ -1,0 +1,33 @@
+{
+  "reviewed_base": "1e7e1d9380058fe2970c0196f43b35c1ebb54aee",
+  "initial_F02_delivery": "3b802cfc46f2bcafa3c3f28f0444b0d6c94fb72e",
+  "final_code_test_sha": "f3b4f0568732f88c802f8eb4e871fffebd37daff",
+  "files": {
+    "backend/liqva/services/sync_operations.py": {
+      "sha256": "b242ee2399b5f56b5f3fb2882a19379289f881a183caf7917ac3cdeea925e6b9",
+      "git_blob": "ba272ff15ecd0c8172d2acd4b634c8b69a6edbd5"
+    },
+    "tests/integration/test_sync_operations.py": {
+      "sha256": "cd3b768a6086d0a8231117bd7a9daa6de7d5e3d69ec62f33e6877940ec34aaa3",
+      "git_blob": "4992bd454f4ce220f64caad8a0d200d383e45b4a"
+    }
+  },
+  "F01_protected_files_unchanged": [
+    "backend/liqva/api/__init__.py",
+    "backend/liqva/historical_sync.py",
+    "backend/liqva/services/jobs.py"
+  ],
+  "all_sync_methods_except_run_unchanged": true,
+  "changed_original_test_body": [
+    "test_lifespan_shutdown_waits_actual_worker"
+  ],
+  "original_business_assertions_preserved": true,
+  "only_removed_assertion": "old poll timeout; replaced with bounded Event waits",
+  "CI_failure": "push46441683991 Windows: observer saw stopping before durable cancel intent, 1failed/430passed; PR46441695924 both lanes431PASS",
+  "diagnostic_reproducer_sha256": "582882a89a04e0784a98e857b62ddbcf57182e2572a0936ba665ef992a7ed3e5",
+  "final_targeted": "119 passed, 1 warning in 50.35s; exit0",
+  "static_checks_from_tool_transcript": "Ruff check/format59files/mypy27modules PASS",
+  "next": "new exact-head required CI after actual test correction; no pipeline rerun of unchanged code",
+  "F01": "CLOSED; product shutdown preserved",
+  "F02": "candidate addressed; pending independent focused re-review; overall NEEDS FIX"
+}

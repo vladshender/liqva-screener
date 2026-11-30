@@ -1,5 +1,19 @@
 #### Liqva pivot — development handoff
 
+#### API-UI-02A F-02 current · 30.11.2026
+
+Verification follow-up `f3b4f05`: deterministic Event synchronization fixes observed initial push Windows observer race, без product/contract delta; F-01 CLOSED/product preserved.119targeted/static PASS, [failed/final evidence](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026). New exact-head required CI → STOP independent re-review F-02; overall NEEDS FIX.
+
+PR #16 overall **NEEDS FIX**, reviewed `1e7e1d9`; scoped F-01 CLOSED/preserved, F-02 code `f02440a` current-control guard. [Receipt/actual comments/tests/preservation](07-Implementation/API-UI-02A.md#f-02-focused-remediation--30112026),119targeted/static PASS. Required CI → **STOP independent focused R2 re-review** F-02; no self-closure, previous overall PASS/merge recommendation withdrawn. No merge/next stage/UI-R04/downloads/activation; gates unchanged. Нижчі pending F-01 записи historical.
+
+#### API-UI-02A F-01 current · 30.11.2026
+
+PR #16 independent **NEEDS FIX** reviewed `2c8080a`; scoped exception-safe shutdown remediation code `3a4b155`, [receipt/checks/probe](07-Implementation/API-UI-02A.md#f-01-focused-remediation--30112026).117relevant tests/static PASS; final required Windows/Linux CI → **STOP independent R2 re-review**, F-01 pending closure. No merge/next stage/UI-R04/market downloads/PO activation; qualification gates unchanged. Нижчі initial candidate records історичні.
+
+#### API-UI-02A · 30.11.2026
+
+Direct launch після accepted UI-R03: technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за launch, PR #15 merged `29b0ee796e3fdc77919a9f6baf005c3eef155131`. Clean start і refreshed main verified; branch `feat/api-ui-02a-manual-sync`. [Contract](04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1), [receipt/checks/limitations](07-Implementation/API-UI-02A.md). Backend manual-sync facade implemented candidate; **required Windows/Linux CI → STOP independent focused R2 review**. No merge/deploy/UI-R04/PO config activation/downloads/task registration/backup. Remaining API-UI-02 operations separate, SDK/engine/FX/rights/resources/production/restore gates open. Нижчі launch states історичні.
+
 #### UI-R03 current · 29.11.2026
 
 API-UI-01B independent focused R1 PASS на `ece9f87`, PR #14 merged `e1e1656`. UI-R03 у `feat/ui-r03-native-data` від merged main: native datasets, explicit revisions і existing pins у Data Hub; [receipt](07-Implementation/UI-R03.md). Code `fa73aa6fa30fdf672337af21169ff58fd5f1eb84`, local browser10PASS, typecheck/build та76Vitest PASS; screenshots synthetic fixture. Required Windows/Linux CI → **STOP focused UI/state review і PO visual acceptance**, без merge/deploy. Native Inspector/bars потребують SDK; наступний API-UI-02 лише окремим launch, UI-R04 залежить від нього. PIV/engine/FX/rights/resources/production/restore gates open. Нижчі launch/candidate записи історичні.

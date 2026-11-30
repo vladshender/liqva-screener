@@ -51,9 +51,16 @@ ERRORS = {
     401: {"session_required"},
     403: {"origin_forbidden", "host_forbidden", "csrf_forbidden"},
     404: {"not_found"},
-    409: {"job_busy", "idempotency_conflict", "revision_conflict", "query_cancelled"},
+    409: {
+        "job_busy",
+        "idempotency_conflict",
+        "revision_conflict",
+        "query_cancelled",
+        "sync_disabled",
+        "sync_config_conflict",
+    },
     410: {"revision_unavailable"},
-    413: {"payload_too_large"},
+    413: {"payload_too_large", "sync_response_limit"},
     422: {
         "invalid_parameters",
         "unsupported_query",
@@ -62,6 +69,7 @@ ERRORS = {
         "numeric_out_of_domain",
     },
     429: {"capacity_busy"},
+    503: {"sync_unconfigured"},
 }
 
 
@@ -172,6 +180,7 @@ def create_app(
     dev: bool = False,
     sync_config: Path | None = None,
     native_metadata_root: Path | None = None,
+    manual_sync_config: Path | None = None,
 ) -> FastAPI:
     if native_metadata_root is not None and not native_metadata_root.is_absolute():
         raise ValueError("absolute_native_metadata_root_required")
@@ -187,10 +196,18 @@ def create_app(
         application.state.store = store
         application.state.jobs = Jobs(store, application.state.sources)
         sync_worker = None
+        manual_worker = None
         try:
             from liqva.native_metadata import Reader
 
             application.state.native_metadata = Reader(native_metadata_root, store.root)
+            from liqva.historical_sync import load_config
+            from liqva.services.sync_operations import SyncOperations
+
+            manual_worker = SyncOperations(
+                store, load_config(manual_sync_config) if manual_sync_config is not None else None
+            )
+            application.state.sync_operations = manual_worker
             if sync_config is not None:
                 from liqva.historical_sync import AppSync, load_config
 
@@ -199,18 +216,33 @@ def create_app(
                 sync_worker.start()
             yield
         finally:
-            if sync_worker is not None:
-                sync_worker.close()
-            application.state.jobs.close()
-            store.close()
+            # Each close joins its workers even when bookkeeping/interruption raises.
+            # Attempt every cleanup, in order, before releasing the actual OS owner.
+            try:
+                if manual_worker is not None:
+                    manual_worker.close()
+            finally:
+                try:
+                    if sync_worker is not None:
+                        sync_worker.close()
+                finally:
+                    try:
+                        application.state.jobs.close()
+                    finally:
+                        store.close()
 
     application = FastAPI(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
-        responses={s: {"model": ErrorResponse} for s in (*ERRORS, 500)},
+        # New feature availability errors are declared only on its own router;
+        # preserve the historical v1 OpenAPI response contract.
+        responses={s: {"model": ErrorResponse} for s in (*ERRORS, 500) if s != 503},
     )
+    from liqva.api.sync import router as sync_router
+
+    application.include_router(sync_router)
     allowed_origins = {ORIGIN, "http://127.0.0.1:5173"} if dev else {ORIGIN}
 
     @application.middleware("http")

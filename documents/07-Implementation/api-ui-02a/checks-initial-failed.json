@@ -1,0 +1,131 @@
+{
+  "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "bits": 64,
+  "results": [
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.1006676000015432
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.12123559999963618
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "59 files already formatted\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 0.11674510000011651
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "backend"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 27 source files\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.403506799999377
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": ".",
+      "exit_code": 1,
+      "stdout": "...F.................................................................... [ 17%]\n......................................ss.............FF................. [ 34%]\n........................................................................ [ 51%]\n......................ss...................sss...F...................... [ 68%]\n..........sF............................................................ [ 85%]\n............................................................             [100%]\n================================== FAILURES ===================================\n__________________________ test_openapi_m1_snapshot ___________________________\n\n    def test_openapi_m1_snapshot() -> None:\n        app = create_app()\n        expected = {\n            \"/api/v1/health\",\n            \"/api/v1/session/bootstrap\",\n            \"/api/v1/session\",\n            \"/api/v1/session/logout\",\n            \"/api/v1/source-files\",\n            \"/api/v1/imports\",\n            \"/api/v1/jobs/{job_id}\",\n            \"/api/v1/jobs/{job_id}/cancel\",\n            \"/api/v1/series\",\n            \"/api/v1/series/{series_id}/bars\",\n            \"/api/v1/diagnostics\",\n        }\n        snapshot = app.openapi()\n        snapshot[\"paths\"] = {\n            path: value for path, value in snapshot[\"paths\"].items() if path.startswith(\"/api/v1/\")\n        }\n        snapshot[\"paths\"].pop(\"/api/v1/pairs\")  # DEV-07 receipt remains historical.\n        assert set(snapshot[\"paths\"]) == expected\n        old = json.loads(Path(\"documents/07-Implementation/dev-07-openapi.json\").read_text())\n>       assert snapshot[\"paths\"] == old[\"paths\"]\nE       AssertionError: assert {'/api/v1/dia... 'Job'}}, ...} == {'/api/v1/dia... 'Job'}}, ...}\nE         \nE         Differing items:\nE         {'/api/v1/diagnostics': {'get': {'operationId': 'diagnostics_api_v1_diagnostics_get', 'responses': {'200': {'content':...rized'}, '403': {'content': {'application/json': {...}}, 'description': 'Forbidden'}, ...}, 'summary': 'Diagnostics'}}} != {'/api/v1/diagnostics': {'get': {'operationId': 'diagnostics_api_v1_diagnostics_get', 'responses': {'200': {'content':...rized'}, '403': {'content': {'application/json': {...}}, 'description': 'Forbidden'}, ...}, 'summary': 'Diagnostics'}}}\nE         {'/api/v1/session/logout': {'post': {'operationId': 'logout_api_v1_session_l...\nE         \nE         ...Full output truncated (11 lines hidden), use '-vv' to show\n\ntests\\integration\\test_api.py:228: AssertionError\n______________________ test_hard_links_refused[artifact] ______________________\n\ntmp_path = WindowsPath('C:/Users/shend/AppData/Local/Packages/sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}/AC/Temp/pytest-of-shend/pytest-0/test_hard_links_refused_artifa0')\ntarget = 'artifact'\n\n    @pytest.mark.parametrize(\"target\", [\"artifact\", \"manifest\"])\n    def test_hard_links_refused(tmp_path: Path, target: str) -> None:\n        root, _, revision, pin = seeded(tmp_path)\n        _, manifest = resolve(root, pin[\"pin_id\"])\n        path = root / (\n            manifest[\"partitions\"][\"2025-01-01\"][\"path\"]\n            if target == \"artifact\"\n            else \"revision-\" + revision + \"/manifest.json\"\n        )\n>       os.link(path, tmp_path / \"outside-link\")\nE       PermissionError: [WinError 5] Access is denied: 'C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_hard_links_refused_artifa0\\\\v2\\\\revision-dbd86bd0-1e7d-4b43-8e7a-ed1ce7a5f8e2\\\\2025-01-01.parquet' -> 'C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_hard_links_refused_artifa0\\\\outside-link'\n\ntests\\integration\\test_dataset_pins.py:471: PermissionError\n______________________ test_hard_links_refused[manifest] ______________________\n\ntmp_path = WindowsPath('C:/Users/shend/AppData/Local/Packages/sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}/AC/Temp/pytest-of-shend/pytest-0/test_hard_links_refused_manife0')\ntarget = 'manifest'\n\n    @pytest.mark.parametrize(\"target\", [\"artifact\", \"manifest\"])\n    def test_hard_links_refused(tmp_path: Path, target: str) -> None:\n        root, _, revision, pin = seeded(tmp_path)\n        _, manifest = resolve(root, pin[\"pin_id\"])\n        path = root / (\n            manifest[\"partitions\"][\"2025-01-01\"][\"path\"]\n            if target == \"artifact\"\n            else \"revision-\" + revision + \"/manifest.json\"\n        )\n>       os.link(path, tmp_path / \"outside-link\")\nE       PermissionError: [WinError 5] Access is denied: 'C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_hard_links_refused_manife0\\\\v2\\\\revision-f9089bf0-bc9a-4af5-9dcb-c60fb0c4c52a\\\\manifest.json' -> 'C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_hard_links_refused_manife0\\\\outside-link'\n\ntests\\integration\\test_dataset_pins.py:471: PermissionError\n_________________________ test_dev08_openapi_snapshot _________________________\n\n    def test_dev08_openapi_snapshot() -> None:\n        from liqva.api import create_app\n    \n        expected = json.loads(Path(\"documents/07-Implementation/dev-08-openapi.json\").read_text())\n        actual = create_app().openapi()\n        actual[\"paths\"] = {\n            path: value for path, value in actual[\"paths\"].items() if path.startswith(\"/api/v1/\")\n        }\n        actual[\"components\"][\"schemas\"] = {\n            name: actual[\"components\"][\"schemas\"][name] for name in expected[\"components\"][\"schemas\"]\n        }\n>       assert expected == actual\nE       AssertionError: assert {'components'...'Job'}}, ...}} == {'components'...'Job'}}, ...}}\nE         \nE         Omitting 3 identical items, use -vv to show\nE         Differing items:\nE         {'paths': {'/api/v1/diagnostics': {'get': {'operationId': 'diagnostics_api_v1_diagnostics_get', 'responses': {'200': {... 'description': 'Unauthorized'}, '403': {'content': {...}, 'description': 'Forbidden'}, ...}, 'summary': 'Job'}}, ...}} != {'paths': {'/api/v1/diagnostics': {'get': {'operationId': 'diagnostics_api_v1_diagnostics_get', 'responses': {'200': {... 'description': 'Unauthorized'}, '403': {'content': {...}, 'description': 'Forbidden'}, ...}, 'summary': 'Job'}}, ...}}\nE         Use -v to get more diff\n\ntests\\integration\\test_pairs.py:124: AssertionError\n____________________ test_physical_links_refused[hardlink] ____________________\n\ntmp_path = WindowsPath('C:/Users/shend/AppData/Local/Packages/sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}/AC/Temp/pytest-of-shend/pytest-0/test_physical_links_refused_ha0')\nkind = 'hardlink'\n\n    @pytest.mark.parametrize(\"kind\", [\"symlink\", \"hardlink\"])\n    def test_physical_links_refused(tmp_path, kind):\n        own, root, _, pin = seed(tmp_path)\n        path = root / (\"revision-\" + pin[\"revision_id\"]) / \"manifest.json\"\n        original = path.with_name(\"original.json\")\n        path.rename(original)\n        if kind == \"symlink\":\n            try:\n                path.symlink_to(original)\n            except OSError:\n                pytest.skip(\"physical symlink creation unavailable for Windows identity\")\n        else:\n>           os.link(original, path)\nE           PermissionError: [WinError 5] Access is denied: \"C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_physical_links_refused_ha0\\\\market's дані [B]\\\\revision-6d4be73c-c498-439d-811b-fb2b74d0ce15\\\\original.json\" -> \"C:\\\\Users\\\\shend\\\\AppData\\\\Local\\\\Packages\\\\sandbox.{2f2e2741-66f5-46d4-996c-aa7846373d65}\\\\AC\\\\Temp\\\\pytest-of-shend\\\\pytest-0\\\\test_physical_links_refused_ha0\\\\market's дані [B]\\\\revision-6d4be73c-c498-439d-811b-fb2b74d0ce15\\\\manifest.json\"\n\ntests\\integration\\test_scoped_backup.py:405: PermissionError\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\projects\\liqva screener\\app\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/integration/test_api.py::test_openapi_m1_snapshot - AssertionErr...\nFAILED tests/integration/test_dataset_pins.py::test_hard_links_refused[artifact]\nFAILED tests/integration/test_dataset_pins.py::test_hard_links_refused[manifest]\nFAILED tests/integration/test_pairs.py::test_dev08_openapi_snapshot - Asserti...\nFAILED tests/integration/test_scoped_backup.py::test_physical_links_refused[hardlink]\n5 failed, 407 passed, 8 skipped, 1 warning in 180.57s (0:03:00)\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 360,
+      "elapsed_seconds": 181.18963650000114
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 build\n> tsc --noEmit && vite build\n\nvite v8.3.8 building client environment for production...\ntransforming...\nвњ“ 35 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.35 kB в”‚ gzip:   0.26 kB\ndist/assets/index-skqK0Gss.css   15.99 kB в”‚ gzip:   4.03 kB\ndist/assets/index-ptU3PDaF.js   464.07 kB в”‚ gzip: 146.90 kB\n\nвњ“ built in 150ms\n",
+      "stderr": "npm notice\nnpm notice New major version of npm available! 11.19.1 -> 12.2.3\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\nnpm notice To update run: npm install -g npm@12.2.3\nnpm notice\n",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 2.0188968000002205
+    },
+    {
+      "command": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "frontend",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 test\n> vitest run\n\n\n RUN  v5.1.2 D:/projects/liqva screener/app/frontend\n\n\n Test Files  7 passed (7)\n      Tests  78 passed (78)\n   Start at  15:18:15\n   Duration  307ms (import 38%, tests 32%, transform 18%, worker 12%)\n\n",
+      "stderr": "",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 1.1389570999999705
+    },
+    {
+      "command": [
+        "D:\\projects\\liqva screener\\app\\.venv\\Scripts\\python.exe",
+        "scripts/smoke.py",
+        "--browser"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "stdout": "\n> liqva-screener-ui@0.1.0 e2e\n> playwright test\n\n\nRunning 10 tests using 3 workers\n\n  ok  1 e2e\\foundation.spec.ts:3:1 вЂє local build reaches backend health (368ms)\n  ok  2 e2e\\native.spec.ts:7:1 вЂє native metadata selection, pages, old pin and unavailable states (1.5s)\n  ok  3 e2e\\lab.spec.ts:69:1 вЂє actual import в†’ exact API в†’ independent screen and tri-state pair (2.1s)\n  ok  4 e2e\\lab.spec.ts:97:1 вЂє 2 Г— 1440 slots, resize/DPR/pan/zoom and physical CVD gaps (11.9s)\n  ok  5 e2e\\lab.spec.ts:171:1 вЂє UI-R01 approved viewports, exact copy, keyboard, range identity and state presentation (17.2s)\n  ok  6 e2e\\lab.spec.ts:274:1 вЂє UI-1 import lifecycle keeps cancel and retry tied to worker state and cause (2.2s)\n  ok  7 e2e\\lab.spec.ts:331:1 вЂє UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response (391ms)\n  ok  8 e2e\\lab.spec.ts:387:1 вЂє v2 catalog availability and incompatible feed selection keep standalone panels (987ms)\n  ok  9 e2e\\lab.spec.ts:411:1 вЂє UI-R01 history, mounted context, session boundary and offline Paper shell (1.1s)\n  ok 10 e2e\\lab.spec.ts:518:1 вЂє unknown, busy, failed panel, stale response and reload recovery (5.6s)\n\n  10 passed (42.9s)\nPASS: actual loopback health + built UI\nPASS: owned child stopped and reaped\n",
+      "stderr": "(node:12328) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:4284) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:29088) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+      "timed_out": false,
+      "timeout_seconds": 180,
+      "elapsed_seconds": 45.453988799999934
+    }
+  ],
+  "pass": false
+}
