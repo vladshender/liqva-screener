@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### API-UI-02A current · 30.11.2026
+
+UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`; PO visual acceptance прийнято direct launch; PR #15 merged `29b0ee796e3fdc77919a9f6baf005c3eef155131`, GitHub та fetched main verified. Clean start, branch `feat/api-ui-02a-manual-sync` від цього main; inherited diff відсутній. [Contract](../04-Architecture/API_SPECIFICATION.md#api-ui-02a--manual-historical-sync-v1) додано перед implementation; [receipt](../07-Implementation/API-UI-02A.md) містить actual checks/failures/evidence та code SHA.
+
+Implemented candidate: manual-only registered config, read-only bounded plan, additive version1 owner ledger, durable idempotency/admission, actual same Store.heavy/owner, targeted cancel, joined shutdown, interrupted restart без relaunch. 19new offline tests PASS; targeted facade+historical sync+lifecycle до фінального ledger-failure test:92PASS. Full local/required exact-head Windows/Linux CI фіксуються у receipt/PR. **STOP independent focused R2 review після PR/CI**, без merge/deploy/UI-R04/market downloads/actual task registration/PO activation/backup. Remaining operations/settings/pin/backup facade separate; engine/rights/real-source/resources/production/scheduler/restore gates open. Нижчі UI-R03 candidate/NEEDS FIX entries superseded лише цим accepted closure.
+
+Final code `322c5025cce970b5e0c61e40ddcc027d95a107ac`; full local unrestricted exit0:415pytest/5existing physical-symlinkSKIP,78Vitest,10Playwright/static/build/pip/child cleanup PASS. [Raw failed/final receipts і fingerprints](../07-Implementation/API-UI-02A.md#final-local-delivery--30112026). First full5FAIL:2v1 OpenAPI regressions fixed із unchanged assertions,3sandbox hardlink creation failures; justified repeat unrestricted, hardlink checks PASS. Після final full product/test diff відсутній; docs-only delta, next required PR CI → STOP R2 review.
+
 #### UI-R03 F-01/F-02 remediation · 30.11.2026
 
 PR #15 independent review **NEEDS FIX** на `e25d1c8`; direct scoped remediation у тій самій `feat/ui-r03-native-data`, clean start. Code `2292b11f3ef779622d0a46a01ffa3b243ea96ea8`: legacy-only labels, lazy bounded10-entry partition/source pages, exact-copy disclosure, compact revision IDs і UTC display. [Receipt/actual checks/screenshots](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026): build/78Vitest/10Playwright PASS, initial legacy selector failure preserved. Required Windows/Linux CI → **STOP independent focused re-review + PO visual acceptance**; F-01/F-02 залишаються NEEDS FIX до reviewer closure. Без merge/deploy/API-UI-02/UI-R04. Нижчі candidate записи історичні.

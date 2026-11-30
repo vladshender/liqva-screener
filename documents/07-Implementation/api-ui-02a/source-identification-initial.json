@@ -1,0 +1,32 @@
+{
+  "base": "29b0ee796e3fdc77919a9f6baf005c3eef155131",
+  "branch": "feat/api-ui-02a-manual-sync",
+  "code_sha": "498a4e2e76c799ca99503b9d16d4ed28e8394413",
+  "files": {
+    "backend/liqva/__main__.py": {
+      "sha256": "60a9c842c1666087ebbc7f2a96218a449b831ad479e896f10f0beb3b2005b135",
+      "git_blob": "49e113803a989d2253d4de67b1362eb10e903e19"
+    },
+    "backend/liqva/api/__init__.py": {
+      "sha256": "e1c545bad2d61942f6ec9508d3aa9d43b10eac7f9c96dff30c25cb4a4ad6ff73",
+      "git_blob": "e49c68cd31cf3fc9f4c06520f36bc4bc5a52c40f"
+    },
+    "backend/liqva/api/sync.py": {
+      "sha256": "0fa35e7ed48d2d356382f9f11394e1c68ab8e0afeda649c8a61d0f1d3f6a6cae",
+      "git_blob": "4c03ff71fe6efb2ae9f2852c3ac376f0c74a818c"
+    },
+    "backend/liqva/services/sync_operations.py": {
+      "sha256": "74ae484f0d65a0539bc3a84dbe0751d6af3ebc0581c2ef62c796bdc2a3befa55",
+      "git_blob": "97f302248250198baeb020853411310851bd987b"
+    },
+    "tests/integration/test_sync_operations.py": {
+      "sha256": "7bf7f0fe233952c4a142da6c343326fe52af646199ef2c857a87cac60ee41822",
+      "git_blob": "922fc125c30888641f45153c16ebd2c2e96c10e9"
+    },
+    "documents/04-Architecture/API_SPECIFICATION.md": {
+      "sha256": "d0cef505af53179a66f47f11806a308404087554518f861c804290a1c300b04b",
+      "git_blob": "b2bb931c59d5564a3b0851bc46ddc2c7fd47fbe8"
+    }
+  },
+  "scope": "synthetic isolated fixtures only; no market downloads, PO roots or runtime config activation"
+}

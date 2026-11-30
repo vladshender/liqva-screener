@@ -1,5 +1,9 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### API-UI-02A current · 30.11.2026
+
+UI-R03 technical PASS/F-01/F-02 CLOSED на `e885ea2`, PO visual accepted за direct launch; PR #15 merged `29b0ee7`, GitHub/fetch verified. `feat/api-ui-02a-manual-sync` від main: [persisted manual sync facade receipt](../07-Implementation/API-UI-02A.md), backend-only candidate, required Windows/Linux CI → **STOP independent focused R2 review**. API-UI-02 не complete: automatic operations/settings/backup/pin mutations окремо; UI-R04 не ready/не launched. Без merge/deploy/PO activation/task registration/market downloads/backup; engine/FX/rights/resources/production/restore gates open. Нижчі UI-R03 pending/NEEDS FIX records історичні.
+
 #### UI-R03 focused remediation · 30.11.2026
 
 PR #15 independent **NEEDS FIX** на `e25d1c8`; scoped F-01/F-02 remediation code `2292b11`, [receipt та screenshots](../07-Implementation/UI-R03.md#f-01f-02-focused-remediation--30112026). Required CI → STOP independent focused re-review і PO visual acceptance; findings не закриваються self-tests. Без merge/API-UI-02/UI-R04.
