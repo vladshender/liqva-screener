@@ -60,17 +60,19 @@ class Jobs:
 
     def close(self) -> None:
         self.stopping = True
-        with self.store.db() as db:
-            ids = [
-                r[0]
-                for r in db.execute(
-                    "SELECT id FROM import_jobs WHERE state NOT IN "
-                    "('succeeded','failed','cancelled','interrupted')"
-                )
-            ]
-        for job_id in ids:
-            self.cancel(job_id)
-        self.executor.shutdown(wait=True)
+        try:
+            with self.store.db() as db:
+                ids = [
+                    r[0]
+                    for r in db.execute(
+                        "SELECT id FROM import_jobs WHERE state NOT IN "
+                        "('succeeded','failed','cancelled','interrupted')"
+                    )
+                ]
+            for job_id in ids:
+                self.cancel(job_id)
+        finally:
+            self.executor.shutdown(wait=True)
 
     def enqueue(self, source_id: str, key: str, body: object) -> dict[str, Any]:
         if source_id not in self.sources:

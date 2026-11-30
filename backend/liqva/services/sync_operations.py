@@ -368,26 +368,36 @@ class SyncOperations:
         with self.gate:
             job = self.detail(operation_id)
             if job["state"] not in TERMINAL:
-                with self.store.db() as db:
-                    db.execute(
-                        "UPDATE sync_operations SET cancel_requested=1,updated_us=? WHERE id=? "
-                        "AND state IN ('accepted','running')",
-                        (now_us(), operation_id),
-                    )
+                self.persist_cancel(operation_id)
                 if self.active_id == operation_id and self.control is not None:
                     self.control.cancel()
             return self.detail(operation_id)
+
+    def persist_cancel(self, operation_id: str) -> None:
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE sync_operations SET cancel_requested=1,updated_us=? WHERE id=? "
+                "AND state IN ('accepted','running')",
+                (now_us(), operation_id),
+            )
 
     def close(self) -> None:
         with self.gate:
             self.stopping = True
             active_id = self.active_id
+            control = self.control
             thread = self.thread
         try:
             if active_id is not None:
-                self.cancel(active_id)
+                # Shutdown does not depend on detail reads or a successful ledger write.
+                self.persist_cancel(active_id)
+        except Exception:
+            self.persistence_failed = True
+            logging.getLogger(__name__).error("manual_sync_shutdown_persistence_failed")
         finally:
-            if self.control is not None:
-                self.control.cancel()
-            if thread is not None:
-                thread.join()
+            try:
+                if control is not None:
+                    control.cancel()
+            finally:
+                if thread is not None:
+                    thread.join()

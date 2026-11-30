@@ -216,12 +216,20 @@ def create_app(
                 sync_worker.start()
             yield
         finally:
-            if manual_worker is not None:
-                manual_worker.close()
-            if sync_worker is not None:
-                sync_worker.close()
-            application.state.jobs.close()
-            store.close()
+            # Each close joins its workers even when bookkeeping/interruption raises.
+            # Attempt every cleanup, in order, before releasing the actual OS owner.
+            try:
+                if manual_worker is not None:
+                    manual_worker.close()
+            finally:
+                try:
+                    if sync_worker is not None:
+                        sync_worker.close()
+                finally:
+                    try:
+                        application.state.jobs.close()
+                    finally:
+                        store.close()
 
     application = FastAPI(
         docs_url=None,

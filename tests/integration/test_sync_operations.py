@@ -1,7 +1,7 @@
 """Offline HTTP facade oracles, real parser/publication and OS ownership processes."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 import json
 import os
@@ -778,3 +778,374 @@ def test_ledger_write_failure_is_sanitized_and_blocks_further_manual_admission(
         assert start(client, headers, key="blocked").json()["error"]["code"] == "job_busy"
         assert service.store.heavy.acquire(blocking=False)
         service.store.heavy.release()
+
+
+def test_shutdown_does_not_depend_on_ledger_detail(tmp_path, monkeypatch, request):
+    with client_at(tmp_path, monkeypatch) as (client, cfg, _):
+        operation_id = start(client, login(client)).json()["data"]["operation_id"]
+        assert wait_job(client, operation_id)["state"] == "succeeded"
+        service, store, jobs = (
+            client.app.state.sync_operations,
+            client.app.state.store,
+            client.app.state.jobs,
+        )
+
+        def unavailable(*args):
+            raise OSError("synthetic private ledger detail failure")
+
+        monkeypatch.setattr(service, "detail", unavailable)
+        # Record the actual lifespan result before fallback cleanup on a failing baseline.
+        original_close = store.close
+        closed = Event()
+
+        def close():
+            original_close()
+            closed.set()
+
+        monkeypatch.setattr(store, "close", close)
+
+        # context exit below must close Store even though detail() is unavailable.
+        # A pytest finalizer keeps the red test from leaking the baseline owner.
+        def cleanup():
+            if not store.writer.closed:
+                jobs.close()
+                original_close()
+
+        request.addfinalizer(cleanup)
+    assert closed.is_set() and store.writer.closed
+    assert not service.thread.is_alive()
+    assert_owner_available(cfg.owner_root)
+
+
+@pytest.mark.parametrize("fail_finish", [False, True])
+def test_shutdown_ledger_cancel_write_failure_joins_every_worker(
+    tmp_path, monkeypatch, caplog, fail_finish
+):
+    cfg, path = config_file(tmp_path)
+    fake = FakeHTTP({"2025-01-01": archive()})
+    monkeypatch.setattr(hs, "HTTP", lambda: fake)
+    auto_started, auto_exited = Event(), Event()
+
+    def quiet_loop(self):
+        auto_started.set()
+        assert self.stop.wait(15)
+        auto_exited.set()
+
+    monkeypatch.setattr(AppSync, "loop", quiet_loop)
+    ready, interrupted, native_cleanup, release_native = Event(), Event(), Event(), Event()
+    failed_intent, jobs_started, jobs_cleanup, release_jobs = Event(), Event(), Event(), Event()
+    original_native = duckdb.connect
+
+    class Native:
+        def __init__(self, *args, **kwargs):
+            self.native = original_native(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.native, name)
+
+        def execute(self, *args, **kwargs):
+            ready.set()
+            assert interrupted.wait(15)
+            raise ValueError("ingest_cancelled")
+
+        def interrupt(self):
+            self.native.interrupt()
+            interrupted.set()
+
+        def close(self):
+            self.native.close()
+            native_cleanup.set()
+            assert release_native.wait(15)
+
+    monkeypatch.setattr(duckdb, "connect", Native)
+    order, errors = [], []
+    client = TestClient(
+        create_app(cfg.owner_root, [], TOKEN, manual_sync_config=path, sync_config=path),
+        base_url=ORIGIN,
+    )
+    client.__enter__()
+    service, automatic, jobs, store = (
+        client.app.state.sync_operations,
+        client.app.state.historical_sync,
+        client.app.state.jobs,
+        client.app.state.store,
+    )
+    original_db, original_jobs_close = store.db, jobs.close
+    original_auto_close, original_store_close = automatic.close, store.close
+
+    class CancelWriteFailure:
+        def __init__(self, db):
+            self.db = db
+
+        def __getattr__(self, name):
+            return getattr(self.db, name)
+
+        def execute(self, sql, *args):
+            if sql.startswith("UPDATE sync_operations SET cancel_requested=1"):
+                failed_intent.set()
+                raise OSError("D:/private/synthetic-ledger-path")
+            if (
+                fail_finish
+                and failed_intent.is_set()
+                and sql.startswith("UPDATE sync_operations SET state=")
+            ):
+                raise OSError("D:/private/synthetic-terminal-ledger-path")
+            return self.db.execute(sql, *args)
+
+    @contextmanager
+    def db():
+        with original_db() as connection:
+            yield CancelWriteFailure(connection)
+
+    def import_work():
+        jobs_started.set()
+        assert release_jobs.wait(15)
+
+    pending_import = jobs.executor.submit(import_work)
+
+    def auto_close():
+        order.append("automatic")
+        original_auto_close()
+        assert auto_exited.is_set() and not automatic.thread.is_alive()
+
+    def jobs_close():
+        order.append("jobs")
+        jobs_cleanup.set()
+        original_jobs_close()
+        assert pending_import.done()
+
+    def store_close():
+        assert not service.thread.is_alive() and not automatic.thread.is_alive()
+        assert pending_import.done()
+        order.append("store")
+        original_store_close()
+
+    monkeypatch.setattr(store, "db", db)
+    monkeypatch.setattr(automatic, "close", auto_close)
+    monkeypatch.setattr(jobs, "close", jobs_close)
+    monkeypatch.setattr(store, "close", store_close)
+    observer = None
+    try:
+        operation_id = start(client, login(client)).json()["data"]["operation_id"]
+        assert ready.wait(10) and jobs_started.wait(5) and auto_started.wait(5)
+
+        def observe():
+            try:
+                assert failed_intent.wait(10) and interrupted.wait(10) and native_cleanup.wait(10)
+                assert not store.writer.closed and service.thread.is_alive()
+                assert not store.heavy.acquire(blocking=False)
+                assert not jobs_cleanup.is_set() and not auto_exited.is_set()
+                assert_owner_busy(cfg.owner_root)
+                release_native.set()
+                assert jobs_cleanup.wait(10)
+                assert not store.writer.closed and not pending_import.done()
+                assert_owner_busy(cfg.owner_root)
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                release_native.set()
+                release_jobs.set()
+
+        observer = Thread(target=observe)
+        observer.start()
+        client.__exit__(None, None, None)
+        observer.join(10)
+        assert not observer.is_alive() and not errors
+        assert store.writer.closed and order == ["automatic", "jobs", "store"]
+        assert_owner_available(cfg.owner_root)
+        assert "manual_sync_shutdown_persistence_failed" in caplog.text
+        assert "private" not in caplog.text
+        # Only the cancel intent failed; actual cancellation outcome was persisted.
+        with closing(
+            sqlite3.connect((cfg.owner_root / "control.sqlite3").as_uri() + "?mode=ro", uri=True)
+        ) as ledger:
+            row = ledger.execute(
+                "SELECT state,cancel_requested FROM sync_operations WHERE id=?", (operation_id,)
+            ).fetchone()
+            assert tuple(row) == ("running" if fail_finish else "cancelled", 0)
+        calls = list(fake.calls)
+        with TestClient(
+            create_app(cfg.owner_root, [], TOKEN, manual_sync_config=path), base_url=ORIGIN
+        ) as restarted:
+            login(restarted)
+            actual = restarted.get(BASE + "/operations/" + operation_id).json()["data"]
+            assert actual["state"] == ("interrupted" if fail_finish else "cancelled")
+            assert actual["error_code"] == ("process_interrupted" if fail_finish else "cancelled")
+            assert fake.calls == calls
+    finally:
+        release_native.set()
+        release_jobs.set()
+        if observer is not None:
+            observer.join(15)
+        # Baseline failures must not leave app-owned threads/OS locks alive.
+        if not store.writer.closed:
+            service.control.cancel()
+            service.thread.join(15)
+            original_auto_close()
+            original_jobs_close()
+            original_store_close()
+
+
+@pytest.mark.parametrize("resource", ["manual", "automatic", "jobs"])
+def test_lifespan_attempts_remaining_cleanup_after_close_error(tmp_path, monkeypatch, resource):
+    cfg, path = config_file(tmp_path, enabled=False)
+    client = TestClient(
+        create_app(cfg.owner_root, [], TOKEN, manual_sync_config=path, sync_config=path),
+        base_url=ORIGIN,
+    )
+    client.__enter__()
+    store = client.app.state.store
+    resources = {
+        "manual": client.app.state.sync_operations,
+        "automatic": client.app.state.historical_sync,
+        "jobs": client.app.state.jobs,
+    }
+    originals = {name: obj.close for name, obj in resources.items()}
+    order = []
+    for name, obj in resources.items():
+
+        def close(name=name):
+            originals[name]()
+            order.append(name)
+            if name == resource:
+                raise RuntimeError("synthetic_close_failure")
+
+        monkeypatch.setattr(obj, "close", close)
+    try:
+        with pytest.raises(RuntimeError, match="synthetic_close_failure"):
+            client.__exit__(None, None, None)
+        assert order == ["manual", "automatic", "jobs"]
+        assert store.writer.closed
+        assert_owner_available(cfg.owner_root)
+    finally:
+        if not store.writer.closed:
+            for close in originals.values():
+                close()
+            store.close()
+
+
+@pytest.mark.parametrize("resource", ["manual", "automatic", "jobs"])
+def test_lifespan_close_error_still_joins_active_workers(tmp_path, monkeypatch, resource):
+    cfg, path = config_file(tmp_path)
+    manual_cleanup, auto_cleanup, jobs_cleanup = Event(), Event(), Event()
+    release_manual, release_auto, release_jobs = Event(), Event(), Event()
+    started, import_started = Event(), Event()
+
+    def sync_owned(config, control):
+        started.set()
+        assert control.cancelled.wait(15)
+        manual_cleanup.set()
+        assert release_manual.wait(15)
+        control.check()
+
+    def auto_loop(self):
+        assert self.stop.wait(15)
+        auto_cleanup.set()
+        assert release_auto.wait(15)
+
+    monkeypatch.setattr(hs, "sync_owned", sync_owned)
+    monkeypatch.setattr(AppSync, "loop", auto_loop)
+    client = TestClient(
+        create_app(cfg.owner_root, [], TOKEN, manual_sync_config=path, sync_config=path),
+        base_url=ORIGIN,
+    )
+    client.__enter__()
+    service, automatic, jobs, store = (
+        client.app.state.sync_operations,
+        client.app.state.historical_sync,
+        client.app.state.jobs,
+        client.app.state.store,
+    )
+    original_db, original_jobs_close = store.db, jobs.close
+    original_manual_cancel, original_auto_cancel = None, automatic.control.cancel
+    errors = []
+    observer = None
+
+    def import_work():
+        import_started.set()
+        assert release_jobs.wait(15)
+
+    pending_import = jobs.executor.submit(import_work)
+
+    def jobs_close():
+        jobs_cleanup.set()
+        original_jobs_close()
+
+    monkeypatch.setattr(jobs, "close", jobs_close)
+    try:
+        start(client, login(client))
+        assert started.wait(5) and import_started.wait(5)
+        original_manual_cancel = service.control.cancel
+        if resource in {"manual", "automatic"}:
+            control = service.control if resource == "manual" else automatic.control
+            original = control.cancel
+
+            def cancel():
+                original()
+                raise RuntimeError("synthetic_close_failure")
+
+            monkeypatch.setattr(control, "cancel", cancel)
+        else:
+
+            class ScanFailure:
+                def __init__(self, db):
+                    self.db = db
+
+                def __getattr__(self, name):
+                    return getattr(self.db, name)
+
+                def execute(self, sql, *args):
+                    if sql.startswith("SELECT id FROM import_jobs"):
+                        raise RuntimeError("synthetic_close_failure")
+                    return self.db.execute(sql, *args)
+
+            @contextmanager
+            def db():
+                with original_db() as connection:
+                    yield ScanFailure(connection)
+
+            monkeypatch.setattr(store, "db", db)
+
+        def observe():
+            try:
+                assert manual_cleanup.wait(10)
+                assert not store.writer.closed and service.thread.is_alive()
+                assert not store.heavy.acquire(blocking=False)
+                release_manual.set()
+                assert auto_cleanup.wait(10)
+                assert not store.writer.closed and automatic.thread.is_alive()
+                release_auto.set()
+                assert jobs_cleanup.wait(10)
+                assert not store.writer.closed and not pending_import.done()
+                assert_owner_busy(cfg.owner_root)
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                release_manual.set()
+                release_auto.set()
+                release_jobs.set()
+
+        observer = Thread(target=observe)
+        observer.start()
+        with pytest.raises(RuntimeError, match="synthetic_close_failure"):
+            client.__exit__(None, None, None)
+        observer.join(10)
+        assert not observer.is_alive() and not errors
+        assert not service.thread.is_alive() and not automatic.thread.is_alive()
+        assert pending_import.done() and store.writer.closed
+        assert_owner_available(cfg.owner_root)
+    finally:
+        release_manual.set()
+        release_auto.set()
+        release_jobs.set()
+        if observer is not None:
+            observer.join(15)
+        monkeypatch.setattr(store, "db", original_db)
+        if service.control is not None and callable(original_manual_cancel):
+            monkeypatch.setattr(service.control, "cancel", original_manual_cancel)
+        monkeypatch.setattr(automatic.control, "cancel", original_auto_cancel)
+        if not store.writer.closed:
+            service.close()
+            automatic.close()
+            original_jobs_close()
+            store.close()
