@@ -1,5 +1,13 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
+#### PIV-04 PR07A current · 01.12.2026
+
+PR #17 merged `8ee6d561832233a8eafeb23d33b8207f00f7d187`, GitHub/fetched `origin/main` verified. UI-R04A technical PASS `093287c` та PO acceptance підтверджені direct launch; нижчі UI-R04A candidate/STOP записи історичні.
+
+Окрема `feat/piv-04-pr07a-pinned-reader` від цього main: immutable `DatasetRef`, exact native crypto `iter_batches`, selected-artifact validation, context-owned native lifetime. Code/test/example `7575bb89b5bc127529c81ff06ce3d6665b781e90`; [receipt/commands/limits](../07-Implementation/PIV-04-PR07A.md). Final targeted SDK29PASS; related pins/ingest/backup/native metadata199PASS/3SKIP на попередньому SDK test set, Ruff/mypy/example PASS. Required exact-delivery Windows full/Linux portable CI → **STOP independent focused R2 review** identity/time/order, pins/integrity, streaming lifetime. Self-tests/CI не independent PASS; без merge/deploy/наступної частини.
+
+PIV-04 In Progress: PR07A candidate; **PR07B exact bars/causal features та PR08 FX adapter/calendar pending**, не launched. Native Inspector/HTTP bars/UI chart switch не входять у PR07A. PIV-03 accepted slices prerequisite, production restore/resource/correction qualification open; не Completed. Remaining backup/pin/settings UI deferred. Engine/FX/rights/resources/real-source/production/restore gates unchanged; PO Store/downloads/config/backup/Scheduler не активовано.
+
 #### UI-R04A current · 30.11.2026
 
 API-UI-02A independent overall **PASS; F-01/F-02 CLOSED** на `cf8c2b3`; companion F02_CLOSURE прочитано. PR #16 merged `17285c9bd8bff574d628a5b459371b27a7aae131`, GitHub/fetched main verified. Нижчі API-UI-02A NEEDS FIX/pending records історичні й superseded цим closure у bounded backend scope.
@@ -93,7 +101,7 @@ AC: два revisions reuse unchanged bytes; old pinned ref query identical пі�
 
 Dependencies:PIV-03; local FX samples можуть бути synthetic/lawful; OD-02 для real BI5 qualification. Reuse exact bars/Delta/CVD і pane/table foundation. Update supported TF/bases/available_at; new quote schema/decoder, session calendar, batch/as-of SDK and plugin interfaces. Remove FX executed-volume aliases. Ризик look-ahead/batch carry / quote precision.
 
-AC: independent volume invariants, MTF prefix at every cutoff, swings confirmation lag configurable, as-of no future join, gaps/closed sessions distinct; FX bid/ask/JPY/hourly/day source fixture correct, trade CVD request for quote data rejects. Multi-batch semantic output identical; bounded inspector after API switch. Deliverables: SDK contract v1 + examples + qualified basic features. Tests: hand fixtures, prefix perturbation, DST/calendar, original sizes semantics. **PR07** SDK/crypto features; **PR08** quote adapter/calendar. FX benchmark follow-up: [FX-Q4/05](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) — actual lawful hourly/day format/scaling qualification, crossed-quote/source-order fixtures, error/empty/calendar axes; reported verified flags не raw-data proof. R4 subjective definitions лишають plugin scope, не hardcoded BOS engine.
+AC: independent volume invariants, MTF prefix at every cutoff, swings confirmation lag configurable, as-of no future join, gaps/closed sessions distinct; FX bid/ask/JPY/hourly/day source fixture correct, trade CVD request for quote data rejects. Multi-batch semantic output identical; bounded inspector after API switch. Deliverables: SDK contract v1 + examples + qualified basic features. Tests: hand fixtures, prefix perturbation, DST/calendar, original sizes semantics. **PR07A** pinned native crypto batch reader (candidate; required CI → independent focused R2 review); **PR07B** exact bars/causal crypto features поверх accepted reader (pending, separate launch); **PR08** quote adapter/calendar (pending). PR07A не закриває весь PIV-04. FX benchmark follow-up: [FX-Q4/05](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) — actual lawful hourly/day format/scaling qualification, crossed-quote/source-order fixtures, error/empty/calendar axes; reported verified flags не raw-data proof. R4 subjective definitions лишають plugin scope, не hardcoded BOS engine.
 
 ##### PIV-05 — Event Study, run history та results
 

@@ -1,6 +1,20 @@
 #### Market analytics & shared Python SDK
 
-27.11.2026 · Accepted contract design; не встановлений новий SDK package. Legacy exact formulas збережені, trading-methodology plugins Pending R4.
+01.12.2026 · PR07A додає public `liqva.sdk` reader v1 у чинний Python package; candidate до independent focused R2 review. Нижчі Strategy/ResearchContext/features contracts лишаються target design. Legacy exact formulas збережені, trading-methodology plugins Pending R4.
+
+#### PR07A — реалізований reader ABI v1
+
+`open_reader(native_root, store=existing_store)` резервує existing `Store.heavy` nonblocking і crypto-v2 writer lock під уже owned app. Offline альтернатива `open_reader(native_root, owner_root=separate_owner_root)` бере existing OS owner, потім crypto writer lock; другий process-local lock/Store не створюється. Existing marked native root/metadata/writer.lock обов'язкові. App lifecycle утримує Store до виходу reader context; reader не запускає HTTP/worker і не володіє shutdown усього app.
+
+У context: `reader.dataset_ref(pin_id=existing_pin)` або explicit `series_id=..., revision_id=...`; active/latest resolver відсутній. Frozen `DatasetRef` містить instrument/series/revision/manifest SHA256, immutable canonical `identity_json` із actual profile/spec versions, `provenance_json` із native writer/schema/source/observed_at/quality provenance та optional pin ID. Missing calendar/available_at evidence позначені `missing`, historical spec evidence `unqualified`, native quality не має вигаданої version. Профільні defaults в identity не є historical specification evidence. Label завжди `latest-final-not-point-in-time`.
+
+`stream = reader.iter_batches(ref, TimeRange(start_us,end_us), columns, batch_rows=...)` — один synchronous stream на context. Час UTC µs, `[1970-01-01,2100-01-01)`, upper endpoint лише range end. Allowlist columns — actual native `crypto-agg-zstd-v1` schema: IDs/price/qty повертаються Decimal, timestamp/ordinal — int, maker — bool, source hash/original precision — str; float/DataFrame не використовуються. Tuple batches/rows immutable; columns зберігають requested order. Порядок facts `(trade_time_us,source_event_id)` однаковий для batch sizes1/2/4096. Для JSON consumer серіалізує exact numbers strings, як у [offline synthetic example](../../scripts/sdk_example.py).
+
+`stream.summary` після selected validation містить requested range, observed/unobserved UTC days, actual partition coverage/reasons у canonical `quality_json`; coverage лишається `unknown`, unobserved ≠ zero. `integrity_scope=selected-artifacts-only`: whole pin/history integrity не заявлена. `stream.status`: pending → streaming → complete лише після exhaustion; exception → failed; ранній context exit/close → incomplete. Complete означає завершення скану, не complete market coverage. Після виданих batches помилка не перетворюється на successful range; consumer зобов'язаний перевірити exhaustion/status перед publication.
+
+Resource policy: batch_rows1…4096; delivered batch canonical string representation ≤4MiB, selected physical artifact ≤2GiB; DuckDB128MiB/one thread/no disk spill. Native memory setting не є hard RSS limit процесу. Python утримує лише поточний/transient next batch, verification chunk4096 rows та bounded manifest/day metadata; consumer відповідає за власні retained batches. Total history rows не обмежені штучним eager row cap; кожний day query/verification має вміститися у native envelope або явно fail. Whole selected daily artifacts hash/schema/codec/semantic-verify перед першою batch; tiny intra-day range тому читає цілий selected day для integrity, але не інші Parquet days. Fact scan проектує requested columns і range; ordering keys читаються native для sort. Full manifest/declared origin metadata перевіряються, physical origin manifests — для selected shared refs. Missing/corrupt/unsafe/cross-series refs не мають fallback.
+
+Context exit/cancel/error закриває iterator/native connection під Control lifetime lock до release crypto lock/heavy/offline owner. Немає persistent cache, pin creation, file copy чи publication у reader. [Receipt/перевірки/обмеження](../07-Implementation/PIV-04-PR07A.md). PR07B bars/features, PR08 FX/calendar та public Strategy/EventStudy implementations не реалізовані.
 
 #### Мінімальний публічний ABI
 

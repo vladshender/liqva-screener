@@ -675,6 +675,31 @@ def ingest(
                     shutil.rmtree(stage)
 
 
+def verify_artifact(
+    root: Path, part: dict[str, Any], native: duckdb.DuckDBPyConnection, control: Control
+) -> None:
+    """Verify one declared immutable artifact, without scanning unrelated days."""
+    control.check()
+    with contained_open(root, part["path"]) as handle:
+        if os.fstat(handle.fileno()).st_nlink != 1:
+            raise ValueError("pinned_artifact_link")
+        if hash_source(handle, control) != part["sha256"]:
+            raise ValueError("artifact_corrupt")
+    path = str(root / part["path"])
+    native.from_parquet(path).create_view("verified", replace=True)
+    if {r[0]: r[1] for r in native.execute("DESCRIBE verified").fetchall()} != SCHEMA:
+        raise ValueError("physical_schema_mismatch")
+    if native.execute(
+        "SELECT DISTINCT compression FROM parquet_metadata(?)", [path]
+    ).fetchall() != [("ZSTD",)]:
+        raise ValueError("physical_codec_mismatch")
+    if semantic_hash(native, "SELECT * FROM verified", control) != (
+        int(part["rows"]),
+        part["semantic_sha256"],
+    ):
+        raise ValueError("artifact_readback_mismatch")
+
+
 def verify(
     root: Path, series_id: str, revision: str | None = None, *, control: Control | None = None
 ) -> dict[str, Any]:
@@ -700,22 +725,7 @@ def verify(
         with control.lock:
             control.native = native
         for part in manifest["partitions"].values():
-            with contained_open(root, part["path"]) as handle:
-                if hash_source(handle, control) != part["sha256"]:
-                    raise ValueError("artifact_corrupt")
-            path = str(root / part["path"])
-            native.from_parquet(path).create_view("verified")
-            if {r[0]: r[1] for r in native.execute("DESCRIBE verified").fetchall()} != SCHEMA:
-                raise ValueError("physical_schema_mismatch")
-            if native.execute(
-                "SELECT DISTINCT compression FROM parquet_metadata(?)", [path]
-            ).fetchall() != [("ZSTD",)]:
-                raise ValueError("physical_codec_mismatch")
-            if semantic_hash(native, "SELECT * FROM verified", control) != (
-                int(part["rows"]),
-                part["semantic_sha256"],
-            ):
-                raise ValueError("artifact_readback_mismatch")
+            verify_artifact(root, part, native, control)
     finally:
         with control.lock:
             control.native = None
