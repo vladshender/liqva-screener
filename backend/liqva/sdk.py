@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 import hashlib
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import duckdb
 
@@ -26,8 +26,13 @@ from liqva.dataset_pins import (
     resolve,
 )
 from liqva.domain.v2 import DAY_US, TimeRange, digest
+from liqva.domain.completed_bars import BarRequest as BarRequest
+from liqva.domain.completed_bars import NATIVE_QUALITY as NATIVE_QUALITY
 from liqva.ownership import owner
 from liqva.storage import Store, canonical
+
+if TYPE_CHECKING:
+    from liqva.sdk_bars import CompletedBarStream
 
 MAX_BATCH_ROWS = 4096
 MAX_BATCH_BYTES = 4 * 1024**2
@@ -195,6 +200,7 @@ class ResearchReader:
         self.root, self.control, self.native = root, control, native
         self.closed = False
         self.stream: BatchStream | None = None
+        self.derived_stream: CompletedBarStream | None = None
 
     def check(self) -> None:
         if self.closed:
@@ -250,10 +256,32 @@ class ResearchReader:
             raise ValueError("invalid_sdk_batch_rows")
         if not isinstance(range, TimeRange):
             raise ValueError("invalid_sdk_range")
-        if self.stream is not None:
+        if self.stream is not None or self.derived_stream is not None:
             raise ValueError("sdk_one_stream_per_session")
         self.stream = BatchStream(self, ref, range, columns, batch_rows)
         return self.stream
+
+    def iter_bars(
+        self,
+        ref: DatasetRef,
+        request: "BarRequest",
+        *,
+        quality_policy: str,
+        batch_rows: int = 256,
+        input_batch_rows: int = MAX_BATCH_ROWS,
+    ) -> "CompletedBarStream":
+        from liqva.sdk_bars import CompletedBarStream
+
+        self.check()
+        self.derived_stream = CompletedBarStream(
+            self,
+            ref,
+            request,
+            quality_policy=quality_policy,
+            batch_rows=batch_rows,
+            input_batch_rows=input_batch_rows,
+        )
+        return self.derived_stream
 
 
 @contextmanager
@@ -323,10 +351,14 @@ def _session(root: Path, owner_root: Path, control: Control) -> Iterator[Researc
             yield reader
         finally:
             reader.closed = True
-            if reader.stream is not None:
-                reader.stream.close()
-            with control.lock:
-                # Keep the pointer and reservations until close actually returns.
-                native.close()
-                if control.native is native:
-                    control.native = None
+            try:
+                if reader.derived_stream is not None:
+                    reader.derived_stream.close()
+                if reader.stream is not None:
+                    reader.stream.close()
+            finally:
+                with control.lock:
+                    # Keep the pointer and reservations until close actually returns.
+                    native.close()
+                    if control.native is native:
+                        control.native = None

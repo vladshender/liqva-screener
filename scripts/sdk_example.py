@@ -11,7 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from liqva.crypto_ingest import ArchiveSource, ingest  # noqa: E402
 from liqva.dataset_pins import create_owned  # noqa: E402
 from liqva.domain.v2 import MarketType, TimeRange  # noqa: E402
-from liqva.sdk import open_reader  # noqa: E402
+from liqva.domain.completed_bars import (  # noqa: E402
+    QualityPolicy,
+    QualitySpan,
+    iter_completed_bars,
+)
+from liqva.sdk import NATIVE_QUALITY, BarRequest, open_reader  # noqa: E402
 from liqva.storage import canonical, file_hash  # noqa: E402
 
 
@@ -66,6 +71,33 @@ def main() -> None:
                     }
                 )
             )
+        request = BarRequest(
+            TimeRange(1735689600000000, 1735689660000000),
+            60,
+            1735689660000000,
+            1735689600000000,
+            "none",
+        )
+        with open_reader(root, owner_root=owner_root) as reader:
+            stream = reader.iter_bars(
+                reader.dataset_ref(pin_id=pin["pin_id"]),
+                request,
+                quality_policy=NATIVE_QUALITY,
+            )
+            for batch in stream:
+                for bar in batch:
+                    print(canonical({"kind": "native-unknown", **bar.payload()}))
+            assert stream.status == "complete"
+        # Separate mathematical evidence, never a coverage override for native bytes.
+        quality = QualityPolicy(
+            "hand-fixture-v1", (QualitySpan(request.range, "complete", "literal-fixture-v1"),)
+        )
+        facts = [
+            (1735689600000001, 9007199254740993, Decimal("1.25"), Decimal("0.4"), False),
+            (1735689600000001, 9007199254740994, Decimal("2.5"), Decimal("0.1"), True),
+        ]
+        for bar in iter_completed_bars(facts, request, quality, input_scope="literal-hand-fixture"):
+            print(canonical({"kind": "declared-hand-fixture", **bar.payload()}))
 
 
 if __name__ == "__main__":

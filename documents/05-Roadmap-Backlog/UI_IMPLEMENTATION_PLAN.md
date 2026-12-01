@@ -1,5 +1,13 @@
 #### Paper Research — UI implementation plan
 
+#### PIV-04 PR07B current · 01.12.2026
+
+PR #18 independent focused R2 **PASS** на `1b54889`, companion FINAL_REVIEW прочитано; merged `e3086162b027d12102962618dcc15d3cbd581187`, GitHub/fetched origin/main verified. PR07A accepted у bounded reader scope; нижчі PR07A candidate/STOP записи історичні.
+
+`feat/piv-04-pr07b-exact-bars` від цього main: bounded completed crypto bars1m/5m/15m, exact OHLC/B/S/V/Delta/Delta%/notional/agg count, explicit anchor/warmup/reset segmented CVD. Code/tests/example `0099013c367d6463926974f9992d37e03f0716a4`; [receipt/commands/limits](../07-Implementation/PIV-04-PR07B.md). **Native coverage залишається unknown: metrics unavailable, complete scan не підвищує coverage.** Eligible math перевірено окремими declared hand fixtures. Targeted152PASS, Ruff/format69files/mypy30modules/example PASS. Required exact-delivery Windows full/Linux portable CI → **STOP independent focused R2 review** exactness/quality/causality/lifetime; self-tests/CI не independent PASS.
+
+PIV-04 In Progress; PR07B candidate. PR07C remaining causal feature helpers/MTF-as-of/swings AC за потреби та PR08 FX/calendar pending, не launched. Native HTTP/Inspector/chart switch, frontend, EventStudy/engine, persistent caches поза slice. Remaining backup/pin/settings UI deferred; PIV-03 production restore/resource/correction та rights/real-source/resources/engine/FX/production gates open. Без merge/deploy/наступного scope/PO Store/downloads/config activation/backup/Scheduler.
+
 #### PIV-04 PR07A current · 01.12.2026
 
 PR #17 merged `8ee6d561832233a8eafeb23d33b8207f00f7d187`, GitHub/fetched `origin/main` verified. UI-R04A technical PASS `093287c` та PO acceptance підтверджені direct launch; нижчі UI-R04A candidate/STOP записи історичні.
@@ -66,7 +74,8 @@ PR #10 / UI-R01 independent focused PASS на `671eab936537b4e190ed6df68f89ae3c8
 | API-UI-02A | Manual registered bounded sync plan/start/status/list/cancel/recovery | Independent PASS/F-01/F-02 CLOSED cf8c2b3; PR #16 merged17285c9 |
 | API-UI-02 remaining | Automatic operations/settings/backup/pin mutations facade | Separate bounded launches; same owner/heavy, registered IDs; не launched |
 | **UI-R04A** | Manual-sync client/panel; config/plan/explicit start/reload/status/cancel | Technical PASS093287c; PO accepted; PR #17 merged8ee6d56 |
-| PIV-04 PR07A | Pinned native crypto SDK reader; без HTTP/UI switch | [Receipt](../07-Implementation/PIV-04-PR07A.md); candidate → required CI → independent focused R2 review; PR07B/PR08 pending |
+| PIV-04 PR07A | Pinned native crypto SDK reader; без HTTP/UI switch | Independent focused R2 PASS1b54889; PR #18 merged e308616 |
+| PIV-04 PR07B | Completed bars/Delta/segmented CVD; native unknown unavailable | [Receipt](../07-Implementation/PIV-04-PR07B.md); candidate → required CI → independent R2 review; PR07C/PR08 pending, native HTTP/chart switch окремий gate |
 | UI-R04 remaining | Operations/settings/pins/backup beyond bounded manual sync | Deferred; окремі API/scope launches; PO-P09 A/B/remote server→PC transport окремо |
 | UI-R05 | Research/setup/results/events/history/lineage; research/eventSetup/eventResults/eventDetails/state-research | PIV-04 SDK + PIV-05 PR09 runner/persistence; UI у PR10 |
 | UI-R06 | Strategy registry/trusted version registration; strategies/strategyRegister | PIV-06 PR11/12; edits у VS Code |
