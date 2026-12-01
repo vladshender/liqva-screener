@@ -39,6 +39,8 @@ CI: existing Windows full + Linux portable tiny offline fixtures зберегт�
 
 #### PR03 qualification evidence
 
+PR07A candidate: [SDK receipt/actual commands/limits](../07-Implementation/PIV-04-PR07A.md), `tests/integration/test_sdk.py`. Independent tiny6identity exact IDs/time/precision/order oracle, batches1/2/4096, old pins after active update, native file-access pruning, unknown/observed-empty ranges, missing/corrupt/unsafe/foreign refs, byte enforcement та delayed native close/app-heavy/offline-owner checks. Native fetch failure після yielded rows не може означати complete scan; complete scan не означає complete coverage. Immutable files/logical metadata before/after незмінні. Це synthetic reader qualification, не bars/causal features/FX adapter або production-volume/full-history performance PASS. Required Windows full/Linux portable CI і independent focused R2 review лишаються delivery gates.
+
 PR03 actual synthetic qualification: [receipt](../07-Implementation/piv-02-pr03/README.md), `tests/integration/test_crypto_ingest.py`. Independent literal IDs/time/Decimal conservation oracle, all6identity daily/monthly/order/batch equivalence; physical DECIMAL/int64/ZSTD read-back; no-op/overlap/conflict/otherdates/oldrevisions; failure/cancel checkpoints і actual child exit before/after rename/insideSQLitetransaction; CRC/line/row/path/disk/root-refusal та corrupt artifact/no-fallback checks. Source checksum перевірений проти supplied operator value, completeness не inferred. These tests не є real-source, real-month volume, full-history capacity, research pins/restore або scheduler qualification. Required Windows full/Linux portable CI зберігаються без зміни workflow.
 
 #### Statistical protocol для кожного research family

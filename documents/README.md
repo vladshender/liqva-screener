@@ -1,5 +1,13 @@
 #### Liqva — Personal Trading Research Laboratory
 
+#### PIV-04 PR07A current · 01.12.2026
+
+PR #17 merged `8ee6d561832233a8eafeb23d33b8207f00f7d187`, GitHub/fetched `origin/main` verified. UI-R04A technical PASS `093287c` та PO acceptance підтверджені direct launch; нижчі UI-R04A candidate/STOP записи історичні.
+
+Окрема `feat/piv-04-pr07a-pinned-reader` від цього main: immutable `DatasetRef`, exact native crypto `iter_batches`, selected-artifact validation, context-owned native lifetime. Code/test/example `7575bb89b5bc127529c81ff06ce3d6665b781e90`; [receipt/commands/limits](07-Implementation/PIV-04-PR07A.md). Final targeted SDK29PASS; related pins/ingest/backup/native metadata199PASS/3SKIP на попередньому SDK test set, Ruff/mypy/example PASS. Required exact-delivery Windows full/Linux portable CI → **STOP independent focused R2 review** identity/time/order, pins/integrity, streaming lifetime. Self-tests/CI не independent PASS; без merge/deploy/наступної частини.
+
+PIV-04 In Progress: PR07A candidate; **PR07B exact bars/causal features та PR08 FX adapter/calendar pending**, не launched. Native Inspector/HTTP bars/UI chart switch не входять у PR07A. PIV-03 accepted slices prerequisite, production restore/resource/correction qualification open; не Completed. Remaining backup/pin/settings UI deferred. Engine/FX/rights/resources/real-source/production/restore gates unchanged; PO Store/downloads/config/backup/Scheduler не активовано.
+
 #### UI-R04A current · 30.11.2026
 
 API-UI-02A independent overall **PASS; F-01/F-02 CLOSED** на `cf8c2b3`; companion F02_CLOSURE прочитано. PR #16 merged `17285c9bd8bff574d628a5b459371b27a7aae131`, GitHub/fetched main verified. Нижчі API-UI-02A NEEDS FIX/pending records історичні й superseded цим closure у bounded backend scope.
@@ -64,7 +72,7 @@ PR05 independent PASS на `f759faa`; PR8 merged `31ed29f`. [PO-P09](02-Decision
 
 #### Як читати
 
-Починай з current UI-R04A вище, потім [status](00-Project/PROJECT_STATUS.md), [checkpoint](00-Project/CHECKPOINT.md), [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md) та конкретного AC. Старі PR01…PR06 delivery records нижче зберігають власний historical verification scope.
+Починай з current PIV-04 PR07A вище, потім [status](00-Project/PROJECT_STATUS.md), [checkpoint](00-Project/CHECKPOINT.md), [UI plan](05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md) та конкретного AC. Старі PR01…PR06/UI delivery records нижче зберігають власний historical verification scope.
 
 | Питання | Єдине джерело |
 |---|---|
