@@ -18,6 +18,8 @@ from liqva.domain.completed_bars import (  # noqa: E402
 )
 from liqva.sdk import NATIVE_QUALITY, BarRequest, open_reader  # noqa: E402
 from liqva.storage import canonical, file_hash  # noqa: E402
+from liqva.domain.features import BarRecord, BarSeriesRef, FeatureSeriesRef, SwingSpec, iter_swings  # noqa: E402
+from liqva.domain.asof import AsOfCursor  # noqa: E402
 
 
 def main() -> None:
@@ -98,6 +100,57 @@ def main() -> None:
         ]
         for bar in iter_completed_bars(facts, request, quality, input_scope="literal-hand-fixture"):
             print(canonical({"kind": "declared-hand-fixture", **bar.payload()}))
+        # Native adapter composes the same pinned reader. No coverage/PIT elevation.
+        spec = SwingSpec(60, 1, 1, "high")
+        with open_reader(root, owner_root=owner_root) as reader:
+            stream_features = reader.iter_swings(
+                reader.dataset_ref(pin_id=pin["pin_id"]),
+                request,
+                spec,
+                quality_policy=NATIVE_QUALITY,
+                batch_rows=1,
+            )
+            for features in stream_features:
+                for feature in features:
+                    print(canonical({"kind": "native-swing-unavailable", **feature.payload()}))
+            assert stream_features.status == "complete"
+        # Hand evidence independently supplies three known OHLC slots (1,3,2).
+        start = request.range.start_us
+        longer = BarRequest(
+            TimeRange(start, start + 180_000_000), 60, start + 180_000_000, start, "none"
+        )
+        hand_quality = QualityPolicy(
+            "hand-v1", (QualitySpan(longer.range, "complete", "literal-v1"),)
+        )
+        bar_ref = BarSeriesRef.from_request(ref, longer, hand_quality)
+        bars = iter_completed_bars(
+            (
+                (start + i * 60_000_000, i, Decimal(p), Decimal(1), False)
+                for i, p in enumerate(("1", "3", "2"))
+            ),
+            longer,
+            hand_quality,
+            input_scope="hand-swings-v1",
+        )
+        feature_ref = FeatureSeriesRef(bar_ref, spec)
+        cursor = AsOfCursor(
+            iter_swings((BarRecord(bar_ref, b) for b in bars), feature_ref),
+            feature_ref,
+            max_age_us=0,
+        )
+        # Terminal unconfirmed pivots have no availability; the latest confirmed
+        # slot is selected. Available-but-unknown records would block older values.
+        match = cursor.lookup(longer.as_of_us)
+        print(
+            canonical(
+                {
+                    "kind": "hand-asof",
+                    "reason": match.unavailable_reason,
+                    "value": str(match.record.value) if match.record is not None else None,
+                    "candidate_event_time_us": str(match.candidate_event_time_us),
+                }
+            )
+        )
 
 
 if __name__ == "__main__":

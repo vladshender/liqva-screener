@@ -26,30 +26,22 @@ from liqva.dataset_pins import (
     resolve,
 )
 from liqva.domain.v2 import DAY_US, TimeRange, digest
+from liqva.domain.dataset_ref import DatasetRef as DatasetRef
 from liqva.domain.completed_bars import BarRequest as BarRequest
 from liqva.domain.completed_bars import NATIVE_QUALITY as NATIVE_QUALITY
+from liqva.domain.features import SwingSpec as SwingSpec
 from liqva.ownership import owner
 from liqva.storage import Store, canonical
 
 if TYPE_CHECKING:
     from liqva.sdk_bars import CompletedBarStream
+    from liqva.sdk_features import SwingStream
 
 MAX_BATCH_ROWS = 4096
 MAX_BATCH_BYTES = 4 * 1024**2
 MAX_ARTIFACT_BYTES = 2 * 1024**3
 COLUMNS = tuple(SCHEMA)
 Fact = tuple[Any, ...]
-
-
-@dataclass(frozen=True)
-class DatasetRef:
-    instrument_id: str
-    series_id: str
-    revision_id: str
-    manifest_sha256: str
-    identity_json: str
-    provenance_json: str
-    pin_id: str | None = None
 
 
 def _ref(manifest: dict[str, Any], pin_id: str | None) -> DatasetRef:
@@ -200,7 +192,7 @@ class ResearchReader:
         self.root, self.control, self.native = root, control, native
         self.closed = False
         self.stream: BatchStream | None = None
-        self.derived_stream: CompletedBarStream | None = None
+        self.derived_stream: CompletedBarStream | SwingStream | None = None
 
     def check(self) -> None:
         if self.closed:
@@ -282,6 +274,31 @@ class ResearchReader:
             input_batch_rows=input_batch_rows,
         )
         return self.derived_stream
+
+    def iter_swings(
+        self,
+        ref: DatasetRef,
+        request: BarRequest,
+        spec: SwingSpec,
+        *,
+        quality_policy: str,
+        batch_rows: int = 256,
+        input_batch_rows: int = MAX_BATCH_ROWS,
+    ) -> "SwingStream":
+        from liqva.sdk_features import SwingStream
+
+        self.check()
+        stream = SwingStream(
+            self,
+            ref,
+            request,
+            spec,
+            quality_policy=quality_policy,
+            batch_rows=batch_rows,
+            input_batch_rows=input_batch_rows,
+        )
+        self.derived_stream = stream
+        return stream
 
 
 @contextmanager

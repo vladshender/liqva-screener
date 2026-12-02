@@ -1,6 +1,14 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
-#### PIV-04 PR07B current · 01.12.2026
+#### PIV-04 PR07C current · 02.12.2026
+
+PR #19 independent focused R2 **PASS** на `82a2237`, companion FINAL_REVIEW прочитано; merged `9c55a1f36c47dd8727d6e2b2e51dd4c8a48d567d`. PR07B accepted у bounded completed-bars scope. Refreshed `origin/main=78fb678` також містить merged screenshot-only PR #20. Separate worktree/branch `feat/piv-04-pr07c-causal-features`; сторонній dirty `dev-01.png` у original checkout збережено.
+
+PR07C code/tests/example `64c1156c3062ac07ee66926751a15662b532cae6`: immutable typed feature/bar refs, backward availability as-of/shared eligibility та bounded configurable strict high/low swing baseline. Unconfirmed tails мають null availability/lag; available-but-unavailable records блокують старі значення. Native unknown → null, latest-final/missing source evidence збережені. **211 targeted PASS**, Ruff/format75files/mypy34modules/example PASS; [receipt/AC/commands/limits](../07-Implementation/PIV-04-PR07C.md). Required final Windows full/Linux portable CI → **STOP independent focused R2 review**, self-tests/CI не independent PASS. Exact delivery SHA/CI/comments disposition — у PR description.
+
+**PIV-04 In Progress; PR07C candidate, PR08 FX/calendar pending.** Remaining catalog (BOS/SMC/FVG/ATR/etc.), public Strategy/ResearchContext/EventStudy/engine та native HTTP/Inspector/chart switch не реалізовані цим slice. Native quality/PIT/real-source/rights/resources/production/restore gates відкриті. Без merge/наступної частини/PO Store/downloads/config activation/backup/Scheduler. Нижчі snapshots historical у власному scope.
+
+#### Історично: PIV-04 PR07B · 01.12.2026
 
 PR #18 independent focused R2 **PASS** на `1b54889`, companion FINAL_REVIEW прочитано; merged `e3086162b027d12102962618dcc15d3cbd581187`, GitHub/fetched origin/main verified. PR07A accepted у bounded reader scope; нижчі PR07A candidate/STOP записи історичні.
 
@@ -109,7 +117,7 @@ AC: два revisions reuse unchanged bytes; old pinned ref query identical пі�
 
 Dependencies:PIV-03; local FX samples можуть бути synthetic/lawful; OD-02 для real BI5 qualification. Reuse exact bars/Delta/CVD і pane/table foundation. Update supported TF/bases/available_at; new quote schema/decoder, session calendar, batch/as-of SDK and plugin interfaces. Remove FX executed-volume aliases. Ризик look-ahead/batch carry / quote precision.
 
-AC: independent volume invariants, MTF prefix at every cutoff, swings confirmation lag configurable, as-of no future join, gaps/closed sessions distinct; FX bid/ask/JPY/hourly/day source fixture correct, trade CVD request for quote data rejects. Multi-batch semantic output identical; bounded inspector after API switch. Deliverables: SDK contract v1 + examples + qualified basic features. Tests: hand fixtures, prefix perturbation, DST/calendar, original sizes semantics. **PR07A** pinned native crypto reader accepted, PR #18 merged e308616; **PR07B** exact completed bars/Delta/segmented CVD candidate (native unknown unavailable; declared hand math evidence only), required CI → independent focused R2 review; **PR07C** remaining causal helpers/MTF as-of/swings AC за потреби pending; **PR08** quote adapter/calendar pending. PR07B не закриває весь PIV-04. FX benchmark follow-up: [FX-Q4/05](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) — actual lawful hourly/day format/scaling qualification, crossed-quote/source-order fixtures, error/empty/calendar axes; reported verified flags не raw-data proof. R4 subjective definitions лишають plugin scope, не hardcoded BOS engine.
+AC: independent volume invariants, MTF prefix at every cutoff, swings confirmation lag configurable, as-of no future join, gaps/closed sessions distinct; FX bid/ask/JPY/hourly/day source fixture correct, trade CVD request for quote data rejects. Multi-batch semantic output identical; bounded inspector after API switch. Deliverables: SDK contract v1 + examples + qualified basic features. Tests: hand fixtures, prefix perturbation, DST/calendar, original sizes semantics. **PR07A** pinned native crypto reader accepted, PR #18 merged e308616; **PR07B** exact completed bars/Delta/segmented CVD accepted: independent PASS82a2237, PR #19 merged9c55a1f (native unknown unavailable; declared hand math evidence only); **PR07C** typed feature refs/backward as-of/strict configurable swings candidate64c1156,211targeted PASS, required CI → independent focused R2 review; **PR08** quote adapter/calendar pending. PR07B не закриває весь PIV-04. FX benchmark follow-up: [FX-Q4/05](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) — actual lawful hourly/day format/scaling qualification, crossed-quote/source-order fixtures, error/empty/calendar axes; reported verified flags не raw-data proof. R4 subjective definitions лишають plugin scope, не hardcoded BOS engine.
 
 ##### PIV-05 — Event Study, run history та results
 
