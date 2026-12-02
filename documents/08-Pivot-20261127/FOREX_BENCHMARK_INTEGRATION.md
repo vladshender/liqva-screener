@@ -54,3 +54,8 @@ PO planned500+GB після cleanup не є actual free/reserved capacity. По�
 #### Продовження
 
 PR4/PR01 має independent review PASS на87b53ff; перед PR02 перевірити merge. Цей новий docs delta не входить у перевірений PR4 SHA: не домішувати його до PR4 автоматично і не губити при переході гілки. Передати через окремий невеликий docs commit/PR у VS Code за Git authorization. Після merge PR4 — окремий launch PR02; FX qualification може плануватися паралельно без повтору pivot audit. Engine/funding/margin, rights, restore та capacity gates збережені.
+
+
+##### PR08A boundary · 02.12.2026
+
+Local/synthetic decoder+calendar candidate, не rerun56day benchmark. FX-Q4 synthetic hour/day/scaling/order/quality/DST tests додають local format evidence, **real early/recent/hour/day BI5 qualification OPEN**. FX-Q5 tiny configured resource caps не production resource gate. PR08B native storage/reader integration pending separate launch; FX-Q2/03 allowed channel/rights/cost/inventory unchanged/open. [Receipt](../07-Implementation/PIV-04-PR08A.md).

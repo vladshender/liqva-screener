@@ -1116,5 +1116,15 @@
     "files": [
       "npm-node_modules_why-is-node-running-LICENSE.txt"
     ]
+  },
+  {
+    "name": "tzdata",
+    "version": "2025.2",
+    "ecosystem": "python",
+    "license": "Apache-2.0",
+    "files": [
+      "python-tzdata-LICENSE.txt",
+      "python-tzdata-LICENSE_APACHE.txt"
+    ]
   }
 ]
