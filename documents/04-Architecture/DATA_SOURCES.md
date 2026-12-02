@@ -85,3 +85,8 @@ Forex bulk cost estimate після benchmark: downloaded GB × чинна regio
 #### Forex benchmark integration — 27.11.2026
 
 Новий [FX qualification card](../08-Pivot-20261127/FOREX_BENCHMARK_INTEGRATION.md) містить independent JSON/CSV value reconciliation, observed error/quality/storage metrics, FX-Q1…Q5 research checkpoints та retention-aware disk scenarios. OD-02 лише частково закритий: sample conversion evidence не означає production ingestion або coverage PASS. Online route OD-03 лишається gated; market network diagnostics/full backfill у цій інтеграції не запускалися. Hourly receipt не доводить daily BI5 format.
+
+
+##### PR08B1 local object persistence
+
+PR08A accepted+merged PR #22 (independent PASSe0c74c9). Operator-provisioned local objects only, expected SHA256 verified before decode and before commit; no network/sample search. `fx_store` retains every decoder record and separate raw/profile/semantic hashes, source empty state and unknown coverage/calendar. Replacement/overlap rejected, even byte-different container with same facts; no correction/dedup engine. [Storage contract](DATA_MODEL.md#pr08b1-immutable-local-fx-store-v1). Real source scaling/format/channel/rights/cost/coverage and FX-Q4/05 not qualified by synthetic storage. No new online authority.
