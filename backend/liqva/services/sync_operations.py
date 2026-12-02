@@ -3,13 +3,14 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
-import logging
+import time
 from pathlib import Path
 import re
 from threading import Lock, Thread
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from liqva.observability import event
 from liqva.crypto_ingest import ArchiveSource, safe_directory
 from liqva.dataset_pins import check_owner
 from liqva.domain.v2 import MarketType
@@ -118,11 +119,13 @@ class SyncOperations:
                 state TEXT NOT NULL, cancel_requested INTEGER NOT NULL DEFAULT 0,
                 created_us INTEGER NOT NULL, updated_us INTEGER NOT NULL,
                 error TEXT, receipt TEXT)""")
-            db.execute(
+            recovered = db.execute(
                 "UPDATE sync_operations SET state='interrupted',error='process_interrupted',"
                 "updated_us=? WHERE state IN ('accepted','running')",
                 (now_us(),),
-            )
+            ).rowcount
+        if recovered:
+            event("manual_sync_finished", stage="interrupted", reason="interrupted", rows=recovered)
 
     def validate_config(self) -> None:
         config = self.config
@@ -323,8 +326,11 @@ class SyncOperations:
             )
 
     def run(self, operation_id: str, control: hs.SyncControl) -> None:
+        started = time.monotonic()
+        event("manual_sync_started", operation_id=operation_id, stage="running")
         try:
             self.finish(operation_id, "running", None, None)
+            event("manual_sync_stage", operation_id=operation_id, stage="running")
             assert self.config is not None
             actual = hs.sync_owned(self.config, control)
             receipt = public_receipt(actual)
@@ -348,7 +354,15 @@ class SyncOperations:
                 else "sync_" + receipt["status"]
             )
             self.finish(operation_id, state, error, receipt)
-        except Exception:
+            event(
+                "manual_sync_finished",
+                operation_id=operation_id,
+                stage=state,
+                reason=error,
+                duration_ms=(time.monotonic() - started) * 1000,
+            )
+        except Exception as exc:
+            event("manual_sync_failed", operation_id=operation_id, stage="persist", error=exc)
             try:
                 self.finish(
                     operation_id,
@@ -356,11 +370,22 @@ class SyncOperations:
                     "cancelled" if control.is_cancelled() else "sync_failed",
                     None,
                 )
-            except Exception:
+                event(
+                    "manual_sync_finished",
+                    operation_id=operation_id,
+                    stage="cancelled" if control.is_cancelled() else "failed",
+                    duration_ms=(time.monotonic() - started) * 1000,
+                )
+            except Exception as exc:
                 # Keep uncertain persisted state for owned restart reconciliation. Do not
                 # launch more manual work or leak a native/SQLite exception via Thread.run.
                 self.persistence_failed = True
-                logging.getLogger(__name__).error("manual_sync_persistence_failed")
+                event(
+                    "manual_sync_persistence_failed",
+                    operation_id=operation_id,
+                    stage="persist",
+                    error=exc,
+                )
         finally:
             # sync_owned has closed native, progress DB and temporary files before returning.
             self.store.heavy.release()
@@ -392,9 +417,14 @@ class SyncOperations:
             if active_id is not None:
                 # Shutdown does not depend on detail reads or a successful ledger write.
                 self.persist_cancel(active_id)
-        except Exception:
+        except Exception as exc:
             self.persistence_failed = True
-            logging.getLogger(__name__).error("manual_sync_shutdown_persistence_failed")
+            event(
+                "manual_sync_shutdown_persistence_failed",
+                operation_id=active_id,
+                stage="shutdown",
+                error=exc,
+            )
         finally:
             try:
                 if control is not None:

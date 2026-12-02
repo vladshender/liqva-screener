@@ -65,3 +65,6 @@ test-results/
 !/documents/02-Decisions/2026-11-28_Backup_Policy.md
 !/documents/03-PRD/PRD.md
 !/documents/03-PRD/MARKET_ANALYTICS_AND_SDK.md
+
+# Local bounded logs live beside the owned root, never in artifacts/backups.
+*-logs/

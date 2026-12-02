@@ -773,6 +773,9 @@ def test_failed_cycle_receipt_preserves_published_data(tmp_path, monkeypatch, re
 def test_ledger_write_failure_is_sanitized_and_blocks_further_manual_admission(
     tmp_path, monkeypatch, caplog
 ):
+    from liqva.observability import LOGGER
+
+    monkeypatch.setattr(LOGGER, "handlers", [*LOGGER.handlers, caplog.handler])
     with client_at(tmp_path, monkeypatch) as (client, _, fake):
         headers = login(client)
         service = client.app.state.sync_operations
@@ -833,6 +836,9 @@ def test_shutdown_does_not_depend_on_ledger_detail(tmp_path, monkeypatch, reques
 def test_shutdown_ledger_cancel_write_failure_joins_every_worker(
     tmp_path, monkeypatch, caplog, fail_finish
 ):
+    from liqva.observability import LOGGER
+
+    monkeypatch.setattr(LOGGER, "handlers", [*LOGGER.handlers, caplog.handler])
     cfg, path = config_file(tmp_path)
     fake = FakeHTTP({"2025-01-01": archive()})
     monkeypatch.setattr(hs, "HTTP", lambda: fake)

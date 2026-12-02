@@ -1,19 +1,19 @@
 """Local immutable FX objects. No reader SDK, acquisition, corrections or GC."""
 
 import argparse
+import os
 from collections.abc import Callable, Generator, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import sqlite3
 import struct
-from typing import Any, cast
+from typing import Any, Never, cast
 from uuid import uuid4
 
 import duckdb
@@ -28,6 +28,7 @@ from liqva.crypto_ingest import (
 from liqva.domain.v2 import Instrument, TimeProfile, digest
 from liqva.fx import BI5Profile, Decoder, Limits, Quality, QuoteRecord
 from liqva.ingest import contained_open
+from liqva.observability import event, fx_boundary, fx_operation, setup
 from liqva.ownership import owner
 from liqva.services.jobs import sync_file
 from liqva.storage import Store, canonical
@@ -146,7 +147,8 @@ def _reservation(store: Store | None, owner_root: Path | None) -> Iterator[Path]
         if not store.heavy.acquire(blocking=False):
             raise ValueError("capacity_busy")
         try:
-            yield safe_directory(store.root).resolve()
+            with fx_boundary(store.root, False):
+                yield safe_directory(store.root).resolve()
         finally:
             store.heavy.release()
     else:
@@ -156,7 +158,8 @@ def _reservation(store: Store | None, owner_root: Path | None) -> Iterator[Path]
         if (shared / "writer.lock").exists():
             _lock_check(shared)
         with owner(shared):
-            yield shared.resolve()
+            with fx_boundary(shared, True):
+                yield shared.resolve()
 
 
 @contextmanager
@@ -480,6 +483,7 @@ def _verify_snapshot(
         intervals[instrument].append((obj["origin_us"], obj["end_us"]))
 
 
+@fx_operation("ingest")
 def ingest(
     source: Source,
     root: Path,
@@ -619,6 +623,7 @@ def ingest(
                 out.write(wire)
                 out.flush()
                 os.fsync(out.fileno())
+            event("fx_stage", stage="validated", rows=count)
             hook("validated")
         control.check()  # native actually closed before rename/publication
         _admit(
@@ -630,6 +635,7 @@ def ingest(
         os.rename(stage, published)
         sync_directory(published)
         sync_directory(root)
+        event("fx_stage", stage="renamed")
         hook("renamed")
         control.check()
         with db:
@@ -641,6 +647,7 @@ def ingest(
                 "INSERT INTO active VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision",
                 [revision],
             )
+            event("fx_stage", stage="pre_commit")
             hook("pre_commit")
             if _single(source_root, source.file, limits.compressed, control)[0] != source.sha256:
                 raise ValueError("source_changed_before_commit")
@@ -661,6 +668,7 @@ def ingest(
         return {"revision_id": revision, "object_id": key, "noop": False}
 
 
+@fx_operation("verify")
 def verify(
     root: Path,
     revision: str | None = None,
@@ -680,8 +688,14 @@ def verify(
         return manifest
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+class SafeParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        event("fx_failed", stage="ingest", reason="invalid_parameters")
+        raise SystemExit(2)
+
+
+def _main() -> None:
+    parser = SafeParser(description=__doc__)
     parser.add_argument("command", choices=("ingest", "verify"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--owner-root", type=Path, required=True)
@@ -720,6 +734,18 @@ def main() -> None:
                 args.origin_us,
             )
             print(canonical(ingest(source, args.root, owner_root=args.owner_root, control=control)))
+
+
+def main() -> None:
+    setup(debug=os.environ.get("LIQVA_LOG_LEVEL") == "DEBUG")
+    try:
+        _main()
+    except KeyboardInterrupt:
+        event("fx_interrupted", stage="ingest", reason="interrupted")
+        raise SystemExit(130) from None
+    except Exception as exc:
+        event("fx_failed", stage="ingest", error=exc, reason="failed")
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":
