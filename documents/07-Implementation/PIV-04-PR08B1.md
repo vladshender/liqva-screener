@@ -1,6 +1,12 @@
 #### PIV-04 PR08B1 — checkpoint / delivery receipt
 
-##### Checkpoint 3 · delivery candidate
+##### Checkpoint 4 · final admission fix / review candidate
+
+Actual code HEAD **`9f71ca901ef66f579db8661a1a9526808e071066`** (on initial code99c7cc4 + docsab64826). Self-review found initial disk projection reserved Parquet32MiB without worst-case manifest/SQLite growth/rollback journal. Fixed conservative initial reservation97MiB=32+1+2×32, re-admission after stage64MiB for metadata commit. Added independent available-disk oracle (one byte below required total) asserting rejection before any stage. No threshold/assertion weakened. **Final70FX storage tests PASS25.74s**, Ruff/check/format/mypy37modules PASS, log `tmp/fx-store-admission.txt`. Earlier506PASS/3physical-symlinkSKIP applies to99c7cc4; final required full Windows/Linux CI applies to final delivery HEAD, not older ab64826 run46935208929. No redundant broad local runner after focused admission fix.
+
+Own dirty files after code fix: canonical status/testing/checkpoint docs + this receipt only. Next: docs-only delivery commit → push same PR #23 → final-head required CI/actual comments disposition → STOP independent focused R2 review. No merge/PR08B2/downloads. Actual final delivery SHA/CI/artifact receipts in PR description. Earlier checkpoints retain historical state; implementation scope and source/FX restore/resource gates unchanged.
+
+##### Historical checkpoint 3 · initial delivery candidate
 
 Code/tests/contract **`99c7cc4c84a2a3b6c4128ecb1e0ed01d43d48ddf`**. Власні dirty files після code commit — тільки canonical docs/status/SDK/testing/FX-Q boundaries та цей receipt; product code/tests committed. Окрема branch/worktree від verified merged PR #22 `afd80b1`. Original app dirty `dev-01.png` SHA256 `de4b914ade3923188b38c3034496d9e3d5790e0276913e40a7108f42d99c8b5f` unchanged; app/pr07c/pr08a files/environments untouched. Existing app/pr08a pinned interpreters/packages reused read-only, без нових installs/dependencies/config changes. GitHub PR #22 merged state/merge SHA перевірено live.
 
