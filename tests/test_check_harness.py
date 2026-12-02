@@ -89,7 +89,7 @@ def test_timeout_retains_partial_receipt_and_stops(tmp_path, monkeypatch, stdout
 def test_only_windows_pytest_gets_larger_budget():
     pytest_command = [sys.executable, "-m", "pytest", "-q"]
     other = [sys.executable, "-m", "mypy", "backend"]
-    assert check.timeout_seconds(pytest_command, "win32") == 360
+    assert check.timeout_seconds(pytest_command, "win32") == 600
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
     assert check.timeout_seconds(other, "linux") == 180

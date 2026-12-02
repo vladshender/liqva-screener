@@ -27,7 +27,7 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
 
 
 def timeout_seconds(command: list[str], platform_name: str) -> int:
-    return 360 if platform_name == "win32" and command[1:3] == ["-m", "pytest"] else 180
+    return 600 if platform_name == "win32" and command[1:3] == ["-m", "pytest"] else 180
 
 
 def output_text(value: str | bytes | None) -> str:
