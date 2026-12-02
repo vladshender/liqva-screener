@@ -226,7 +226,7 @@ def create_app(
                         sync_worker = AppSync(store, load_config(sync_config))
                         application.state.historical_sync = sync_worker
                         sync_worker.start()
-                    event("app_started", stage="startup")
+                    event("app_lifespan_ready", stage="startup")
                     phase = "running"
                     yield
                 except BaseException as exc:

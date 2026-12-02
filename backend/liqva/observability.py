@@ -21,7 +21,9 @@ from uuid import uuid4
 MAX_BYTES = 10 * 1024 * 1024
 BACKUPS = 3
 EVENTS = {
-    "app_started",
+    "app_lifespan_ready",
+    "server_failed",
+    "server_interrupted",
     "app_stopped",
     "app_failed",
     "http_finished",
@@ -56,6 +58,9 @@ STAGES = {
     "interrupted",
 }
 REASONS = {
+    "server_bind_failed",
+    "server_startup_failed",
+    "server_error",
     "internal_error",
     "failed",
     "cancelled",
@@ -169,7 +174,13 @@ def event(
     try:
         if not LOGGER.handlers:
             setup()
-        level = logging.DEBUG if debug else logging.ERROR if error else logging.INFO
+        level = (
+            logging.DEBUG
+            if debug
+            else logging.ERROR
+            if error or name == "server_failed"
+            else logging.INFO
+        )
         if not LOGGER.isEnabledFor(level):
             return
         payload: dict[str, Any] = {

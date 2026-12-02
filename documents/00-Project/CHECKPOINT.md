@@ -2,6 +2,8 @@
 
 #### OBS-01 candidate · 03.12.2026
 
+PR #25 **NEEDS FIX until independent OBS-F01 closure**: sanitized server startup/bind diagnostic bridge, app_lifespan_ready semantics; RED actual bind on1689393 →20targetedPASS на fixed candidate. [Finding/remediation/commands](../07-Implementation/OBS-01.md#obs-f01-remediation-candidate--overall-needs-fix-until-focused-closure). One new required PR CI → pending handoff без polling; STOP focused re-review, без merge/PR08B2. Initial self-tests не closure.
+
 PR #24 accepted + merged `864a053dd692a3adf646373047aa9f9fa09bdaca`; reviewed2791072/required CI46978880473 SUCCESS. OBS-01 candidate у `feat/obs-01-local-logging`: bounded stdlib JSONL/stderr, app/HTTP/manual-sync/FX CLI boundaries, allowlisted diagnostics і owner-scoped rotation. [Receipt/tests/limits](../07-Implementation/OBS-01.md). Required Windows/Linux CI → **STOP focused R1 logging/redaction review**, без merge/PR08B2. GIT cleanup не повторюється; PR08B2 — next separate launch, qualification gates open. Старі candidate/pending snapshots нижче historical у власному scope.
 
 #### GIT-H01 / CI-T02 current · 02.12.2026
