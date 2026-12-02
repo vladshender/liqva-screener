@@ -1,6 +1,28 @@
 #### PIV-04 PR08B1 — checkpoint / delivery receipt
 
-##### Checkpoint 4 · final admission fix / review candidate
+##### Checkpoint 5 · PR08B1-F01 remediation candidate
+
+**Overall NEEDS FIX до independent focused re-review closure. F01 addressed candidate, не CLOSED.** Same branch/worktree/PR #23; reviewed base HEAD `10be872ce1f4145cc2e0f44196cceb8904e54c52`, actual GitHub head verified before changes. F01 independent FINAL_REVIEW/entry-limit-proof.json та actual bot comment [r4773779558](https://github.com/vladshender/liqva-screener/pull/23#discussion_r4773779558) прочитані. Review evidence у `D:/projects/liqva screener/research/operations/piv-04-pr08b1-review-20261202` не змінено/не видалено. Recommended6.1SolHigh/Standard, R2 storage admission/recovery; no parallel agents/new features.
+
+Code/tests/contract **`ef3283100c2b7137cefa0c8fba5a438e2ce2aa9a`**. Before fix, actual cap4096 verifiable old root admitted empty source and retained stage+manifest (4098); near-cap import with less than declared budget incorrectly succeeded. New regressions first **RED2FAIL/8PASS,44.67s** on unchanged10be872 product (`tmp/f01-red-product.txt`). Preliminary test setup NameError(Path import) fixed before this valid product RED; separate `tmp/f01-red.txt` retained, not counted as product failure evidence.
+
+Fix reuses `_admit` with projected_entries; reserves missing FX writer.lock and marker before creation, missing DB+rollback journal before metadata initialization/writes. Before stage reserve **259entries =256possible fragments+stage directory+manifest+rollback journal**; repeat missing-journal reservation before publication. Rename preserves count. Same current-count traversal includes retained stages/orphans; no caps raised, verify guard retained, no GC/cleanup/metadata rewrite. Existing9f71ca9 byte budgets97MiB(initial/stage)/64MiB(metadata commit) retained. No-op/conflict/facts/quality/publication/owner/decoder behavior untouched apart from necessary resource refusal before filesystem mutation.
+
+Regressions: actual4096 cap (not monkeypatched), empty/nonempty reject before stage, identical entries/active/revision rows/reference bytes and old explicit verify PASS. Near-cap multi-fragment import at one-entry-below full reservation rejects unchanged; remove only one named test-created padding file to reach exact reservation boundary, successful append within cap/old verify PASS. Independent oracle uses os.walk and literal256+1+1+1, not production traversal output. Failure/cancel at batch_staged/validated/renamed/pre_commit under exact admitted headroom preserves cap/committed bytes/old verify across reopen, actual rollback journal asserted in pre_commit. Test fixture padding is isolated tmp only, no reviewer evidence or unknown/user files deleted.
+
+First GREEN80PASS128.35s in sandbox (`tmp/f01-green.txt`). Final-source **80PASS24.37s**, no skips, outside sandbox with own new `tmp/f01-final` fixture root (`tmp/f01-final.txt`). Same assertions; final source also checks empty traversal projected budget and actual rollback journal. Existing no-op/overlap/history/byte admission/native-close/owner/CLI/crash tests all retained. Final commands from pr08b1:
+
+```powershell
+../app/.venv/Scripts/python.exe -m ruff check backend scripts tests
+../app/.venv/Scripts/python.exe -m ruff format --check backend scripts tests
+../pr08a/.venv/Scripts/python.exe -m mypy backend
+../pr08a/.venv/Scripts/python.exe -m pytest -q tests/integration/test_fx_store.py --basetemp=tmp/f01-final
+git diff --check
+```
+
+Ruff/check+format82files/mypy37modules/whitespace PASS. No new dependencies/install/environment/global settings. Code SHA ef32831; following delivery commit docs-only. Actual final delivery HEAD/required Windows full+Linux portable CI/artifact hashes/current comments in PR description. Own dirty files at this checkpoint only canonical status/checkpoint docs and this receipt, code/tests committed. Original app screenshot/concurrent worktrees preserved. Next exact action: commit docs → push same PR #23 → final-head required CI and actual comments → **STOP independent focused re-review F01; no self-closure/merge**. PR08B2/Git cleanup/OBS-01/logging/market downloads/AWS/credentials/PO config activation/backup remain outside scope; previous rights/source/resources/FX restore/engine gates OPEN.
+
+##### Historical checkpoint 4 · initial admission fix / review candidate
 
 Actual code HEAD **`9f71ca901ef66f579db8661a1a9526808e071066`** (on initial code99c7cc4 + docsab64826). Self-review found initial disk projection reserved Parquet32MiB without worst-case manifest/SQLite growth/rollback journal. Fixed conservative initial reservation97MiB=32+1+2×32, re-admission after stage64MiB for metadata commit. Added independent available-disk oracle (one byte below required total) asserting rejection before any stage. No threshold/assertion weakened. **Final70FX storage tests PASS25.74s**, Ruff/check/format/mypy37modules PASS, log `tmp/fx-store-admission.txt`. Earlier506PASS/3physical-symlinkSKIP applies to99c7cc4; final required full Windows/Linux CI applies to final delivery HEAD, not older ab64826 run46935208929. No redundant broad local runner after focused admission fix.
 
