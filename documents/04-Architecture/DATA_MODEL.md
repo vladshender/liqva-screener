@@ -79,3 +79,40 @@ R3 forecast raw ZSTD 130.244 GB, clusters34.985 GB, tiny minute V/Delta0.331 GB.
 ##### PR08A quote envelope v1
 
 `liqva.fx.QuoteRecord` — immutable local decoder envelope, окремий від validated-only `domain.v2.FXQuote`: quarantine зберігає crossed/zero/nonfinite/out-of-range/backward records, original unsigned integers/binary32 bits/source hash+ordinal/profile/origin. Invalid offset має null time_us; reason explicit. Duplicate/equal timestamp збережені. No crypto qty/maker/mask aliases. Decoder Quality immutable snapshots: lifecycle/source/integrity≠coverage/calendar; incomplete output provisional. Coverage/calendar unknown навіть після successful scan. [Source contract](DATA_SOURCES.md#pr08a-local-quote-contract-v1).
+
+##### PR08B1 immutable local FX store v1
+
+Окремий explicit FX root із marker `fx-store-v1`, persisted shared owner-root binding;
+не crypto/v1 directory. Один snapshot active pointer у власному SQLite, immutable UUID
+revisions/manifests та ZSTD Parquet fragments. Manifest `fx-snapshot-v1`, schema
+`fx-quotes-zstd-v1`: unsigned offset/ask/bid/size bits, nullable UTCµs, source ordinal/hash,
+profile ID/origin, row-local valid і canonical reasons. Accepted/quarantine — явна row
+classification, всі decoder records у source order; row-valid ≠ monotonic chronology.
+Profile payload містить instrument/scale/timebase/compression/version. Raw source SHA256,
+profile/object identity і normalized full-record semantic SHA256 — різні поля.
+
+Один object/import (explicit interval від aligned origin + profile hour/day width).
+Object ID = profile+origin; exact same ID/hash → verified no-op. Byte-different replacement
+або overlapping intervals одного instrument (навіть інший scale/hour/day profile) → conflict.
+Інші instruments можуть мати equal times. Snapshot append зберігає всі старі objects і
+immutable artifact references; no correction/dedup/retention/GC. Empty source/object
+зберігає explicit source state, не coverage/closed proof; missing/error не публікуються.
+Coverage/calendar unknown; latest-final-not-point-in-time, source availability unqualified.
+
+Ownership: existing app Store.heavy + already held app owner OR explicit offline shared
+owner root; persisted binding rejects wrong owner. FX OS writer lock додатково серіалізує
+store. Reservations охоплюють decoder/native/SQLite lifetime, including actual native close.
+Sticky SIGINT через existing Control/sigint_cancellation, bounded-loop checks та pre-commit;
+SQLite commit — linearization, успішна publication не стає cancelled ретроспективно.
+Staged artifacts+manifest validated/fsynced, native closed, immutable rename, потім одна
+transaction revisions+active pointer. Restart ігнорує unreferenced stage/revision directories;
+цей slice не видаляє orphan або referenced bytes. Verify — integrity/facts, не completeness.
+
+Hard caps: decoder PR08A limits; ≤256objects/snapshot, ≤512revisions/store, manifest≤1MiB,
+SQLite≤32MiB, ≤256fragments/object, fragment≤8MiB, import artifacts≤32MiB,
+root admission≤256MiB/4096entries, free-floor64MiB, native64MiB/one-thread/no-spill.
+Batch≤4096; fragment per decoder batch, cap exhaustion fails explicitly. Metadata/snapshot
+lists bounded before materialization. No full-history DataFrame/native table, only one batch.
+Source/output/owner roots disjoint; containment/single-link checks before local opens.
+Windows file fsync+rename qualified with tiny fixtures; production power-loss/FX pins/
+backup/restore/resource/source qualification OPEN. PR08B2 pinned reader separate launch.
