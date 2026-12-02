@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -33,6 +34,7 @@ from liqva.api.contracts import (
     SourceResponse,
     opaque,
 )
+from liqva.observability import event, owned_file, setup
 from liqva.api.security import Security
 from liqva.api.contracts import PairEnvelope
 from liqva.domain import epoch_us
@@ -192,44 +194,65 @@ def create_app(
             sources if sources is not None else catalogue(Path(inbox)) if inbox else []
         )
         application.state.security = Security(startup_token)
-        store = Store(root or Path(os.environ.get("LIQVA_DATA_ROOT", "data/runtime")))
-        application.state.store = store
-        application.state.jobs = Jobs(store, application.state.sources)
-        sync_worker = None
-        manual_worker = None
         try:
-            from liqva.native_metadata import Reader
-
-            application.state.native_metadata = Reader(native_metadata_root, store.root)
-            from liqva.historical_sync import load_config
-            from liqva.services.sync_operations import SyncOperations
-
-            manual_worker = SyncOperations(
-                store, load_config(manual_sync_config) if manual_sync_config is not None else None
-            )
-            application.state.sync_operations = manual_worker
-            if sync_config is not None:
-                from liqva.historical_sync import AppSync, load_config
-
-                sync_worker = AppSync(store, load_config(sync_config))
-                application.state.historical_sync = sync_worker
-                sync_worker.start()
-            yield
-        finally:
-            # Each close joins its workers even when bookkeeping/interruption raises.
-            # Attempt every cleanup, in order, before releasing the actual OS owner.
-            try:
-                if manual_worker is not None:
-                    manual_worker.close()
-            finally:
+            store = Store(root or Path(os.environ.get("LIQVA_DATA_ROOT", "data/runtime")))
+        except Exception as exc:
+            event("app_failed", stage="startup", error=exc)
+            raise
+        setup(debug=os.environ.get("LIQVA_LOG_LEVEL") == "DEBUG")
+        phase = "startup"
+        diagnosed = False
+        try:
+            with owned_file(store.root):
+                application.state.store = store
+                application.state.jobs = Jobs(store, application.state.sources)
+                sync_worker = None
+                manual_worker = None
                 try:
-                    if sync_worker is not None:
-                        sync_worker.close()
+                    from liqva.native_metadata import Reader
+
+                    application.state.native_metadata = Reader(native_metadata_root, store.root)
+                    from liqva.historical_sync import load_config
+                    from liqva.services.sync_operations import SyncOperations
+
+                    manual_worker = SyncOperations(
+                        store,
+                        load_config(manual_sync_config) if manual_sync_config is not None else None,
+                    )
+                    application.state.sync_operations = manual_worker
+                    if sync_config is not None:
+                        from liqva.historical_sync import AppSync, load_config
+
+                        sync_worker = AppSync(store, load_config(sync_config))
+                        application.state.historical_sync = sync_worker
+                        sync_worker.start()
+                    event("app_started", stage="startup")
+                    phase = "running"
+                    yield
+                except BaseException as exc:
+                    event("app_failed", stage=phase, error=exc)
+                    diagnosed = True
+                    raise
                 finally:
+                    phase = "shutdown"
+                    # Each close joins its workers even when bookkeeping/interruption raises.
+                    # Attempt every cleanup, in order, before releasing the actual OS owner.
                     try:
-                        application.state.jobs.close()
+                        if manual_worker is not None:
+                            manual_worker.close()
                     finally:
-                        store.close()
+                        try:
+                            if sync_worker is not None:
+                                sync_worker.close()
+                        finally:
+                            application.state.jobs.close()
+                    event("app_stopped", stage="shutdown")
+        except BaseException as exc:
+            if not diagnosed:
+                event("app_failed", stage=phase, error=exc)
+            raise
+        finally:
+            store.close()
 
     application = FastAPI(
         docs_url=None,
@@ -250,6 +273,7 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         request.state.request_id = str(uuid4())
+        started = time.monotonic()
         try:
             if request.headers.get("host") != "127.0.0.1:8765":
                 raise StorageError("host_forbidden")
@@ -294,8 +318,17 @@ def create_app(
             response = await call_next(request)
         except StorageError as exc:
             response = error_response(request, str(exc))
-        except Exception:
+        except Exception as exc:
+            event("http_failed", request_id=request.state.request_id, stage="request", error=exc)
             response = error_response(request, "internal_error")
+        event(
+            "http_finished",
+            request_id=request.state.request_id,
+            stage="request",
+            status=response.status_code,
+            duration_ms=(time.monotonic() - started) * 1000,
+        )
+        response.headers["X-Request-ID"] = request.state.request_id
         response.headers.update(
             {
                 "Cache-Control": "no-store",

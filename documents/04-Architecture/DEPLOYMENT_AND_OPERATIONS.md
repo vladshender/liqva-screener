@@ -1,5 +1,13 @@
 #### Local operations, security, backup & recovery v2
 
+#### OBS-01 — локальні diagnostics
+
+Stdlib events: INFO за замовчуванням, explicit DEBUG через `$env:LIQVA_LOG_LEVEL='DEBUG'` у PowerShell або `LIQVA_LOG_LEVEL=DEBUG` у shell перед чинною app/FX CLI командою. Один UTF-8 JSONL sink `<owner-root-parent>/<owner-root-name>-logs/events.jsonl`, наприклад `data/runtime-logs/events.jsonl`; не всередині Store/FX root. File writer відкривається лише під чинним owner та закривається до його release. Offline FX використовує свій `--owner-root`; app FX reuse app owner/sink. Ранні/busy CLI failures можуть бути stderr-only. Один fixed file/owner, active10MiB +3archives (до40MiB на configured owner, без session/PID files); record ≤4096ASCII bytes. Stage events лише validated/rename/pre-commit, без per-row progress. Logs excluded з Git та чинного root-scoped backup closure; не обирати backup destination як owner/log directory.
+
+Знайти request: response `X-Request-ID` / existing error request_id → `Select-String -LiteralPath data/runtime-logs/events.jsonl -Pattern '<request_id>'`. Для FX/manual-sync — operation_id із log (manual-sync ID збігається з API); grep/Select-String також перевіряє3rotated archives. Поля: UTC timestamp, level/event/module, PID/version, UUID IDs, stage/reason, monotonic duration_ms, доступні rows/status. HTTP не логить URL/query/body/headers/cookies. Exceptions — type і до8sanitized module/function/line frames, без message/locals/source payloads; DEBUG не змінює allowlist. Failed/succeeded/cancelled/interrupted відрізняються; busy/invalid CLI stdout не отримує traceback. CLI stdout лише existing result JSON, logs stderr/file. Sink setup/write/rotation/disk-full failure → bounded fixed stderr warning (≤1/60s), original result/cleanup unchanged. Logs не є immutable evidence або самостійною performance qualification.
+
+Tiny offline приклад без PO data: `python -m pytest tests/test_observability.py -q` перевіряє synthetic import success/cancel/failure/interruption, secret sentinels, ID correlation, rotation і injected disk failure. SDK/research/engine/інші CLI поки не instrumented; додають цей самий event interface у власних slices. Logging/redaction acceptance — focused review після required Windows/Linux CI.
+
 27.11.2026 · Accepted target; поточний launcher/security лишилися без змін. Windows local-first, один користувач, без нових paid services/deployment. Repo `app`, frozen research sibling не build dependency.
 
 #### Runtime / permissions

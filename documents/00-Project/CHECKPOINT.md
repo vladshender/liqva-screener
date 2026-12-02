@@ -1,5 +1,9 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### OBS-01 candidate · 03.12.2026
+
+PR #24 accepted + merged `864a053dd692a3adf646373047aa9f9fa09bdaca`; reviewed2791072/required CI46978880473 SUCCESS. OBS-01 candidate у `feat/obs-01-local-logging`: bounded stdlib JSONL/stderr, app/HTTP/manual-sync/FX CLI boundaries, allowlisted diagnostics і owner-scoped rotation. [Receipt/tests/limits](../07-Implementation/OBS-01.md). Required Windows/Linux CI → **STOP focused R1 logging/redaction review**, без merge/PR08B2. GIT cleanup не повторюється; PR08B2 — next separate launch, qualification gates open. Старі candidate/pending snapshots нижче historical у власному scope.
+
 #### GIT-H01 / CI-T02 current · 02.12.2026
 
 PR #24 focused fix: initial b6635db Windows pytest timed out360s (724passed in357.17s), frontend/browser не виконано. Windows pytest budget600s, Linux/other commands180s і workflow15min unchanged; existing harness6PASS + relevant static checks PASS. [Причина/receipt/команди](../07-Implementation/CI-T02.md#focused-windows-pytest-budget-fix--02122026). Один новий PR CI після push; pending → handoff без polling. Acceptance pending обох green lanes; без merge/наступних задач. Git cleanup не повторювати.

@@ -1,6 +1,7 @@
 """Interactive local research entry point; no token is written to disk or logs."""
 
 import argparse
+import logging
 import secrets
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ import webbrowser
 
 import uvicorn
 from liqva.api import ORIGIN, create_app
+from liqva.observability import event
 
 
 def main() -> None:
@@ -39,6 +41,7 @@ def main() -> None:
         print(url, flush=True)  # Interactive operator only, never captured service stdout.
     else:
         parser.error("Use an interactive terminal or --open for local session bootstrap")
+    logging.getLogger("uvicorn.error").disabled = True
     uvicorn.run(
         create_app(
             startup_token=token,
@@ -51,8 +54,13 @@ def main() -> None:
         port=8765,
         access_log=False,
         log_level="warning",
+        log_config=None,
     )
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        event("app_failed", stage="startup", error=exc)
+        raise SystemExit(1) from None
