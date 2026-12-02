@@ -113,6 +113,11 @@ SQLite≤32MiB, ≤256fragments/object, fragment≤8MiB, import artifacts≤32Mi
 root admission≤256MiB/4096entries, free-floor64MiB, native64MiB/one-thread/no-spill.
 Перед import резерв97MiB =32MiBartifacts+1MiBmanifest+2×32MiBSQLite growth/journal;
 після stage повторний резерв64MiB для metadata commit. Це conservative bounded admission.
+PR08B1-F01 candidate: той самий traversal резервує також майбутні entries до mutation:
+missing writer lock/marker — по1, SQLite initialization — missing DB+rollback journal,
+до stage —259 (256possible fragments+directory+manifest+journal), до publication —
+missing journal. Rename не збільшує count. Cap4096 та verify guard незмінні;
+failed/cancelled stages можуть залишатися, але admitted attempt має peak headroom.
 Batch≤4096; fragment per decoder batch, cap exhaustion fails explicitly. Metadata/snapshot
 lists bounded before materialization. No full-history DataFrame/native table, only one batch.
 Source/output/owner roots disjoint; containment/single-link checks before local opens.

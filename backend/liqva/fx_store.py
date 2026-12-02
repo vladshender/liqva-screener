@@ -108,15 +108,17 @@ def _lock_check(root: Path) -> None:
             raise ValueError("fx_lock_link")
 
 
-def _admit(root: Path, projected: int, control: Control) -> None:
+def _admit(root: Path, projected: int, control: Control, *, projected_entries: int = 0) -> None:
     """Bound traversal as well as bytes, including all retained orphan/stage files."""
+    if projected_entries > MAX_ENTRIES:
+        raise ValueError("fx_entry_limit")
     total = entries = 0
     stack = [root]
     while stack:
         control.check()
         for path in stack.pop().iterdir():
             entries += 1
-            if entries > MAX_ENTRIES:
+            if entries + projected_entries > MAX_ENTRIES:
                 raise ValueError("fx_entry_limit")
             safe_directory(path)
             if path.is_dir():
@@ -175,9 +177,12 @@ def _session(
                 raise ValueError("explicit_new_fx_root_required")
         if (root / "writer.lock").exists():
             _lock_check(root)
+        else:
+            _admit(root, 0, control, projected_entries=1)
         with owner(root):
             expected = canonical({"format": FORMAT, "owner_root": str(shared)})
             if not marker.exists():
+                _admit(root, 0, control, projected_entries=1)
                 with marker.open("x", encoding="utf-8") as handle:
                     handle.write(expected)
                     handle.flush()
@@ -192,8 +197,18 @@ def _session(
             control.check()
             # Include manifest, possible SQLite growth and rollback journal, not only
             # Parquet bytes. Both database and journal are bounded by MAX_METADATA.
-            _admit(root, MAX_IMPORT + MAX_MANIFEST + 2 * MAX_METADATA if create else 0, control)
             path = root / "fx.sqlite3"
+            metadata_entries = (
+                int(not path.exists()) + int(not (root / "fx.sqlite3-journal").exists())
+                if create
+                else 0
+            )
+            _admit(
+                root,
+                MAX_IMPORT + MAX_MANIFEST + 2 * MAX_METADATA if create else 0,
+                control,
+                projected_entries=metadata_entries,
+            )
             for suffix in ("", "-wal", "-shm", "-journal"):
                 name = path.name + suffix
                 if (root / name).exists():
@@ -514,6 +529,14 @@ def ingest(
             revision = uuid4().hex
             stage = root / ("stage-" + revision)
             published = root / ("revision-" + revision)
+            # Retained failures may keep every fragment and manifest; leave one more
+            # entry for SQLite's rollback journal even when publication is interrupted.
+            _admit(
+                root,
+                MAX_IMPORT + MAX_MANIFEST + 2 * MAX_METADATA,
+                control,
+                projected_entries=MAX_FRAGMENTS + 3,
+            )
             stage.mkdir()
             decoder = Decoder(source.profile, source.origin_us, limits)
             semantic = hashlib.sha256()
@@ -598,7 +621,12 @@ def ingest(
                 os.fsync(out.fileno())
             hook("validated")
         control.check()  # native actually closed before rename/publication
-        _admit(root, 2 * MAX_METADATA, control)
+        _admit(
+            root,
+            2 * MAX_METADATA,
+            control,
+            projected_entries=int(not (root / "fx.sqlite3-journal").exists()),
+        )
         os.rename(stage, published)
         sync_directory(published)
         sync_directory(root)

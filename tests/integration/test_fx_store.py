@@ -5,6 +5,7 @@ from contextlib import closing
 import hashlib
 import json
 import lzma
+from pathlib import Path
 import sqlite3
 import struct
 import subprocess
@@ -534,3 +535,124 @@ def test_admission_includes_manifest_database_and_rollback_journal(tmp_path, mon
     with pytest.raises(ValueError, match="fx_disk_admission"):
         ingest(tmp_path, source(tmp_path))
     assert not list((tmp_path / "fx").glob("stage-*"))
+
+
+def entry_paths(root):
+    """Independent filesystem oracle; not the production admission traversal."""
+    import os
+
+    return {
+        str(Path(folder).relative_to(root) / name)
+        for folder, directories, files in os.walk(root)
+        for name in directories + files
+    }
+
+
+def fill_entries(root, target):
+    padding = root / "synthetic-entry-padding"
+    padding.mkdir()
+    for index in range(target - len(entry_paths(root))):
+        (padding / f"entry-{index}").touch()
+    assert len(entry_paths(root)) == target
+    return padding
+
+
+def committed_state(tmp_path, manifest):
+    root = tmp_path / "fx"
+    names = [f"revision-{manifest['revision_id']}/manifest.json"]
+    names += [part["path"] for obj in manifest["objects"].values() for part in obj["artifacts"]]
+    with sqlite3.connect(root / "fx.sqlite3") as db:
+        active = db.execute("SELECT * FROM active").fetchall()
+        revisions = db.execute("SELECT * FROM revisions ORDER BY id").fetchall()
+    return active, revisions, {name: (root / name).read_bytes() for name in names}
+
+
+def test_f01_actual_entry_cap_rejects_empty_and_nonempty_without_mutation(tmp_path):
+    ingest(tmp_path, source(tmp_path))
+    old = verify(tmp_path)
+    root = tmp_path / "fx"
+    fill_entries(root, 4096)
+    assert fx.MAX_ENTRIES == 4096
+    assert verify(tmp_path, old["revision_id"]) == old
+    before_entries = entry_paths(root)
+    before = committed_state(tmp_path, old)
+    for raw in (b"", WIRE * 3):
+        value = source(tmp_path, raw, origin=HOUR)
+        with pytest.raises(ValueError, match="fx_entry_limit"):
+            ingest(tmp_path, value, limits=replace(Limits(), batch=1))
+        assert entry_paths(root) == before_entries
+        assert committed_state(tmp_path, old) == before
+        assert verify(tmp_path, old["revision_id"]) == old
+
+
+def test_f01_actual_near_cap_declared_reservation_boundary(tmp_path):
+    ingest(tmp_path, source(tmp_path))
+    old = verify(tmp_path)
+    root = tmp_path / "fx"
+    # Independent v1 budget: 256 possible fragments + stage + manifest + SQL journal.
+    reservation = 256 + 1 + 1 + 1
+    assert fx.MAX_ENTRIES == 4096
+    padding = fill_entries(root, 4096 - reservation + 1)
+    before_entries = entry_paths(root)
+    before = committed_state(tmp_path, old)
+    value = source(tmp_path, WIRE * 3, origin=HOUR)
+    with pytest.raises(ValueError, match="fx_entry_limit"):
+        ingest(tmp_path, value, limits=replace(Limits(), batch=1))
+    assert entry_paths(root) == before_entries
+    assert committed_state(tmp_path, old) == before
+    assert verify(tmp_path, old["revision_id"]) == old
+    # Remove only our one named synthetic padding entry to reach the exact boundary.
+    (padding / "entry-0").unlink()
+    assert len(entry_paths(root)) + reservation == 4096
+    peaks = []
+    result = ingest(
+        tmp_path,
+        value,
+        limits=replace(Limits(), batch=1),
+        hook=lambda _: peaks.append(len(entry_paths(root))),
+    )
+    assert result["noop"] is False
+    assert max(peaks) <= 4096
+    assert len(entry_paths(root)) <= 4096
+    assert verify(tmp_path, old["revision_id"]) == old
+    assert len(verify(tmp_path)["objects"]) == 2
+
+
+@pytest.mark.parametrize("point", ["batch_staged", "validated", "renamed", "pre_commit"])
+@pytest.mark.parametrize("cancel", [False, True])
+def test_f01_admitted_failure_cancel_retains_entry_headroom(tmp_path, monkeypatch, point, cancel):
+    ingest(tmp_path, source(tmp_path))
+    old = verify(tmp_path)
+    root = tmp_path / "fx"
+    before = committed_state(tmp_path, old)
+    # Use the full unchanged fragment budget, but a small fixture-specific cap.
+    cap = len(entry_paths(root)) + 256 + 1 + 1 + 1
+    monkeypatch.setattr(fx, "MAX_ENTRIES", cap)
+    control = Control()
+    reached = []
+
+    def hook(state):
+        assert len(entry_paths(root)) <= cap
+        if state == "pre_commit":
+            assert (root / "fx.sqlite3-journal").is_file()
+        if state == point:
+            reached.append(state)
+            if cancel:
+                control.request_cancel(2, None)
+            else:
+                raise RuntimeError("injected_f01")
+
+    with pytest.raises((RuntimeError, ValueError), match="injected_f01|ingest_cancelled"):
+        ingest(
+            tmp_path,
+            source(tmp_path, WIRE * 3, origin=HOUR),
+            limits=replace(Limits(), batch=1),
+            control=control,
+            hook=hook,
+        )
+    assert reached == [point]
+    assert len(entry_paths(root)) <= cap
+    assert committed_state(tmp_path, old) == before
+    assert verify(tmp_path, old["revision_id"]) == old
+    # Simulate restart recovery without deleting stages/orphans or rewriting metadata.
+    assert verify(tmp_path, old["revision_id"]) == old
