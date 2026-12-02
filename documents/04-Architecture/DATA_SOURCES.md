@@ -38,6 +38,34 @@ Mark Price ≠ Index Price ≠ traded price. Порожній associated mark �
 
 #### Forex BI5 / календар / виконання
 
+##### PR08A local quote contract v1
+
+`liqva.fx` приймає тільки operator-provisioned contained regular file, explicit frozen
+`BI5Profile(version=bi5-local-v1, instrument, time_profile, price_scale, compression=lzma-alone)`.
+Hourly/day offset profiles не infer із filename; UTC origin aligned до відповідної години/дня.
+Scale — decimal exponent, majors5/USDJPY3 у synthetic fixtures, не real-history qualification.
+Wire20bytes big-endian unsigned offset/ask/bid + original IEEE754 binary32 size bits.
+Ціни integer/Decimal; sizes exact binary32-as-Decimal, не executed volume.
+
+Single LZMA-alone container; raw/XZ/concatenated/trailing/remainder/truncated/corrupt reject.
+Streaming max compressed/decompressed/records/batch/decoder-memory/duplicate-index bounds
+validated before open. Two bounded passes over one opened handle: SHA256 then decode;
+second-pass hash must match. Yielded immutable records provisional until exhausted success;
+failure/early close explicitly failed/incomplete. Source hash+ordinal identifies every record,
+including quarantined zero-price/crossed/invalid-size/out-of-range/backward-offset records.
+Duplicates/equal timestamps retained in source order; no sort/swap/clamp/drop. Duplicate
+index has a hard cap; exhaustion fails rather than silently losing detection. Integrity scan
+success (including zero-record compressed container) never implies complete market coverage.
+Empty bytes/missing/error independent of calendar; coverage always unknown.
+
+`liqva.fx_calendar` uses packaged tzdata2025.2/IANA2025b directly on both OSes,
+ignoring system zone lookup; this is a reproducibility pin, not latest-rule qualification.
+London/New_York only, naive wall-time conversion rejects nonexistent time and requires
+explicit fold0/1 for ambiguity. UTC half-open intervals; NY17:00 is a declared convention.
+Only supplied versioned evidence-backed explicit UTC closure intervals are declared_closed;
+all other spans unknown. Synthetic weekend/holiday rules never qualify production source
+schedule. No inferred recurring holiday/weekend calendar, swap/value-date model or downloader.
+
 Офіційний daily layout: zero-based month; LZMA-compressed20-byte big-endian records `offset_ms,ask_int,bid_int,ask_size_f32,bid_size_f32`. Legacy hourly має відлік від години, daily — від UTC дня. Decoder повинен мати explicit timebase/compression profile та header/decompressed-size/record-remainder checks; не довіряти назві alone. Ціновий scaling для перелічених majors очікується100000, для USDJPY1000, але підтверджується instrument metadata + known reference prices. Compression raw/container variants кваліфікуються фактичним benchmark; непідтриманий variant відхиляється. Quote sizes не централізований Forex trade volume.
 
 Зберігати bid≤ask, invalid/crossed quote quarantine, duplicate source records, незвичні staleness і gap spans. Weekend/holiday closures визначає source/broker calendar із версією; HTTP404 не є самостійним доказом закритого ринку. UTC storage; London/New York sessions та rollover мають IANA timezone/DST policy. NY17:00 як broker/session convention не є універсальною властивістю всіх source candles. DST transitions, short holidays, triple-swap/value dates і point scaling входять у qualification.
