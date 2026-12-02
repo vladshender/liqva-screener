@@ -111,6 +111,8 @@ transaction revisions+active pointer. Restart ігнорує unreferenced stage/
 Hard caps: decoder PR08A limits; ≤256objects/snapshot, ≤512revisions/store, manifest≤1MiB,
 SQLite≤32MiB, ≤256fragments/object, fragment≤8MiB, import artifacts≤32MiB,
 root admission≤256MiB/4096entries, free-floor64MiB, native64MiB/one-thread/no-spill.
+Перед import резерв97MiB =32MiBartifacts+1MiBmanifest+2×32MiBSQLite growth/journal;
+після stage повторний резерв64MiB для metadata commit. Це conservative bounded admission.
 Batch≤4096; fragment per decoder batch, cap exhaustion fails explicitly. Metadata/snapshot
 lists bounded before materialization. No full-history DataFrame/native table, only one batch.
 Source/output/owner roots disjoint; containment/single-link checks before local opens.

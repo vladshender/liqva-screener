@@ -190,7 +190,9 @@ def _session(
                 ):
                     raise ValueError("fx_marker_or_owner_mismatch")
             control.check()
-            _admit(root, MAX_IMPORT if create else 0, control)
+            # Include manifest, possible SQLite growth and rollback journal, not only
+            # Parquet bytes. Both database and journal are bounded by MAX_METADATA.
+            _admit(root, MAX_IMPORT + MAX_MANIFEST + 2 * MAX_METADATA if create else 0, control)
             path = root / "fx.sqlite3"
             for suffix in ("", "-wal", "-shm", "-journal"):
                 name = path.name + suffix
@@ -596,7 +598,7 @@ def ingest(
                 os.fsync(out.fileno())
             hook("validated")
         control.check()  # native actually closed before rename/publication
-        _admit(root, 0, control)
+        _admit(root, 2 * MAX_METADATA, control)
         os.rename(stage, published)
         sync_directory(published)
         sync_directory(root)

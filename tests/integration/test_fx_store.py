@@ -521,3 +521,16 @@ def test_cancelled_control_rejects_even_empty_verified_object(tmp_path):
     control.request_cancel(2, None)
     with pytest.raises(ValueError, match="ingest_cancelled"):
         verify(tmp_path, control=control)
+
+
+def test_admission_includes_manifest_database_and_rollback_journal(tmp_path, monkeypatch):
+    from collections import namedtuple
+
+    usage = namedtuple("Usage", "total used free")
+    reservation = fx.MAX_IMPORT + fx.MAX_MANIFEST + 2 * fx.MAX_METADATA
+    monkeypatch.setattr(
+        fx.shutil, "disk_usage", lambda _: usage(10**10, 0, fx.FREE_FLOOR + reservation - 1)
+    )
+    with pytest.raises(ValueError, match="fx_disk_admission"):
+        ingest(tmp_path, source(tmp_path))
+    assert not list((tmp_path / "fx").glob("stage-*"))
