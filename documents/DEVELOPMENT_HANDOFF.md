@@ -1,6 +1,12 @@
 #### Liqva pivot — development handoff
 
-#### PIV-04 PR08B1 / F01 current · 02.12.2026
+#### GIT-H01 / CI-T02 current · 02.12.2026
+
+PR08B1 accepted + merged: PR #23, merge `535534b26a928cbe739a48599ac4dd104789a65f`; independent F01 CLOSED/PASS на `6e5addc` (closure: research/operations/piv-04-pr08b1-review-20261202/CLOSURE.md). Scope — synthetic FX storage, PIV-04 In Progress; remaining qualification gates відкриті. Попередній NEEDS FIX нижче historical і superseded цим closure.
+
+Maintenance `chore/ci-policy-streamline` від цього main: PR checks Windows full/Linux portable, push лише main, isolated PR concurrency; approved02.12 operating-policy adoption. [Єдиний receipt/checkpoint](07-Implementation/CI-T02.md) містить Git cleanup, validation і delivery status. Final required CI → короткий R1 workflow review/PO disposition. **STOP після відкриття maintenance PR, без merge.** Наступна черга після maintenance acceptance: OBS-01 → PR08B2; обидві задачі не launched.
+
+#### Historical PIV-04 PR08B1 / F01 candidate · 02.12.2026
 
 **Overall NEEDS FIX до independent focused closure.** Independent review10be872 підтвердив PR08B1-F01: bytes-only admission допускав root4096→4098 entries, після failed import old revision verify падав. Same PR #23 remediation candidate code `ef3283100c2b7137cefa0c8fba5a438e2ce2aa9a`: existing traversal резервує peak entries до lock/marker/metadata/stage/journal mutations, conservative stage259entries; cap4096/byte reservations/verify guard/orphan policy unchanged. RED2FAIL/8PASS на old code → final80FX storage PASS24.37s, Ruff/format82files/mypy37modules PASS. Required final-head Windows/Linux CI і exact delivery SHA — у PR description; receipt/checkpoint містить failure logs/commands. F01 addressed candidate, **не CLOSED**. STOP independent focused re-review; без merge/PR08B2/Git cleanup/logging/downloads/config activation/backup. Нижчі implementation/CI дані historical для відповідних SHA; prior green CI не закриває F01.
 
