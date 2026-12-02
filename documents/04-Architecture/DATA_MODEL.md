@@ -74,3 +74,8 @@ Canonical events лишаються source; повні 1m OHLC/buy/sell/counts/q
 Queries мають partition pruning/column projection, bounded streaming batches і cancellable resource reservation. Довгий Event Study проходить роки потоково з carry state між batches і overlap warm-up; cache key включає всі input/config/algorithm versions. Ні full-history Python dataframe, ні повна копія base для кожного run не default. Current eager hashing/all-file disk scan та Python per-event aggregation — [audit](../08-Pivot-20261127/AUDIT.md) performance debt, не доведений acceptable full-history pipeline.
 
 R3 forecast raw ZSTD 130.244 GB, clusters34.985 GB, tiny minute V/Delta0.331 GB. Це estimates, не budget усієї системи. На D: близько207.9 GB free на baseline; all ZIP+raw ≈336.17 GB ще до FX/backup/staging. Admission потребує declared artifact set, retained versions, one bounded archive scratch, safety reserve та off-device backup policy. Full-history download **не авторизований** цим пакетом. [Operations](DEPLOYMENT_AND_OPERATIONS.md) та OD-01 визначають gate.
+
+
+##### PR08A quote envelope v1
+
+`liqva.fx.QuoteRecord` — immutable local decoder envelope, окремий від validated-only `domain.v2.FXQuote`: quarantine зберігає crossed/zero/nonfinite/out-of-range/backward records, original unsigned integers/binary32 bits/source hash+ordinal/profile/origin. Invalid offset має null time_us; reason explicit. Duplicate/equal timestamp збережені. No crypto qty/maker/mask aliases. Decoder Quality immutable snapshots: lifecycle/source/integrity≠coverage/calendar; incomplete output provisional. Coverage/calendar unknown навіть після successful scan. [Source contract](DATA_SOURCES.md#pr08a-local-quote-contract-v1).

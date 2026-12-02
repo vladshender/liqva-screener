@@ -92,3 +92,8 @@ Selective Footprint: price grid h>0, origin/version, bin=floor((p−origin)/h), 
 #### Тести
 
 Independent hand fixtures, conservation, alignment/edges, gap/empty/zero, exact precision, cross-instrument IDs. Prefix-invariance на кожному cutoff; future suffix perturbation не змінює вже available results. MTF barsavailable at close, swing known_at lag, cross-market max_age, batch-boundary carry state. Replay через інші batch sizes дає semantic identical output. Порівнювати implementations лише за однакових profile/grid/quality/cost versions; numerical regression не доводить edge.
+
+
+##### PR08A local FX boundary v1
+
+`liqva.fx.Decoder(profile, origin_us, limits).batches(root, relative)` single-use generator повертає immutable tuple batches; `decoder.quality` перевіряється тільки після exhaustion. Early exit потребує iterator.close(); complete означає integrity scan, не market coverage. Invalid records returned із reasons, consumer quarantine required перед quantitative use. `QuoteRecord.require` rejects executed Volume/Delta/CVD/Footprint; `domain.v2.require_execution` rejects quote envelope. Sizes exact binary32-as-Decimal/bit provenance, quote activity не executions. Example `scripts/fx_example.py` synthetic/local. `fx_calendar.local_us` London/NY wall-time conversion, explicit fold for ambiguity/nonexistent reject; `Calendar.spans` UTC half-open declared closure/unknown spans. Native FX reader/store/SDK publication у PR08B, не цьому slice. [Profile/container/quality/calendar contract](../04-Architecture/DATA_SOURCES.md#pr08a-local-quote-contract-v1).
