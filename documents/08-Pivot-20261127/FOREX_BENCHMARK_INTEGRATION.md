@@ -59,3 +59,8 @@ PR4/PR01 має independent review PASS на87b53ff; перед PR02 перев�
 ##### PR08A boundary · 02.12.2026
 
 Local/synthetic decoder+calendar candidate, не rerun56day benchmark. FX-Q4 synthetic hour/day/scaling/order/quality/DST tests додають local format evidence, **real early/recent/hour/day BI5 qualification OPEN**. FX-Q5 tiny configured resource caps не production resource gate. PR08B native storage/reader integration pending separate launch; FX-Q2/03 allowed channel/rights/cost/inventory unchanged/open. [Receipt](../07-Implementation/PIV-04-PR08A.md).
+
+
+##### PR08B1 boundary · 02.12.2026
+
+Local immutable FX storage candidate, accepted decoder reused; synthetic persistence/integrity не real-source qualification. PR08B2 pinned reader separate launch. FX-Q2/03 rights/channel/cost, real-source FX-Q4 і resources FX-Q5 OPEN; FX pins/backup/restore/full-history/runtime/engine gates OPEN. [Receipt/checkpoints](../07-Implementation/PIV-04-PR08B1.md). No benchmark rerun or market downloads.
