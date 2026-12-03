@@ -1,6 +1,16 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
-#### PIV-05 PR09A current · 03.12.2026
+#### PIV-05 PR09B current · 03.12.2026
+
+PR #27 merged `b735369`; PR09A accepted у launch (reviewed `bdc6638`, CI47058279754 SUCCESS).
+PR09B candidate `176a181` у `feat/piv-05-pr09b-study-history` від цього fresh main:
+owned immutable completed-study history/provenance + backup A. [Один receipt/checks/limits](../07-Implementation/PIV-05-PR09B.md).
+**STOP independent focused R2 review** persistence/ownership/provenance/A-restore compatibility;
+required PR CI після push, pending → handoff без polling. Без merge/наступного етапу.
+PIV-05 In Progress: PR09B persistence → PR09C execution/jobs facade → PR10 UI, окремі launches.
+PIV-04/native quality/source/rights/resources/PIT/FX/engine gates OPEN; попередні snapshots нижче historical.
+
+#### Historical PIV-05 PR09A candidate · 03.12.2026
 
 PR #26 accepted/merged `9d54bd4`; PR08B2 reviewed6ab474f/CI47051960412 SUCCESS.
 PR09A candidate від цього fresh main: pure crypto Event Study, fixed controls/censoring,
@@ -166,7 +176,7 @@ AC: independent volume invariants, MTF prefix at every cutoff, swings confirmati
 
 Dependencies: accepted PIV-04 crypto math/types дозволяють pure synthetic crypto PR09A без завершення FX bases/native Inspector. PIV-04 лишається In Progress; actual data runs gated відповідними native coverage/source/rights/resources, FX-specific runs — FX bars/calendar/spec evidence. Reuse jobs/locks/security/snapshot refs у наступному persisted slice; new detector→outcome/control separation, immutable result manifests, events table/distributions/export і run history. Update Lab navigation у Research/Data Hub поступово. Ризик overlap/leakage/censored labels.
 
-AC: hand-checkable event emits лише після available_at; forward horizons/controls use declared mask, censored not0, non-overlap/block policy saved; runs pinned and repeat after restart/restore; failed/cancelled output не success. Compare same inputs/protocol and disclose differences, CSV exact+safe. Deliverables: end-to-end research increment і minimal protocol UI, не completed MVP. Tests: independent expected event indices/returns, predeclared fixed controls PR09A (seed лише для майбутнього random sampler), withheld suffix, saved artifact loss, keyboard/empty/loading/error. **PR09A** bounded pure kernel+offline example candidate ([receipt](../07-Implementation/PIV-05-PR09A.md)), R2 pending; **PR09B** runner/results persistence, окремий launch; **PR10** usable Research/results/history. PIV-05 не Completed.
+AC: hand-checkable event emits лише після available_at; forward horizons/controls use declared mask, censored not0, non-overlap/block policy saved; runs pinned and repeat after restart/restore; failed/cancelled output не success. Compare same inputs/protocol and disclose differences, CSV exact+safe. Deliverables: end-to-end research increment і minimal protocol UI, не completed MVP. Tests: independent expected event indices/returns, predeclared fixed controls PR09A (seed лише для майбутнього random sampler), withheld suffix, saved artifact loss, keyboard/empty/loading/error. **PR09A** accepted/merged PR #27 bounded pure kernel+offline example ([receipt](../07-Implementation/PIV-05-PR09A.md)); **PR09B** immutable completed-result persistence/provenance + A backup/restore candidate ([receipt](../07-Implementation/PIV-05-PR09B.md)), focused R2 pending; **PR09C** bounded execution/jobs facade після persistence acceptance, parent owns SQLite/publication/heavy до actual child exit; **PR10** usable Research/results/history UI після actual API capability. Кожний наступний slice потребує окремого launch. PIV-05 не Completed.
 
 ##### PIV-06 — Strategy Library і trusted worker lifecycle
 
