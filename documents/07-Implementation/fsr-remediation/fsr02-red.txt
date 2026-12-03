@@ -1,0 +1,80 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+______________ test_log_junction_refused_before_write[directory] ______________
+
+tmp_path = WindowsPath('D:/projects/liqva screener/research/operations/full-system-review-20261203/remediation/tmp-red/test_log_junction_refused_befo0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CF4E726C40>
+capsys = <_pytest.capture.CaptureFixture object at 0x000001CF4E6B1160>
+location = 'directory'
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="physical Windows junction")
+    @pytest.mark.parametrize("location", ["directory", "parent"])
+    def test_log_junction_refused_before_write(tmp_path, monkeypatch, capsys, location):
+        target = tmp_path / "target"
+        target.mkdir()
+        directory = target if location == "directory" else target / "owner-logs"
+        directory.mkdir(exist_ok=True)
+        for name in ["events.jsonl", "events.jsonl.1", "events.jsonl.2", "events.jsonl.3"]:
+            (directory / name).write_bytes(("untouched-" + name).encode())
+        before = {p.name: p.read_bytes() for p in directory.iterdir()}
+        link = tmp_path / ("owner-logs" if location == "directory" else "linked-parent")
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            capture_output=True, timeout=10,
+        )
+        assert result.returncode == 0, "Windows junction qualification BLOCKED: " + repr(result.stderr)
+        try:
+            assert link.is_junction() and not link.is_symlink()
+            root = tmp_path / "owner" if location == "directory" else link / "owner"
+            monkeypatch.setattr(obs, "MAX_BYTES", 1)
+            obs.setup()
+            with obs.owned_file(root):
+>               assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
+E               assert not True
+E                +  where True = any(<generator object test_log_junction_refused_before_write.<locals>.<genexpr> at 0x000001CF4E902F80>)
+
+tests\test_observability.py:51: AssertionError
+_______________ test_log_junction_refused_before_write[parent] ________________
+
+tmp_path = WindowsPath('D:/projects/liqva screener/research/operations/full-system-review-20261203/remediation/tmp-red/test_log_junction_refused_befo1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CF4E7275C0>
+capsys = <_pytest.capture.CaptureFixture object at 0x000001CF4C1AEE90>
+location = 'parent'
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="physical Windows junction")
+    @pytest.mark.parametrize("location", ["directory", "parent"])
+    def test_log_junction_refused_before_write(tmp_path, monkeypatch, capsys, location):
+        target = tmp_path / "target"
+        target.mkdir()
+        directory = target if location == "directory" else target / "owner-logs"
+        directory.mkdir(exist_ok=True)
+        for name in ["events.jsonl", "events.jsonl.1", "events.jsonl.2", "events.jsonl.3"]:
+            (directory / name).write_bytes(("untouched-" + name).encode())
+        before = {p.name: p.read_bytes() for p in directory.iterdir()}
+        link = tmp_path / ("owner-logs" if location == "directory" else "linked-parent")
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            capture_output=True, timeout=10,
+        )
+        assert result.returncode == 0, "Windows junction qualification BLOCKED: " + repr(result.stderr)
+        try:
+            assert link.is_junction() and not link.is_symlink()
+            root = tmp_path / "owner" if location == "directory" else link / "owner"
+            monkeypatch.setattr(obs, "MAX_BYTES", 1)
+            obs.setup()
+            with obs.owned_file(root):
+>               assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
+E               assert not True
+E                +  where True = any(<generator object test_log_junction_refused_before_write.<locals>.<genexpr> at 0x000001CF4E9012A0>)
+
+tests\test_observability.py:51: AssertionError
+============================== warnings summary ===============================
+..\app\.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\projects\liqva screener\app\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_observability.py::test_log_junction_refused_before_write[directory]
+FAILED tests/test_observability.py::test_log_junction_refused_before_write[parent]
+2 failed, 9 deselected, 1 warning in 0.75s
