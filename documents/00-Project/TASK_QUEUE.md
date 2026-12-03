@@ -1,6 +1,16 @@
 #### Current task queue — Liqva Research
 
-#### PIV-04 PR08B1 / F01 current · 02.12.2026
+#### PIV-05 PR09B current · 03.12.2026
+
+PR #27 merged `b735369`; PR09A accepted у launch (reviewed `bdc6638`, CI47058279754 SUCCESS).
+PR09B candidate `176a181` у `feat/piv-05-pr09b-study-history` від цього fresh main:
+owned immutable completed-study history/provenance + backup A. [Один receipt/checks/limits](../07-Implementation/PIV-05-PR09B.md).
+**STOP independent focused R2 review** persistence/ownership/provenance/A-restore compatibility;
+required PR CI після push, pending → handoff без polling. Без merge/наступного етапу.
+PIV-05 In Progress: PR09B persistence → PR09C execution/jobs facade → PR10 UI, окремі launches.
+PIV-04/native quality/source/rights/resources/PIT/FX/engine gates OPEN; попередні snapshots нижче historical.
+
+#### Historical PIV-04 PR08B1 / F01 candidate · 02.12.2026
 
 **Overall NEEDS FIX до independent focused closure.** Independent review10be872 підтвердив PR08B1-F01: bytes-only admission допускав root4096→4098 entries, після failed import old revision verify падав. Same PR #23 remediation candidate code `ef3283100c2b7137cefa0c8fba5a438e2ce2aa9a`: existing traversal резервує peak entries до lock/marker/metadata/stage/journal mutations, conservative stage259entries; cap4096/byte reservations/verify guard/orphan policy unchanged. RED2FAIL/8PASS на old code → final80FX storage PASS24.37s, Ruff/format82files/mypy37modules PASS. Required final-head Windows/Linux CI і exact delivery SHA — у PR description; receipt/checkpoint містить failure logs/commands. F01 addressed candidate, **не CLOSED**. STOP independent focused re-review; без merge/PR08B2/Git cleanup/logging/downloads/config activation/backup. Нижчі implementation/CI дані historical для відповідних SHA; prior green CI не закриває F01.
 
