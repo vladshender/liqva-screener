@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import lzma
+import os
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -22,6 +23,65 @@ from liqva.fx import BI5Profile
 from liqva.services.sync_operations import SyncOperations
 
 SECRET = "sentinel-cookie-query-note-strategy-credential"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="physical Windows junction")
+@pytest.mark.parametrize("location", ["directory", "parent"])
+def test_log_junction_refused_before_write(tmp_path, monkeypatch, capsys, location):
+    target = tmp_path / "target"
+    target.mkdir()
+    directory = target if location == "directory" else target / "owner-logs"
+    directory.mkdir(exist_ok=True)
+    for name in ["events.jsonl", "events.jsonl.1", "events.jsonl.2", "events.jsonl.3"]:
+        (directory / name).write_bytes(("untouched-" + name).encode())
+    before = {p.name: p.read_bytes() for p in directory.iterdir()}
+    link = tmp_path / ("owner-logs" if location == "directory" else "linked-parent")
+    result = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, "Windows junction qualification BLOCKED: " + repr(result.stderr)
+    try:
+        assert link.is_junction() and not link.is_symlink()
+        root = tmp_path / "owner" if location == "directory" else link / "owner"
+        monkeypatch.setattr(obs, "MAX_BYTES", 1)
+        obs.setup()
+        with obs.owned_file(root):
+            assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
+            obs.event("fx_succeeded", reason=SECRET)
+        assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
+        output = capsys.readouterr().err
+        assert output.count("logging_sink_failed") == 1 and SECRET not in output
+        assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
+    finally:
+        assert link.parent == tmp_path and link.is_junction() and link.resolve() == target.resolve()
+        os.rmdir(link)  # Verified junction only; never recursive.
+
+
+@pytest.mark.parametrize("name", ["events.jsonl", "events.jsonl.1"])
+def test_linked_log_files_refused(tmp_path, name):
+    directory = tmp_path / "owner-logs"
+    directory.mkdir()
+    target = tmp_path / "sentinel"
+    target.write_bytes(b"unchanged")
+    os.link(target, directory / name)
+    with obs.owned_file(tmp_path / "owner"):
+        assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
+    assert target.read_bytes() == b"unchanged"
+
+
+def test_log_rotation_rechecks_new_link(tmp_path, monkeypatch):
+    monkeypatch.setattr(obs, "MAX_BYTES", 1)
+    target = tmp_path / "sentinel"
+    target.write_bytes(b"unchanged")
+    obs.setup()
+    with obs.owned_file(tmp_path / "owner"):
+        os.link(target, tmp_path / "owner-logs/events.jsonl.3")
+        obs.event("fx_succeeded")
+    assert target.read_bytes() == b"unchanged"
+    assert (tmp_path / "owner-logs/events.jsonl").read_bytes() == b""
+    assert not any(isinstance(h, obs.SafeFile) for h in obs.LOGGER.handlers)
 
 
 @pytest.fixture(autouse=True)

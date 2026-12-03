@@ -1,6 +1,13 @@
 #### Liqva — Project Status, 27.11.2026
 
-#### PR10B F-01/F-02 remediation current · 03.12.2026
+#### FSR remediation current ? 03.12.2026
+
+FSR-02 logging containment ?? FSR-01 legal synthetic Perp parser implemented; code/tests `709b0d1`.
+**OPEN / NEEDS FIX ?? ??????????? focused delta review**, ??? merge/????????? features.
+[?????? receipt, RED?GREEN, checks/limits](../07-Implementation/FSR-REMEDIATION.md). One final PR CI Windows full/Linux portable; pending?handoff ??? polling.
+PR #31 merged08e6ff2; PIV-04/PIV-05 ?? native/source/rights/engine gates OPEN.
+
+#### Historical PR10B F-01/F-02 remediation · 03.12.2026
 
 **PR #31 overall NEEDS FIX; F-01/F-02 pending independent closure.** Same branch/worktree `pr10b`,
 reviewed `e6f8c77`, remediation code/tests `896f6a3a2f4b6b790ad24e1f34622e7dd8ba5b32`.

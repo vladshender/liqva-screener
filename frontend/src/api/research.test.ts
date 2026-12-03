@@ -1,10 +1,46 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixture from './research.fixture.json';
+// Actual secured backend child/history capture, main@08e6ff2, FSR-01 audit.
+import perp from './researchPerp.fixture.json';
 import { parseAvailability, parseHistory, parseResult, researchHistory, researchResult } from './research';
 import { settleRead } from '../features/research/read';
 import { utc } from '../features/research/Research';
 
 const id = fixture.child.data.record.id;
+describe('research source time-profile matrix', () => {
+  it.each([fixture.child, perp])('accepts actual synthetic Spot/Perp capture %# without timestamp conversion', wire => {
+    const result = parseResult(wire, wire.data.record.id);
+    expect(result.output.protocol.series.bars.dataset.identity_json).toBe(wire.data.output.protocol.series.bars.dataset.identity_json);
+    expect(result.output.outcomes[0].event_time_us).toBe(wire.data.output.outcomes[0].event_time_us);
+  });
+  it.each([
+    ['spot', 'synthetic_fixture', 'fixture-epoch-us-v1', true],
+    ['usd_m_perpetual', 'synthetic_fixture', 'fixture-epoch-ms-v1', true],
+    ['spot', 'vision_archive', 'binance-spot-date-unit-v1', true],
+    ['usd_m_perpetual', 'vision_archive', 'binance-perp-epoch-ms-v1', true],
+    ['spot', 'synthetic_fixture', 'fixture-epoch-ms-v1', false],
+    ['usd_m_perpetual', 'synthetic_fixture', 'fixture-epoch-us-v1', false],
+    ['spot', 'vision_archive', 'binance-perp-epoch-ms-v1', false],
+    ['usd_m_perpetual', 'vision_archive', 'binance-spot-date-unit-v1', false],
+    ['spot', 'synthetic_fixture', 'unknown-v1', false],
+    ['usd_m_perpetual', 'synthetic_fixture', null, false],
+    ['usd_m_perpetual', 'vision_archive', 'fixture-epoch-ms-v1', false],
+    ['spot', 'synthetic_fixture', 'binance-spot-date-unit-v1', false],
+  ])('validates %s/%s/%s', (market, source, profile, accepted) => {
+    // Coherent mirrored protocol change ensures negatives exercise identity validation,
+    // rather than merely failing the existing manifest/output equality guard.
+    const wire = structuredClone(market === 'spot' ? fixture.child : perp);
+    for (const protocol of [wire.data.output.protocol, wire.data.manifest.protocol]) {
+      const identity = JSON.parse(protocol.series.bars.dataset.identity_json);
+      identity.source_profile = source; identity.time_profile = profile;
+      protocol.series.bars.dataset.identity_json = JSON.stringify(identity);
+      if (source === 'vision_archive') protocol.series.bars.dataset.revision_id = '00000000-0000-4000-8000-000000000001';
+    }
+    wire.data.manifest.provenance.synthetic = source === 'synthetic_fixture';
+    if (accepted) expect(() => parseResult(wire, wire.data.record.id)).not.toThrow();
+    else expect(() => parseResult(wire, wire.data.record.id)).toThrow('invalid_response');
+  });
+});
 describe('actual isolated backend research wire fixture', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('reads immutable identity, exact zero and censored null without conflation', () => {
