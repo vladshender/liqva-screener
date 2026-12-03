@@ -1,14 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### PIV-05 PR09B current · 03.12.2026
+#### PIV-05 PR09C current · 03.12.2026
 
-PR #27 merged `b735369`; PR09A accepted у launch (reviewed `bdc6638`, CI47058279754 SUCCESS).
-PR09B candidate `176a181` у `feat/piv-05-pr09b-study-history` від цього fresh main:
-owned immutable completed-study history/provenance + backup A. [Один receipt/checks/limits](../07-Implementation/PIV-05-PR09B.md).
-**STOP independent focused R2 review** persistence/ownership/provenance/A-restore compatibility;
-required PR CI після push, pending → handoff без polling. Без merge/наступного етапу.
-PIV-05 In Progress: PR09B persistence → PR09C execution/jobs facade → PR10 UI, окремі launches.
-PIV-04/native quality/source/rights/resources/PIT/FX/engine gates OPEN; попередні snapshots нижче historical.
+PR09B accepted/merged PR #28 (`e63a253`), reviewed `ecfdbc7`, CI47063171425 SUCCESS.
+PR09C candidate у `feat/piv-05-pr09c-study-jobs-api` від fresh origin/main після #28:
+bounded study jobs/actual child/secured API, parent-owned lifetime і atomic result+job commit,
+A backup/restore actual app schema. [Один receipt/source/checks/limits](../07-Implementation/PIV-05-PR09C.md).
+**STOP independent focused R2 review** ownership/lifecycle/idempotency/security/publication/A;
+required Windows/Linux PR CI, pending→handoff без polling. Без merge/PR10.
+PIV-05 In Progress; native coverage unknown блокує реальні studies. Fixture-green не
+production readiness; quality/source/PIT/FX/rights/resources/engine gates OPEN.
 
 #### Historical PIV-05 PR09A candidate · 03.12.2026
 

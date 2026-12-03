@@ -1,5 +1,21 @@
 #### Testing & statistical validation v2
 
+#### PR09C — jobs/child/API qualification · 03.12.2026
+
+`tests/integration/test_study_jobs.py`: literal synthetic bars через actual spawned kernel
+і secured TestClient; exact retained results/restart, same-key concurrent/uncertain retry,
+changed-body conflict, unknown/stale/foreign refs без child, shared import/sync/analytics/SDK
+contention. Events/barriers перевіряють prepare/child/commit cancel, delayed native close,
+noncooperative child terminate/reap, ledger read/write failure та shutdown cleanup.
+Child crash/deadline/invalid hash/protocol/oversize не дають result. Pre/post atomic commit
+faults включають actual parent process exit/restart без duplicates. Lifespan cleanup error
+та cancelled initialization не звільняють owner до worker completion. Actual app-schema
+A backup/new-root restore з hidden originals зберігає completed history й перетворює active
+jobs на interrupted, без market bytes. Negative HTTP guards охоплюють session/CSRF/Host/
+Origin/extra fields/path/code/strict numeric bounds. Accepted PR09A math oracle не змінено.
+[Один receipt/commands/source/limits](../07-Implementation/PIV-05-PR09C.md).
+Fixture execution не native coverage/source/PIT/resource qualification; R2 review pending.
+
 #### PR09B — completed-study persistence · 03.12.2026
 
 [Контракт](BACKTESTING_AND_EXECUTION.md#pr09b--completed-study-history-v1--03122026),

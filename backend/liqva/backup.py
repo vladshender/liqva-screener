@@ -46,6 +46,7 @@ from liqva.historical_sync import load_config
 from liqva.ingest import bounded_json, contained_open
 from liqva.ownership import owner
 from liqva.storage import Limits, canonical
+from liqva.study_job_contract import JOB_DDL as STUDY_JOB_DDL
 from liqva.study_history import (
     DDL as STUDY_DDL,
     TRIGGERS as STUDY_TRIGGERS,
@@ -73,6 +74,14 @@ TABLES = {
     },
     "control.sqlite3": {
         "study_runs": STUDY_DDL,
+        "study_jobs": STUDY_JOB_DDL,
+        "sync_operation_schema": "version INTEGER NOT NULL CHECK(version=1)",
+        "sync_operations": (
+            "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, body_hash TEXT NOT NULL, "
+            "config_id TEXT NOT NULL, config_version TEXT NOT NULL, fingerprint TEXT NOT NULL, "
+            "state TEXT NOT NULL, cancel_requested INTEGER NOT NULL DEFAULT 0, "
+            "created_us INTEGER NOT NULL, updated_us INTEGER NOT NULL, error TEXT, receipt TEXT"
+        ),
         "series": "id TEXT PRIMARY KEY, identity_json TEXT NOT NULL, active_id TEXT",
         "import_jobs": (
             "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, "
@@ -179,10 +188,23 @@ def schema(db: sqlite3.Connection, name: str) -> None:
     optional = (
         {"dataset_pins", "dataset_pin_schema"}
         if name == "crypto-v2.sqlite3"
-        else ({"study_runs"} if name == "control.sqlite3" else set())
+        else (
+            {"study_runs", "study_jobs", "sync_operation_schema", "sync_operations"}
+            if name == "control.sqlite3"
+            else set()
+        )
     )
     if not set(expected) - optional <= tables or tables - set(expected):
         raise ValueError("unsupported_backup_database_schema")
+    if name == "control.sqlite3":
+        if ("sync_operations" in tables) != ("sync_operation_schema" in tables):
+            raise ValueError("unsupported_backup_database_schema")
+        if "sync_operation_schema" in tables and db.execute(
+            "SELECT version FROM sync_operation_schema"
+        ).fetchall() != [(1,)]:
+            raise ValueError("unsupported_backup_database_schema")
+        if "study_jobs" in tables and "study_runs" not in tables:
+            raise ValueError("unsupported_backup_database_schema")
     for table in tables:
         ddl = db.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [table]
@@ -851,6 +873,24 @@ def restore(
                 if (stage / path).exists():
                     with database(stage, path, write=True) as db, db:
                         db.execute(sql)
+                        if name == "control.sqlite3":
+                            tables = {
+                                r[0]
+                                for r in db.execute(
+                                    "SELECT name FROM sqlite_master WHERE type='table'"
+                                )
+                            }
+                            if "study_jobs" in tables:
+                                db.execute(
+                                    "UPDATE study_jobs SET state='interrupted',stage='interrupted',"
+                                    "error='restored_interrupted' WHERE state IN "
+                                    "('queued','running','cancel_requested','committing')"
+                                )
+                            if "sync_operations" in tables:
+                                db.execute(
+                                    "UPDATE sync_operations SET state='interrupted',"
+                                    "error='restored_interrupted' WHERE state IN ('accepted','running')"
+                                )
                         if name == "sync.sqlite3":
                             db.execute("UPDATE binding SET owner=?", [str(destination / "owner")])
             if (stage / "sync-config.json").exists():

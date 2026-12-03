@@ -57,6 +57,23 @@ SOURCE_FILES = (
     "pyproject.toml",
     "requirements.lock",
 )
+EXECUTOR_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
+    "backend/liqva/study_worker.py",
+    "backend/liqva/study_history.py",
+    "backend/liqva/study_job_contract.py",
+    "backend/liqva/services/study_jobs.py",
+    "backend/liqva/sdk.py",
+    "backend/liqva/sdk_bars.py",
+    "backend/liqva/sdk_features.py",
+    "backend/liqva/crypto_ingest.py",
+    "backend/liqva/dataset_pins.py",
+    "backend/liqva/ingest/__init__.py",
+    "backend/liqva/storage/__init__.py",
+    "backend/liqva/ownership.py",
+    "backend/liqva/observability.py",
+    "backend/liqva/services/jobs.py",
+    "backend/liqva/services/bars.py",
+)
 FILES = {"manifest.json": MAX_PAYLOAD, "output.json": MAX_PAYLOAD, "source.json": MAX_SOURCE}
 
 
@@ -213,7 +230,9 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
         values[name] = value
     output, manifest, source = (values[n] for n in ("output.json", "manifest.json", "source.json"))
     _output(output)
-    if set(source) != set(SOURCE_FILES) or any(not isinstance(v, str) for v in source.values()):
+    if set(source) not in (set(SOURCE_FILES), set(EXECUTOR_FILES)) or any(
+        not isinstance(v, str) for v in source.values()
+    ):
         raise ValueError("study_source_format")
     expected = {
         "format": FORMAT,
@@ -237,6 +256,13 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
     if set(manifest) != set(expected) | {"provenance"}:
         raise ValueError("study_manifest_format")
     _provenance(manifest["provenance"], source)
+    if set(source) == set(EXECUTOR_FILES) and manifest["provenance"]["synthetic"] != (
+        json.loads(output["protocol"]["series"]["bars"]["dataset"]["identity_json"])[
+            "source_profile"
+        ]
+        == "synthetic_fixture"
+    ):
+        raise ValueError("study_input_profile_mismatch")
     return {"record": row, "manifest": manifest, "output": output}
 
 
@@ -260,7 +286,7 @@ class Provenance:
 
 
 def _provenance(value: Any, source: dict[str, Any]) -> None:
-    if not isinstance(value, dict) or set(value) != {
+    expected = {
         "synthetic",
         "application_version",
         "kernel_version",
@@ -271,17 +297,33 @@ def _provenance(value: Any, source: dict[str, Any]) -> None:
         "quality_spec",
         "calendar_cost_engine",
         "reproduction",
-    }:
+    }
+    if set(source) == set(EXECUTOR_FILES):
+        expected |= {"executor", "prepared_input_sha256", "prepared_bars_sha256"}
+    if not isinstance(value, dict) or set(value) != expected:
         raise ValueError("study_provenance_format")
+    if set(source) == set(EXECUTOR_FILES) and (
+        value["executor"] != "built-in-study-executor-v1"
+        or any(
+            not isinstance(value[k], str) or re.fullmatch(r"[0-9a-f]{64}", value[k]) is None
+            for k in ("prepared_input_sha256", "prepared_bars_sha256")
+        )
+    ):
+        raise ValueError("study_executor_provenance")
     if (
-        value["synthetic"] is not True
+        type(value["synthetic"]) is not bool
+        or (set(source) == set(SOURCE_FILES) and value["synthetic"] is not True)
         or value["kernel_version"] != ALGORITHM
         or value["application_version"]
         != tomllib.loads(source["pyproject.toml"])["project"]["version"]
         or value["source_hashes"] != {p: sha(v.encode()) for p, v in source.items()}
         or value["dependency_lock_sha256"] != sha(source["requirements.lock"].encode())
         or value["quality_spec"]
-        != "declared-input-refs; synthetic-only, not historical qualification"
+        != (
+            "declared-input-refs; synthetic-only, not historical qualification"
+            if set(source) == set(SOURCE_FILES)
+            else "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
+        )
         or value["calendar_cost_engine"] != "not-applicable: crypto descriptive price labels"
         or value["reproduction"]
         != "retained-built-in-source-and-lock; environment/data not bundled"
@@ -292,10 +334,25 @@ def _provenance(value: Any, source: dict[str, Any]) -> None:
 
 
 def example_provenance() -> Provenance:
+    return _snapshot(SOURCE_FILES, True)
+
+
+def executor_provenance(*, synthetic: bool, input_sha256: str, bars_sha256: str) -> Provenance:
+    snapshot = _snapshot(EXECUTOR_FILES, synthetic)
+    profile = {
+        **json.loads(snapshot.profile_json),
+        "executor": "built-in-study-executor-v1",
+        "prepared_input_sha256": input_sha256,
+        "prepared_bars_sha256": bars_sha256,
+    }
+    return Provenance(snapshot.source_json, canonical(profile))
+
+
+def _snapshot(files: tuple[str, ...], synthetic: bool) -> Provenance:
     root = Path(__file__).resolve().parents[2]
     sources = {}
     total = 0
-    for path in SOURCE_FILES:
+    for path in files:
         with contained_open(root, path) as handle:
             raw = handle.read(MAX_SOURCE + 1)
         total += len(raw)
@@ -306,14 +363,18 @@ def example_provenance() -> Provenance:
     if len(raw) > MAX_SOURCE:
         raise ValueError("study_source_byte_limit")
     profile = {
-        "synthetic": True,
+        "synthetic": synthetic,
         "application_version": tomllib.loads(sources["pyproject.toml"])["project"]["version"],
         "kernel_version": ALGORITHM,
         "python": sys.version,
         "platform": platform.platform(),
         "source_hashes": {p: sha(v.encode()) for p, v in sources.items()},
         "dependency_lock_sha256": sha(sources["requirements.lock"].encode()),
-        "quality_spec": "declared-input-refs; synthetic-only, not historical qualification",
+        "quality_spec": (
+            "declared-input-refs; synthetic-only, not historical qualification"
+            if files == SOURCE_FILES
+            else "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
+        ),
         "calendar_cost_engine": "not-applicable: crypto descriptive price labels",
         "reproduction": "retained-built-in-source-and-lock; environment/data not bundled",
     }
@@ -365,6 +426,28 @@ class StudyHistory:
             raise ValueError("typed_study_result_required")
         if not store.heavy.acquire(blocking=False):
             raise ValueError("heavy_busy")
+        try:
+            if len(result.outcomes) > MAX_RESULTS or len(result.summaries) > 16:
+                raise ValueError("study_output_limit")
+            return self._save_owned(
+                result.payload(), provenance, parent_run_id=parent_run_id, hook=hook
+            )
+        finally:
+            store.heavy.release()
+
+    def _save_owned(
+        self,
+        output: dict[str, Any],
+        provenance: Provenance,
+        *,
+        parent_run_id: str | None = None,
+        hook: Callable[[str], None] = lambda _: None,
+        publish_job: Callable[[sqlite3.Connection, str], None] = lambda _db, _id: None,
+    ) -> dict[str, Any]:
+        """Only the built-in coordinator calls this under its continuous heavy reservation."""
+        store = self.store
+        if store.writer.closed or not store.heavy.locked():
+            raise ValueError("study_owned_reservation_required")
         stage: Path | None = None
         identifier = str(uuid4())
         started = time.monotonic()
@@ -380,9 +463,6 @@ class StudyHistory:
                     raise ValueError("study_record_limit")
             if parent_run_id is not None:
                 show(store.root, parent_run_id)
-            if len(result.outcomes) > MAX_RESULTS or len(result.summaries) > 16:
-                raise ValueError("study_output_limit")
-            output = result.payload()
             _output(output)
             if (
                 len(provenance.source_json) > MAX_SOURCE
@@ -392,7 +472,7 @@ class StudyHistory:
             source = json.loads(provenance.source_json)
             if (
                 not isinstance(source, dict)
-                or set(source) != set(SOURCE_FILES)
+                or set(source) not in (set(SOURCE_FILES), set(EXECUTOR_FILES))
                 or any(not isinstance(v, str) for v in source.values())
                 or canonical(source).encode() != provenance.source_json
             ):
@@ -483,6 +563,7 @@ class StudyHistory:
                         )
                     ),
                 )
+                publish_job(db, identifier)
                 hook("before_commit")
             committed = True
             event(
@@ -505,21 +586,18 @@ class StudyHistory:
                 )
             raise
         finally:
-            try:
-                if stage is not None:
-                    safe_directory(stage)
-                    for name in FILES:
-                        path = stage / name
-                        if path.exists():
-                            with contained_open(
-                                store.root, str(path.relative_to(store.root))
-                            ) as handle:
-                                if os.fstat(handle.fileno()).st_nlink != 1:
-                                    raise ValueError("study_cleanup_link")
-                            path.unlink()
-                    stage.rmdir()
-            finally:
-                store.heavy.release()
+            if stage is not None:
+                safe_directory(stage)
+                for name in FILES:
+                    path = stage / name
+                    if path.exists():
+                        with contained_open(
+                            store.root, str(path.relative_to(store.root))
+                        ) as handle:
+                            if os.fstat(handle.fileno()).st_nlink != 1:
+                                raise ValueError("study_cleanup_link")
+                        path.unlink()
+                stage.rmdir()
 
     def list(self, *, after: str | None = None, limit: int = 25) -> list[dict[str, Any]]:
         return list_runs(self.store.root, after=after, limit=limit)

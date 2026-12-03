@@ -14,6 +14,43 @@ PoC Nautilus1.231.0 Windows/Python3.13: FX Long/Short fills правильні; 
 
 #### Run manifest та scheduler
 
+##### PR09C — bounded built-in study jobs v1 · 03.12.2026
+
+`/api/v2/research`: GET availability, POST preflight, POST jobs з Idempotency-Key,
+GET jobs/{UUID}, POST jobs/{UUID}/cancel, GET history з after UUID/limit≤100,
+GET history/{UUID}. Existing exact Host/Origin/session/CSRF/JSON guards збережені.
+Strict request: server-registered native series + explicit revision + manifest SHA256,
+UTCµs range, TF60/300/900, strict swing left/right1…128/side, frozen PR09A
+horizons/max-delay/fixed controls/overlap. Integers — canonical exact strings.
+Epoch-aligned range≤4096TF slots, lag0/warmup none, max-delay0…TF, horizons≤range.
+Input≤8MiB, child output≤1MiB, execution deadline60s, cancel grace1s→terminate/reap.
+Browser не задає paths/source/code/SQL/quality/output. Native coverage unknown дає
+конкретне unavailable до job/child; integrity не означає eligibility. Tiny qualified
+reader дозволений тільки test injection, без production fixture registration.
+
+Один persisted job без queue, ledger/staging cap512. Стани queued→running→committing→succeeded;
+queued/running→cancel_requested→cancelled; fault→failed; startup active→interrupted.
+Progress stage-based: preparing/worker/validating/committing, без відсотків.
+Same key+canonical frozen request повертає той самий job після terminal/restart/uncertain
+POST; changed body→conflict. Ledger uncertainty блокує нові launches до owned recovery.
+Parent утримує OS owner/shared heavy від admission через SDK native close, actual child
+exit і publication/cleanup. Private owned SDK/history paths не release/reacquire slot.
+Child — fixed trusted Python module, bounded versioned JSON/JSONL staging, без Store,
+SQLite/owner, pickle, arbitrary import або stdout pipes. Parent перевіряє exit, caps,
+format, hashes, protocol/input identity без повторного обчислення labels.
+History row + job succeeded/run link мають один SQLite commit. Cancel serialized із
+входом у committing; потім advisory і не робить committed result cancelled.
+Precommit artifacts — невидимі counted orphans; postcommit fault/restart зберігає один run.
+Shutdown сигналізує поточний control без ledger reads/writes, join/reap до release;
+lifespan cancellation не від'єднує startup/close thread від Store, усі services закриваються.
+
+Provenance містить concrete executor/SDK/kernel source closure, lock, prepared input/bars
+hashes, synthetic/native input profile та latest-final/PIT limitations. Source drift під
+час child відхиляється. Fixture inputs/environment не bundled і не є production readiness.
+Backup A strict optional schema включає study jobs та actual app sync-operation tables;
+restored active→interrupted, committed history читається без market bytes. Unknown-schema/
+path guards збережені. React/FX/plugins/scheduler/export/GC поза scope; PIV-05 In Progress.
+
 ##### PR09B — completed-study history v1 · 03.12.2026
 
 Owned `StudyHistory(Store)` приймає готовий typed `StudyResult` і provenance; той самий
