@@ -14,6 +14,45 @@
   font-family: var(--font-body); color: var(--text); background: var(--bg); font-size: var(--type-14); color-scheme: light;
 }
 * { box-sizing: border-box; } body { margin: 0; }
+.research { min-width: 0; }
+.research h4 { font-size: var(--type-16); font-weight: 500; margin: 24px 0 12px; }
+.research-availability { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 32px; }
+.research-availability p { flex: 1; min-width: 240px; }
+.research-availability button { margin-left: 12px; }
+.research-caption { margin: 12px 0 16px; }
+.research-message { padding: 24px; background: var(--surface); border-top: 1px solid var(--border); margin: 16px 0; }
+.research-message button { margin-top: 12px; }
+.research-scroll { max-width: 100%; overflow: auto; overscroll-behavior: contain; }
+.research-table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: var(--type-14); }
+.research-table th, .research-table td { padding: 16px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; white-space: normal; }
+.research-table th { font-weight: 400; }
+.research-table thead { background: var(--raised); color: var(--muted); }
+.research-table tbody tr[aria-selected=true] { background: var(--positive-bg); }
+.research-table td { font-family: var(--font-mono); }
+.research-table th a { font-family: var(--font-mono); white-space: nowrap; }
+.research-id { min-width: 180px; overflow-wrap: anywhere; max-width: 280px; }
+.research-parent { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+.research-result { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border); }
+.research-result > .section-heading h3 { font-size: var(--type-20); }
+.research-run { margin: 12px 0 24px; overflow-wrap: anywhere; }
+.research-limits { padding: 16px; background: var(--raised); line-height: 1.7; }
+.research-protocol { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; margin: 24px 0; }
+.research-protocol > div { padding: 24px; background: var(--surface); border-top: 1px solid var(--border); min-width: 0; }
+.research-protocol h4 { margin-top: 0; }
+.research-protocol dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; margin: 0; }
+.research-protocol dt { color: var(--muted); }
+.research-protocol dd { margin: 0; overflow-wrap: anywhere; }
+.research-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; min-width: 0; }
+.research-copy code { overflow-wrap: anywhere; min-width: 0; }
+.research-copy button { min-height: 32px; padding: 4px 8px; }
+.research-copy > span[role=status]:empty { display: none; }
+.research details { overflow-wrap: anywhere; }
+.research details summary { cursor: pointer; padding: 12px 0; }
+.research-table details { min-width: 180px; max-width: 360px; font-family: var(--font-body); }
+.research-ref { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.research-provenance { margin: 32px 0; padding: 16px 24px; background: var(--surface); border-top: 1px solid var(--border); }
+.research-provenance p { margin-top: 12px; }
+@media (max-width: 1100px) { .research-protocol { grid-template-columns: minmax(0, 1fr); } }
 main { min-width: 0; flex: 1; }
 h1, h2, h3, p { margin: 0; } h2 { font-size: var(--type-20); font-weight: 500; } h3 { font-size: var(--type-16); font-weight: 500; }
 p { line-height: 1.5; } a { color: var(--accent); }

@@ -287,6 +287,9 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     job = { ...job, state: 'validating', phase: 'validating' };
     // Polling continues while Data is hidden; navigation neither cancels nor restarts this job.
     await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
+    await page.getByRole('button', { name: 'Дослідження', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Дослідження', exact: true })).toBeVisible();
+    await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
     await page.getByRole('button', { name: 'Дані', exact: true }).click();
     await page.getByRole('button', { name: 'Скасувати імпорт' }).click();
     await expect(page.locator('.job')).toContainText('Скасування запитано');
@@ -429,6 +432,15 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     const spot = await p.getByLabel('Dataset Spot').inputValue();
     const readCount = reads.length;
     await p.getByTestId('chart-spot').evaluate(el => el.setAttribute('data-retained', 'yes'));
+    const from = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
+    const to = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-to');
+    await p.getByRole('button', { name: 'Дослідження', exact: true }).click();
+    await expect(p.getByRole('heading', { name: 'Дослідження', exact: true })).toBeVisible();
+    await p.goBack();
+    await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect(p.getByTestId('chart-spot').locator('.chart')).toHaveAttribute('data-range-from', from!);
+    await expect(p.getByTestId('chart-spot').locator('.chart')).toHaveAttribute('data-range-to', to!);
+    await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
     await p.getByRole('button', { name: 'Дані', exact: true }).click();
     const dataURL = p.url();
     await p.goBack();
@@ -498,7 +510,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     expect(external).toEqual([]); expect(secrets).toEqual([]);
     await p.goto('/?view=journal&spot=../../private&perp=spot-id&tf=1s');
     await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
-    await expect(p.getByRole('navigation').getByRole('button')).toHaveCount(2);
+    await expect(p.getByRole('navigation').getByRole('button')).toHaveCount(3);
     await view.clearCookies();
     const gate = new Promise<void>(resolve => { releaseSession = resolve; });
     await p.route('**/api/v1/session/bootstrap', async route => { await gate; await route.continue(); });

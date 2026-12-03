@@ -9,6 +9,16 @@ const datasets = [
 ] as Series[];
 
 describe('query navigation boundary', () => {
+  it('roundtrips a saved research UUID and preserves Inspector selection/range', () => {
+    const route = readNavigation('?view=research&run=6e269b75-c5c6-475b-8d83-0c38d0f05dc7&spot=spot-id&perp=perp-id', datasets);
+    expect(route.view).toBe('research'); expect(route.invalidRun).toBe(false);
+    expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
+    expect(navigationSearch({...route, view: 'data'})).not.toContain('run=');
+  });
+  it.each(['', '../store', 'not-a-uuid', '6E269B75-c5c6-475b-8d83-0c38d0f05dc7', '6e269b75-c5c6-475b-8d83-0c38d0f05dc7&run=duplicate'])('rejects invalid/ambiguous run URL %s', run => {
+    const route = readNavigation('?view=research&run=' + run, datasets);
+    expect(route.runId).toBeNull(); expect(route.invalidRun).toBe(true); expect(navigationSearch(route)).not.toContain('run=');
+  });
   it('restores the legacy Inspector alias and retains independent market identities', () => {
     const route = readNavigation('?view=lab&spot=spot-id&perp=perp-id&from_us=1794873600000000&to_us=1794873900000000&tf=5m', datasets);
     expect(route.view).toBe('inspector'); expect(route.selection).toEqual({ spot: 'spot-id', usd_m_perpetual: 'perp-id' });
