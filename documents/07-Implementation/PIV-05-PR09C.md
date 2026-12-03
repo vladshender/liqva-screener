@@ -2,7 +2,8 @@
 
 Branch `feat/piv-05-pr09c-study-jobs-api`, clean worktree `pr09c`, base fresh
 `origin/main=e63a253571a7220ada463205ef3cb82df6d79c1c` після merged PR #28.
-Implementation source SHA буде зафіксований у delivery update нижче; final review/CI HEAD — у PR.
+Implementation source `98618007e68408eb0812bc39e6162645e4ef68f5`;
+final review/CI HEAD — у PR (наступний commit змінює лише цей receipt).
 **STOP independent focused R2 review; без merge/PR10.** Рекомендація reviewer:
 6.1 Sol High / Standard, ownership/lifecycle/idempotency/security/publication/A compatibility.
 Один implementation agent, без delegation; accepted PR09A kernel math не змінено.
@@ -35,7 +36,9 @@ cancelled lifespan initialization. Synchronization Events/barriers, fixture root
 Розширений relevant regression run під час реалізації:
 `python -m pytest tests/integration/test_study_jobs.py tests/integration/test_study_history.py tests/integration/test_scoped_backup.py tests/integration/test_sync_operations.py tests/integration/test_api_lifecycle.py tests/integration/test_sdk.py -q`
 — **190 PASS / 2 physical-symlink SKIP**, host context, до final lifecycle/progress delta;
-цей delta покритий final29 tests і static checks, API/sync delta regression receipt нижче.
+цей delta покритий final29 tests і static checks.
+Final `python -m pytest tests/integration/test_api_lifecycle.py tests/integration/test_sync_operations.py -q`
+— **33 PASS**, після final lifespan/progress changes.
 `python -m pytest tests/test_observability.py tests/test_server_logging.py -q` — **17 PASS**.
 Initial sandbox regression:89PASS/1SKIP, потім Windows заборонив `os.link` у existing backup
 test; host repeat пройшов цей hardlink case. Assertions/guards не послаблювались.
