@@ -22,7 +22,7 @@ termination перед admission, або owner явно blocked. App і offline 
 Popen PID відповідає actual interpreter; усі test-created processes мають bounded cleanup.
 Legacy/unversioned recovery fail closed без mutations, spawn-handoff failure reap/lease
 cleanup, pre-F01 committed source compatibility. Native Windows local proof; Linux runtime
-proof — required CI, не platform skip. F-01 лишається NEEDS FIX до independent re-review.
+proof — required CI, не platform skip. F-01 independently CLOSED на73b5e22; overall delivery NEEDS FIX через Windows test synchronization.
 
 #### PR09B — completed-study persistence · 03.12.2026
 

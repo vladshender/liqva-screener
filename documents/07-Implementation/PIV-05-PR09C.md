@@ -1,6 +1,40 @@
 #### PIV-05 / PR09C — bounded Event Study jobs/API · 03.12.2026
 
-##### F-01 — same-PR remediation candidate · 03.12.2026
+##### Windows regression — test synchronization candidate · 03.12.2026
+
+**F-01 containment independently CLOSED/PASS на `73b5e22e0824bd70457372f1232a02a66a8bc40d`.**
+Current re-review/probe і збережений traceback:
+`research/operations/piv-05-pr09c-review-20261203/REVIEW_AND_FIX.md`,
+`ci-windows-pytest-failure.txt`. **Overall delivery NEEDS FIX** до нового required CI та
+focused delta closure. CI47111538425 FAILURE: Linux SUCCESS, Windows897PASS/1FAIL;
+pytest не timed out, решта Windows steps reported successful. Failure не маскується rerun.
+
+Same PR/branch від73b5e22: лише `tests/integration/test_study_parent_death.py` + current docs.
+Test source `9339dd79297e6ee72d79685c2b55979880ceee32`; final review/CI HEAD — у PR,
+наступний commit лише docs/status. `git diff 73b5e22 -- backend .github` порожній.
+Bounded exact child-handle exit wait тепер виконується перед final Store admission у
+live і early branches; immediate busy/admission та no-orphan-output assertions збережені.
+Cleanup після failed TerminateProcess/pidfd signal перевіряє final exit, зберігає OS error
+diagnostics і не вимагає повторного termination вже exited process. Genuine non-exit
+залишається failure. Усі handles/sockets cleanup attempts виконуються; якщо cleanup теж
+падає, exception group зберігає original failure, а успішний exit race додає OS note до нього.
+Product source/guards/ownership/backup/security та CI budgets не змінено; sleep/skip/retry
+не додані. Accepted containment/math/publication blocks повторно не аудіювались.
+
+Детермінований RED на старому test helper: **3 FAIL** (missing pre-admission bounded wait,
+failed TerminateProcess з already-finishing process та genuine non-exit diagnostics).
+Final command: `python -m pytest tests/integration/test_study_parent_death.py -q`;
+охоплення: чотири actual parent-death cases, live wait ordering, Windows terminate race/
+already-exited/non-exit, original-failure/socket cleanup edges та accepted recovery/source
+checks у тому самому module. **15 PASS**,9.90s, native Windows, без skips.
+Ruff/format для changed test — PASS; full local suite не дублювалася.
+
+Модель/наступний review: **6.1 Sol Medium / Standard**, focused test delta. High лише за
+actual bounded-exit failure або lease після підтвердженого exit; такого local finding немає.
+Один новий required Windows/Linux PR CI; status один раз, pending→handoff без polling,
+artifacts або автоматичного rerun. **STOP без merge/PR10/PO operations.**
+
+##### F-01 — historical remediation receipt / independently CLOSED на73b5e22
 
 **PR #29 overall NEEDS FIX до independent focused delta closure.** Reviewed `a20b4b4`,
 independent finding/probe: `research/operations/piv-05-pr09c-review-20261203/REVIEW_AND_FIX.md`.
