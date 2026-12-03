@@ -5,7 +5,8 @@
 **PR #29 overall NEEDS FIX до independent focused delta closure.** Reviewed `a20b4b4`,
 independent finding/probe: `research/operations/piv-05-pr09c-review-20261203/REVIEW_AND_FIX.md`.
 Initial CI47100775169 SUCCESS reported у цьому review; це не closure F-01.
-Та сама branch/worktree; remediation source/final CI HEAD — у delivery update нижче та PR.
+Та сама branch/worktree; remediation source `45a73625a18b134f40368e3f0ae8d2943061ff35`.
+Final review/CI HEAD — у PR; наступний commit змінює лише цей receipt.
 
 Delta: inherited `research-worker.lock` handle/flock існує до spawn і атомарно переходить
 actual child. App/headless ownership перевіряє lease **до** Store/SQLite reconciliation:
