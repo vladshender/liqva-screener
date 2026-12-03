@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 from threading import RLock
 import time
@@ -126,7 +127,40 @@ def fallback() -> None:
         pass
 
 
+def _check_log_directory(directory: Path) -> None:
+    # Inspect lexical ancestors before resolving: resolve() would hide a junction.
+    for candidate in (*directory.parents, directory):
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise OSError("unsafe_log_directory")
+
+
+def _check_log_sink(directory: Path) -> None:
+    _check_log_directory(directory)
+    for name in ("events.jsonl", *(f"events.jsonl.{i}" for i in range(1, BACKUPS + 1))):
+        try:
+            info = (directory / name).lstat()
+        except FileNotFoundError:
+            continue
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & 0x400
+        ):
+            raise OSError("unsafe_log_file")
+
+
 class SafeFile(RotatingFileHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            _check_log_sink(Path(self.baseFilename).parent)
+            super().emit(record)
+        except Exception:
+            fallback()
+
     def handleError(self, record: logging.LogRecord) -> None:
         fallback()
 
@@ -153,20 +187,15 @@ def owned_file(owner_root: Path) -> Iterator[None]:
     handler = None
     try:
         with _gate:
-            directory = owner_root.resolve().with_name(owner_root.name + "-logs")
-            if directory.is_symlink():
+            if ".." in owner_root.parts:
                 raise OSError("unsafe_log_directory")
+            owner_root = owner_root.absolute()
+            _check_log_directory(owner_root)
+            directory = owner_root.with_name(owner_root.name + "-logs")
+            _check_log_sink(directory)
             directory.mkdir(parents=True, exist_ok=True)
+            _check_log_sink(directory)
             path = directory / "events.jsonl"
-            for candidate in [
-                path,
-                *(directory / f"events.jsonl.{i}" for i in range(1, BACKUPS + 1)),
-            ]:
-                if candidate.is_symlink() or (
-                    candidate.exists()
-                    and (not candidate.is_file() or candidate.stat().st_nlink != 1)
-                ):
-                    raise OSError("unsafe_log_file")
             if not any(
                 isinstance(h, SafeFile) and h.baseFilename == str(path) for h in LOGGER.handlers
             ):

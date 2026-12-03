@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 // Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
 // HTTP mocks are test-only. No production fixture registration or research job execution.
 const fixture = JSON.parse(readFileSync(resolve('src/api/research.fixture.json'), 'utf8'));
+const perp = JSON.parse(readFileSync(resolve('src/api/researchPerp.fixture.json'), 'utf8'));
 const parent = fixture.parent.data.record.id, child = fixture.child.data.record.id;
 const base = '/api/v2/research';
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
@@ -23,6 +24,18 @@ async function mockShell(page: Page) {
   });
 }
 test.beforeEach(async ({page}) => mockShell(page));
+test('actual saved synthetic Perp result remains readable with limits and market', async ({page}) => {
+  const mutations: string[] = [];
+  page.on('request', request => { if (request.method() !== 'GET') mutations.push(request.url()); });
+  await page.route('**' + base + '/history/' + perp.data.record.id, route => route.fulfill({json: perp}));
+  await page.goto('/?view=research&run=' + perp.data.record.id);
+  await expect(page.getByText('Descriptive only · SYNTHETIC', {exact: true})).toBeVisible();
+  await expect(page.getByText('BTCUSDT / usd_m_perpetual', {exact: false})).toBeVisible();
+  await expect(page.getByTestId('study-outcome').first()).toBeVisible();
+  await expect(page.getByText('не торговий PnL', {exact: false})).toBeVisible();
+  await screenshot(page, 'fsr01-perp-result');
+  expect(mutations).toEqual([]);
+});
 const researchButton = (page: Page) => page.getByRole('navigation').getByRole('button', {name: 'Дослідження', exact: true});
 async function login(page: Page) {
   await page.goto('/');

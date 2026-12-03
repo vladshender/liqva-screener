@@ -30,7 +30,7 @@ const range = (v: unknown) => {
 const ordered = (values: string[]) => { if (values.some((v, i) => i > 0 && BigInt(v) <= BigInt(values[i - 1]))) fail(); };
 const identity = shape({identity_version: one('series-v2'), instrument: parseInstrument,
   event_kind: one('agg_trade'), feed: one('agg'), source_profile: one('synthetic_fixture', 'vision_archive'),
-  source_profile_version: version, time_profile: one('fixture-epoch-us-v1', 'binance-spot-date-unit-v1', 'binance-perp-epoch-ms-v1'),
+  source_profile_version: version, time_profile: one('fixture-epoch-us-v1', 'fixture-epoch-ms-v1', 'binance-spot-date-unit-v1', 'binance-perp-epoch-ms-v1'),
   numeric_profile: shape({id: one('decimal38-8-8-v1'), precision: one('38'), price_scale: one('8'), qty_scale: one('8')}),
   instrument_spec_version: version, normalizer_version: one('v2'), schema_version: one('v2')});
 const dataset = shape({instrument_id: prefixed('i2'), series_id: prefixed('s2'),
@@ -52,7 +52,8 @@ const protocol = (v: unknown) => {
   try { input = identity(JSON.parse(p.series.bars.dataset.identity_json)); object(JSON.parse(p.series.bars.dataset.provenance_json)); }
   catch { return fail(); }
   if (input.instrument.asset_class !== 'crypto' || (p.series.bars.dataset.revision_id === 'synthetic-revision-v1' && input.source_profile !== 'synthetic_fixture')) fail();
-  const expected = input.source_profile === 'synthetic_fixture' ? 'fixture-epoch-us-v1' :
+  const expected = input.source_profile === 'synthetic_fixture' ?
+    input.instrument.market === 'spot' ? 'fixture-epoch-us-v1' : 'fixture-epoch-ms-v1' :
     input.instrument.market === 'spot' ? 'binance-spot-date-unit-v1' : 'binance-perp-epoch-ms-v1';
   if (input.time_profile !== expected) fail();
   return p;
