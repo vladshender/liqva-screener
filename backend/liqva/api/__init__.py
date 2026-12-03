@@ -62,6 +62,8 @@ ERRORS = {
         "sync_config_conflict",
         "study_unavailable",
         "study_job_limit",
+        "worker_recovery_busy",
+        "worker_recovery_unproven",
     },
     410: {"revision_unavailable"},
     413: {"payload_too_large", "sync_response_limit"},

@@ -1,5 +1,49 @@
 #### PIV-05 / PR09C — bounded Event Study jobs/API · 03.12.2026
 
+##### F-01 — same-PR remediation candidate · 03.12.2026
+
+**PR #29 overall NEEDS FIX до independent focused delta closure.** Reviewed `a20b4b4`,
+independent finding/probe: `research/operations/piv-05-pr09c-review-20261203/REVIEW_AND_FIX.md`.
+Initial CI47100775169 SUCCESS reported у цьому review; це не closure F-01.
+Та сама branch/worktree; remediation source/final CI HEAD — у delivery update нижче та PR.
+
+Delta: inherited `research-worker.lock` handle/flock існує до spawn і атомарно переходить
+actual child. App/headless ownership перевіряє lease **до** Store/SQLite reconciliation:
+live worker→`worker_recovery_busy`; legacy active без proof→`worker_recovery_unproven`,
+без ledger mutations/adoption/rerun. Empty/unknown marker теж блокує. Windows unnamed Job
+Object/KILL_ON_JOB_CLOSE + exact parent process handle; Linux PDEATHSIG/SIGKILL + inherited
+parent-only pipe закривають parent-already-dead race. Kernel records/GIL не потрібні для
+detection. Early registration gap утримує lease, тому admission залишається blocked.
+Pinned CPython Windows venv redirector утримував би job handles; direct interpreter handoff
+зберігає venv і робить Popen PID actual worker PID. PID lookup/kill не використовується.
+Parent reap/cleanup/shared heavy, atomic history+job commit, secured input/preflight,
+backup schema та accepted math не послаблені. Pre-F01 completed source closure підтриманий.
+
+RED на reviewed code: **2 FAIL**, live kernel і early-registration parent death допускали
+новий owner одночасно з actual живим worker; усі test processes прибрано через exact handles.
+GREEN native Windows: `python -m pytest tests/integration/test_study_parent_death.py tests/integration/test_study_jobs.py -q`
+— **38 PASS** (9 F-01 +29 existing): parent kill/os._exit у live native GIL-held kernel і
+до registration, immediate app/headless admission, exact OS termination, no orphan output,
+legacy/uncertain recovery, spawn handoff failure cleanup і old completed history compatibility.
+Barrier sockets/Events, isolated roots; cleanup тільки test-created processes через OS handles/pidfd.
+Relevant edge regression — **20 PASS**:
+`pytest test_sdk.py::{test_actual_close_holds_shared_heavy_and_os_owner,test_offline_owner_held_until_actual_close}, test_historical_sync.py::test_actual_app_owner_blocks_headless_and_two_headless, test_scoped_backup.py::{test_busy_actual_owner_and_v2_and_repository,test_application_excludes_market_without_opening_it_and_restores,test_pair_databases_wal_and_explicit_owner_rebind,test_schema_completeness_scope_and_destination_admission}, test_storage.py::test_actual_process_exit -q`
+(усі paths під `tests/integration`; braces тут скорочують перелік node IDs).
+Ruff/format, mypy native Windows та `mypy --platform linux backend` (47 modules) — PASS.
+Linux runtime locally не виконано: WSL list→E_ACCESSDENIED; Linux paths мають ті самі
+mandatory regressions без platform skip у required CI. Стару unchanged math suite не дублювали.
+
+OS contracts: [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),
+[Linux PDEATHSIG race/thread semantics](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html),
+[CPython multiprocessing Windows venv handoff](https://github.com/python/cpython/blob/3.13/Lib/multiprocessing/popen_spawn_win32.py).
+Один новий Windows/Linux PR CI; status один раз, pending→handoff без polling/artifacts.
+Actual PR comments прочитано: одна F-01-equivalent P2 suggestion, closure не виставлялась.
+**STOP independent focused re-review**, 6.1 Sol High / Standard: containment/lease handoff,
+actual exit before admission, legacy recovery та preserved cancel/commit/idempotency.
+Без merge/PR10/PO data/downloads/config/backup/deployment. Native quality gates незмінні.
+
+##### Initial implementation receipt — historical
+
 Branch `feat/piv-05-pr09c-study-jobs-api`, clean worktree `pr09c`, base fresh
 `origin/main=e63a253571a7220ada463205ef3cb82df6d79c1c` після merged PR #28.
 Implementation source `98618007e68408eb0812bc39e6162645e4ef68f5`;

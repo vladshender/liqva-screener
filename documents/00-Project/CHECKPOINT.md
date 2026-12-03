@@ -1,15 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### PIV-05 PR09C current · 03.12.2026
+#### PIV-05 PR09C / F-01 current · 03.12.2026
 
-PR09B accepted/merged PR #28 (`e63a253`), reviewed `ecfdbc7`, CI47063171425 SUCCESS.
-PR09C candidate у `feat/piv-05-pr09c-study-jobs-api` від fresh origin/main після #28:
-bounded study jobs/actual child/secured API, parent-owned lifetime і atomic result+job commit,
-A backup/restore actual app schema. [Один receipt/source/checks/limits](../07-Implementation/PIV-05-PR09C.md).
-**STOP independent focused R2 review** ownership/lifecycle/idempotency/security/publication/A;
-required Windows/Linux PR CI, pending→handoff без polling. Без merge/PR10.
-PIV-05 In Progress; native coverage unknown блокує реальні studies. Fixture-green не
-production readiness; quality/source/PIT/FX/rights/resources/engine gates OPEN.
+PR #29 **overall NEEDS FIX до independent focused F-01 closure**. Reviewed `a20b4b4`,
+initial required CI47100775169 SUCCESS за independent review receipt. Same branch
+`feat/piv-05-pr09c-study-jobs-api`: parent-death containment + inherited lease/recovery
+admission remediation candidate. [Один receipt/source/checks/limits](../07-Implementation/PIV-05-PR09C.md#f-01--same-pr-remediation-candidate--03122026).
+Self-tests не independent closure. Один новий required Windows/Linux PR CI;
+pending→handoff без polling. **STOP independent focused delta re-review**, без merge/PR10.
+PIV-05 In Progress; native coverage unknown блокує реальні studies. Quality/source/PIT/
+FX/rights/resources/engine gates OPEN; accepted math/publication/idempotency scope збережено.
 
 #### Historical PIV-05 PR09A candidate · 03.12.2026
 

@@ -51,6 +51,24 @@ Backup A strict optional schema включає study jobs та actual app sync-o
 restored active→interrupted, committed history читається без market bytes. Unknown-schema/
 path guards збережені. React/FX/plugins/scheduler/export/GC поза scope; PIV-05 In Progress.
 
+F-01 containment delta: parent до spawn бере `research-worker.lock`; його exclusive
+Windows handle/Linux flock успадковується actual child атомарно разом із CreateProcess/exec.
+Кожний app/headless owner перевіряє lease до Store/SQLite reconciliation: occupied lease→
+`worker_recovery_busy`, без heavy admission. До OS registration child теж утримує lease;
+тому parent death у handoff gap не дозволяє новому owner почати heavy work.
+Windows bootstrap реєструє unnamed Job Object/KILL_ON_JOB_CLOSE, перевіряє inherited exact
+parent process handle й закриває child job handle до kernel. Popen запускає actual CPython
+interpreter зі збереженням venv, без redirector, який утримував би job handle.
+Linux bootstrap ставить PR_SET_PDEATHSIG/SIGKILL і перевіряє EOF inherited parent-only pipe
+після registration (parent already dead race); detection не залежить від kernel records/GIL.
+PID lookup/kill не застосовується. Lease закривається OS лише після actual child exit;
+parent також тримає власні handles до reap/cleanup. Lease inode не unlink/recreate.
+Перший adoption legacy root з active study без containment marker→`worker_recovery_unproven`,
+без автоматичного interrupted/rerun/adoption. Empty/unknown marker теж fail closed.
+Backup A не переносить runtime lease, active states restore→interrupted у новому root;
+strict schema не змінено. Новий concrete source closure зберігається разом із підтримкою
+pre-F01 completed executor snapshots; committed studies не переписуються.
+
 ##### PR09B — completed-study history v1 · 03.12.2026
 
 Owned `StudyHistory(Store)` приймає готовий typed `StudyResult` і provenance; той самий

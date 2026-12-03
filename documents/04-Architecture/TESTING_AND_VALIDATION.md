@@ -16,6 +16,14 @@ Origin/extra fields/path/code/strict numeric bounds. Accepted PR09A math oracle 
 [Один receipt/commands/source/limits](../07-Implementation/PIV-05-PR09C.md).
 Fixture execution не native coverage/source/PIT/resource qualification; R2 review pending.
 
+F-01 delta: `test_study_parent_death.py` — actual parent kill/os._exit під час live
+native GIL-held kernel barrier і до OS registration; exact OS process handle/pidfd доводить
+termination перед admission, або owner явно blocked. App і offline owner перевірені.
+Popen PID відповідає actual interpreter; усі test-created processes мають bounded cleanup.
+Legacy/unversioned recovery fail closed без mutations, spawn-handoff failure reap/lease
+cleanup, pre-F01 committed source compatibility. Native Windows local proof; Linux runtime
+proof — required CI, не platform skip. F-01 лишається NEEDS FIX до independent re-review.
+
 #### PR09B — completed-study persistence · 03.12.2026
 
 [Контракт](BACKTESTING_AND_EXECUTION.md#pr09b--completed-study-history-v1--03122026),

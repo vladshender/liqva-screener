@@ -35,6 +35,7 @@ from liqva.study_job_contract import (
     MAX_LINE,
     INPUT_VERSION,
 )
+from liqva.study_lifetime import ChildLifetime
 
 ACTIVE = {"queued", "running", "cancel_requested", "committing"}
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
@@ -57,6 +58,7 @@ class StudyJobs:
         self.active_id: str | None = None
         self.control: Control | None = None
         self.child: subprocess.Popen[bytes] | None = None
+        self.lifetime: ChildLifetime | None = None
         self.hook: Callable[[str], None] = lambda _: None
         # Existing app owner is already held. Never rerun an interrupted request.
         with store.db() as db:
@@ -312,15 +314,48 @@ class StudyJobs:
 
     def spawn(self, directory: Path) -> subprocess.Popen[bytes]:
         backend = str(Path(__file__).resolve().parents[2])
-        return subprocess.Popen(
-            [sys.executable, "-B", "-m", "liqva.study_worker", str(directory)],
-            cwd=directory,
-            env={**os.environ, "PYTHONPATH": backend},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-        )
+        lifetime = ChildLifetime(self.store.root)
+        self.lifetime = lifetime
+        child = None
+        try:
+            environment = {**os.environ, "PYTHONPATH": backend}
+            executable = sys.executable
+            if sys.platform == "win32":
+                # Same CPython venv handoff as multiprocessing: avoid a redirector
+                # retaining inherited job/lease handles and hiding the actual worker PID.
+                base = getattr(sys, "_base_executable", None)
+                if not isinstance(base, str):
+                    raise RuntimeError("actual_worker_interpreter_required")
+                executable = base
+                environment["__PYVENV_LAUNCHER__"] = sys.executable
+            child = subprocess.Popen(
+                [
+                    executable,
+                    "-B",
+                    "-m",
+                    "liqva.study_child",
+                    str(directory),
+                    *lifetime.arguments,
+                ],
+                cwd=directory,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                **lifetime.options,
+            )
+            lifetime.spawned()
+            return child
+        except BaseException:
+            try:
+                if child is not None:
+                    child.terminate()
+                    child.wait()
+            finally:
+                lifetime.close()
+                self.lifetime = None
+            raise
 
     def wait_child(self, child: subprocess.Popen[bytes], directory: Path, control: Control) -> None:
         while True:
@@ -507,7 +542,12 @@ class StudyJobs:
                                 "study_failed", stage="persist", operation_id=identifier, error=exc
                             )
                 finally:
-                    self.store.heavy.release()
+                    try:
+                        if self.lifetime is not None:
+                            self.lifetime.close()
+                            self.lifetime = None
+                    finally:
+                        self.store.heavy.release()
 
     def cleanup(self, directory: Path) -> None:
         safe_directory(directory)

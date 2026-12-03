@@ -57,7 +57,7 @@ SOURCE_FILES = (
     "pyproject.toml",
     "requirements.lock",
 )
-EXECUTOR_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
+EXECUTOR_V1_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
     "backend/liqva/study_worker.py",
     "backend/liqva/study_history.py",
     "backend/liqva/study_job_contract.py",
@@ -74,6 +74,16 @@ EXECUTOR_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_exam
     "backend/liqva/services/jobs.py",
     "backend/liqva/services/bars.py",
 )
+EXECUTOR_FILES = EXECUTOR_V1_FILES + (
+    "backend/liqva/study_child.py",
+    "backend/liqva/study_lifetime.py",
+)
+
+
+def _executor_source(source: dict[str, Any]) -> bool:
+    return set(source) in (set(EXECUTOR_V1_FILES), set(EXECUTOR_FILES))
+
+
 FILES = {"manifest.json": MAX_PAYLOAD, "output.json": MAX_PAYLOAD, "source.json": MAX_SOURCE}
 
 
@@ -230,7 +240,7 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
         values[name] = value
     output, manifest, source = (values[n] for n in ("output.json", "manifest.json", "source.json"))
     _output(output)
-    if set(source) not in (set(SOURCE_FILES), set(EXECUTOR_FILES)) or any(
+    if (set(source) != set(SOURCE_FILES) and not _executor_source(source)) or any(
         not isinstance(v, str) for v in source.values()
     ):
         raise ValueError("study_source_format")
@@ -256,7 +266,7 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
     if set(manifest) != set(expected) | {"provenance"}:
         raise ValueError("study_manifest_format")
     _provenance(manifest["provenance"], source)
-    if set(source) == set(EXECUTOR_FILES) and manifest["provenance"]["synthetic"] != (
+    if _executor_source(source) and manifest["provenance"]["synthetic"] != (
         json.loads(output["protocol"]["series"]["bars"]["dataset"]["identity_json"])[
             "source_profile"
         ]
@@ -298,11 +308,11 @@ def _provenance(value: Any, source: dict[str, Any]) -> None:
         "calendar_cost_engine",
         "reproduction",
     }
-    if set(source) == set(EXECUTOR_FILES):
+    if _executor_source(source):
         expected |= {"executor", "prepared_input_sha256", "prepared_bars_sha256"}
     if not isinstance(value, dict) or set(value) != expected:
         raise ValueError("study_provenance_format")
-    if set(source) == set(EXECUTOR_FILES) and (
+    if _executor_source(source) and (
         value["executor"] != "built-in-study-executor-v1"
         or any(
             not isinstance(value[k], str) or re.fullmatch(r"[0-9a-f]{64}", value[k]) is None
@@ -472,7 +482,7 @@ class StudyHistory:
             source = json.loads(provenance.source_json)
             if (
                 not isinstance(source, dict)
-                or set(source) not in (set(SOURCE_FILES), set(EXECUTOR_FILES))
+                or (set(source) != set(SOURCE_FILES) and not _executor_source(source))
                 or any(not isinstance(v, str) for v in source.values())
                 or canonical(source).encode() != provenance.source_json
             ):
