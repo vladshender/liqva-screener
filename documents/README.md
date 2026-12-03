@@ -1,10 +1,18 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### OBS-01 candidate · 03.12.2026
+#### PIV-04 PR08B2 current · 03.12.2026
+
+PR #25 accepted + merged `232e3c56efdcd72f54ddc563116d989bcfba29fd`; OBS-F01 independently CLOSED/PASS на d45cd8e, CI46985255334 SUCCESS. PR #23 storage/F01 та PR #24 CI policy accepted/merged; cleanup/adoption не повторюються.
+
+Separate `feat/piv-04-pr08b2-fx-reader` / `pr08b2` від цього origin/main: exact explicit FX revision reader, selected integrity/range/quarantine/read-only/lifetime, offline example. Code/tests/contract `5d079d6fbf812217e7625e67678efeba2a58fec0`; final35readerPASS, relevant storage/crypto/OBS regressions, static/example PASS. [Єдиний receipt/commands/limits/GitHub sandbox diagnosis](07-Implementation/PIV-04-PR08B2.md). Final HEAD/PR/CI snapshot у PR description; один required Windows/Linux PR CI, pending→checkpoint/handoff без polling/artifacts.
+
+**STOP independent focused R2 review** identity/profile/exact facts/range/quarantine/selected integrity/lifetime; без merge/наступних задач. PIV-04 In Progress; frozen ref не persisted FX pin/GC protection. FX bases/quality/real-source/end-to-end capability checkpoint окремим launch; rights/cost/resources/full history/pins/restore/engine gates OPEN. Подальші candidate/pending snapshots історичні та не визначають поточну чергу.
+
+#### Historical OBS-01 candidate · 03.12.2026
 
 PR #24 accepted + merged `864a053dd692a3adf646373047aa9f9fa09bdaca`; reviewed2791072/required CI46978880473 SUCCESS. OBS-01 candidate у `feat/obs-01-local-logging`: bounded stdlib JSONL/stderr, app/HTTP/manual-sync/FX CLI boundaries, allowlisted diagnostics і owner-scoped rotation. [Receipt/tests/limits](07-Implementation/OBS-01.md). Required Windows/Linux CI → **STOP focused R1 logging/redaction review**, без merge/PR08B2. GIT cleanup не повторюється; PR08B2 — next separate launch, qualification gates open. Старі candidate/pending snapshots нижче historical у власному scope.
 
-#### GIT-H01 / CI-T02 current · 02.12.2026
+#### Historical GIT-H01 / CI-T02 · 02.12.2026
 
 PR08B1 accepted + merged: PR #23, merge `535534b26a928cbe739a48599ac4dd104789a65f`; independent F01 CLOSED/PASS на `6e5addc` (closure: research/operations/piv-04-pr08b1-review-20261202/CLOSURE.md). Scope — synthetic FX storage, PIV-04 In Progress; remaining qualification gates відкриті. Попередній NEEDS FIX нижче historical і superseded цим closure.
 
