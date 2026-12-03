@@ -114,18 +114,55 @@ class ProcessHandle:
         return bool(select.select([self.handle], [], [], seconds)[0])
 
     def close(self):
+        diagnostic = None
         try:
             if not self.exited():
                 if sys.platform == "win32":
-                    assert self.api.TerminateProcess(self.handle, 91)
+                    if not self.api.TerminateProcess(self.handle, 91):
+                        diagnostic = {
+                            "operation": "TerminateProcess",
+                            "last_error": ctypes.get_last_error(),
+                        }
                 else:
-                    signal.pidfd_send_signal(self.handle, signal.SIGKILL)
-                assert self.exited(5)
+                    try:
+                        signal.pidfd_send_signal(self.handle, signal.SIGKILL)
+                    except OSError as exc:
+                        diagnostic = {"operation": "pidfd_send_signal", "errno": exc.errno}
+                assert self.exited(5), f"test-created worker did not exit: {diagnostic}"
         finally:
             if sys.platform == "win32":
                 self.api.CloseHandle(self.handle)
             else:
                 os.close(self.handle)
+        return diagnostic
+
+
+def cleanup_processes(parent, child, channels, listener, original=None):
+    def reap_parent():
+        try:
+            if parent.poll() is None:
+                parent.kill()
+        finally:
+            parent.wait(5)
+
+    actions = [reap_parent]
+    if child is not None:
+        actions.append(child.close)
+    actions.extend(connection.close for connection in channels)
+    actions.append(listener.close)
+    errors = []
+    for action in actions:
+        try:
+            diagnostic = action()
+            if isinstance(diagnostic, dict) and original is not None:
+                original.add_note(f"Process cleanup OS diagnostic: {diagnostic}")
+        except BaseException as exc:
+            errors.append(exc)
+    if errors:
+        raise BaseExceptionGroup(
+            "parent-death test cleanup failed",
+            ([original] if original is not None else []) + errors,
+        ) from None
 
 
 def packet(channel):
@@ -206,9 +243,9 @@ def test_parent_death_blocks_admission_until_actual_worker_exit(tmp_path, point,
                 with owner(tmp_path / "owner"):
                     pass
             channel.sendall(b"G")
-            assert child.exited(5), (
-                f"OS containment must kill independently of kernel records/GIL: {ready}"
-            )
+        assert child.exited(5), (
+            f"OS containment must kill independently of kernel records/GIL: {ready}"
+        )
         store = Store(tmp_path / "owner")
         service = StudyJobs(store, None)
         try:
@@ -224,14 +261,7 @@ def test_parent_death_blocks_admission_until_actual_worker_exit(tmp_path, point,
             service.close()
             store.close()
     finally:
-        if parent.poll() is None:
-            parent.kill()
-        parent.wait(5)
-        if child is not None:
-            child.close()
-        for connection in channels:
-            connection.close()
-        listener.close()
+        cleanup_processes(parent, child, channels, listener, original=sys.exception())
 
 
 def test_legacy_active_root_blocks_before_reconciliation_or_adoption(tmp_path):
@@ -324,3 +354,99 @@ def test_uncertain_lease_version_fails_closed_before_metadata(tmp_path, raw):
         Store(root)
     assert not (root / "control.sqlite3").exists()
     assert (root / LEASE).read_bytes() == raw
+
+
+def test_live_final_admission_observes_bounded_process_wait(tmp_path, monkeypatch):
+    module = sys.modules[__name__]
+    actual_store, actual_exited = Store, ProcessHandle.exited
+    waits = []
+    admissions = 0
+
+    def observed_exit(handle, seconds=0):
+        if seconds:
+            waits.append(seconds)
+        return actual_exited(handle, seconds)
+
+    def observed_store(root):
+        nonlocal admissions
+        admissions += 1
+        if admissions == 2:
+            assert waits, "final admission must follow a bounded process-handle wait"
+        return actual_store(root)
+
+    monkeypatch.setattr(ProcessHandle, "exited", observed_exit)
+    monkeypatch.setattr(module, "Store", observed_store)
+    test_parent_death_blocks_admission_until_actual_worker_exit(tmp_path, "live", "kill")
+    assert admissions == 2
+
+
+@pytest.mark.parametrize(
+    "initially_exited,finally_exited", [(False, True), (False, False), (True, True)]
+)
+def test_windows_cleanup_termination_race_uses_final_signal(
+    monkeypatch, initially_exited, finally_exited
+):
+    from types import SimpleNamespace
+
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+
+    class Native:
+        attempted = False
+        closed = False
+        waits = []
+
+        def WaitForSingleObject(self, handle, milliseconds):
+            self.waits.append(milliseconds)
+            return 0 if initially_exited or (self.attempted and finally_exited) else 258
+
+        def TerminateProcess(self, handle, code):
+            self.attempted = True
+            return False  # exits between the initial wait and TerminateProcess
+
+        def CloseHandle(self, handle):
+            self.closed = True
+            return True
+
+    child = ProcessHandle.__new__(ProcessHandle)
+    child.handle, child.api = 123, Native()
+    if finally_exited:
+        diagnostic = child.close()
+        assert diagnostic == (
+            None if initially_exited else {"operation": "TerminateProcess", "last_error": 5}
+        )
+    else:
+        with pytest.raises(AssertionError, match="TerminateProcess.*last_error.*5"):
+            child.close()
+    assert child.api.closed
+    assert child.api.waits == ([0] if initially_exited else [0, 5000])
+    assert child.api.attempted is not initially_exited
+
+
+@pytest.mark.parametrize("cleanup_fails", [True, False])
+def test_cleanup_preserves_original_failure_and_closes_sockets(cleanup_fails):
+    from types import SimpleNamespace
+
+    closed = []
+    original = AssertionError("original admission failure")
+    cleanup_error = AssertionError("worker did not exit")
+
+    def failed_child():
+        closed.append("child")
+        if cleanup_fails:
+            raise cleanup_error
+        return {"operation": "TerminateProcess", "last_error": 5}
+
+    parent = SimpleNamespace(poll=lambda: 0, wait=lambda timeout: closed.append("parent"))
+    child = SimpleNamespace(close=failed_child)
+    channel = SimpleNamespace(close=lambda: closed.append("channel"))
+    listener = SimpleNamespace(close=lambda: closed.append("listener"))
+    if cleanup_fails:
+        with pytest.raises(ExceptionGroup) as captured:
+            cleanup_processes(parent, child, [channel], listener, original=original)
+        assert captured.value.exceptions == (original, cleanup_error)
+    else:
+        cleanup_processes(parent, child, [channel], listener, original=original)
+        assert "TerminateProcess" in original.__notes__[0] and "5" in original.__notes__[0]
+    assert closed == ["parent", "child", "channel", "listener"]
