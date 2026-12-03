@@ -1,12 +1,20 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### OBS-01 candidate · 03.12.2026
+#### PIV-04 PR08B2 current · 03.12.2026
+
+PR #25 accepted + merged `232e3c56efdcd72f54ddc563116d989bcfba29fd`; OBS-F01 independently CLOSED/PASS на d45cd8e, CI46985255334 SUCCESS. PR #23 storage/F01 та PR #24 CI policy accepted/merged; cleanup/adoption не повторюються.
+
+Separate `feat/piv-04-pr08b2-fx-reader` / `pr08b2` від цього origin/main: exact explicit FX revision reader, selected integrity/range/quarantine/read-only/lifetime, offline example. Code/tests/contract `5d079d6fbf812217e7625e67678efeba2a58fec0`; final35readerPASS, relevant storage/crypto/OBS regressions, static/example PASS. [Єдиний receipt/commands/limits/GitHub sandbox diagnosis](../07-Implementation/PIV-04-PR08B2.md). Final HEAD/PR/CI snapshot у PR description; один required Windows/Linux PR CI, pending→checkpoint/handoff без polling/artifacts.
+
+**STOP independent focused R2 review** identity/profile/exact facts/range/quarantine/selected integrity/lifetime; без merge/наступних задач. PIV-04 In Progress; frozen ref не persisted FX pin/GC protection. FX bases/quality/real-source/end-to-end capability checkpoint окремим launch; rights/cost/resources/full history/pins/restore/engine gates OPEN. Подальші candidate/pending snapshots історичні та не визначають поточну чергу.
+
+#### Historical OBS-01 candidate · 03.12.2026
 
 PR #25 **NEEDS FIX until independent OBS-F01 closure**: sanitized server startup/bind diagnostic bridge, app_lifespan_ready semantics; RED actual bind on1689393 →20targetedPASS на fixed candidate. [Finding/remediation/commands](../07-Implementation/OBS-01.md#obs-f01-remediation-candidate--overall-needs-fix-until-focused-closure). One new required PR CI → pending handoff без polling; STOP focused re-review, без merge/PR08B2. Initial self-tests не closure.
 
 PR #24 accepted + merged `864a053dd692a3adf646373047aa9f9fa09bdaca`; reviewed2791072/required CI46978880473 SUCCESS. OBS-01 candidate у `feat/obs-01-local-logging`: bounded stdlib JSONL/stderr, app/HTTP/manual-sync/FX CLI boundaries, allowlisted diagnostics і owner-scoped rotation. [Receipt/tests/limits](../07-Implementation/OBS-01.md). Required Windows/Linux CI → **STOP focused R1 logging/redaction review**, без merge/PR08B2. GIT cleanup не повторюється; PR08B2 — next separate launch, qualification gates open. Старі candidate/pending snapshots нижче historical у власному scope.
 
-#### GIT-H01 / CI-T02 current · 02.12.2026
+#### Historical GIT-H01 / CI-T02 · 02.12.2026
 
 PR #24 focused fix: initial b6635db Windows pytest timed out360s (724passed in357.17s), frontend/browser не виконано. Windows pytest budget600s, Linux/other commands180s і workflow15min unchanged; existing harness6PASS + relevant static checks PASS. [Причина/receipt/команди](../07-Implementation/CI-T02.md#focused-windows-pytest-budget-fix--02122026). Один новий PR CI після push; pending → handoff без polling. Acceptance pending обох green lanes; без merge/наступних задач. Git cleanup не повторювати.
 

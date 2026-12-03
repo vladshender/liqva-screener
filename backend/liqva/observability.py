@@ -21,6 +21,10 @@ from uuid import uuid4
 MAX_BYTES = 10 * 1024 * 1024
 BACKUPS = 3
 EVENTS = {
+    "fx_reader_started",
+    "fx_reader_complete",
+    "fx_reader_failed",
+    "fx_reader_incomplete",
     "app_lifespan_ready",
     "server_failed",
     "server_interrupted",
@@ -42,6 +46,7 @@ EVENTS = {
     "fx_interrupted",
 }
 STAGES = {
+    "read",
     "startup",
     "shutdown",
     "request",
@@ -58,6 +63,7 @@ STAGES = {
     "interrupted",
 }
 REASONS = {
+    "incomplete",
     "server_bind_failed",
     "server_startup_failed",
     "server_error",
