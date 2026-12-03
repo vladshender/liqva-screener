@@ -1,0 +1,141 @@
+// Read-only accepted PR09A/B/C wire contracts. No job lifecycle or frontend statistics.
+import { integer, object, request, text } from './client';
+import { array, hash, one, pattern, shape, uuid } from './native';
+import { parseInstrument } from './v2';
+
+const fail = (): never => { throw Error('invalid_response'); };
+const nullable = <T>(p: (v: unknown) => T) => (v: unknown): T | null => v === null ? null : p(v);
+const bool = one(true, false);
+const version = pattern(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/);
+const prefixed = (prefix: string) => pattern(new RegExp(`^${prefix}_[0-9a-f]{64}$`));
+const bounded = (max: bigint, min = 0n) => (v: unknown): string => {
+  const s = integer(v); if (BigInt(s) < min || BigInt(s) > max) fail(); return s;
+};
+const time = bounded(4102444800000000n), positiveTime = bounded(4102444800000000n, 1n);
+const ratio = pattern(/^-?(0|[1-9][0-9]{0,87})\.[0-9]{12}$/);
+const price = (v: unknown) => {
+  const s = pattern(/^(0|[1-9][0-9]{0,37})(\.[0-9]{1,8})?$/)(v);
+  if (!/[1-9]/.test(s) || s.replace('.', '').length > 38) fail(); return s;
+};
+// Summary counters are JSON integers in the accepted kernel payload (not IntegerText).
+// Validate the tiny exact domain, then expose lossless strings to presentation.
+const count = (v: unknown): string => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 256 ? String(v) : fail();
+const reason = one('overlap_rejected', 'excess_start_delay', 'excess_end_delay', 'missing_prefix',
+  'gap', 'unknown', 'excluded', 'empty_ohlc', 'coverage_not_proven', 'horizon_outside_range', 'missing_end');
+const cohort = one('event', 'control');
+const range = (v: unknown) => {
+  const r = shape({start_us: time, end_us: time})(v);
+  if (BigInt(r.start_us) >= BigInt(r.end_us)) fail(); return r;
+};
+const ordered = (values: string[]) => { if (values.some((v, i) => i > 0 && BigInt(v) <= BigInt(values[i - 1]))) fail(); };
+const identity = shape({identity_version: one('series-v2'), instrument: parseInstrument,
+  event_kind: one('agg_trade'), feed: one('agg'), source_profile: one('synthetic_fixture', 'vision_archive'),
+  source_profile_version: version, time_profile: one('fixture-epoch-us-v1', 'binance-spot-date-unit-v1', 'binance-perp-epoch-ms-v1'),
+  numeric_profile: shape({id: one('decimal38-8-8-v1'), precision: one('38'), price_scale: one('8'), qty_scale: one('8')}),
+  instrument_spec_version: version, normalizer_version: one('v2'), schema_version: one('v2')});
+const dataset = shape({instrument_id: prefixed('i2'), series_id: prefixed('s2'),
+  revision_id: (v: unknown) => v === 'synthetic-revision-v1' ? v : uuid(v), manifest_sha256: hash,
+  identity_json: text, provenance_json: (v: unknown) => typeof v === 'string' && v.length <= 1024 * 1024 ? v : fail(), pin_id: nullable(uuid)});
+const tf = one('60', '300', '900');
+const protocol = (v: unknown) => {
+  const p = shape({basis: one('completed-close'), controls_us: array(time, 256), horizons_us: array(positiveTime, 8),
+    max_delay_us: time, overlap: one('allow', 'reject'), range,
+    series: shape({bars: shape({algorithm: one('completed-agg-bars-v1'), config_id: prefixed('bar-config2'), dataset,
+      lag_us: time, timeframe_s: tf, quality: shape({profile_id: version,
+        spans: array(shape({range, coverage: one('complete', 'unknown', 'excluded'), evidence_id: version}), 4096)})}),
+    spec: shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'), left: bounded(128n, 1n), right: bounded(128n, 1n),
+      side: one('high', 'low'), tie_policy: one('strict'), timeframe_s: tf})})})(v);
+  if (!p.horizons_us.length || p.series.bars.timeframe_s !== p.series.spec.timeframe_s) fail();
+  ordered(p.horizons_us); ordered(p.controls_us);
+  if (p.controls_us.some(t => BigInt(t) < BigInt(p.range.start_us) || BigInt(t) >= BigInt(p.range.end_us))) fail();
+  let input;
+  try { input = identity(JSON.parse(p.series.bars.dataset.identity_json)); object(JSON.parse(p.series.bars.dataset.provenance_json)); }
+  catch { return fail(); }
+  if (input.instrument.asset_class !== 'crypto' || (p.series.bars.dataset.revision_id === 'synthetic-revision-v1' && input.source_profile !== 'synthetic_fixture')) fail();
+  const expected = input.source_profile === 'synthetic_fixture' ? 'fixture-epoch-us-v1' :
+    input.instrument.market === 'spot' ? 'binance-spot-date-unit-v1' : 'binance-perp-epoch-ms-v1';
+  if (input.time_profile !== expected) fail();
+  return p;
+};
+const endpoint = (v: unknown) => {
+  const e = shape({bar_start_us: time, bar_end_us: time, available_at_us: time, price})(v);
+  if (BigInt(e.bar_start_us) >= BigInt(e.bar_end_us) || BigInt(e.available_at_us) < BigInt(e.bar_end_us)) fail(); return e;
+};
+const outcome = (v: unknown) => {
+  const o = shape({cohort, event_time_us: time, available_at_us: time, horizon_us: positiveTime,
+    start: nullable(endpoint), end: nullable(endpoint), return_ratio: nullable(ratio), reason: nullable(reason),
+    input_refs: array(shape({start_us: time, end_us: time, available_at_us: time, coverage: one('complete', 'unknown', 'excluded'), reasons: text}), 257)})(v);
+  if (BigInt(o.event_time_us) > BigInt(o.available_at_us) ||
+    (o.return_ratio === null ? o.reason === null || o.end !== null : o.reason !== null || !o.start || !o.end)) fail();
+  return o;
+};
+const reasonCounts = (v: unknown) => {
+  const entries = Object.entries(object(v)); if (entries.length > 11) fail();
+  return Object.fromEntries(entries.map(([k, n]) => [reason(k), count(n)]));
+};
+const summary = (v: unknown) => {
+  const s = shape({cohort, horizon_us: positiveTime, anchors: count, eligible: count, censored: count, excluded: count,
+    overlap_rejected: count, mean_denominator: count, mean_return: nullable(ratio), censored_reasons: reasonCounts})(v);
+  if (BigInt(s.eligible) + BigInt(s.censored) !== BigInt(s.anchors) || s.mean_denominator !== s.eligible ||
+    (s.mean_return === null) !== (s.eligible === '0') || BigInt(s.excluded) + BigInt(s.overlap_rejected) > BigInt(s.censored)) fail();
+  return s;
+};
+const algorithm = one('completed-close-event-study-v1'), numeric = one('decimal100-half-even-scale12-mean-of-rounded-v1');
+const availability = one('latest-final-not-point-in-time');
+const output = shape({algorithm, numeric_profile: numeric, protocol_id: prefixed('study-protocol'), input_ref_id: prefixed('study-input'),
+  protocol, availability, interpretation: one('descriptive price return, not trade PnL or evidence of edge'),
+  outcomes: array(outcome, 2048), summaries: array(summary, 16), result_id: prefixed('study-result')});
+const sourceHashes = (v: unknown) => {
+  const entries = Object.entries(object(v)); if (!entries.length || entries.length > 32) fail();
+  return Object.fromEntries(entries.map(([k, h]) => [pattern(/^(backend\/liqva\/[a-z0-9_/]+\.py|scripts\/event_study_example\.py|pyproject\.toml|requirements\.lock)$/)(k), hash(h)]));
+};
+const provenance = (v: unknown) => {
+  const fields = {synthetic: bool, application_version: version, kernel_version: algorithm, python: text, platform: text,
+    source_hashes: sourceHashes, dependency_lock_sha256: hash,
+    quality_spec: one('declared-input-refs; synthetic-only, not historical qualification', 'built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT'),
+    calendar_cost_engine: one('not-applicable: crypto descriptive price labels'),
+    reproduction: one('retained-built-in-source-and-lock; environment/data not bundled')};
+  const raw = object(v);
+  return 'executor' in raw ? shape({...fields, executor: one('built-in-study-executor-v1'), prepared_input_sha256: hash, prepared_bars_sha256: hash})(v) : shape(fields)(v);
+};
+const record = shape({id: uuid, format: one('1'), created_us: time, parent_id: nullable(uuid),
+  result_id: prefixed('study-result'), manifest_sha256: hash, output_sha256: hash, source_sha256: hash});
+const manifest = shape({format: one('completed-study-history-v1'), run_id: uuid, created_us: time, parent_run_id: nullable(uuid),
+  result_id: prefixed('study-result'), output_sha256: hash, source_sha256: hash, algorithm, numeric_profile: numeric,
+  protocol_id: prefixed('study-protocol'), input_ref_id: prefixed('study-input'), protocol, availability, provenance});
+const envelope = (v: unknown) => shape({data: (x: unknown) => x,
+  meta: shape({request_id: uuid, series_id: one(null), revision_id: one(null), config_hash: one(null), next_cursor: one(null), truncated: one(false), quality_summary: one(null)})})(v).data;
+export type StudyRecord = ReturnType<typeof record>;
+export type StudyResult = {record: StudyRecord; manifest: ReturnType<typeof manifest>; output: ReturnType<typeof output>};
+export type StudyAvailability = ReturnType<typeof parseAvailability>;
+export function parseAvailability(v: unknown) {
+  return shape({available: one(false), reason: one('native_store_unconfigured', 'native_coverage_unknown'), native_research_ready: one(false),
+    revision_id: one(null), manifest_sha256: one(null), executor: one('built-in-study-executor-v1')})(envelope(v));
+}
+export function parseHistory(v: unknown, after: string | null = null, limit = 25): StudyRecord[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail(); if (after !== null) uuid(after);
+  const rows = array(record, limit)(envelope(v)); let previous = after ?? '';
+  for (const row of rows) { if (row.id <= previous || row.id === row.parent_id) fail(); previous = row.id; } return rows;
+}
+export function parseResult(v: unknown, id: string): StudyResult {
+  if (new TextEncoder().encode(JSON.stringify(v)).length > 4 * 1024 * 1024) fail();
+  uuid(id); const result = shape({record, manifest, output})(envelope(v)), r = result.record, m = result.manifest, o = result.output;
+  if (r.id !== id || r.id === r.parent_id || m.run_id !== id || m.created_us !== r.created_us || m.parent_run_id !== r.parent_id ||
+    m.result_id !== r.result_id || o.result_id !== r.result_id || m.source_sha256 !== r.source_sha256 || m.output_sha256 !== r.output_sha256 ||
+    m.protocol_id !== o.protocol_id || m.input_ref_id !== o.input_ref_id || JSON.stringify(m.protocol) !== JSON.stringify(o.protocol)) fail();
+  if (m.provenance.synthetic !== (JSON.parse(o.protocol.series.bars.dataset.identity_json).source_profile === 'synthetic_fixture') ||
+    m.provenance.source_hashes['requirements.lock'] !== m.provenance.dependency_lock_sha256) fail();
+  const keys = new Set<string>();
+  for (const s of o.summaries) {
+    const key = s.cohort + s.horizon_us; if (keys.has(key) || !o.protocol.horizons_us.includes(s.horizon_us)) fail(); keys.add(key);
+  }
+  if (keys.size !== o.protocol.horizons_us.length * 2 || o.outcomes.some(row => !keys.has(row.cohort + row.horizon_us))) fail();
+  return result;
+}
+const get = (path: string, signal?: AbortSignal) => request('/research' + path, signal, undefined, undefined, 'v2');
+export async function researchAvailability(signal?: AbortSignal) { return parseAvailability(await get('/availability', signal)); }
+export async function researchHistory(after: string | null, signal?: AbortSignal) {
+  if (after !== null) uuid(after);
+  return parseHistory(await get('/history?' + new URLSearchParams({limit: '25', ...(after === null ? {} : {after})}), signal), after);
+}
+export async function researchResult(id: string, signal?: AbortSignal) { uuid(id); return parseResult(await get('/history/' + id, signal), id); }

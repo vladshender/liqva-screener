@@ -18,5 +18,6 @@ export function useSession(startupToken: string | null) {
       ? 'Bootstrap-посилання некоректне. Відкрийте нове посилання локального launcher.' : api.errorLabel(e)); } });
     return () => c.abort();
   }, [startupToken]);
-  return { access, status, error, datasets, refresh };
+  const lock = useCallback((cause: unknown) => { setAccess('locked'); setError(api.errorLabel(cause)); }, []);
+  return { access, status, error, datasets, refresh, lock };
 }

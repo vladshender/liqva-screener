@@ -1,6 +1,19 @@
 #### Paper Research — UI implementation plan
 
-#### PIV-05 PR09C / Windows test regression current · 03.12.2026
+#### PIV-05 PR10A current · 03.12.2026
+
+Direct launch після accepted/merged PR #29, fetched `origin/main=d8d4422`; clean worktree `pr10a`,
+branch `feat/piv-05-pr10a-research-history`. Read-only Research history/results/navigation candidate,
+code/tests/screenshots `e9a025c5d38b8c323941b7a48ae161f70fa98d4f`.
+[Єдиний receipt/checks/screenshots/limits/CI](../07-Implementation/PIV-05-PR10A.md). Final delivery HEAD/PR/CI snapshot — у PR metadata.
+45 final targeted Vitest PASS, build/static PASS,4 Research browser +8 existing Data/Inspector regressions PASS.
+Один required Windows/Linux PR CI; pending→handoff без polling/artifacts.
+**STOP focused R1 UI/state/DTO review + PO visual acceptance**, без merge/PR10B.
+PIV-04/PIV-05 In Progress; production studies недоступні при native coverage unknown;
+quality/source/FX/PIT/rights/resources/engine gates OPEN. Model recommendation:6.1 Sol Medium/Standard.
+Нижчі PR09C candidate/NEEDS FIX snapshots historical, superseded direct accepted PR10A launch.
+
+#### Historical PIV-05 PR09C / Windows test regression · 03.12.2026
 
 PR #29: **F-01 containment independently CLOSED/PASS на `73b5e22`** за current re-review.
 Overall delivery **NEEDS FIX**: CI47111538425 Linux SUCCESS, Windows pytest897PASS/1FAIL

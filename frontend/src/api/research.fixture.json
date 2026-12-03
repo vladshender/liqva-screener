@@ -1,0 +1,1040 @@
+{
+  "emptyHistory": {
+    "data": [],
+    "meta": {
+      "request_id": "eca33fa7-49c9-483b-8377-0b96aa6f3e31",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "availability": {
+    "data": {
+      "available": false,
+      "reason": "native_store_unconfigured",
+      "native_research_ready": false,
+      "revision_id": null,
+      "manifest_sha256": null,
+      "executor": "built-in-study-executor-v1"
+    },
+    "meta": {
+      "request_id": "ab95efe8-0c6b-4730-a34a-2f15f57bf0e5",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "history": {
+    "data": [
+      {
+        "id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "format": "1",
+        "created_us": "1796306852705357",
+        "parent_id": null,
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "manifest_sha256": "897c662fd56bb1a9575828b952221a7e2403ef293342b5da8e62d6139662ac3c",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      },
+      {
+        "id": "726f6296-65ab-4a0a-9483-9e8da2bc4337",
+        "format": "1",
+        "created_us": "1796306852839584",
+        "parent_id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "manifest_sha256": "7eba5f44dccc9cb8c0c76f4a46037ba805f6c75eb6ba86cd4f836ec45df272d0",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      }
+    ],
+    "meta": {
+      "request_id": "b1764830-ff5c-46e6-99c4-95137936bebd",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "parent": {
+    "data": {
+      "record": {
+        "id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "format": "1",
+        "created_us": "1796306852705357",
+        "parent_id": null,
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "manifest_sha256": "897c662fd56bb1a9575828b952221a7e2403ef293342b5da8e62d6139662ac3c",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      },
+      "manifest": {
+        "algorithm": "completed-close-event-study-v1",
+        "availability": "latest-final-not-point-in-time",
+        "created_us": "1796306852705357",
+        "format": "completed-study-history-v1",
+        "input_ref_id": "study-input_1d8486e128f12f9c0c25d40900686cd8e00cbde6695439445492ecc742b8734a",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "parent_run_id": null,
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689840000007",
+            "1735689960000007"
+          ],
+          "horizons_us": [
+            "60000000",
+            "120000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690200000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_3531b5ba8ffd100f5926edbebf320596537d5ac9acb2fd764d790bffdf40a338",
+              "dataset": {
+                "identity_json": "{\"event_kind\": \"agg_trade\", \"feed\": \"agg\", \"identity_version\": \"series-v2\", \"instrument\": {\"asset_class\": \"crypto\", \"base_currency\": \"BTC\", \"identity_version\": \"instrument-v2\", \"market\": \"spot\", \"provider\": \"binance\", \"quote_currency\": \"USDT\", \"settlement_currency\": null, \"symbol\": \"BTCUSDT\", \"venue\": \"binance\"}, \"instrument_spec_version\": \"synthetic-spec-v1\", \"normalizer_version\": \"v2\", \"numeric_profile\": {\"id\": \"decimal38-8-8-v1\", \"precision\": \"38\", \"price_scale\": \"8\", \"qty_scale\": \"8\"}, \"schema_version\": \"v2\", \"source_profile\": \"synthetic_fixture\", \"source_profile_version\": \"v1\", \"time_profile\": \"fixture-epoch-us-v1\"}",
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "95e11263f3b55cf0896842b4ba3633361fcb41b45bd679b7e1490574cdd6bfb2",
+                "pin_id": null,
+                "provenance_json": "{\"source\":\"explicit-synthetic-hand-fixture\",\"historical_available_at\":\"missing\"}",
+                "revision_id": "synthetic-revision-v1",
+                "series_id": "s2_c447d6dd2ef292f9a14503befd1f208da3c3ccee3817deec167dae98280b034b"
+              },
+              "lag_us": "7",
+              "quality": {
+                "profile_id": "synthetic-evidence-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "synthetic-only-not-provider-evidence-v1",
+                    "range": {
+                      "end_us": "1735690020000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-window-swing-v1",
+              "basis": "high-low",
+              "left": "1",
+              "right": "1",
+              "side": "high",
+              "tie_policy": "strict",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_3d13ea891b6ee0c259ee17e68a210ab1cdb5d63c214ff4697ef3e2fdd2f6e214",
+        "provenance": {
+          "application_version": "0.1.0",
+          "calendar_cost_engine": "not-applicable: crypto descriptive price labels",
+          "dependency_lock_sha256": "6c23e7e7500e87a7250e779699332e080e3f3ebe636cdb3300801c96468d5edb",
+          "kernel_version": "completed-close-event-study-v1",
+          "platform": "Windows-11-10.0.26300-SP0",
+          "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+          "quality_spec": "declared-input-refs; synthetic-only, not historical qualification",
+          "reproduction": "retained-built-in-source-and-lock; environment/data not bundled",
+          "source_hashes": {
+            "backend/liqva/__init__.py": "303342e18449087a0098ed7d3c315d3e04b93b5a11df8c8bc29772b0ba3b7768",
+            "backend/liqva/domain/__init__.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
+            "backend/liqva/domain/completed_bars.py": "b7233b016ed7047c681a9740eb9581c679dbe15b91318bea5b20dd4420998999",
+            "backend/liqva/domain/dataset_ref.py": "50b80c9f789177de46e4822701a2addb9e52a5a729876f2fec167ace496e2037",
+            "backend/liqva/domain/event_study.py": "5e5119073fc13b06fdba44641794b8a4bc173b660ab7e919610d9dfabec187b1",
+            "backend/liqva/domain/features.py": "705db0d9efe3038ee54ac89f74c392b4f9c09819196a36023bd08a3853847677",
+            "backend/liqva/domain/indicators.py": "29c09c74f9d7da5fba99071501e46aac8d83339c517dcec9cb36a9ba69029071",
+            "backend/liqva/domain/v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
+            "pyproject.toml": "67534aa32a25bb8bc30ea969e63456a51ecd14dcc1564617e7be6939ebaff812",
+            "requirements.lock": "6c23e7e7500e87a7250e779699332e080e3f3ebe636cdb3300801c96468d5edb",
+            "scripts/event_study_example.py": "f7094724ada09d158a289e1b7fcda8cc40870bde424a93412a01808f32c7a9cc"
+          },
+          "synthetic": true
+        },
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "run_id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      },
+      "output": {
+        "algorithm": "completed-close-event-study-v1",
+        "availability": "latest-final-not-point-in-time",
+        "input_ref_id": "study-input_1d8486e128f12f9c0c25d40900686cd8e00cbde6695439445492ecc742b8734a",
+        "interpretation": "descriptive price return, not trade PnL or evidence of edge",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "outcomes": [
+          {
+            "available_at_us": "1735689840000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            },
+            "event_time_us": "1735689840000007",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "-0.090909090909",
+            "start": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            }
+          },
+          {
+            "available_at_us": "1735689840000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689840000007",
+            "horizon_us": "120000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "-0.181818181818",
+            "start": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            }
+          },
+          {
+            "available_at_us": "1735689960000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735690020000007",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689960000007",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "0.000000000000",
+            "start": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            }
+          },
+          {
+            "available_at_us": "1735689960000007",
+            "cohort": "control",
+            "end": null,
+            "event_time_us": "1735689960000007",
+            "horizon_us": "120000000",
+            "input_refs": [],
+            "reason": "missing_end",
+            "return_ratio": null,
+            "start": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            }
+          },
+          {
+            "available_at_us": "1735689780000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689660000007",
+                "coverage": "complete",
+                "end_us": "1735689660000000",
+                "reasons": "",
+                "start_us": "1735689600000000"
+              },
+              {
+                "available_at_us": "1735689720000007",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.100000000000",
+            "start": {
+              "available_at_us": "1735689780000007",
+              "bar_end_us": "1735689780000000",
+              "bar_start_us": "1735689720000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689780000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "120000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689660000007",
+                "coverage": "complete",
+                "end_us": "1735689660000000",
+                "reasons": "",
+                "start_us": "1735689600000000"
+              },
+              {
+                "available_at_us": "1735689720000007",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.000000000000",
+            "start": {
+              "available_at_us": "1735689780000007",
+              "bar_end_us": "1735689780000000",
+              "bar_start_us": "1735689720000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689900000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689780000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000007",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000007",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.100000000000",
+            "start": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689900000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690020000007",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689780000000",
+            "horizon_us": "120000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000007",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000007",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.100000000000",
+            "start": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            }
+          }
+        ],
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689840000007",
+            "1735689960000007"
+          ],
+          "horizons_us": [
+            "60000000",
+            "120000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690200000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_3531b5ba8ffd100f5926edbebf320596537d5ac9acb2fd764d790bffdf40a338",
+              "dataset": {
+                "identity_json": "{\"event_kind\": \"agg_trade\", \"feed\": \"agg\", \"identity_version\": \"series-v2\", \"instrument\": {\"asset_class\": \"crypto\", \"base_currency\": \"BTC\", \"identity_version\": \"instrument-v2\", \"market\": \"spot\", \"provider\": \"binance\", \"quote_currency\": \"USDT\", \"settlement_currency\": null, \"symbol\": \"BTCUSDT\", \"venue\": \"binance\"}, \"instrument_spec_version\": \"synthetic-spec-v1\", \"normalizer_version\": \"v2\", \"numeric_profile\": {\"id\": \"decimal38-8-8-v1\", \"precision\": \"38\", \"price_scale\": \"8\", \"qty_scale\": \"8\"}, \"schema_version\": \"v2\", \"source_profile\": \"synthetic_fixture\", \"source_profile_version\": \"v1\", \"time_profile\": \"fixture-epoch-us-v1\"}",
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "95e11263f3b55cf0896842b4ba3633361fcb41b45bd679b7e1490574cdd6bfb2",
+                "pin_id": null,
+                "provenance_json": "{\"source\":\"explicit-synthetic-hand-fixture\",\"historical_available_at\":\"missing\"}",
+                "revision_id": "synthetic-revision-v1",
+                "series_id": "s2_c447d6dd2ef292f9a14503befd1f208da3c3ccee3817deec167dae98280b034b"
+              },
+              "lag_us": "7",
+              "quality": {
+                "profile_id": "synthetic-evidence-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "synthetic-only-not-provider-evidence-v1",
+                    "range": {
+                      "end_us": "1735690020000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-window-swing-v1",
+              "basis": "high-low",
+              "left": "1",
+              "right": "1",
+              "side": "high",
+              "tie_policy": "strict",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_3d13ea891b6ee0c259ee17e68a210ab1cdb5d63c214ff4697ef3e2fdd2f6e214",
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "summaries": [
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 2,
+            "mean_return": "0.000000000000",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "120000000",
+            "mean_denominator": 2,
+            "mean_return": "-0.050000000000",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "control",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 2,
+            "mean_return": "-0.045454545454",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 1,
+            "censored_reasons": {
+              "missing_end": 1
+            },
+            "cohort": "control",
+            "eligible": 1,
+            "excluded": 0,
+            "horizon_us": "120000000",
+            "mean_denominator": 1,
+            "mean_return": "-0.181818181818",
+            "overlap_rejected": 0
+          }
+        ]
+      }
+    },
+    "meta": {
+      "request_id": "574427a5-10f0-4e6c-951c-5559f8a2b31b",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "child": {
+    "data": {
+      "record": {
+        "id": "726f6296-65ab-4a0a-9483-9e8da2bc4337",
+        "format": "1",
+        "created_us": "1796306852839584",
+        "parent_id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "manifest_sha256": "7eba5f44dccc9cb8c0c76f4a46037ba805f6c75eb6ba86cd4f836ec45df272d0",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      },
+      "manifest": {
+        "algorithm": "completed-close-event-study-v1",
+        "availability": "latest-final-not-point-in-time",
+        "created_us": "1796306852839584",
+        "format": "completed-study-history-v1",
+        "input_ref_id": "study-input_1d8486e128f12f9c0c25d40900686cd8e00cbde6695439445492ecc742b8734a",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "output_sha256": "03a4867fa44ce1c5e0fc7c2229e2e2ee0fc2f5dc3a96b4ee6e081de96b830efb",
+        "parent_run_id": "44b68702-31c4-4d84-8e99-d0cdf1492d76",
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689840000007",
+            "1735689960000007"
+          ],
+          "horizons_us": [
+            "60000000",
+            "120000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690200000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_3531b5ba8ffd100f5926edbebf320596537d5ac9acb2fd764d790bffdf40a338",
+              "dataset": {
+                "identity_json": "{\"event_kind\": \"agg_trade\", \"feed\": \"agg\", \"identity_version\": \"series-v2\", \"instrument\": {\"asset_class\": \"crypto\", \"base_currency\": \"BTC\", \"identity_version\": \"instrument-v2\", \"market\": \"spot\", \"provider\": \"binance\", \"quote_currency\": \"USDT\", \"settlement_currency\": null, \"symbol\": \"BTCUSDT\", \"venue\": \"binance\"}, \"instrument_spec_version\": \"synthetic-spec-v1\", \"normalizer_version\": \"v2\", \"numeric_profile\": {\"id\": \"decimal38-8-8-v1\", \"precision\": \"38\", \"price_scale\": \"8\", \"qty_scale\": \"8\"}, \"schema_version\": \"v2\", \"source_profile\": \"synthetic_fixture\", \"source_profile_version\": \"v1\", \"time_profile\": \"fixture-epoch-us-v1\"}",
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "95e11263f3b55cf0896842b4ba3633361fcb41b45bd679b7e1490574cdd6bfb2",
+                "pin_id": null,
+                "provenance_json": "{\"source\":\"explicit-synthetic-hand-fixture\",\"historical_available_at\":\"missing\"}",
+                "revision_id": "synthetic-revision-v1",
+                "series_id": "s2_c447d6dd2ef292f9a14503befd1f208da3c3ccee3817deec167dae98280b034b"
+              },
+              "lag_us": "7",
+              "quality": {
+                "profile_id": "synthetic-evidence-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "synthetic-only-not-provider-evidence-v1",
+                    "range": {
+                      "end_us": "1735690020000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-window-swing-v1",
+              "basis": "high-low",
+              "left": "1",
+              "right": "1",
+              "side": "high",
+              "tie_policy": "strict",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_3d13ea891b6ee0c259ee17e68a210ab1cdb5d63c214ff4697ef3e2fdd2f6e214",
+        "provenance": {
+          "application_version": "0.1.0",
+          "calendar_cost_engine": "not-applicable: crypto descriptive price labels",
+          "dependency_lock_sha256": "6c23e7e7500e87a7250e779699332e080e3f3ebe636cdb3300801c96468d5edb",
+          "kernel_version": "completed-close-event-study-v1",
+          "platform": "Windows-11-10.0.26300-SP0",
+          "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+          "quality_spec": "declared-input-refs; synthetic-only, not historical qualification",
+          "reproduction": "retained-built-in-source-and-lock; environment/data not bundled",
+          "source_hashes": {
+            "backend/liqva/__init__.py": "303342e18449087a0098ed7d3c315d3e04b93b5a11df8c8bc29772b0ba3b7768",
+            "backend/liqva/domain/__init__.py": "6440620a671adfaf37f41bb7905eb53f158d3e10496e18535bb280539603ef41",
+            "backend/liqva/domain/completed_bars.py": "b7233b016ed7047c681a9740eb9581c679dbe15b91318bea5b20dd4420998999",
+            "backend/liqva/domain/dataset_ref.py": "50b80c9f789177de46e4822701a2addb9e52a5a729876f2fec167ace496e2037",
+            "backend/liqva/domain/event_study.py": "5e5119073fc13b06fdba44641794b8a4bc173b660ab7e919610d9dfabec187b1",
+            "backend/liqva/domain/features.py": "705db0d9efe3038ee54ac89f74c392b4f9c09819196a36023bd08a3853847677",
+            "backend/liqva/domain/indicators.py": "29c09c74f9d7da5fba99071501e46aac8d83339c517dcec9cb36a9ba69029071",
+            "backend/liqva/domain/v2.py": "3667a71438ebec25c96f7f36e5fe8132ae166baacd93731b5752cba007e2f602",
+            "pyproject.toml": "67534aa32a25bb8bc30ea969e63456a51ecd14dcc1564617e7be6939ebaff812",
+            "requirements.lock": "6c23e7e7500e87a7250e779699332e080e3f3ebe636cdb3300801c96468d5edb",
+            "scripts/event_study_example.py": "f7094724ada09d158a289e1b7fcda8cc40870bde424a93412a01808f32c7a9cc"
+          },
+          "synthetic": true
+        },
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "run_id": "726f6296-65ab-4a0a-9483-9e8da2bc4337",
+        "source_sha256": "d096f41d243017d9ab128389ff56ef05dc884d53ea7f28c7707727c011144054"
+      },
+      "output": {
+        "algorithm": "completed-close-event-study-v1",
+        "availability": "latest-final-not-point-in-time",
+        "input_ref_id": "study-input_1d8486e128f12f9c0c25d40900686cd8e00cbde6695439445492ecc742b8734a",
+        "interpretation": "descriptive price return, not trade PnL or evidence of edge",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "outcomes": [
+          {
+            "available_at_us": "1735689840000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            },
+            "event_time_us": "1735689840000007",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "-0.090909090909",
+            "start": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            }
+          },
+          {
+            "available_at_us": "1735689840000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689840000007",
+            "horizon_us": "120000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "-0.181818181818",
+            "start": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            }
+          },
+          {
+            "available_at_us": "1735689960000007",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735690020000007",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689960000007",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "0.000000000000",
+            "start": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            }
+          },
+          {
+            "available_at_us": "1735689960000007",
+            "cohort": "control",
+            "end": null,
+            "event_time_us": "1735689960000007",
+            "horizon_us": "120000000",
+            "input_refs": [],
+            "reason": "missing_end",
+            "return_ratio": null,
+            "start": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            }
+          },
+          {
+            "available_at_us": "1735689780000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689840000007",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689660000007",
+                "coverage": "complete",
+                "end_us": "1735689660000000",
+                "reasons": "",
+                "start_us": "1735689600000000"
+              },
+              {
+                "available_at_us": "1735689720000007",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.100000000000",
+            "start": {
+              "available_at_us": "1735689780000007",
+              "bar_end_us": "1735689780000000",
+              "bar_start_us": "1735689720000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689780000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "120000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689660000007",
+                "coverage": "complete",
+                "end_us": "1735689660000000",
+                "reasons": "",
+                "start_us": "1735689600000000"
+              },
+              {
+                "available_at_us": "1735689720000007",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.000000000000",
+            "start": {
+              "available_at_us": "1735689780000007",
+              "bar_end_us": "1735689780000000",
+              "bar_start_us": "1735689720000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689900000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689960000007",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689780000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000007",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000007",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.100000000000",
+            "start": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            }
+          },
+          {
+            "available_at_us": "1735689900000007",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690020000007",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90"
+            },
+            "event_time_us": "1735689780000000",
+            "horizon_us": "120000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689780000007",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000007",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000007",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.100000000000",
+            "start": {
+              "available_at_us": "1735689900000007",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "100"
+            }
+          }
+        ],
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689840000007",
+            "1735689960000007"
+          ],
+          "horizons_us": [
+            "60000000",
+            "120000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690200000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_3531b5ba8ffd100f5926edbebf320596537d5ac9acb2fd764d790bffdf40a338",
+              "dataset": {
+                "identity_json": "{\"event_kind\": \"agg_trade\", \"feed\": \"agg\", \"identity_version\": \"series-v2\", \"instrument\": {\"asset_class\": \"crypto\", \"base_currency\": \"BTC\", \"identity_version\": \"instrument-v2\", \"market\": \"spot\", \"provider\": \"binance\", \"quote_currency\": \"USDT\", \"settlement_currency\": null, \"symbol\": \"BTCUSDT\", \"venue\": \"binance\"}, \"instrument_spec_version\": \"synthetic-spec-v1\", \"normalizer_version\": \"v2\", \"numeric_profile\": {\"id\": \"decimal38-8-8-v1\", \"precision\": \"38\", \"price_scale\": \"8\", \"qty_scale\": \"8\"}, \"schema_version\": \"v2\", \"source_profile\": \"synthetic_fixture\", \"source_profile_version\": \"v1\", \"time_profile\": \"fixture-epoch-us-v1\"}",
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "95e11263f3b55cf0896842b4ba3633361fcb41b45bd679b7e1490574cdd6bfb2",
+                "pin_id": null,
+                "provenance_json": "{\"source\":\"explicit-synthetic-hand-fixture\",\"historical_available_at\":\"missing\"}",
+                "revision_id": "synthetic-revision-v1",
+                "series_id": "s2_c447d6dd2ef292f9a14503befd1f208da3c3ccee3817deec167dae98280b034b"
+              },
+              "lag_us": "7",
+              "quality": {
+                "profile_id": "synthetic-evidence-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "synthetic-only-not-provider-evidence-v1",
+                    "range": {
+                      "end_us": "1735690020000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-window-swing-v1",
+              "basis": "high-low",
+              "left": "1",
+              "right": "1",
+              "side": "high",
+              "tie_policy": "strict",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_3d13ea891b6ee0c259ee17e68a210ab1cdb5d63c214ff4697ef3e2fdd2f6e214",
+        "result_id": "study-result_db8a8ea1f4356c1a9a8c0ca6cb0d91af53ee797d93327cbcde77716138ebd91a",
+        "summaries": [
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 2,
+            "mean_return": "0.000000000000",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "120000000",
+            "mean_denominator": 2,
+            "mean_return": "-0.050000000000",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "control",
+            "eligible": 2,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 2,
+            "mean_return": "-0.045454545454",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 2,
+            "censored": 1,
+            "censored_reasons": {
+              "missing_end": 1
+            },
+            "cohort": "control",
+            "eligible": 1,
+            "excluded": 0,
+            "horizon_us": "120000000",
+            "mean_denominator": 1,
+            "mean_return": "-0.181818181818",
+            "overlap_rejected": 0
+          }
+        ]
+      }
+    },
+    "meta": {
+      "request_id": "11961a76-7baf-4fd6-9f18-0df5dd040c1c",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  }
+}
