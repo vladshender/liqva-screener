@@ -333,6 +333,15 @@ def open_reader(
 
 
 @contextmanager
+def _open_reader_owned(root: Path, store: Store, control: Control) -> Iterator[ResearchReader]:
+    """Private built-in coordinator path; caller owns the continuous shared reservation."""
+    if store.writer.closed or not store.heavy.locked():
+        raise ValueError("sdk_owned_reservation_required")
+    with _session(safe_directory(root), store.root, control) as reader:
+        yield reader
+
+
+@contextmanager
 def _app_reservation(store: Store) -> Iterator[None]:
     if not store.heavy.acquire(blocking=False):
         raise ValueError("capacity_busy")

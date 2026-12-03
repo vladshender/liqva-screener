@@ -1,14 +1,15 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### PIV-05 PR09B current · 03.12.2026
+#### PIV-05 PR09C / Windows test regression current · 03.12.2026
 
-PR #27 merged `b735369`; PR09A accepted у launch (reviewed `bdc6638`, CI47058279754 SUCCESS).
-PR09B candidate `176a181` у `feat/piv-05-pr09b-study-history` від цього fresh main:
-owned immutable completed-study history/provenance + backup A. [Один receipt/checks/limits](07-Implementation/PIV-05-PR09B.md).
-**STOP independent focused R2 review** persistence/ownership/provenance/A-restore compatibility;
-required PR CI після push, pending → handoff без polling. Без merge/наступного етапу.
-PIV-05 In Progress: PR09B persistence → PR09C execution/jobs facade → PR10 UI, окремі launches.
-PIV-04/native quality/source/rights/resources/PIT/FX/engine gates OPEN; попередні snapshots нижче historical.
+PR #29: **F-01 containment independently CLOSED/PASS на `73b5e22`** за current re-review.
+Overall delivery **NEEDS FIX**: CI47111538425 Linux SUCCESS, Windows pytest897PASS/1FAIL
+через missing live child-exit wait і cleanup termination race. Same branch: narrow test
+synchronization candidate; product guards/ownership/CI budgets unchanged.
+[Один receipt/source/checks/limits](07-Implementation/PIV-05-PR09C.md#windows-regression--test-synchronization-candidate--03122026).
+Один новий required Windows/Linux PR CI, pending→handoff без polling/artifacts/rerun.
+**STOP focused delta review**, без merge/PR10; self-tests не final delivery PASS.
+PIV-05 In Progress; native coverage/quality/source/PIT/FX/rights/resources/engine gates OPEN.
 
 #### Historical PIV-05 PR09A candidate · 03.12.2026
 

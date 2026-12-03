@@ -14,6 +14,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from liqva.domain import Identity
 from liqva.ownership import acquire
+from liqva.study_lifetime import WorkerRecoveryBusy
 
 
 def canonical(value: object) -> str:
@@ -50,6 +51,8 @@ class Store:
         self.heavy = Lock()
         try:
             self.writer = acquire(self.root)
+        except WorkerRecoveryBusy as exc:
+            raise StorageError(str(exc)) from None
         except OSError:
             raise StorageError("writer_busy") from None
         try:

@@ -60,6 +60,10 @@ ERRORS = {
         "query_cancelled",
         "sync_disabled",
         "sync_config_conflict",
+        "study_unavailable",
+        "study_job_limit",
+        "worker_recovery_busy",
+        "worker_recovery_unproven",
     },
     410: {"revision_unavailable"},
     413: {"payload_too_large", "sync_response_limit"},
@@ -71,7 +75,7 @@ ERRORS = {
         "numeric_out_of_domain",
     },
     429: {"capacity_busy"},
-    503: {"sync_unconfigured"},
+    503: {"sync_unconfigured", "study_ledger_unavailable"},
 }
 
 
@@ -208,6 +212,23 @@ def create_app(
                 application.state.jobs = Jobs(store, application.state.sources)
                 sync_worker = None
                 manual_worker = None
+                research_worker = None
+
+                async def research_io(function: Callable[[], None]) -> None:
+                    # Cancellation cannot detach startup/close from the owned Store lifetime.
+                    task = asyncio.create_task(asyncio.to_thread(function))
+                    cancelled = False
+                    while True:
+                        try:
+                            await asyncio.shield(task)
+                            break
+                        except asyncio.CancelledError:
+                            if task.done():
+                                task.result()
+                            cancelled = True
+                    if cancelled:
+                        raise asyncio.CancelledError
+
                 try:
                     from liqva.native_metadata import Reader
 
@@ -220,6 +241,14 @@ def create_app(
                         load_config(manual_sync_config) if manual_sync_config is not None else None,
                     )
                     application.state.sync_operations = manual_worker
+                    from liqva.services.study_jobs import StudyJobs
+
+                    def start_research() -> None:
+                        nonlocal research_worker
+                        research_worker = StudyJobs(store, native_metadata_root)
+
+                    await research_io(start_research)
+                    application.state.study_jobs = research_worker
                     if sync_config is not None:
                         from liqva.historical_sync import AppSync, load_config
 
@@ -238,8 +267,12 @@ def create_app(
                     # Each close joins its workers even when bookkeeping/interruption raises.
                     # Attempt every cleanup, in order, before releasing the actual OS owner.
                     try:
-                        if manual_worker is not None:
-                            manual_worker.close()
+                        try:
+                            if research_worker is not None:
+                                await research_io(research_worker.close)
+                        finally:
+                            if manual_worker is not None:
+                                manual_worker.close()
                     finally:
                         try:
                             if sync_worker is not None:
@@ -266,6 +299,9 @@ def create_app(
     from liqva.api.sync import router as sync_router
 
     application.include_router(sync_router)
+    from liqva.api.research import router as research_router
+
+    application.include_router(research_router)
     allowed_origins = {ORIGIN, "http://127.0.0.1:5173"} if dev else {ORIGIN}
 
     @application.middleware("http")

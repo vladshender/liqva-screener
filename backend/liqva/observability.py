@@ -49,6 +49,10 @@ EVENTS = {
     "fx_interrupted",
 }
 STAGES = {
+    "preparing",
+    "worker",
+    "validating",
+    "committing",
     "read",
     "startup",
     "shutdown",
@@ -66,6 +70,12 @@ STAGES = {
     "interrupted",
 }
 REASONS = {
+    "study_timeout",
+    "study_child_crashed",
+    "study_preparation_failed",
+    "study_publication_failed",
+    "study_validation_failed",
+    "study_worker_failed",
     "incomplete",
     "server_bind_failed",
     "server_startup_failed",
