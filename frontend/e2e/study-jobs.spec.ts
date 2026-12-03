@@ -1,0 +1,88 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
+// HTTP mocks are test-only. No production fixture registration or research job execution.
+const fixture = JSON.parse(readFileSync(resolve('src/api/research.fixture.json'), 'utf8'));
+const parent = fixture.parent.data.record.id, child = fixture.child.data.record.id;
+const base = '/api/v2/research';
+const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
+const native = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
+const sync = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
+async function mockShell(page: Page) {
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const payload = path === base + '/history' ? fixture.emptyHistory : path === base + '/availability' ? fixture.availability :
+      path === '/api/v1/health' ? {status: 'ok'} : path === '/api/v1/session' ? {data: {csrf_token: 'x'.repeat(32), mode: 'historical_research'}} :
+      path === '/api/v2/datasets' ? {data: [], meta: {request_id: native.status.meta.request_id, contract_version: 'v2', truncated: false, availability: 'unavailable', reason: 'no_imported_datasets'}} :
+      path === '/api/v2/instruments' ? catalog : path === '/api/v1/source-files' ? {data: []} :
+      path === '/api/v2/native/status' ? {...native.status, data: {state: 'unconfigured', reason: 'native_store_unconfigured'}} :
+      path === '/api/v2/sync/config' ? sync.unconfigured : null;
+    return payload ? route.fulfill({json: payload}) : route.fulfill({status: 404, json: {error: {code: 'not_found'}}});
+  });
+}
+const jobId='00000000-0000-4000-8000-000000000001';
+test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt',async({page})=>{
+  await mockShell(page);
+  let eligible=false,state='running',posts:any[]=[],preflights=0;
+  const job=()=>({job_id:jobId,state,stage:state==='running'?'worker':state==='cancel_requested'?'worker':state,created_us:'1735689600000000',updated_us:'1735689600000000000'.slice(0,16),error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
+  await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
+  await page.route('**'+base+'/preflight',route=>{preflights++;const body=route.request().postDataJSON();return route.fulfill({json:{meta:fixture.availability.meta,data:{available:eligible,reason:eligible?null:'native_coverage_unknown',native_research_ready:false,revision_id:body.revision_id,manifest_sha256:body.manifest_sha256,executor:null}}});});
+  await page.route('**'+base+'/jobs',async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});if(posts.length===1)return route.abort('failed');await route.fulfill({status:202,json:{meta:fixture.availability.meta,data:job()}});});
+  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill({json:{meta:fixture.availability.meta,data:job()}}));
+  await page.route('**'+base+'/jobs/'+jobId+'/cancel',route=>{state='cancel_requested';return route.fulfill({json:{meta:fixture.availability.meta,data:job()}});});
+  await page.route('**'+base+'/history/'+fixture.child.data.record.id,route=>route.fulfill({json:fixture.child}));
+  await page.goto('/?view=research');
+  await page.getByRole('button',{name:'Нове дослідження',exact:true}).click();
+  await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();
+  await expect(page.getByText('Запуск недоступний: native_coverage_unknown',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeDisabled();expect(posts).toHaveLength(0);
+  const evidence=process.env.LIQVA_PR10B_EVIDENCE;
+  if(evidence){const {mkdirSync}=await import('node:fs');mkdirSync(evidence,{recursive:true});for(const width of [1440,1280,1024]){await page.setViewportSize({width,height:1000});await page.screenshot({path:resolve(evidence,`setup-unknown-${width}.png`),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}}
+  eligible=true;await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  await page.getByLabel('left',{exact:true}).fill('2');await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Запустити Event Study',exact:true}).dblclick();
+  await expect(page.getByRole('button',{name:'Повторити той самий intent'})).toBeVisible();expect(posts).toHaveLength(1);
+  await page.reload();expect(posts).toHaveLength(1);await page.getByRole('button',{name:'Повторити той самий intent'}).click();
+  await expect(page.getByRole('article',{name:'Study job'})).toContainText('running');expect(posts[1]).toEqual(posts[0]);
+  await page.getByRole('navigation').getByRole('button',{name:'Дані',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Дослідження',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeEnabled();
+  if(evidence)await page.screenshot({path:resolve(evidence,'job-active.png'),fullPage:true});
+  await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('cancel_requested');
+  state='committing';await expect(page.getByRole('button',{name:'Прочитати status'})).toBeEnabled();await page.getByRole('button',{name:'Прочитати status'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('committing');
+  state='succeeded';await expect(page.getByRole('button',{name:'Прочитати status'})).toBeEnabled();await page.getByRole('button',{name:'Прочитати status'}).click();await expect(page.locator('.research-run')).toHaveText(fixture.child.data.record.id);
+  if(evidence)await page.screenshot({path:resolve(evidence,'job-result.png'),fullPage:true});
+  expect(posts).toHaveLength(2);expect(preflights).toBe(3);
+  await page.getByRole('button',{name:'Нова спроба з новим ключем'}).click();
+  // Reload restores GET-only context; it does not restore an implicit input choice.
+  await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeDisabled();
+  await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  state='running';await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();await expect.poll(()=>posts.length).toBe(3);expect(posts[2].key).not.toBe(posts[0].key);
+});
+
+test('late preflight cannot authorize changed form; storage failure and corrupt intent block POST',async({page})=>{
+  await mockShell(page);let release!:()=>void,requested!:()=>void;const gate=new Promise<void>(r=>release=r),request=new Promise<void>(r=>requested=r);let posts=0;
+  await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
+  await page.route('**'+base+'/preflight',async route=>{const b=route.request().postDataJSON();requested();await gate;await route.fulfill({json:{meta:fixture.availability.meta,data:{available:true,reason:null,native_research_ready:false,revision_id:b.revision_id,manifest_sha256:b.manifest_sha256,executor:null}}});});
+  await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
+  await page.goto('/?view=research');await page.getByRole('button',{name:'Нове дослідження',exact:true}).click();await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await request;await page.getByLabel('left',{exact:true}).fill('3');release();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('quota');};});await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Browser intent'})).toBeVisible();expect(posts).toBe(0);
+  await page.evaluate(()=>{sessionStorage.clear();});
+});
+
+test('known job deep link interrupted/missing/session and corrupt storage never POST',async({page})=>{
+  await mockShell(page);let mode='interrupted',posts=0;
+  await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
+  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'?{json:{meta:fixture.availability.meta,data:{job_id:jobId,state:'interrupted',stage:'interrupted',created_us:'1735689600000000',updated_us:'1735689600000000',error_code:'process_interrupted',run_id:null}}}:{status:mode==='session_required'?401:404,json:{error:{code:mode}}}));
+  await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('article',{name:'Study job'})).toContainText('interrupted');
+  mode='not_found';await page.reload();await expect(page.getByRole('alert').first()).toContainText('not_found');
+  mode='session_required';await page.reload();await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
+  await page.evaluate(()=>sessionStorage.setItem('liqva.study-intent.v1','{broken'));
+  await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);
+});
