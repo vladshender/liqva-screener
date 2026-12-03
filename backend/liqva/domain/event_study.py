@@ -1,0 +1,395 @@
+"""Bounded descriptive labels over completed crypto bars; no execution or storage."""
+
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass
+from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
+from typing import Literal
+
+from liqva.domain.features import BarRecord, BarRef, FeatureResult, FeatureSeriesRef
+from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
+
+ALGORITHM = "completed-close-event-study-v1"
+NUMERIC = "decimal100-half-even-scale12-mean-of-rounded-v1"
+MAX_HORIZONS = 8
+MAX_ANCHORS = 256
+MAX_PENDING = 128
+MAX_RESULTS = 2048
+MAX_BATCH = 4096
+MAX_INPUT = 100_000
+QUANTUM = Decimal("0.000000000001")
+Cohort = Literal["event", "control"]
+
+
+def _wire(value: object) -> object:
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if type(value) is int:
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _wire(v) for k, v in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_wire(v) for v in value]
+    return value
+
+
+def _rounded(value: Decimal) -> Decimal:
+    rounded = value.quantize(QUANTUM)
+    return abs(rounded) if rounded == 0 else rounded
+
+
+@dataclass(frozen=True)
+class StudyProtocol:
+    series: FeatureSeriesRef
+    range: TimeRange
+    horizons_us: tuple[int, ...]
+    max_delay_us: int
+    controls_us: tuple[int, ...]
+    overlap: Literal["allow", "reject"]
+    basis: Literal["completed-close"] = "completed-close"
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.series, FeatureSeriesRef)
+            or not isinstance(self.range, TimeRange)
+            or not isinstance(self.horizons_us, tuple)
+            or not 1 <= len(self.horizons_us) <= MAX_HORIZONS
+            or any(type(h) is not int or not 0 < h <= MAX_TIME_US for h in self.horizons_us)
+            or tuple(sorted(set(self.horizons_us))) != self.horizons_us
+            or type(self.max_delay_us) is not int
+            or not 0 <= self.max_delay_us <= MAX_TIME_US
+            or not isinstance(self.controls_us, tuple)
+            or len(self.controls_us) > MAX_ANCHORS
+            or any(type(t) is not int or not self.range.contains(t) for t in self.controls_us)
+            or tuple(sorted(set(self.controls_us))) != self.controls_us
+            or self.overlap not in ("allow", "reject")
+            or self.basis != "completed-close"
+        ):
+            raise ValueError("invalid_study_protocol")
+
+    @property
+    def protocol_id(self) -> str:
+        return digest(
+            "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **asdict(self)}
+        )
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    bar_start_us: int
+    bar_end_us: int
+    available_at_us: int
+    price: Decimal
+
+
+@dataclass(frozen=True)
+class Anchor:
+    cohort: Cohort
+    event_time_us: int
+    available_at_us: int
+    input_refs: tuple[BarRef, ...] = ()
+
+
+@dataclass(frozen=True)
+class Outcome:
+    cohort: Cohort
+    event_time_us: int
+    available_at_us: int
+    horizon_us: int
+    start: Endpoint | None
+    end: Endpoint | None
+    return_ratio: Decimal | None
+    reason: str | None
+    input_refs: tuple[BarRef, ...]
+
+    def payload(self) -> object:
+        # The protocol supplies the common series; do not repeat its quality spans per ref.
+        return _wire(
+            {
+                "cohort": self.cohort,
+                "event_time_us": self.event_time_us,
+                "available_at_us": self.available_at_us,
+                "horizon_us": self.horizon_us,
+                "start": asdict(self.start) if self.start else None,
+                "end": asdict(self.end) if self.end else None,
+                "return_ratio": self.return_ratio,
+                "reason": self.reason,
+                "input_refs": [
+                    {
+                        "start_us": r.start_us,
+                        "end_us": r.end_us,
+                        "available_at_us": r.available_at_us,
+                        "coverage": r.coverage,
+                        "reasons": r.reasons,
+                    }
+                    for r in self.input_refs
+                ],
+            }
+        )
+
+
+@dataclass(frozen=True)
+class Summary:
+    cohort: Cohort
+    horizon_us: int
+    anchors: int
+    eligible: int
+    censored: int
+    excluded: int
+    overlap_rejected: int
+    mean_return: Decimal | None
+    mean_denominator: int
+    censored_reasons: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class StudyResult:
+    protocol: StudyProtocol
+    outcomes: tuple[Outcome, ...]
+    summaries: tuple[Summary, ...]
+
+    def payload(self) -> dict[str, object]:
+        payload: dict[str, object] = {
+            "algorithm": ALGORITHM,
+            "numeric_profile": NUMERIC,
+            "protocol_id": self.protocol.protocol_id,
+            "input_ref_id": digest("study-input", asdict(self.protocol.series)),
+            "protocol": _wire(asdict(self.protocol)),
+            "availability": "latest-final-not-point-in-time",
+            "interpretation": "descriptive price return, not trade PnL or evidence of edge",
+            "outcomes": [o.payload() for o in self.outcomes],
+            "summaries": [
+                {
+                    **asdict(s),
+                    "horizon_us": str(s.horizon_us),
+                    "mean_return": _wire(s.mean_return),
+                    "censored_reasons": dict(s.censored_reasons),
+                }
+                for s in self.summaries
+            ],
+        }
+        return {**payload, "result_id": digest("study-result", payload)}
+
+
+def _events(features: Iterable[FeatureResult], protocol: StudyProtocol) -> Iterator[Anchor]:
+    previous = (-1, -1)
+    tail_event, tail_count = -1, 0
+    for count, feature in enumerate(features, 1):
+        if count > MAX_INPUT:
+            raise ValueError("study_feature_limit")
+        if not isinstance(feature, FeatureResult) or feature.series != protocol.series:
+            raise ValueError("study_feature_ref_mismatch")
+        available = feature.available_at_us
+        if available is None:
+            tail_count += 1
+            if tail_count > protocol.series.spec.right or feature.event_time_us <= max(
+                tail_event, previous[1]
+            ):
+                raise ValueError("study_feature_tail_order")
+            tail_event = feature.event_time_us
+            continue
+        key = (available, feature.event_time_us)
+        if tail_count or key <= previous:
+            raise ValueError("study_feature_order")
+        previous = key
+        if isinstance(feature.value, Decimal) and protocol.range.contains(available):
+            yield Anchor("event", feature.event_time_us, available, feature.input_refs)
+
+
+def _anchors(features: Iterable[FeatureResult], protocol: StudyProtocol) -> Iterator[Anchor]:
+    events = iter(_events(features, protocol))
+    event = next(events, None)
+    for time in protocol.controls_us:
+        while event is not None and event.available_at_us <= time:
+            yield event
+            event = next(events, None)
+        yield Anchor("control", time, time)
+    while event is not None:
+        yield event
+        event = next(events, None)
+
+
+@dataclass
+class _Pending:
+    anchor: Anchor
+    horizon: int
+    expected: int
+    start: Endpoint | None = None
+
+
+def _scheduled(target: int, protocol: StudyProtocol) -> int:
+    bars = protocol.series.bars
+    return max(1, (target - bars.lag_us + bars.step - 1) // bars.step) * bars.step + bars.lag_us
+
+
+def _endpoint(record: BarRecord) -> Endpoint:
+    bar = record.value.bar
+    price = bar.close
+    # Bound formatting/all arithmetic to the accepted positive DECIMAL(38,8) domain.
+    if (
+        not isinstance(price, Decimal)
+        or not price.is_finite()
+        or price <= 0
+        or price.adjusted() >= 30
+        or not isinstance(price.as_tuple().exponent, int)
+        or int(price.as_tuple().exponent) < -8
+        or len(price.as_tuple().digits) > 38
+    ):
+        raise ValueError("invalid_study_endpoint_price")
+    return Endpoint(bar.start_us, bar.end_us, record.available_at_us, price)
+
+
+def study(
+    bar_batches: Iterable[tuple[BarRecord, ...]],
+    feature_results: Iterable[FeatureResult],
+    protocol: StudyProtocol,
+) -> StudyResult:
+    """Return only after both caller-owned inputs exhaust; failures return no result.
+
+    Detector inputs are independent of this forward label stage. One lookahead anchor,
+    current input batch, <=128 pending horizon states and <=2048 outcomes retained.
+    """
+    if not isinstance(protocol, StudyProtocol):
+        raise ValueError("invalid_study_protocol")
+    anchors = iter(_anchors(feature_results, protocol))
+    upcoming = next(anchors, None)
+    pending: list[_Pending] = []
+    outcomes: list[Outcome] = []
+    reserved = {"event": -1, "control": -1}
+    count = 0
+
+    def finish(state: _Pending, reason: str | None, end: Endpoint | None = None) -> None:
+        if len(outcomes) >= MAX_RESULTS:
+            raise ValueError("study_result_limit")
+        ratio = None
+        if end is not None:
+            assert state.start is not None and reason is None
+            with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
+                ratio = _rounded(end.price / state.start.price - 1)
+        a = state.anchor
+        outcomes.append(
+            Outcome(
+                a.cohort,
+                a.event_time_us,
+                a.available_at_us,
+                state.horizon,
+                state.start,
+                end,
+                ratio,
+                reason,
+                a.input_refs,
+            )
+        )
+
+    def add(anchor: Anchor) -> None:
+        nonlocal count
+        count += 1
+        if count > MAX_ANCHORS:
+            raise ValueError("study_anchor_limit")
+        rejected = protocol.overlap == "reject" and anchor.available_at_us < reserved[anchor.cohort]
+        if not rejected:
+            reserved[anchor.cohort] = (
+                anchor.available_at_us + max(protocol.horizons_us) + 2 * protocol.max_delay_us
+            )
+        scheduled = _scheduled(anchor.available_at_us, protocol)
+        for horizon in protocol.horizons_us:
+            state = _Pending(anchor, horizon, scheduled)
+            if rejected:
+                finish(state, "overlap_rejected")
+            elif scheduled - anchor.available_at_us > protocol.max_delay_us:
+                finish(state, "excess_start_delay")
+            else:
+                if len(pending) >= MAX_PENDING:
+                    raise ValueError("study_pending_limit")
+                pending.append(state)
+
+    previous = -1
+    observations = 0
+    for batch_count, batch in enumerate(bar_batches, 1):
+        if batch_count > MAX_INPUT:
+            raise ValueError("study_batch_count_limit")
+        if not isinstance(batch, tuple) or len(batch) > MAX_BATCH:
+            raise ValueError("study_batch_limit_or_type")
+        for record in batch:
+            observations += 1
+            if observations > MAX_INPUT:
+                raise ValueError("study_observation_limit")
+            if not isinstance(record, BarRecord) or record.series != protocol.series.bars:
+                raise ValueError("study_bar_ref_mismatch")
+            available = record.available_at_us
+            utc_us(available, endpoint=True)
+            if available <= previous:
+                raise ValueError("study_bar_order")
+            previous = available
+            if not protocol.range.contains(available):
+                continue
+            while upcoming is not None and upcoming.available_at_us <= available:
+                add(upcoming)
+                upcoming = next(anchors, None)
+            remaining = []
+            for state in pending:
+                if available < state.expected:
+                    remaining.append(state)
+                    continue
+                if available > state.expected:
+                    finish(state, "missing_prefix" if state.start is None else "gap")
+                    continue
+                bar = record.value.bar
+                reason = bar.coverage if bar.coverage != "complete" else record.unavailable_reason
+                if reason:
+                    finish(state, reason)
+                    continue
+                endpoint = _endpoint(record)
+                if state.start is None:
+                    state.start = endpoint
+                    target = available + state.horizon
+                    if _scheduled(target, protocol) - target > protocol.max_delay_us:
+                        finish(state, "excess_end_delay")
+                        continue
+                elif available >= state.start.available_at_us + state.horizon:
+                    finish(state, None, endpoint)
+                    continue
+                state.expected = available + protocol.series.bars.step
+                remaining.append(state)
+            pending = remaining
+    # Exhaust and validate the feature stream even when bars are empty/shorter.
+    while upcoming is not None:
+        add(upcoming)
+        upcoming = next(anchors, None)
+    for state in pending:
+        reason = (
+            "missing_prefix"
+            if state.start is None
+            else (
+                "horizon_outside_range"
+                if state.start.available_at_us + state.horizon >= protocol.range.end_us
+                else "missing_end"
+            )
+        )
+        finish(state, reason)
+    ordered = tuple(
+        sorted(outcomes, key=lambda o: (o.cohort, o.available_at_us, o.event_time_us, o.horizon_us))
+    )
+    summaries = []
+    cohorts: tuple[Cohort, ...] = ("event", "control")
+    for cohort in cohorts:
+        for horizon in protocol.horizons_us:
+            rows = [o for o in ordered if o.cohort == cohort and o.horizon_us == horizon]
+            values = [o.return_ratio for o in rows if o.return_ratio is not None]
+            reasons = sorted({o.reason for o in rows if o.reason is not None})
+            with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
+                mean = _rounded(sum(values, Decimal(0)) / len(values)) if values else None
+            summaries.append(
+                Summary(
+                    cohort,
+                    horizon,
+                    len(rows),
+                    len(values),
+                    len(rows) - len(values),
+                    sum(o.reason == "excluded" for o in rows),
+                    sum(o.reason == "overlap_rejected" for o in rows),
+                    mean,
+                    len(values),
+                    tuple((r, sum(o.reason == r for o in rows)) for r in reasons),
+                )
+            )
+    return StudyResult(protocol, ordered, tuple(summaries))
