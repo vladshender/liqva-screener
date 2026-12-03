@@ -12,6 +12,9 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
   const [permit,setPermit]=useState<{body:string;available:boolean;reason:string|null}|null>(null);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
   const [knownId,setKnownId]=useState<string|null>(null);
+  // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
+  // After reload the user may explicitly recheck that original body/key.
+  const [rejection,setRejection]=useState(false);
   const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(errorLabel(e));};
   const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Browser intent не збережено. POST заблоковано; відновіть запис вкладки.');throw e;}};
   useEffect(()=>{alive.current=true;try{
@@ -40,16 +43,22 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
     try{const p=await api.studyPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),available:p.available,reason:p.reason});}catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}};
   const start=async(retry=false)=>{if(gate.current||storageError||knownId)return;const frozen=retry?intent?.body:body;
     if(!frozen||(!retry&&(intent!==null||!permit?.available||permit.body!==JSON.stringify(frozen)))||retry&&(!intent||intent.job_id))return;
-    const c=new AbortController();gate.current=c;setBusy(true);setError('');
+    const c=new AbortController();gate.current=c;setBusy(true);setError('');setRejection(false);
     try{const attempt=retry?intent!:{version:'study-intent-v1' as const,body:frozen,key:crypto.randomUUID(),job_id:null};persist(attempt);callback.current(null);
       const value=await api.studyStart(attempt.body,attempt.key,c.signal);if(c.signal.aborted||!alive.current)return;
       persist({...attempt,job_id:value.job_id});accept(value);setPermit(null);
-    }catch(e){if(!c.signal.aborted&&alive.current)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
+    }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e);}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
+  const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownId)return;
+    try{if(JSON.stringify(readIntent(sessionStorage))!==JSON.stringify(intent))throw Error('intent_changed');
+      sessionStorage.removeItem(STUDY_INTENT);if(sessionStorage.getItem(STUDY_INTENT)!==null)throw Error('intent_not_removed');
+      generation.current++;preflight.current?.abort();setIntent(null);setRejection(false);setPermit(null);setInput(null);setError('');setOpen(true);
+    }catch{setStorageError('Не вдалося очистити rejected intent. Новий POST заблоковано; frozen body/key збережено в поточному контексті.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
     try{const value=await api.studyCancel(id,c.signal);if(!c.signal.aborted)accept(value);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
   return <section className="study-setup" aria-label="Event Study setup"><button onClick={()=>setOpen(v=>!v)}>{open?'Згорнути setup':'Нове дослідження'}</button>
     {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<p role="alert" className="error">{error} Збережений intent не означає, що серверне завдання зупинено.</p>}
-    {intent&&!id&&<div className="research-message"><p>Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте.</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий intent</button></div>}
+    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий intent</button>
+      {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до editable setup</button>}</div>}
     {id&&<article className="research-message" aria-label="Study job"><h3>Event Study / {job?.state??'відновлення status'}</h3><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id})}>Посилання на job status</a>
       {job&&<><p>Stage: {job.stage} · {job.error_code??'без error code'}</p><p>{job.state==='cancel_requested'?'Скасування запитано; очікуємо actual worker exit.':job.state==='committing'?'Публікація результату; скасування вже advisory.':'Стан визначає сервер; відсотки не обчислюються.'}</p>
         {job.run_id&&<button onClick={()=>callback.current(job.run_id!)}>Відкрити результат</button>}

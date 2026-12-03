@@ -23,10 +23,11 @@ async function mockShell(page: Page) {
   });
 }
 const jobId='00000000-0000-4000-8000-000000000001';
+const stages=JSON.parse(readFileSync(resolve('src/api/studyStages.fixture.json'),'utf8'));
 test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt',async({page})=>{
   await mockShell(page);
   let eligible=false,state='running',posts:any[]=[],preflights=0;
-  const job=()=>({job_id:jobId,state,stage:state==='running'?'worker':state==='cancel_requested'?'worker':state,created_us:'1735689600000000',updated_us:'1735689600000000000'.slice(0,16),error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
+  const job=()=>({... (state==='cancel_requested'?stages.cancel_response.data:stages.running_response.data),job_id:jobId,state,stage:state,error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
   await page.route('**'+base+'/preflight',route=>{preflights++;const body=route.request().postDataJSON();return route.fulfill({json:{meta:fixture.availability.meta,data:{available:eligible,reason:eligible?null:'native_coverage_unknown',native_research_ready:false,revision_id:body.revision_id,manifest_sha256:body.manifest_sha256,executor:null}}});});
   await page.route('**'+base+'/jobs',async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});if(posts.length===1)return route.abort('failed');await route.fulfill({status:202,json:{meta:fixture.availability.meta,data:job()}});});
@@ -62,6 +63,55 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
   state='running';await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();await expect.poll(()=>posts.length).toBe(3);expect(posts[2].key).not.toBe(posts[0].key);
+});
+
+async function rejectedSetup(page:Page,reply:(route:import('@playwright/test').Route)=>Promise<void>){
+  await mockShell(page);
+  await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,2),next_after:null}}}));
+  await page.route('**'+base+'/preflight',route=>{const b=route.request().postDataJSON();return route.fulfill({json:{meta:fixture.availability.meta,data:{available:true,reason:null,native_research_ready:false,revision_id:b.revision_id,manifest_sha256:b.manifest_sha256,executor:null}}});});
+  await page.route('**'+base+'/jobs',reply);
+  await page.goto('/?view=research');await page.getByRole('button',{name:'Нове дослідження',exact:true}).click();
+  await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();
+}
+for(const code of ['study_unavailable','revision_conflict'])test(`definitive ${code}: explicit editable recovery after reload and fresh preflight`,async({page})=>{
+  const posts:any[]=[];
+  await rejectedSetup(page,async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});await route.fulfill({status:409,json:{error:{code}}});});
+  const back=page.getByRole('button',{name:'Повернутися до editable setup',exact:true});
+  await expect(back).toBeEnabled();await page.reload();await expect(back).toHaveCount(0);expect(posts).toHaveLength(1);
+  await page.getByRole('button',{name:'Повторити той самий intent'}).click();await expect(back).toBeEnabled();expect(posts[1]).toEqual(posts[0]);
+  await back.click();await expect(page.getByLabel('Native dataset',{exact:true})).toBeEnabled();
+  expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
+  await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeDisabled();
+  await page.getByLabel('Native dataset',{exact:true}).selectOption(native.datasets.data.items[1].manifest.revision_id);
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();await expect(page.getByRole('button',{name:'Запустити Event Study',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();await expect(back).toBeEnabled();
+  expect(posts).toHaveLength(3);expect(posts[2].key).not.toBe(posts[0].key);expect(posts[2].body.revision_id).not.toBe(posts[0].body.revision_id);
+});
+
+for(const mode of ['network','idempotency_conflict','study_ledger_unavailable','invalid_response'])test(`ambiguous ${mode} revokes discard proof and retains frozen key/body`,async({page})=>{
+  const posts:any[]=[];
+  await rejectedSetup(page,async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});
+    if(posts.length===1)return route.fulfill({status:409,json:{error:{code:'study_unavailable'}}});
+    if(mode==='network')return route.abort();
+    if(mode==='invalid_response')return route.fulfill({json:{data:{},meta:fixture.availability.meta}});
+    return route.fulfill({status:mode==='idempotency_conflict'?409:503,json:{error:{code:mode}}});
+  });
+  const back=page.getByRole('button',{name:'Повернутися до editable setup',exact:true});await expect(back).toBeEnabled();
+  await page.getByRole('button',{name:'Повторити той самий intent'}).click();await expect(back).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Повторити той самий intent'})).toBeEnabled();expect(posts[1]).toEqual(posts[0]);
+  await page.reload();await expect(page.getByRole('button',{name:'Повторити той самий intent'})).toBeVisible();expect(posts).toHaveLength(2);await expect(back).toHaveCount(0);
+  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.study-intent.v1')!));expect(saved.key).toBe(posts[0].key);expect(saved.body).toEqual(posts[0].body);
+});
+
+test('definitive rejection discard storage failure remains visible and blocks new POST',async({page})=>{
+  let posts=0;await rejectedSetup(page,route=>{posts++;return route.fulfill({status:409,json:{error:{code:'revision_conflict'}}});});
+  const back=page.getByRole('button',{name:'Повернутися до editable setup',exact:true});await expect(back).toBeEnabled();
+  const saved=await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'));
+  await page.evaluate(()=>{Storage.prototype.removeItem=()=>{throw Error('storage denied');};});await back.click();
+  await expect(page.getByRole('alert').filter({hasText:'Не вдалося очистити rejected intent'})).toBeVisible();
+  expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBe(saved);expect(posts).toBe(1);
 });
 
 test('late preflight cannot authorize changed form; storage failure and corrupt intent block POST',async({page})=>{

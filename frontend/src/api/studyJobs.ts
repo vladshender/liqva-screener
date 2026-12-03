@@ -1,4 +1,4 @@
-import { integer, request } from './client';
+import { ApiError, integer, request } from './client';
 import { array, hash, one, pattern, shape, uuid } from './native';
 const fail = (): never => {throw Error('invalid_response');};
 const time = (v: unknown) => {const s=integer(v); if(BigInt(s)>4102444800000000n)fail();return s;};
@@ -14,11 +14,14 @@ export const studyBody = (v: unknown) => {
   return b;
 };
 export type StudyBody=ReturnType<typeof studyBody>;
+// Accepted backend checks the same key before these pre-INSERT failures.
+// All other outcomes retain the unresolved intent, including other 409/5xx errors.
+export const rejectedBeforeCreation=(e:unknown):boolean=>e instanceof ApiError&&e.status===409&&['study_unavailable','revision_conflict'].includes(e.code);
 const nullable=<T>(p:(v:unknown)=>T)=>(v:unknown)=>v===null?null:p(v);
 const unwrap=(v:unknown)=>shape({data:(x:unknown)=>x,meta:shape({request_id:uuid,series_id:one(null),revision_id:one(null),config_hash:one(null),next_cursor:one(null),truncated:one(false),quality_summary:one(null)})})(v).data;
 export const parseStudyJob=(v:unknown,id?:string)=>{
   const j=shape({job_id:uuid,state:one('queued','running','cancel_requested','committing','succeeded','failed','cancelled','interrupted'),
-    stage:one('queued','preparing','worker','validating','committing','succeeded','failed','cancelled','interrupted'),created_us:time,updated_us:time,error_code:nullable(pattern(/^[a-z][a-z_]{0,127}$/)),run_id:nullable(uuid)})(unwrap(v));
+    stage:one('queued','running','cancel_requested','preparing','worker','validating','committing','succeeded','failed','cancelled','interrupted'),created_us:time,updated_us:time,error_code:nullable(pattern(/^[a-z][a-z_]{0,127}$/)),run_id:nullable(uuid)})(unwrap(v));
   if((id!==undefined&&j.job_id!==id)||(j.state==='succeeded'?(j.run_id===null||j.error_code!==null):j.run_id!==null)||BigInt(j.updated_us)<BigInt(j.created_us))fail();return j;
 };
 export type StudyJob=ReturnType<typeof parseStudyJob>;
