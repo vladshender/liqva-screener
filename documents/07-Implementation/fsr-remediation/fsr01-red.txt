@@ -10,13 +10,13 @@
      × accepts actual synthetic Spot/Perp capture 1 without timestamp conversion 4ms
      × validates usd_m_perpetual/synthetic_fixture/fixture-epoch-ms-v1 3ms
      × validates usd_m_perpetual/synthetic_fixture/fixture-epoch-us-v1 1ms
-npm.cmd : 
+npm.cmd :
 At line:16 char:1
 + npm.cmd test -- src/api/research.test.ts *> '../../research/operation ...
 + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
- 
+
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
 
  FAIL  src/api/research.test.ts > research source time-profile matrix > accepts actual synthetic Spot/Perp capture 1 wi
