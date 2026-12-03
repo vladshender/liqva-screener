@@ -1,6 +1,18 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### PIV-05 PR10B current · 03.12.2026
+#### PR10B F-01/F-02 remediation current · 03.12.2026
+
+**PR #31 overall NEEDS FIX; F-01/F-02 pending independent closure.** Same branch/worktree `pr10b`,
+reviewed `e6f8c77`, remediation code/tests `896f6a3a2f4b6b790ad24e1f34622e7dd8ba5b32`.
+Explicit editable recovery лише для доведених pre-creation409; unresolved POST зберігає frozen body/key.
+Actual running/cancel_requested stages accepted; unknown stages rejected. Backend/guards/CI budgets unchanged.
+[Один receipt/RED→GREEN/checks/limits](07-Implementation/PIV-05-PR10B.md); final HEAD/PR/one-shot CI у PR metadata.
+23 targeted Vitest +10 browser +1 real same-key backend regression/build/hygiene PASS.
+Один new required Windows/Linux CI; pending→handoff без polling/artifacts/rerun.
+**STOP independent focused delta re-review**, recommendation6.1 Sol High/Standard.
+Без merge/full audit/Git cleanup/наступних features; PIV-04/PIV-05 та qualification gates OPEN.
+
+#### Historical PIV-05 PR10B delivery · 03.12.2026
 
 PR #30 accepted/merged `ef8d91e` за direct launch; fresh main → `pr10b` worktree,
 branch `feat/piv-05-pr10b-study-setup-jobs`. Setup/preflight/durable intent/status/cancel/results candidate,
