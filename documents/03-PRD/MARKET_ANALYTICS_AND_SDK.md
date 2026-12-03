@@ -1,5 +1,48 @@
 #### Market analytics & shared Python SDK
 
+#### PR08B2 — explicit FX revision reader v1
+
+`liqva.sdk_fx.open_fx_reader(root, store=existing_store)` або `owner_root=existing_bound_owner`
+відкриває лише наявні FX root/marker/SQLite/schema/locks. Existing app owner + heavy або
+offline OS owner, потім FX writer ownership; iterator/native/SQLite close перед release.
+SQLite mode=ro, без initialization/publication/pins. OS locks/reader sidecars/logs можливі.
+
+`reader.dataset_ref(revision_id=explicit_uuid, profile=BI5Profile(...))` повертає frozen
+`FXDatasetRef(root,profile,revision_id,manifest_sha256)`: один instrument + explicit
+scale/timebase/container/version. Crypto DatasetRef/SeriesIdentity не виражає цей local
+quote profile без вигаданого spec evidence; crypto ABI незмінний. Foreign root/profile/
+hash/revision rejects; active/latest fallback і named pin lookup відсутні. Frozen ref
+не persisted named FX pin, не гарантія future GC/restore. Coverage/calendar unknown,
+latest-final-not-point-in-time; source historical available_at/spec evidence не додано.
+
+`reader.iter_batches(ref, TimeRange(start_us,end_us), columns=..., batch_rows=256,
+batch_bytes=4MiB, null_time_policy="include-diagnostics")` повертає immutable tuple rows.
+Columns allowlisted: B1 schema + object_id; reasons decoded як tuple, exact unsigned
+price/size bits лишаються int, profile/scale у ref. Invalid records не стають FXQuote.
+Обов'язкова explicit null-time policy включає null-time diagnostics selected objects
+поза timestamp predicate; timestamped rows, включно invalid, лише `[start,end)` UTCµs.
+Summary містить selected object quality/counts/reasons, null-time та returned counts;
+null-time diagnostics не events у requested time range. Порожній selection/відсутність
+rows завершує empty scan, без zeros/coverage inference; zero-width TimeRange invalid.
+
+Object selection за exact profile та declared interval overlap; order — `(origin_us,id)`,
+далі source_ordinal, без chronological guarantee/sort/dedup/swap/drop. All selected
+objects проходять B1 schema/codec/hash/semantic validation до першої batch. Unselected
+Parquet не відкривається. Бatches provisional до exhaustion: final selected hashes/ref
+повторно перевіряються, changed/missing/corrupt selected fragment → failed, не partial
+success. Summary integrity_scope=selected-objects-only, не whole-history qualification.
+
+One stream/session: pending→streaming→complete лише exhausted integrity success;
+error/cancel→failed, early close/context exit→incomplete. Closed/failed stream не restart.
+Consumer публікує результат лише після complete, retained batches — його memory.
+Limits: selected objects≤256/artifacts≤256/physical bytes≤128MiB; configurable lower
+`FXReadLimits`, batch rows1…4096/payload≤4MiB, oversize row fails. DuckDB64MiB/one thread/
+no spill (не hard RSS cap); B1 verification≤65536 records/object, bounded duplicate set,
+manifest≤1MiB/root≤256MiB/4096entries. No history DataFrame/list. Quotes support тільки
+bid/ask/quote_size/quote_activity через `ref.require`; Volume/Delta/CVD/Footprint/bars/
+joins/execution відхиляються. Sizes/activity не executed trades. Real-source/rights/
+cost/resources/full history/pins/restore/engine gates OPEN; PIV-04 In Progress.
+
 02.12.2026 · PR07A accepted/PR #18 merged e308616; PR07B accepted: independent R2 PASS82a2237, PR #19 merged9c55a1f. PR07C typed feature/as-of/strict swing baseline candidate64c1156 → required CI/independent focused R2 review. Native coverage лишається unknown/unavailable. Strategy/ResearchContext/remaining feature catalog — target design; trading-methodology plugins Pending R4.
 
 #### PR07A — реалізований reader ABI v1

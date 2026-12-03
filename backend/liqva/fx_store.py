@@ -3,7 +3,7 @@
 import argparse
 import os
 from collections.abc import Callable, Generator, Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 import hashlib
@@ -28,7 +28,7 @@ from liqva.crypto_ingest import (
 from liqva.domain.v2 import Instrument, TimeProfile, digest
 from liqva.fx import BI5Profile, Decoder, Limits, Quality, QuoteRecord
 from liqva.ingest import contained_open
-from liqva.observability import event, fx_boundary, fx_operation, setup
+from liqva.observability import event, fx_boundary, fx_operation, owned_file, setup
 from liqva.ownership import owner
 from liqva.services.jobs import sync_file
 from liqva.storage import Store, canonical
@@ -138,7 +138,9 @@ def _revision(value: str) -> None:
 
 
 @contextmanager
-def _reservation(store: Store | None, owner_root: Path | None) -> Iterator[Path]:
+def _reservation(
+    store: Store | None, owner_root: Path | None, *, existing: bool = False
+) -> Iterator[Path]:
     if (store is None) == (owner_root is None):
         raise ValueError("fx_owner_mode_required")
     if store is not None:
@@ -147,27 +149,39 @@ def _reservation(store: Store | None, owner_root: Path | None) -> Iterator[Path]
         if not store.heavy.acquire(blocking=False):
             raise ValueError("capacity_busy")
         try:
-            with fx_boundary(store.root, False):
+            with nullcontext() if existing else fx_boundary(store.root, False):
                 yield safe_directory(store.root).resolve()
         finally:
             store.heavy.release()
     else:
         assert owner_root is not None
         shared = safe_directory(owner_root)
-        shared.mkdir(parents=True, exist_ok=True)
+        if existing:
+            if not shared.is_dir() or not (shared / "writer.lock").is_file():
+                raise ValueError("fx_owner_missing")
+        else:
+            shared.mkdir(parents=True, exist_ok=True)
         if (shared / "writer.lock").exists():
             _lock_check(shared)
         with owner(shared):
-            with fx_boundary(shared, True):
+            with owned_file(shared) if existing else fx_boundary(shared, True):
                 yield shared.resolve()
 
 
 @contextmanager
 def _session(
-    root: Path, store: Store | None, owner_root: Path | None, control: Control, *, create: bool
+    root: Path,
+    store: Store | None,
+    owner_root: Path | None,
+    control: Control,
+    *,
+    create: bool,
+    read_only: bool = False,
 ) -> Iterator[tuple[Path, sqlite3.Connection]]:
+    if read_only and create:
+        raise ValueError("fx_read_only_initialization")
     root = safe_directory(root).resolve()
-    with _reservation(store, owner_root) as shared:
+    with _reservation(store, owner_root, existing=read_only) as shared:
         if root == shared or root.is_relative_to(shared) or shared.is_relative_to(root):
             raise ValueError("separate_fx_owner_root_required")
         if create:
@@ -181,6 +195,8 @@ def _session(
         if (root / "writer.lock").exists():
             _lock_check(root)
         else:
+            if read_only:
+                raise ValueError("fx_lock_missing")
             _admit(root, 0, control, projected_entries=1)
         with owner(root):
             expected = canonical({"format": FORMAT, "owner_root": str(shared)})
@@ -218,14 +234,17 @@ def _session(
                     _single(root, name, MAX_METADATA, control)
             if not create and not path.exists():
                 raise ValueError("fx_metadata_missing")
-            with closing(sqlite3.connect(path)) as db:
-                db.execute("PRAGMA synchronous=FULL")
+            target = path.as_uri() + "?mode=ro" if read_only else str(path)
+            with closing(sqlite3.connect(target, uri=read_only)) as db:
+                if not read_only:
+                    db.execute("PRAGMA synchronous=FULL")
                 if db.execute("PRAGMA user_version").fetchone()[0] not in (
                     (0, 1) if create else (1,)
                 ):
                     raise ValueError("unsupported_fx_metadata")
                 page_size = db.execute("PRAGMA page_size").fetchone()[0]
-                db.execute(f"PRAGMA max_page_count={MAX_METADATA // page_size}")
+                if not read_only:
+                    db.execute(f"PRAGMA max_page_count={MAX_METADATA // page_size}")
                 if create:
                     db.executescript("""
                         CREATE TABLE IF NOT EXISTS revisions(
