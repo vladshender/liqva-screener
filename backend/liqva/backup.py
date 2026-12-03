@@ -2,8 +2,8 @@
 
 The owned service caller retains the real application writer/heavy reservation
 until return. CLI acquires that same OS owner lock; both use the v2 writer lock.
-Only implemented metadata/manifests and optional validated sync settings are app
-artifacts today. There is no Research/Journal artifact registry to back up yet.
+Implemented metadata, completed studies and optional validated sync settings are
+application artifacts. No market files are needed to read retained study outputs.
 """
 
 import argparse
@@ -46,6 +46,13 @@ from liqva.historical_sync import load_config
 from liqva.ingest import bounded_json, contained_open
 from liqva.ownership import owner
 from liqva.storage import Limits, canonical
+from liqva.study_history import (
+    DDL as STUDY_DDL,
+    TRIGGERS as STUDY_TRIGGERS,
+    artifact_paths as study_artifacts,
+    has_history,
+    show as show_study,
+)
 
 FORMAT = "liqva-scoped-backup-v1"
 POLICY = "implemented-artifacts-v1"
@@ -65,6 +72,7 @@ TABLES = {
         "objects": "key TEXT PRIMARY KEY, state TEXT NOT NULL, attempts INTEGER NOT NULL, next_retry INTEGER NOT NULL, reason TEXT, sha256 TEXT, series_id TEXT, revision_id TEXT",
     },
     "control.sqlite3": {
+        "study_runs": STUDY_DDL,
         "series": "id TEXT PRIMARY KEY, identity_json TEXT NOT NULL, active_id TEXT",
         "import_jobs": (
             "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, "
@@ -168,7 +176,11 @@ def schema(db: sqlite3.Connection, name: str) -> None:
     if db.execute("PRAGMA user_version").fetchone()[0] != version:
         raise ValueError("unsupported_backup_database_version")
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    optional = {"dataset_pins", "dataset_pin_schema"} if name == "crypto-v2.sqlite3" else set()
+    optional = (
+        {"dataset_pins", "dataset_pin_schema"}
+        if name == "crypto-v2.sqlite3"
+        else ({"study_runs"} if name == "control.sqlite3" else set())
+    )
     if not set(expected) - optional <= tables or tables - set(expected):
         raise ValueError("unsupported_backup_database_schema")
     for table in tables:
@@ -187,6 +199,11 @@ def schema(db: sqlite3.Connection, name: str) -> None:
         r[0]: r[1] for r in db.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'")
     }
     wanted = {}
+    if "study_runs" in tables:
+        wanted.update(STUDY_TRIGGERS)
+        has_history(db)
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("study_lineage_corrupt")
     if "dataset_pins" in tables:
         for operation in ("UPDATE", "DELETE"):
             wanted["dataset_pins_no_" + operation.lower()] = (
@@ -281,6 +298,13 @@ def inventory(base: Path, selected: list[str]) -> tuple[dict[str, str | None], d
                         if digest(canonical(manifest).encode()) != pin["manifest_sha256"]:
                             raise ValueError("pinned_manifest_corrupt")
             elif name == "control.sqlite3":
+                if has_history(db):
+                    columns = [r[1] for r in db.execute("PRAGMA table_info(study_runs)")]
+                    for study_row in db.execute("SELECT * FROM study_runs"):
+                        for artifact, checksum in study_artifacts(
+                            dict(zip(columns, study_row))
+                        ).items():
+                            add("owner/" + artifact, checksum)
                 revisions = {}
                 for rev, sid, wire, sha in db.execute(
                     "SELECT id,series_id,manifest_json,manifest_hash FROM dataset_revisions"
@@ -474,6 +498,12 @@ def validate_materialized(base: Path, manifest: dict[str, Any], control: Control
             raise ValueError("backup_reference_hash_mismatch")
     with metadata(base / "market"):
         pass
+    if (base / "owner/control.sqlite3").exists():
+        with database(base, "owner/control.sqlite3") as db:
+            if has_history(db):
+                for (identifier,) in db.execute("SELECT id FROM study_runs"):
+                    control.check()
+                    show_study(base / "owner", identifier)
     # Optional sync binding must describe the original owner until explicit restore rebinding.
     if (base / "market/sync.sqlite3").exists():
         with database(base, "market/sync.sqlite3") as db:

@@ -21,6 +21,9 @@ from uuid import uuid4
 MAX_BYTES = 10 * 1024 * 1024
 BACKUPS = 3
 EVENTS = {
+    "study_started",
+    "study_succeeded",
+    "study_failed",
     "fx_reader_started",
     "fx_reader_complete",
     "fx_reader_failed",
@@ -195,6 +198,8 @@ def event(
             "event": name if name in EVENTS else "app_failed",
             "module": "fx_store"
             if name.startswith("fx_")
+            else "study_history"
+            if name.startswith("study_")
             else "sync_operations"
             if name.startswith("manual_sync_")
             else "api",

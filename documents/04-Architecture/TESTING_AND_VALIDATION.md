@@ -1,5 +1,20 @@
 #### Testing & statistical validation v2
 
+#### PR09B — completed-study persistence · 03.12.2026
+
+[Контракт](BACKTESTING_AND_EXECUTION.md#pr09b--completed-study-history-v1--03122026),
+[один receipt/commands/limits](../07-Implementation/PIV-05-PR09B.md).
+`tests/integration/test_study_history.py`: exact restart у separate CLI process без kernel
+recompute, duplicate semantic result/parent lineage, immutable SQL triggers, corruption,
+strict schema/version/provenance/path/link/size/page/count admission, real OS owner contention
+та shared heavy. Faults до/після publication/commit, actual process exits і transactional
+first-schema rollback; crash orphan не result і рахується у cap, чужий stage не cleanup target.
+Backup A restore у new roots після приховування original owner/market: exact output/lineage/
+hashes/source-lock snapshot збережені, market bytes excluded, required artifact loss блокує
+нову копію й не пошкоджує попередню. Existing scoped backup tests — old snapshot compatibility.
+Це synthetic persistence proof; native eligibility, historical PIT, rerun environment,
+production-volume/power-loss qualification не встановлені. Independent focused R2 pending.
+
 #### FX / Perpetual follow-up · 29.11.2026
 
 До відповідних qualification slices додати незалежні fixtures: dated schedule/tier chronology з невизначеним часом переходу; settlement mark coverage і intrabar-position ambiguity; Friday/NZD calendar; HistData fixed UTC−05 та порядок events. Expected values задаються незалежним oracle, не engine output. [Sources](DATA_SOURCES.md), [open decisions](../02-Decisions/OPEN_DECISIONS.md).

@@ -1,5 +1,6 @@
 """Offline, explicitly synthetic crypto Event Study; prints one exact JSON result."""
 
+import argparse
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ from liqva.domain.completed_bars import (  # noqa: E402
     iter_completed_bars,
 )
 from liqva.domain.dataset_ref import DatasetRef  # noqa: E402
-from liqva.domain.event_study import StudyProtocol, study  # noqa: E402
+from liqva.domain.event_study import StudyProtocol, StudyResult, study  # noqa: E402
 from liqva.domain.features import (  # noqa: E402
     BarRecord,
     BarSeriesRef,
@@ -36,7 +37,7 @@ from liqva.domain.v2 import (  # noqa: E402
 )
 
 
-def main() -> None:
+def example_result() -> StudyResult:
     minute, base = 60_000_000, 1735689600000000
     prices = (100, 120, 100, 110, 100, 90, 90)
     identity = SeriesIdentity(
@@ -80,8 +81,36 @@ def main() -> None:
         (base + 4 * minute + 7, base + 6 * minute + 7),
         "allow",
     )
-    result = study(((bar,) for bar in records()), iter_swings(records(), features), protocol)
-    print(json.dumps({"synthetic": True, **result.payload()}, sort_keys=True, indent=2))
+    return study(((bar,) for bar in records()), iter_swings(records(), features), protocol)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--save-owner-root", type=Path)
+    parser.add_argument("--parent-run-id")
+    args = parser.parse_args()
+    if args.parent_run_id and args.save_owner_root is None:
+        parser.error("--parent-run-id requires --save-owner-root")
+    if args.save_owner_root is None:
+        print(
+            json.dumps({"synthetic": True, **example_result().payload()}, sort_keys=True, indent=2)
+        )
+    else:
+        from liqva.crypto_ingest import safe_directory
+        from liqva.storage import Store
+        from liqva.study_history import StudyHistory, check_owner_paths, example_provenance
+
+        root = safe_directory(args.save_owner_root)
+        check_owner_paths(root)
+        store = Store(root)
+        try:
+            result = example_result()
+            record = StudyHistory(store).save(
+                result, example_provenance(), parent_run_id=args.parent_run_id
+            )
+            print(json.dumps(record, sort_keys=True))
+        finally:
+            store.close()
 
 
 if __name__ == "__main__":

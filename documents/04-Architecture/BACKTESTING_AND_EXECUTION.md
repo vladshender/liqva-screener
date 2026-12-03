@@ -14,6 +14,35 @@ PoC Nautilus1.231.0 Windows/Python3.13: FX Long/Short fills правильні; 
 
 #### Run manifest та scheduler
 
+##### PR09B — completed-study history v1 · 03.12.2026
+
+Owned `StudyHistory(Store)` приймає готовий typed `StudyResult` і provenance; той самий
+OS owner та `Store.heavy`, без worker/job/API. Offline demo бере `Store`, read CLI —
+той самий OS lock без startup mutations. Additive optional `study_runs` у
+`control.sqlite3` (format=1, UUID, created_us, parent_id FK, kernel result_id,
+manifest/output/source SHA256; UPDATE/DELETE blocked). Старі stores/snapshots без таблиці — empty history.
+`research-v1/<run UUID>/{output,manifest,source}.json`; path завжди derived, без user path.
+Kernel payload canonical JSON з exact strings, result_id не artifact hash.
+UUID/time/parent не впливають на semantic identity. Parent — наявний immutable run.
+
+Limits: output/manifest ≤1MiB кожний, source snapshot ≤512KiB; ≤512 run/staging
+directories, ≤1536 artifact files, list ≤100/page з UUID keyset. Admission резервує
+три files/directory та SQLite growth до створення artifacts. Snapshot — explicit
+built-in example/kernel source closure + pyproject/requirements.lock, не Git/env/data.
+Manifest фіксує hashes, actual app/kernel/runtime/numeric profile, protocol/input refs,
+synthetic flag та latest-final/PIT limitation. Spec/quality — declared input refs,
+не historical qualification; calendar/cost/engine — not applicable для crypto price labels.
+
+Commit: exclusive bounded staging writes/fsync → verify → directory rename/fsync →
+один SQLite insert transaction. Тільки committed rows видимі; read перевіряє format,
+paths/links, hashes, identities. Precommit crash лишає невидимі orphan artifacts;
+postcommit crash — readable complete run. Failed invocation прибирає лише власний
+неопублікований stage; crash orphans зберігаються й рахуються у capacity, без GC.
+Existing committed bytes не змінюються. Process crash proof не power-loss qualification.
+Backup A strict optional schema/trigger allowlist включає весь committed research
+closure; restore без original source читає результати/lineage, market refs не rerun proof.
+PR09C execution/jobs і PR10 UI — наступні окремі launches; PIV-05 In Progress.
+
 Run identity: type Event Study/Backtest, immutable code+dependencies lock, parameters, signal/execution dataset refs, quality/spec/calendar revisions, timeframe/bar basis, engine/adapter version, execution/fee/funding/margin/conversion policies, initial account state, seed, statistical protocol, OS/numeric profile і output hashes. Created_at/job UUID — metadata, не semantic result. Re-run створює окремий record із parent/lineage, не перезаписує старий output. Run states queued/running/cancel_requested/committing/succeeded/failed/interrupted; only committed outputs є результатами, partial diagnostics позначені partial.
 
 Parent owns SQLite writes/publication та heavy reservation; child пише лише isolated staging і повертає manifest/progress. Output commit відбувається parent після перевірки та закриття child handles, не через другий незалежний writer. SDK не передає writable Store connection у engine worker.
