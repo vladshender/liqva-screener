@@ -57,6 +57,17 @@ Event Study: detector відділений від forward outcomes; label horizo
 
 Forward-price outcome policy фіксує basis і sampling: початкова точка — перше eligible спостереження не раніше event.available_at; кінцева — перше eligible спостереження не раніше start+horizon у межах declared max_delay. `return_h=P_end/P_start−1`; неповний horizon/gap/перевищений delay — censored, не перенос на довільно пізнішу ціну. За completed-bar policy endpoints — явні closes і їх available_at. Це descriptive price return, не симульований trade PnL: spread/fees/fills рахуються лише execution model. Controls використовують той самий sampling policy.
 
+PR09A candidate: [frozen kernel contract](../03-PRD/MARKET_ANALYTICS_AND_SDK.md),
+`tests/unit/test_event_study.py` та `tests/integration/test_event_study_example.py`.
+Літеральні fixtures перед implementation: pivot/confirmation/lag, actual-start horizons,
+inclusive delay і exclusive range end, positive/negative/zero/empty, unknown/excluded/gaps,
+controls/overlap/ties, batch/prefix/future perturbation, HALF_EVEN ties та ambient context,
+refs/limits/input failure. Явні fixed controls без random/matched claims; counts/mean з
+denominator — descriptive-only kernel, не повний statistical report за наступним абзацом.
+Native unknown не підвищується; джерело example synthetic. [Receipt](../07-Implementation/PIV-05-PR09A.md)
+містить фактичні checks і limits; required Windows/Linux CI та independent focused R2
+availability/sampling/censoring/controls/precision/bounds лишаються pre-merge.
+
 Мінімум для statistical report: events/trades N, незалежні блоки N, coverage/censoring, mean/median/quantiles, uncertainty method/seed і all-trials count. Універсального «N≥30 доводить edge» немає. Недостатньо незалежних блоків або невизначений denominator → insufficient_evidence, descriptive-only; threshold/precision target задаються до test. Для послідовно залежних returns — block/session bootstrap або обґрунтований HAC/інший estimator; iid resampling усіх trades не default. Paired ablation resamples однакові blocks baseline/variant. CI95% не дає95% імовірності майбутнього прибутку.
 
 Multiple testing: MVP тримає trial registry і primary-vs-exploratory label; sealed OOS, robustness over years/regimes і cost stress обов'язкові для claim. Holm/FDR/PBO/Deflated Sharpe — later якщо потрібні, не декоративний обов'язковий engine. Paper Bailey et al.2015 обґрунтовує ризик selection після багатьох backtests; [sources](../08-Pivot-20261127/RESEARCH.md). Сам hold-out після необмеженого ручного перебору не створює гарантії.

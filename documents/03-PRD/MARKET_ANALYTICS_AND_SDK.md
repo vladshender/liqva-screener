@@ -1,5 +1,53 @@
 #### Market analytics & shared Python SDK
 
+#### PR09A — pure crypto Event Study v1 (candidate)
+
+`domain.event_study.study(bar_batches, feature_results, protocol)` — bounded synchronous
+label stage. Ілюстративний confirmed swing adapter використовує existing `FeatureResult`/
+`iter_swings`, без нового Strategy ABI або PO trading methodology. Результат повертається
+лише після успішного exhaustion обох streams; caller володіє/закриває inputs.
+Database/worker/publication/UI не входять у цей контракт.
+
+Frozen `StudyProtocol`: exact `FeatureSeriesRef` (dataset/revision/manifest/provenance,
+TF/lag/config/quality і swing spec), UTCµs `[start,end)`, basis `completed-close`, sorted
+unique positive wall-clock horizons, inclusive `max_delay_us`, fixed sorted unique control
+availability anchors та `allow`/`reject` overlap policy. Native unknown залишається unavailable;
+offline example використовує лише явно declared synthetic evidence. Historical PIT/source
+coverage цим не qualified. Input ref mismatch/order/limits завершують увесь call помилкою.
+
+Лише confirmed Decimal swing values стають events; False/unavailable features — detector
+diagnostics. Event time — pivot; availability — confirmation з bar lag. Controls зафіксовані
+у protocol до labels. Кожна cohort незалежно впорядковує anchors за `(available_at,event_time)`;
+duplicate event keys reject. Non-overlap rejection використовує наперед задані half-open
+windows `[available_at, available_at+max(horizons)+2*max_delay)`; touching windows проходять.
+Rejected anchors лишаються в results/counts кожного horizon. Reservation не залежить від
+future outcomes і не скорочується після censoring.
+
+Start — перша scheduled completed-close availability >= anchor; end — перша >=
+**actual start availability+horizon**, кожний delay <= max_delay. Усі intermediate slots
+мають існувати й бути complete з nonempty OHLC. Unknown/excluded/empty одразу censor;
+пізніша eligible ціна їх не обходить. Missing first scheduled slot = missing_prefix;
+наступний missing slot = gap. Endpoint на range end, unconfirmed bar, pivot price та
+forward fill заборонені. Unavailable start/end/delay/out-of-range horizon має explicit reason
+і null return; valid zero return лишається eligible. Endpoint payload зберігає exact close
+та bar/availability times. Out-of-range feature availabilities validated, але не selected;
+warmup може передувати study range. Успішний exhaustion без events дає empty event cohort.
+
+`P_end/P_start-1`: positive DECIMAL(38,8) prices (representation ≤38digits, scale≤8), local
+Decimal context100 HALF_EVEN; ratio/mean quantized scale12 HALF_EVEN незалежно від ambient
+Decimal settings. Mean — за stored rounded eligible returns, explicit denominator для кожної
+cohort/horizon; немає eligible values => null. Significance/median/bootstrap/random/matched
+controls/trade/PnL claims відсутні. Output order `(cohort,event availability,event time,horizon)`;
+stable protocol/algorithm/input-ref/full-result identities не включають batch boundaries
+або runtime metadata. Event input refs збережені, спільну series задає protocol.
+
+Hard bounds: 8 horizons, 256 total event/control anchors, 128 pending horizon labels,
+2048 results, tuple batches≤4096rows, ≤100000batches/observations/feature diagnostics на call.
+Streams утримують одну current batch, один feature lookahead і bounded pending/results;
+limits fail closed без partial success. Це невеликі research limits, не production resource
+qualification. PR09B persistence/history та PR10 UI потребують окремих launches;
+PIV-04 In Progress, native eligibility/FX bases/Inspector/source/rights/resources gates open.
+
 #### PR08B2 — explicit FX revision reader v1
 
 `liqva.sdk_fx.open_fx_reader(root, store=existing_store)` або `owner_root=existing_bound_owner`
