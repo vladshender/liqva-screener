@@ -1,0 +1,42 @@
+{
+  "running_response": {
+    "data": {
+      "job_id": "0d96ae56-58f2-452c-81e8-f07a402ba376",
+      "state": "running",
+      "stage": "running",
+      "created_us": "1796316515498671",
+      "updated_us": "1796316515504970",
+      "error_code": null,
+      "run_id": null
+    },
+    "meta": {
+      "request_id": "f06348e2-f4f6-4790-89f9-66b131361b10",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "cancel_response": {
+    "data": {
+      "job_id": "0d96ae56-58f2-452c-81e8-f07a402ba376",
+      "state": "cancel_requested",
+      "stage": "cancel_requested",
+      "created_us": "1796316515498671",
+      "updated_us": "1796316515528446",
+      "error_code": null,
+      "run_id": null
+    },
+    "meta": {
+      "request_id": "2a3c929d-8235-4c82-99b4-bfc06f8ec4c5",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  }
+}

@@ -1,0 +1,41 @@
+import { ApiError, integer, request } from './client';
+import { array, hash, one, pattern, shape, uuid } from './native';
+const fail = (): never => {throw Error('invalid_response');};
+const time = (v: unknown) => {const s=integer(v); if(BigInt(s)>4102444800000000n)fail();return s;};
+export const studyBody = (v: unknown) => {
+  const b=shape({series_id:pattern(/^s2_[0-9a-f]{64}$/),revision_id:uuid,manifest_sha256:hash,start_us:time,end_us:time,
+    timeframe_s:one('60','300','900'),left:integer,right:integer,side:one('high','low'),horizons_us:array(time,8),
+    max_delay_us:time,controls_us:array(time,256),overlap:one('allow','reject')})(v);
+  const start=BigInt(b.start_us),end=BigInt(b.end_us),step=BigInt(b.timeframe_s)*1000000n;
+  if(start>=end||start%step||end%step||(end-start)/step>4096n||
+    [b.left,b.right].some(x=>BigInt(x)<1n||BigInt(x)>128n)||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
+  for(const list of [b.horizons_us,b.controls_us])if(list.some((x,i)=>i>0&&BigInt(x)<=BigInt(list[i-1])))fail();
+  if(b.horizons_us.some(x=>BigInt(x)===0n||BigInt(x)>end-start)||b.controls_us.some(x=>BigInt(x)<start||BigInt(x)>=end))fail();
+  return b;
+};
+export type StudyBody=ReturnType<typeof studyBody>;
+// Accepted backend checks the same key before these pre-INSERT failures.
+// All other outcomes retain the unresolved intent, including other 409/5xx errors.
+export const rejectedBeforeCreation=(e:unknown):boolean=>e instanceof ApiError&&e.status===409&&['study_unavailable','revision_conflict'].includes(e.code);
+const nullable=<T>(p:(v:unknown)=>T)=>(v:unknown)=>v===null?null:p(v);
+const unwrap=(v:unknown)=>shape({data:(x:unknown)=>x,meta:shape({request_id:uuid,series_id:one(null),revision_id:one(null),config_hash:one(null),next_cursor:one(null),truncated:one(false),quality_summary:one(null)})})(v).data;
+export const parseStudyJob=(v:unknown,id?:string)=>{
+  const j=shape({job_id:uuid,state:one('queued','running','cancel_requested','committing','succeeded','failed','cancelled','interrupted'),
+    stage:one('queued','running','cancel_requested','preparing','worker','validating','committing','succeeded','failed','cancelled','interrupted'),created_us:time,updated_us:time,error_code:nullable(pattern(/^[a-z][a-z_]{0,127}$/)),run_id:nullable(uuid)})(unwrap(v));
+  if((id!==undefined&&j.job_id!==id)||(j.state==='succeeded'?(j.run_id===null||j.error_code!==null):j.run_id!==null)||BigInt(j.updated_us)<BigInt(j.created_us))fail();return j;
+};
+export type StudyJob=ReturnType<typeof parseStudyJob>;
+export const terminal=(j:StudyJob)=>['succeeded','failed','cancelled','interrupted'].includes(j.state);
+export function parsePreflight(v:unknown,body:StudyBody){
+  const p=shape({available:one(true,false),reason:nullable(one('native_store_unconfigured','native_coverage_unknown','native_revision_unavailable')),
+    native_research_ready:one(false),revision_id:nullable(uuid),manifest_sha256:nullable(hash),executor:nullable(one('built-in-study-executor-v1'))})(unwrap(v));
+  if(p.available?(p.reason!==null||p.revision_id!==body.revision_id||p.manifest_sha256!==body.manifest_sha256):p.reason===null)fail();
+  if(p.revision_id!==null&&p.revision_id!==body.revision_id||p.manifest_sha256!==null&&p.manifest_sha256!==body.manifest_sha256)fail();return p;
+}
+export async function studyPreflight(body:StudyBody,signal:AbortSignal){const b=studyBody(body);return parsePreflight(await request('/research/preflight',signal,b,undefined,'v2'),b);}
+export async function studyStart(body:StudyBody,key:string,signal:AbortSignal){uuid(key);return parseStudyJob(await request('/research/jobs',signal,studyBody(body),key,'v2'));}
+export async function studyStatus(id:string,signal:AbortSignal){uuid(id);return parseStudyJob(await request('/research/jobs/'+id,signal,undefined,undefined,'v2'),id);}
+export async function studyCancel(id:string,signal:AbortSignal){uuid(id);return parseStudyJob(await request('/research/jobs/'+id+'/cancel',signal,{},undefined,'v2'),id);}
+// User-facing minutes and UTC microseconds are converted without float arithmetic.
+export function minutes(v:string){if(!/^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/.test(v))fail();const [a,b='']=v.split('.');return ((BigInt(a)*1000000n+BigInt(b.padEnd(6,'0')))*60n).toString();}
+export function utcInput(v:string){if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(v))fail();const normalized=v.length===16?v+':00':v;const ms=Date.parse(normalized+'Z');if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,19)!==normalized)fail();return (BigInt(ms)*1000n).toString();}

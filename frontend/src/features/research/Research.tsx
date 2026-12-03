@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, errorLabel } from '../../api/client';
 import { researchAvailability, researchHistory, researchResult, type StudyResult } from '../../api/research';
 import { settleRead } from './read';
+import {StudySetup} from './StudySetup';
 
 function useRead<T>(load: (signal: AbortSignal) => Promise<T>, key: string, sessionLost: (error: unknown) => void) {
   const [state, setState] = useState<{key: string; data?: T; error?: unknown}>({key});
@@ -42,6 +43,7 @@ export function Research({runId, invalidRun, select, href, goData, sessionLost}:
   const after = cursors.at(-1) ?? null;
   const history = useRead(signal => researchHistory(after, signal), after ?? 'first', sessionLost);
   return <section className="research" aria-label="Збережені дослідження">
+    <StudySetup sessionLost={sessionLost} onResult={id=>{select(id);if(id)history.retry();}} />
     <div className="research-availability">
       <span className="badge">Лише перегляд</span>
       {available.error ? <Failure error={available.error} retry={available.retry} /> : available.data ? <p>
@@ -73,6 +75,7 @@ function SavedResult({id, href, select, sessionLost}: {id: string; href: (id: st
 }
 function ResultDetails({value, href, select}: {value: StudyResult; href: (id: string) => string; select: (id: string) => void}) {
   const {record, output: o, manifest: m} = value, p = o.protocol, bars = p.series.bars;
+  const instrument = JSON.parse(bars.dataset.identity_json).instrument;
   const [page, setPage] = useState(0), [cohort, setCohort] = useState<'event' | 'control'>('event');
   const title = useRef<HTMLParagraphElement>(null);
   useEffect(() => { title.current?.focus(); }, []);
@@ -80,6 +83,7 @@ function ResultDetails({value, href, select}: {value: StudyResult; href: (id: st
   return <>
     <p ref={title} tabIndex={-1} className="research-limits"><strong>Descriptive only{m.provenance.synthetic ? ' · SYNTHETIC' : ''}</strong> · Forward price return, не торговий PnL чи підтвердження edge.
       {' '}Latest-final, не point-in-time. Медіана, bootstrap/CI та significance не обчислені. {m.provenance.synthetic && 'Синтетичний результат не кваліфікує реальні джерела.'}</p>
+    <p>{instrument.symbol} / {instrument.market} · Horizons: {p.horizons_us.map(t=>`${BigInt(t)/1000000n}s + ${BigInt(t)%1000000n}μs`).join(' / ')}</p>
     <div className="research-protocol"><div><h4>Протокол</h4><dl>
       <dt>TF / swing</dt><dd className="mono">{bars.timeframe_s}s · {p.series.spec.side} · left {p.series.spec.left} / right {p.series.spec.right}</dd>
       <dt>Діапазон / UTC</dt><dd className="mono">{utc(p.range.start_us)} → {utc(p.range.end_us)} (exclusive)</dd>

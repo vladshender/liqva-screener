@@ -1,6 +1,30 @@
 #### Liqva pivot — development handoff
 
-#### PIV-05 PR10A current · 03.12.2026
+#### PR10B F-01/F-02 remediation current · 03.12.2026
+
+**PR #31 overall NEEDS FIX; F-01/F-02 pending independent closure.** Same branch/worktree `pr10b`,
+reviewed `e6f8c77`, remediation code/tests `896f6a3a2f4b6b790ad24e1f34622e7dd8ba5b32`.
+Explicit editable recovery лише для доведених pre-creation409; unresolved POST зберігає frozen body/key.
+Actual running/cancel_requested stages accepted; unknown stages rejected. Backend/guards/CI budgets unchanged.
+[Один receipt/RED→GREEN/checks/limits](07-Implementation/PIV-05-PR10B.md); final HEAD/PR/one-shot CI у PR metadata.
+23 targeted Vitest +10 browser +1 real same-key backend regression/build/hygiene PASS.
+Один new required Windows/Linux CI; pending→handoff без polling/artifacts/rerun.
+**STOP independent focused delta re-review**, recommendation6.1 Sol High/Standard.
+Без merge/full audit/Git cleanup/наступних features; PIV-04/PIV-05 та qualification gates OPEN.
+
+#### Historical PIV-05 PR10B delivery · 03.12.2026
+
+PR #30 accepted/merged `ef8d91e` за direct launch; fresh main → `pr10b` worktree,
+branch `feat/piv-05-pr10b-study-setup-jobs`. Setup/preflight/durable intent/status/cancel/results candidate,
+code/tests/screenshots `d2d78b535d1ab36a40255659b6b7236124feea32`.
+[Єдиний receipt/checks/screenshots/limits/CI](07-Implementation/PIV-05-PR10B.md); final HEAD/PR/one-shot CI у PR metadata.
+65 Vitest +1 backend same-key restart regression +3 new browser PASS;12 existing browser regressions PASS.
+Build/static/hygiene PASS. Один required Windows/Linux PR CI, pending→handoff без polling/artifacts.
+**STOP independent focused R2 intent/idempotency/state review + PO visual acceptance**, без merge/наступного етапу.
+Review recommendation6.1 Sol High/Standard; PIV-04/PIV-05 In Progress та quality/source/FX/PIT/rights/resources/engine gates OPEN.
+Нижчі PR10A candidate/STOP записи historical; новий quality/source bridge/pilot не launched.
+
+#### Historical PIV-05 PR10A · 03.12.2026
 
 Direct launch після accepted/merged PR #29, fetched `origin/main=d8d4422`; clean worktree `pr10a`,
 branch `feat/piv-05-pr10a-research-history`. Read-only Research history/results/navigation candidate,
