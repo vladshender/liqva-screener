@@ -1,6 +1,15 @@
 #### Liqva pivot — development handoff
 
-#### PIV-04 PR08B2 current · 03.12.2026
+#### PIV-05 PR09A current · 03.12.2026
+
+PR #26 accepted/merged `9d54bd4`; PR08B2 reviewed6ab474f/CI47051960412 SUCCESS.
+PR09A candidate від цього fresh main: pure crypto Event Study, fixed controls/censoring,
+offline synthetic JSON. [Єдиний receipt/source/checks/limits](07-Implementation/PIV-05-PR09A.md).
+127targetedPASS/static/example PASS; final HEAD/PR/one-shot required CI status у PR description.
+**STOP independent focused R2 review**, без merge/наступних задач; pending CI → handoff без polling.
+PIV-04 In Progress; native eligibility/FX bases/Inspector/real-source gates OPEN. PR09B/PR10 окремо.
+
+#### Historical PIV-04 PR08B2 candidate · 03.12.2026
 
 PR #25 accepted + merged `232e3c56efdcd72f54ddc563116d989bcfba29fd`; OBS-F01 independently CLOSED/PASS на d45cd8e, CI46985255334 SUCCESS. PR #23 storage/F01 та PR #24 CI policy accepted/merged; cleanup/adoption не повторюються.
 
