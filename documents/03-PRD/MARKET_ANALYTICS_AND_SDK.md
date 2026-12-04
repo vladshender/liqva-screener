@@ -107,6 +107,71 @@ Resource policy: batch_rows1…4096; delivered batch canonical string representa
 
 Context exit/cancel/error закриває iterator/native connection під Control lifetime lock до release crypto lock/heavy/offline owner. Немає persistent cache, pin creation, file copy чи publication у reader. [Receipt/перевірки/обмеження](../07-Implementation/PIV-04-PR07A.md). PR07B current contract нижче; PR07C causal helpers candidate нижче, PR08 FX/calendar та public Strategy/EventStudy implementations pending.
 
+#### NQ-02 — evidence sufficiency gate / STOP before enabling
+
+04.12.2026 · **Підкрок1: predicate/gap зафіксовано; native enabling НЕ виконано.**
+Це contract для independent focused R2 review, не accepted certificate/resolver.
+NQ-01 accepted/merged PR #33 (`a2225bf`), reviewed `d2a5bf7`, CI47299522412
+Windows/Linux SUCCESS; diagnostics лишається checklist, не source coverage proof.
+
+Для descriptive latest-final Event Study можливий лише явно названий scope
+**published-source-complete**: повний вибраний набір опублікованих provider records
+для exact object periods/intervals. Це не market-complete: provider omissions/corrections,
+raw executions поза agg feed та historical publication availability цим не доводяться.
+Цей scope ще не вводиться у native QualityPolicy; `complete` mathematical hand fixture
+не стає native source qualification. Старі refs/manifests/results не переписуються.
+
+Sufficient predicate для майбутнього accepted resolver — одночасно всі умови:
+
+1. **Binding:** full instrument/series/feed/source/time/numeric/spec/schema identity,
+   explicit revision+manifest SHA256, half-open UTCµs requested range і evidence spans,
+   versioned rule та content identity proof. Requested input включає потрібні warmup,
+   confirmation/forward windows; clip не розширює proof, gap не зникає при clipping.
+2. **Primary source authority:** accepted qualification для exact profile/variant і scope,
+   provenance ідентифікованих provider ZIP/CHECKSUM objects/periods та доступні primary
+   witness bytes або accepted independently verifiable source proof. Не лише довільний
+   operator JSON/checksum, filename listing, source hash у manifest чи report NQ-01.
+   Synthetic witness має synthetic scope; не дає production provider qualification.
+3. **Exhaustive source→artifact reconciliation:** bounded full decode qualified source
+   objects до CRC/EOF; перевірені schema/time/identity/period і exact rows/semantic values;
+   кожен source record accounted, включно deterministic duplicate/overlap disposition
+   та conflict rejection. Exact selected artifact hashes/rows/schema/codec підтверджені
+   existing helpers. Самі read-back/hash/min-max/ID continuity цю умову не доводять.
+   Кожен touched interval покритий source proof; непідтверджений день — unknown.
+4. **Quality scope:** declared unknown/excluded мають пріоритет у своїй exact identity.
+   Empty interval допустимий лише коли qualified object/period semantics і exhaustive
+   reconciliation доводять відсутність records у ньому; absent day/404/failed parse не zero.
+   Source-only completeness і market coverage позначаються окремо в quality identity та
+   result provenance; descriptive protocol має явно приймати цей source-only scope.
+5. **Durable revalidation:** proof backing/reference closure immutable та доступна при
+   preflight і actual preparation під existing ownership/caps. Один resolver повторно
+   перевіряє той самий revision/range/proof content identity, frozen job intent і pins;
+   replacement/stale/lost witness не обирає latest. Metadata/proof retention та A restore
+   мають зберігати binding; відсутні market bytes після restore блокують rerun.
+
+**NQ-02-G01 — predicate наразі не fulfilled accepted product evidence.**
+[Source contract](../04-Architecture/DATA_SOURCES.md#crypto-source-contracts) і
+[PR03 qualification matrix](../07-Implementation/piv-02-pr03/README.md#profiles-та-exact-facts)
+мають synthetic-tested/real-source-pending status, external R3 samples без raw bytes
+у тому qualification run; це не current full object qualification.
+`ArchiveSource.payload()` зберігає hash/profile/period/range та саме цей pending status,
+не independently verifiable primary authority/exhaustive source witness.
+`historical_sync` перевіряє official ZIP/CHECKSUM у temporary directory і зберігає operational
+state/hash/revision, а не immutable research proof із primary witness closure.
+Не робимо висновку, що зовнішніх bytes ніде немає: PO dataset тут не відкривався.
+Вирішальна прогалина — primary qualification/source witness, а не відсутність нового
+resolver чи таблиці. Durable job/pin integration — майбутня робота підкроку2 після
+розв'язання source predicate; її відсутність сама по собі не є підставою зупинки.
+
+Тому підкрок2 (resolver→SDK bars/features→preflight/prepare→strict client positive journey)
+**не розпочато за stop-condition launch**. Немає generic registry, schema migration,
+arbitrary upload-as-proof або test injection як production qualification. Native coverage
+unknown, preflight unavailable/no child spawn. Наступна умова продовження — accepted
+bounded source qualification/witness і reviewed source-only rule з durable proof closure;
+це не дозвіл на acquisition/pilot. Source rights/resources gates збережені. PIT/execution/
+funding/fees/FX evidence не додається як зайвий blocker descriptive scope.
+[Один receipt/перевірки/незроблене](../07-Implementation/NQ-02.md).
+
 #### NQ-01 — bounded offline native crypto diagnostics
 
 `python scripts/native_quality.py --root <crypto-v2> --owner-root <existing-app-owner>
