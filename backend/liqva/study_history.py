@@ -24,6 +24,7 @@ from liqva.ingest import contained_open
 from liqva.ownership import owner
 from liqva.observability import event
 from liqva.storage import Store, canonical
+from liqva.source_evidence import synthetic_dataset
 
 FORMAT = "completed-study-history-v1"
 MAX_PAYLOAD = 1024**2
@@ -78,10 +79,18 @@ EXECUTOR_FILES = EXECUTOR_V1_FILES + (
     "backend/liqva/study_child.py",
     "backend/liqva/study_lifetime.py",
 )
+QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
+    "backend/liqva/source_evidence.py",
+    "backend/liqva/source-qualification-v1.json",
+)
 
 
 def _executor_source(source: dict[str, Any]) -> bool:
-    return set(source) in (set(EXECUTOR_V1_FILES), set(EXECUTOR_FILES))
+    return set(source) in (
+        set(EXECUTOR_V1_FILES),
+        set(EXECUTOR_FILES),
+        set(QUALIFIED_EXECUTOR_FILES),
+    )
 
 
 FILES = {"manifest.json": MAX_PAYLOAD, "output.json": MAX_PAYLOAD, "source.json": MAX_SOURCE}
@@ -266,11 +275,8 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
     if set(manifest) != set(expected) | {"provenance"}:
         raise ValueError("study_manifest_format")
     _provenance(manifest["provenance"], source)
-    if _executor_source(source) and manifest["provenance"]["synthetic"] != (
-        json.loads(output["protocol"]["series"]["bars"]["dataset"]["identity_json"])[
-            "source_profile"
-        ]
-        == "synthetic_fixture"
+    if _executor_source(source) and manifest["provenance"]["synthetic"] != synthetic_dataset(
+        output["protocol"]["series"]["bars"]["dataset"]
     ):
         raise ValueError("study_input_profile_mismatch")
     return {"record": row, "manifest": manifest, "output": output}
@@ -348,7 +354,7 @@ def example_provenance() -> Provenance:
 
 
 def executor_provenance(*, synthetic: bool, input_sha256: str, bars_sha256: str) -> Provenance:
-    snapshot = _snapshot(EXECUTOR_FILES, synthetic)
+    snapshot = _snapshot(QUALIFIED_EXECUTOR_FILES, synthetic)
     profile = {
         **json.loads(snapshot.profile_json),
         "executor": "built-in-study-executor-v1",

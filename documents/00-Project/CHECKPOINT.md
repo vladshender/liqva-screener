@@ -1,16 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### NQ-02 — predicate/gap; enabling STOP · 04.12.2026
+#### NQ-02B — integration candidate / R2 review pending · 04.12.2026
 
-NQ-01 accepted: PR #33 merged `a2225bf`, reviewed `d2a5bf7`, focused R2 PASS,
-required Windows/Linux CI47299522412 SUCCESS. FSR-01/02 CLOSED/PR32 merged.
-NQ-02 підкрок1: source-only predicate і конкретний NQ-02-G01 зафіксовано для review.
-Accepted primary/exhaustive/durable source proof недостатньо; підкрок2 **не виконано**
-за stop-condition launch. Native unknown/unavailable, production code/guards незмінні.
-[Один receipt, evidence gap і перевірки](../07-Implementation/NQ-02.md). Одна docs PR/один required CI query,
-pending → checkpoint без polling; **STOP independent focused R2 review**, 6.1 Sol High/Standard.
-NQ-02 не COMPLETE; PIV-04/PIV-05 та source/rights/resources gates OPEN, pilot не почато.
-Нижчі NQ-01 candidate/STOP snapshots історичні; accepted merge/closure мають пріоритет.
+NQ-S01 independent PASS/G01 resolved для exact BTCUSDT Spot2018-07-21 object.
+Accepted proof→SDK bars/features→preflight/prepare/client integration candidate;
+raw manifests/refs та qualification решти inputs не змінені. Frozen quality hash,
+old body/key/history і backup A compatibility; без schema migration.
+[Один receipt/перевірки/delivery](../07-Implementation/NQ-02B.md). Один required Windows/Linux PR CI query;
+pending→handoff, **STOP independent focused R2 review** (6.1 Sol High/Standard).
+Без merge/PO activation/Study pilot. Решта profiles/PIV/MVP/rights/resources gates відкриті.
+Старі NQ-02 source-proof STOP snapshots нижче історичні для цього accepted object.
 
 #### Historical PR10B F-01/F-02 remediation · 03.12.2026
 

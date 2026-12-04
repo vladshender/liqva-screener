@@ -9,7 +9,7 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
   const [job,setJob]=useState<api.StudyJob|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
   const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',side:'high',horizons:'1,2',controls:'',delay:'0',overlap:'allow'});
-  const [permit,setPermit]=useState<{body:string;available:boolean;reason:string|null}|null>(null);
+  const [permit,setPermit]=useState<{body:string;available:boolean;reason:string|null;quality_sha256:string|null}|null>(null);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
   const [knownId,setKnownId]=useState<string|null>(null);
   // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
@@ -40,9 +40,10 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
     void poll();return()=>{c.abort();clearTimeout(timer);if(gate.current===c)gate.current=null;};
   },[id,reconnect,storageError]);
   const check=async()=>{if(!body||gate.current||storageError)return;preflight.current?.abort();const c=new AbortController();preflight.current=c;const gen=++generation.current,b=body;setPermit(null);setError('');
-    try{const p=await api.studyPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),available:p.available,reason:p.reason});}catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}};
-  const start=async(retry=false)=>{if(gate.current||storageError||knownId)return;const frozen=retry?intent?.body:body;
-    if(!frozen||(!retry&&(intent!==null||!permit?.available||permit.body!==JSON.stringify(frozen)))||retry&&(!intent||intent.job_id))return;
+    try{const p=await api.studyPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),available:p.available,reason:p.reason,quality_sha256:p.quality_sha256});}catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}};
+  const start=async(retry=false)=>{if(gate.current||storageError||knownId)return;const selected=retry?intent?.body:body;
+    if(!selected||(!retry&&(intent!==null||!permit?.available||permit.body!==JSON.stringify(selected)))||retry&&(!intent||intent.job_id))return;
+    const frozen=retry?selected:api.studyBody({...selected,...(permit?.quality_sha256?{quality_sha256:permit.quality_sha256}:{})});
     const c=new AbortController();gate.current=c;setBusy(true);setError('');setRejection(false);
     try{const attempt=retry?intent!:{version:'study-intent-v1' as const,body:frozen,key:crypto.randomUUID(),job_id:null};persist(attempt);callback.current(null);
       const value=await api.studyStart(attempt.body,attempt.key,c.signal);if(c.signal.aborted||!alive.current)return;
@@ -81,6 +82,7 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
         {!body&&<p>Виберіть input і валідний epoch-aligned діапазон UTC та протокол.</p>}
         <button disabled={!body||busy||!!intent||!!knownId||!!storageError} onClick={check}>Перевірити preflight</button>
         {permit&&permit.body===canonical&&<p role="status">{permit.available?'Preflight дозволяє запуск':`Запуск недоступний: ${permit.reason}`}</p>}
+        {permit?.available&&permit.quality_sha256&&<p>Published-source-complete для вибраного input/range; latest-final, не market-complete/PIT.</p>}
         <button className="primary" disabled={!body||!permit?.available||permit.body!==canonical||busy||!!intent||!!knownId||!!storageError} onClick={()=>start()}>Запустити Event Study</button>
       </div></div></>}
   </section>;

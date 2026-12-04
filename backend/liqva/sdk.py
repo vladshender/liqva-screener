@@ -34,6 +34,7 @@ from liqva.ownership import owner
 from liqva.storage import Store, canonical
 
 if TYPE_CHECKING:
+    from liqva.source_evidence import BoundEvidence
     from liqva.sdk_bars import CompletedBarStream
     from liqva.sdk_features import SwingStream
 
@@ -252,6 +253,12 @@ class ResearchReader:
             raise ValueError("sdk_one_stream_per_session")
         self.stream = BatchStream(self, ref, range, columns, batch_rows)
         return self.stream
+
+    def source_evidence(self, ref: DatasetRef, bounds: TimeRange) -> "BoundEvidence | None":
+        from liqva.source_evidence import resolve
+
+        manifest = self._manifest(ref)
+        return resolve(self.root, manifest, bounds, self.native, self.control)
 
     def iter_bars(
         self,

@@ -40,6 +40,8 @@ class Preflight(StrictModel):
     revision_id: str | None = None
     manifest_sha256: str | None = None
     executor: str | None = None
+    quality_sha256: str | None = None
+    quality_scope: Literal["published-source-complete"] | None = None
 
 
 def service(request: Request) -> StudyJobs:

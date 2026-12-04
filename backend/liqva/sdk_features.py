@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from typing import TYPE_CHECKING, Literal
 
-from liqva.domain.completed_bars import NATIVE_QUALITY, BarRequest, QualityPolicy
+from liqva.domain.completed_bars import BarRequest
 from liqva.domain.features import (
     BarRecord,
     BarSeriesRef,
@@ -35,12 +35,10 @@ class SwingStream:
     ) -> None:
         if not isinstance(spec, SwingSpec) or not isinstance(request, BarRequest):
             raise ValueError("invalid_swing_request")
+        if spec.timeframe_s != request.timeframe_s:
+            raise ValueError("feature_timeframe_mismatch")
         if type(batch_rows) is not int or not 1 <= batch_rows <= MAX_BATCH_ROWS:
             raise ValueError("invalid_feature_batch_rows")
-        self.series = FeatureSeriesRef(
-            BarSeriesRef.from_request(ref, request, QualityPolicy(NATIVE_QUALITY)),
-            spec,
-        )
         self.reader, self.batch_rows = reader, batch_rows
         self.status: Literal["pending", "streaming", "complete", "incomplete", "failed"] = "pending"
         self.input = reader.iter_bars(
@@ -49,6 +47,9 @@ class SwingStream:
             quality_policy=quality_policy,
             batch_rows=input_batch_rows,
             input_batch_rows=input_batch_rows,
+        )
+        self.series = FeatureSeriesRef(
+            BarSeriesRef.from_request(self.input.effective_ref, request, self.input.quality), spec
         )
         provenance = json.loads(self.input.provenance_json)
         provenance["bar_algorithm"] = provenance["algorithm"]
