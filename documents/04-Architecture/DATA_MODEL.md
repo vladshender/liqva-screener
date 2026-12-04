@@ -53,6 +53,11 @@ Catalog updates/history і download checkpoints persisted. Daily/monthly overlap
 
 #### Quality та availability
 
+NQ-02 підкрок1: [source evidence predicate і NQ-02-G01](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#nq-02--evidence-sufficiency-gate--stop-before-enabling).
+Accepted primary/exhaustive/durable source proof поки недостатньо для native eligibility;
+published-source completeness не прирівнюється до market completeness. Enabling STOP,
+schema/manifests/pins/results/backup semantics незмінні; NQ-01 — diagnostic checklist.
+
 PR06 implemented candidate: [scoped backup/restore receipt](../07-Implementation/piv-03-pr06/README.md). A retains actual DB/manifests/settings bytes plus explicit excluded expected market refs; B retains selected crypto-v2 history including origin revision rows/shared files. New-root restore preserves IDs/pin payloads/active refs; A queries remain unavailable, B literal old/new pin facts verified. No latest fallback or pin rewriting; metadata backup validity, current byte integrity and full strategy-run reproducibility remain separate. Retention/source GC preview only; correction/compaction/production-volume/power-loss gates remain open. PR05 pending-restore sentence below is historical scope.
 
 PR05 data-layer implementation: [pin receipt/schema/CLI](../07-Implementation/piv-03-pr05/README.md), `liqva.dataset_pins`. Additive extension version1 у existing schema2 SQLite: immutable pin→explicit series/revision+manifest SHA256; existing manifest pins усі identity/writer/profile/quality/source/partition hashes без копіювання history. Metadata existence, local integrity verification і full run reproducibility розрізняються. Missing/corrupt/unsafe references → unavailable, active/latest fallback відсутній. Coverage unknown збережено; specs/calendar evidence не вигадуються. PR06/restore/GC/correction/compaction pending; historical PR03 boundary вище не є поточним статусом PR05.

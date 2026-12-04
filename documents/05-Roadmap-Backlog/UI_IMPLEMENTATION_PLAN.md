@@ -1,15 +1,16 @@
 #### Paper Research — UI implementation plan
 
-#### NQ-01 — поточний стан · 04.12.2026
+#### NQ-02 — predicate/gap; enabling STOP · 04.12.2026
 
-PR #32 merged `b7124ab`; FSR-01/FSR-02 independently **CLOSED** на `16b83ab`,
-required Windows/Linux CI47198562476 SUCCESS. Closure збережено у research remediation-review/REVIEW.md.
-NQ-01: bounded offline native crypto JSON diagnostics для explicit revision/manifest/range,
-integrity/coverage/eligibility окремі; native coverage unknown і production guards збережені.
-[Один receipt, перевірки та межі](../07-Implementation/NQ-01.md). Один PR CI query → pending/checkpoint без polling.
-**STOP independent focused R2 review** (6.1 Sol High/Standard); без merge/наступного launch.
-PIV-04/PIV-05 In Progress; native/source/FX/PIT/rights/resources/engine gates OPEN.
-Нижчі candidate/NEEDS FIX snapshots історичні; FSR findings ними не відкриваються повторно.
+NQ-01 accepted: PR #33 merged `a2225bf`, reviewed `d2a5bf7`, focused R2 PASS,
+required Windows/Linux CI47299522412 SUCCESS. FSR-01/02 CLOSED/PR32 merged.
+NQ-02 підкрок1: source-only predicate і конкретний NQ-02-G01 зафіксовано для review.
+Accepted primary/exhaustive/durable source proof недостатньо; підкрок2 **не виконано**
+за stop-condition launch. Native unknown/unavailable, production code/guards незмінні.
+[Один receipt, evidence gap і перевірки](../07-Implementation/NQ-02.md). Одна docs PR/один required CI query,
+pending → checkpoint без polling; **STOP independent focused R2 review**, 6.1 Sol High/Standard.
+NQ-02 не COMPLETE; PIV-04/PIV-05 та source/rights/resources gates OPEN, pilot не почато.
+Нижчі NQ-01 candidate/STOP snapshots історичні; accepted merge/closure мають пріоритет.
 
 #### PR10B F-01/F-02 remediation current · 03.12.2026
 
