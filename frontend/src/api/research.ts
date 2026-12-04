@@ -88,7 +88,7 @@ const output = shape({algorithm, numeric_profile: numeric, protocol_id: prefixed
   outcomes: array(outcome, 2048), summaries: array(summary, 16), result_id: prefixed('study-result')});
 const sourceHashes = (v: unknown) => {
   const entries = Object.entries(object(v)); if (!entries.length || entries.length > 32) fail();
-  return Object.fromEntries(entries.map(([k, h]) => [pattern(/^(backend\/liqva\/[a-z0-9_/]+\.py|scripts\/event_study_example\.py|pyproject\.toml|requirements\.lock)$/)(k), hash(h)]));
+  return Object.fromEntries(entries.map(([k, h]) => [pattern(/^(backend\/liqva\/[a-z0-9_/]+\.py|backend\/liqva\/source-qualification-v1\.json|scripts\/event_study_example\.py|pyproject\.toml|requirements\.lock)$/)(k), hash(h)]));
 };
 const provenance = (v: unknown) => {
   const fields = {synthetic: bool, application_version: version, kernel_version: algorithm, python: text, platform: text,
@@ -110,8 +110,10 @@ export type StudyRecord = ReturnType<typeof record>;
 export type StudyResult = {record: StudyRecord; manifest: ReturnType<typeof manifest>; output: ReturnType<typeof output>};
 export type StudyAvailability = ReturnType<typeof parseAvailability>;
 export function parseAvailability(v: unknown) {
-  return shape({available: one(false), reason: one('native_store_unconfigured', 'native_coverage_unknown'), native_research_ready: one(false),
-    revision_id: one(null), manifest_sha256: one(null), executor: one('built-in-study-executor-v1')})(envelope(v));
+  const {quality_sha256,quality_scope,...base}=object(envelope(v));
+  return {...shape({available: one(false), reason: one('native_store_unconfigured', 'native_coverage_unknown'), native_research_ready: one(false),
+    revision_id: one(null), manifest_sha256: one(null), executor: one('built-in-study-executor-v1')})(base),
+    quality_sha256:quality_sha256===undefined?null:one(null)(quality_sha256),quality_scope:quality_scope===undefined?null:one(null)(quality_scope)};
 }
 export function parseHistory(v: unknown, after: string | null = null, limit = 25): StudyRecord[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail(); if (after !== null) uuid(after);
@@ -124,7 +126,19 @@ export function parseResult(v: unknown, id: string): StudyResult {
   if (r.id !== id || r.id === r.parent_id || m.run_id !== id || m.created_us !== r.created_us || m.parent_run_id !== r.parent_id ||
     m.result_id !== r.result_id || o.result_id !== r.result_id || m.source_sha256 !== r.source_sha256 || m.output_sha256 !== r.output_sha256 ||
     m.protocol_id !== o.protocol_id || m.input_ref_id !== o.input_ref_id || JSON.stringify(m.protocol) !== JSON.stringify(o.protocol)) fail();
-  if (m.provenance.synthetic !== (JSON.parse(o.protocol.series.bars.dataset.identity_json).source_profile === 'synthetic_fixture') ||
+  const input=o.protocol.series.bars.dataset,inputProvenance=object(JSON.parse(input.provenance_json));
+  let synthetic=JSON.parse(input.identity_json).source_profile === 'synthetic_fixture';
+  if('source_qualification' in inputProvenance){
+    const proof=object(inputProvenance.source_qualification),record=object(proof.record),binding=object(record.binding);
+    one('published-source-complete')(proof.scope);hash(proof.record_sha256);
+    // Older saved results retained query admission in this object. New refs are stable.
+    if('quality_sha256' in proof||'range' in proof){hash(proof.quality_sha256);range(proof.range);}
+    one('provider-source','synthetic-fixture')(record.witness);one('published-source-complete-v1')(record.rule);
+    if(binding.series_id!==input.series_id||binding.revision_id!==input.revision_id||binding.manifest_sha256!==input.manifest_sha256||
+      o.protocol.series.bars.quality.profile_id!=='published-source-complete-v1')fail();
+    synthetic ||= record.witness==='synthetic-fixture';
+  }else if(o.protocol.series.bars.quality.profile_id==='published-source-complete-v1')fail();
+  if (m.provenance.synthetic !== synthetic ||
     m.provenance.source_hashes['requirements.lock'] !== m.provenance.dependency_lock_sha256) fail();
   const keys = new Set<string>();
   for (const s of o.summaries) {

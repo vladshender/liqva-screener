@@ -1,16 +1,14 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
-#### NQ-02 — predicate/gap; enabling STOP · 04.12.2026
+#### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
 
-NQ-01 accepted: PR #33 merged `a2225bf`, reviewed `d2a5bf7`, focused R2 PASS,
-required Windows/Linux CI47299522412 SUCCESS. FSR-01/02 CLOSED/PR32 merged.
-NQ-02 підкрок1: source-only predicate і конкретний NQ-02-G01 зафіксовано для review.
-Accepted primary/exhaustive/durable source proof недостатньо; підкрок2 **не виконано**
-за stop-condition launch. Native unknown/unavailable, production code/guards незмінні.
-[Один receipt, evidence gap і перевірки](../07-Implementation/NQ-02.md). Одна docs PR/один required CI query,
-pending → checkpoint без polling; **STOP independent focused R2 review**, 6.1 Sol High/Standard.
-NQ-02 не COMPLETE; PIV-04/PIV-05 та source/rights/resources gates OPEN, pilot не почато.
-Нижчі NQ-01 candidate/STOP snapshots історичні; accepted merge/closure мають пріоритет.
+NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
+Actual SDK/resolver prefix/CVD/features/asof RED2FAIL→GREEN7PASS; foreign inputs і
+frozen admission/drift guards збережені. Relevant31backend+5edge/71client/1browser PASS.
+[Existing receipt/delta/checks](../07-Implementation/NQ-02B.md). Один final required Windows/Linux PR CI,
+one read/pending→checkpoint без polling. **STOP independent focused R2 re-review**;
+F01 не закрито self-tests/CI. G01 object-source CLOSED, other gates open.
+Без merge/PO activation/Study pilot; original qualification receipts/card unchanged.
 
 #### PR10B F-01/F-02 remediation current · 03.12.2026
 

@@ -26,6 +26,13 @@ S3-first — порядок дослідження Dukascopy channel, не пі�
 
 #### Crypto source contracts
 
+NQ-S01 exact BTCUSDT Spot daily2018-07-21/no-header/ms object independently accepted:
+[portable qualification summary](../08-Pivot-20261127/NQ-S01_SOURCE_QUALIFICATION.md).
+NQ-02B uses an exact-bound effective source-only quality layer; raw pending literal is
+preserved. Other variants/objects/years and market/PIT/rights/resource gates below remain
+unqualified. No new download/all-raw retention/production pilot is authorized by this card.
+
+
 PR04 candidate acquisition: paired official Binance Vision ZIP/CHECKSUM, exact allowlisted HTTPS paths, bounded manual redirects/timeouts/byte limits. Monthly preferred для full completed UTC month; fallback daily лише після archive404, checksum404 окремо перевіряє archive HEAD. Network/429/timeout не доводять absence. Temporary ZIP/checksum проходять existing PR03 profile/parser/publication; coverage залишається unknown. [PR04 receipt](../07-Implementation/piv-02-pr04/README.md) описує effective config, persisted selection/retry/refresh і qualification limits; real market downloads під час delivery не виконано.
 
 PR03 profile `binance-agg-archive-v1`: BTCUSDT/ETHUSDT/SOLUSDT × Spot/USD-M Perpetual, daily `YYYY-MM-DD` або monthly `YYYY-MM`, explicit `header`/`no-header`. Spot supported header — exact `a,p,q,f,l,T,m,M` (8columns), Perpetual — `agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker` (7columns). Інші headers/variants reject, не auto-detect. Spot приймає exact lower/title-case bool за existing validator; Perp тільки lowercase. Spot до2025ms/від2025µs, незалежний Perp ms profile; period+timestamps checked, units не вгадуються за digit count. Aggregates не перетворюються на raw executions.

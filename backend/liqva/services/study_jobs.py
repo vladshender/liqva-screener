@@ -36,6 +36,7 @@ from liqva.study_job_contract import (
     INPUT_VERSION,
 )
 from liqva.study_lifetime import ChildLifetime
+from liqva.source_evidence import synthetic_dataset
 
 ACTIVE = {"queued", "running", "cancel_requested", "committing"}
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
@@ -143,15 +144,36 @@ class StudyJobs:
             with self._reader(control) as reader:
                 ref = self._ref(reader, body)
                 evidence = json.loads(ref.provenance_json)
-                # Accepted native SDK explicitly reports unknown. Tests may inject a tiny
-                # qualified reader here, never through an HTTP/production quality switch.
-                complete = evidence.get("coverage") == "complete"
+                fixture = json.loads(ref.identity_json)["source_profile"] == "synthetic_fixture"
+                proof = (
+                    None
+                    if fixture
+                    else reader.source_evidence(
+                        ref, TimeRange(int(body.start_us), int(body.end_us))
+                    )
+                )
+                complete = (
+                    evidence.get("coverage") == "complete"
+                    if fixture
+                    else (
+                        proof is not None
+                        and proof.quality.at(int(body.start_us), int(body.end_us))[0] == "complete"
+                    )
+                )
+                quality_hash = proof.quality_sha256 if proof else None
+                drift = body.quality_sha256 is not None and body.quality_sha256 != quality_hash
                 return {
-                    "available": complete,
-                    "reason": None if complete else "native_coverage_unknown",
+                    "available": complete and not drift,
+                    "reason": "native_evidence_changed"
+                    if drift
+                    else None
+                    if complete
+                    else "native_coverage_unknown",
                     "revision_id": ref.revision_id,
                     "manifest_sha256": ref.manifest_sha256,
                     "native_research_ready": False,
+                    "quality_sha256": quality_hash,
+                    "quality_scope": "published-source-complete" if proof else None,
                 }
         except StorageError:
             raise
@@ -173,7 +195,7 @@ class StudyJobs:
     def start(self, key: str, body: StudyRequest) -> dict[str, Any]:
         if re.fullmatch(r"[!-~]{1,128}", key) is None:
             raise StorageError("invalid_parameters")
-        frozen = canonical(body.model_dump())
+        frozen = canonical(body.model_dump(exclude_unset=True))
         body = StudyRequest.model_validate_json(frozen)
         with self.gate:
             try:
@@ -197,7 +219,11 @@ class StudyJobs:
             launched = False
             try:
                 control = Control()
-                if not self._inspect(body, control)["available"]:
+                inspected = self._inspect(body, control)
+                if (
+                    not inspected["available"]
+                    or inspected.get("quality_sha256") != body.quality_sha256
+                ):
                     raise StorageError("study_unavailable")
                 self.store.admit(MAX_INPUT_BYTES + 4 * MAX_PAYLOAD)
                 if self.thread is not None:
@@ -270,10 +296,16 @@ class StudyJobs:
         with self._reader(control) as reader:
             ref = self._ref(reader, body)
             stream = reader.iter_bars(ref, request, quality_policy=NATIVE_QUALITY)
-            # Production quality remains native unknown. The test reader supplies its
-            # own declared fixture series, without modifying the accepted SDK policy.
+            # The native stream resolves its own accepted proof. Legacy synthetic
+            # adapters retain their explicit fixture policy and original refs.
             quality = getattr(stream, "quality", QualityPolicy(NATIVE_QUALITY))
-            bars = BarSeriesRef.from_request(ref, request, quality)
+            effective_ref = getattr(stream, "effective_ref", ref)
+            bound = getattr(stream, "source_admission", None)
+            if (bound["quality_sha256"] if bound else None) != body.quality_sha256:
+                raise ValueError("study_evidence_changed")
+            if bound and bound["range"] != {"start_us": body.start_us, "end_us": body.end_us}:
+                raise ValueError("study_evidence_changed")
+            bars = BarSeriesRef.from_request(effective_ref, request, quality)
             protocol = StudyProtocol(
                 FeatureSeriesRef(
                     bars,
@@ -434,11 +466,10 @@ class StudyJobs:
             protocol = self.prepare(body, control, directory)
             self.hook("prepared")
             control.check()
+            if not self._inspect(body, control)["available"]:
+                raise ValueError("study_evidence_changed")
             metadata, input_raw = self.read(directory, "input.json", MAX_PAYLOAD)
-            synthetic = (
-                json.loads(protocol.series.bars.dataset.identity_json)["source_profile"]
-                == "synthetic_fixture"
-            )
+            synthetic = synthetic_dataset(asdict(protocol.series.bars.dataset))
             provenance = executor_provenance(
                 synthetic=synthetic,
                 input_sha256=hashlib.sha256(input_raw).hexdigest(),

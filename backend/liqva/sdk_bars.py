@@ -47,6 +47,11 @@ class CompletedBarStream:
         if reader.stream is not None or reader.derived_stream is not None:
             raise ValueError("sdk_one_stream_per_session")
         reader._manifest(ref)
+        proof = reader.source_evidence(ref, request.scan_range or request.range)
+        self.quality = proof.quality if proof else QualityPolicy(NATIVE_QUALITY)
+        self._quality_sha256 = proof.quality_sha256 if proof else None
+        self.effective_ref = proof.effective_ref(ref) if proof else ref
+        self.source_admission = proof.admission_payload() if proof else None
         self.reader, self.ref, self.request, self.batch_rows = reader, ref, request, batch_rows
         self.status: Literal["pending", "streaming", "complete", "incomplete", "failed"] = "pending"
         self.input: BatchStream | None = None
@@ -56,11 +61,12 @@ class CompletedBarStream:
             )
         self.provenance_json = canonical(
             {
-                "input_ref": asdict(ref),
+                "input_ref": asdict(self.effective_ref),
                 "algorithm": ALGORITHM,
                 "request": request.payload(),
-                "quality_policy": NATIVE_QUALITY,
-                "coverage": "unknown",
+                **({"source_admission": self.source_admission} if proof else {}),
+                "quality_policy": self.quality.profile_id,
+                "coverage": "published-source-complete" if proof else "unknown",
                 "historical_available_at": "missing",
                 "availability": "latest-final-not-point-in-time",
                 "availability_semantics": "algorithm-close-plus-lag-only",
@@ -99,8 +105,8 @@ class CompletedBarStream:
         for bar in iter_completed_bars(
             self._facts(),
             self.request,
-            QualityPolicy(NATIVE_QUALITY),
-            input_scope=digest("bars-input2", asdict(self.ref)),
+            self.quality,
+            input_scope=digest("bars-input2", asdict(self.effective_ref)),
             check=self.reader.check,
         ):
             size += len(canonical(bar.payload()).encode())
@@ -113,6 +119,9 @@ class CompletedBarStream:
         if self.input is not None and self.input.status != "complete":
             raise ValueError("incomplete_bar_input")
         self.reader.check()
+        proof = self.reader.source_evidence(self.ref, self.request.scan_range or self.request.range)
+        if (proof.quality_sha256 if proof else None) != self._quality_sha256:
+            raise ValueError("bar_evidence_changed")
         if batch:
             yield tuple(batch)
         self.status = "complete"

@@ -38,6 +38,7 @@ class StudyRequest(BaseModel):
     max_delay_us: IntegerText
     controls_us: Annotated[list[IntegerText], Field(max_length=256)]
     overlap: Literal["allow", "reject"]
+    quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
     @model_validator(mode="after")
     def bounded(self) -> Self:

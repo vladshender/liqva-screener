@@ -107,7 +107,40 @@ Resource policy: batch_rows1…4096; delivered batch canonical string representa
 
 Context exit/cancel/error закриває iterator/native connection під Control lifetime lock до release crypto lock/heavy/offline owner. Немає persistent cache, pin creation, file copy чи publication у reader. [Receipt/перевірки/обмеження](../07-Implementation/PIV-04-PR07A.md). PR07B current contract нижче; PR07C causal helpers candidate нижче, PR08 FX/calendar та public Strategy/EventStudy implementations pending.
 
+#### NQ-02B — effective published-source quality
+
+F01 clarification: effective dataset identity містить лише stable card/scope/record SHA;
+query bounds/admission hash належать окремому SDK stream provenance `source_admission`.
+Cutoff/end extension за однакових dataset/quality/anchor/TF не змінює BarSeriesRef/CVD
+або confirmed feature refs; foreign series досі відхиляються. Frozen request body/hash
+і exact range перевіряються окремо при Study admission/prepare; protocol range та
+stable proof/quality лишаються immutable. Legacy saved result provenance читається без
+перезапису; no schema migration. F01 closure потребує independent focused re-review.
+
+Accepted object-only source qualification is now consumed by the internal app-shipped
+resolver. [Portable acceptance](../08-Pivot-20261127/NQ-S01_SOURCE_QUALIFICATION.md),
+[implementation/limits](../07-Implementation/NQ-02B.md). Exact identity/revision/manifest/
+source/artifacts and half-open scan span must match a content-anchored accepted card;
+selected bytes must pass existing integrity/caps. No browser/path/complete override.
+
+Raw DatasetRef/manifests/pins stay immutable and unknown. Bars/features derive an
+explicit `published-source-complete-v1` policy and effective ref retaining full proof.
+This means exhaustively reconciled published provider records only, not market/PIT
+completeness. Scoped unknown/excluded wins; empty zero is valid only inside proof.
+Warmup/input bounds cannot escape the span. Other sources retain native unknown.
+
+Selected preflight returns quality scope/hash. The client freezes `quality_sha256` in
+its immutable body/key; start, prepare, stream exhaustion and post-prepare admission
+revalidate the same bound proof. Missing/drift/mismatch fails unavailable before child
+spawn. Older absent-field body serialization/key lookup remains unchanged. No hidden
+schema migration. Protocol/result provenance retains effective proof; executor source
+closure retains resolver/card bytes, backup A preserves metadata/history. Missing market
+bytes block rerun. Both previous executor closure sets remain readable.
+
 #### NQ-02 — evidence sufficiency gate / STOP before enabling
+
+Historical step1 gate: superseded for the one independently accepted NQ-S01 object by
+NQ-02B above; it remains applicable to other unqualified inputs.
 
 04.12.2026 · **Підкрок1: predicate/gap зафіксовано; native enabling НЕ виконано.**
 Це contract для independent focused R2 review, не accepted certificate/resolver.

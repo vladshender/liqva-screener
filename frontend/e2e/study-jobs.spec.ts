@@ -24,6 +24,31 @@ async function mockShell(page: Page) {
 }
 const jobId='00000000-0000-4000-8000-000000000001';
 const stages=JSON.parse(readFileSync(resolve('src/api/studyStages.fixture.json'),'utf8'));
+
+test('qualified resolver response freezes proof through UI reload/retry and renders actual synthetic result',async({page})=>{
+  const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
+  await mockShell(page);
+  const selected={...native.datasets.data.items[0],manifest:qualified.native_manifest,
+    manifest_sha256:qualified.body.manifest_sha256,instrument_id:qualified.result.data.output.protocol.series.bars.dataset.instrument_id};
+  await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:[selected],next_after:null}}}));
+  await page.route('**'+base+'/preflight',route=>route.fulfill({json:qualified.preflight}));
+  const posts:any[]=[];
+  await page.route('**'+base+'/jobs',route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});return posts.length===1?route.abort('failed'):route.fulfill({status:202,json:qualified.accepted_job});});
+  await page.route('**'+base+'/jobs/'+qualified.terminal_job.data.job_id,route=>route.fulfill({json:qualified.terminal_job}));
+  await page.route('**'+base+'/history/'+qualified.result.data.record.id,route=>route.fulfill({json:qualified.result}));
+  await page.goto('/?view=research');await page.getByRole('button',{name:'Нове дослідження',exact:true}).click();
+  await page.getByLabel('Native dataset',{exact:true}).selectOption(qualified.body.revision_id);
+  await page.getByText('Advanced protocol',{exact:true}).click();
+  await page.getByLabel('Fixed controls / UTC μs, sorted unique').fill(qualified.body.controls_us.join(','));
+  await page.getByRole('button',{name:'Перевірити preflight'}).click();
+  await expect(page.getByText('Published-source-complete для вибраного input/range; latest-final, не market-complete/PIT.')).toBeVisible();
+  await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Повторити той самий intent'})).toBeVisible();
+  expect(posts[0].body).toEqual(qualified.frozen_body);
+  await page.reload();await page.getByRole('button',{name:'Повторити той самий intent'}).click();
+  await expect(page.locator('.research-run')).toHaveText(qualified.result.data.record.id);
+  expect(posts[1]).toEqual(posts[0]);
+});
 test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt',async({page})=>{
   await mockShell(page);
   let eligible=false,state='running',posts:any[]=[],preflights=0;
