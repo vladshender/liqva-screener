@@ -251,7 +251,13 @@ def test_evidence_drift_never_spawns(tmp_path, monkeypatch, when):
             "data"
         ]
         frozen = request | {"quality_sha256": permit["quality_sha256"]}
-        monkeypatch.setattr(service, "spawn", lambda *_: pytest.fail("drift must not spawn"))
+        spawns = []
+
+        def forbidden(*_):
+            spawns.append(True)
+            raise AssertionError("drift must not attempt spawn")
+
+        monkeypatch.setattr(service, "spawn", forbidden)
         if when == "before-start":
             path.unlink()
         else:
@@ -267,6 +273,25 @@ def test_evidence_drift_never_spawns(tmp_path, monkeypatch, when):
             result = finished(service, response.json()["data"]["job_id"])
             assert result["state"] == "failed", result
         assert service.child is None
+        assert spawns == []
+
+
+def test_sdk_proof_drift_fails_before_scan_completion(tmp_path, monkeypatch):
+    own, root, request, card, path, register = fixture(tmp_path, monkeypatch)
+    bounds = TimeRange(START, START + 7 * MINUTE)
+    with open_reader(root, owner_root=own) as reader:
+        ref = reader.dataset_ref(series_id=request["series_id"], revision_id=request["revision_id"])
+        stream = reader.iter_bars(
+            ref,
+            BarRequest(bounds, 60, bounds.end_us, START, "none"),
+            quality_policy=NATIVE_QUALITY,
+            batch_rows=1,
+        )
+        assert next(stream)
+        path.unlink()
+        with pytest.raises(ValueError, match="bar_evidence_changed"):
+            list(stream)
+        assert stream.status == "failed"
 
 
 def test_changed_active_revision_preserves_exact_qualified_selection(tmp_path, monkeypatch):

@@ -87,6 +87,12 @@ PO Store/config/env/concurrent files, включно початковим app PN
 
 ##### Delivery / STOP
 
+Product implementation commit `6ea6e0e5147272009fa21d7d2fa1d58193c99534`;
+delivery commit додає лише цей receipt і stronger test assertions, backend/frontend
+implementation bytes незмінні. Додатково4drift regressions PASS: before-start,
+preparing, prepared перевіряють actual spawn-attempt count0; SDK proof drift до
+exhaustion завершується failed. Final TypeScript/whitespace PASS.
+
 Один integration PR; independent focused R2 review pending. Final whitespace/repository
 hygiene та actual PR/source/one-shot required Windows full/Linux portable CI — у delivery
 нижче. Pending→checkpoint/STOP, без polling/default artifacts/full local runner.
