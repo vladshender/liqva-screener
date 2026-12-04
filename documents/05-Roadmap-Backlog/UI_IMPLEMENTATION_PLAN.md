@@ -1,5 +1,16 @@
 #### Paper Research — UI implementation plan
 
+#### NQ-01 — поточний стан · 04.12.2026
+
+PR #32 merged `b7124ab`; FSR-01/FSR-02 independently **CLOSED** на `16b83ab`,
+required Windows/Linux CI47198562476 SUCCESS. Closure збережено у research remediation-review/REVIEW.md.
+NQ-01: bounded offline native crypto JSON diagnostics для explicit revision/manifest/range,
+integrity/coverage/eligibility окремі; native coverage unknown і production guards збережені.
+[Один receipt, перевірки та межі](../07-Implementation/NQ-01.md). Один PR CI query → pending/checkpoint без polling.
+**STOP independent focused R2 review** (6.1 Sol High/Standard); без merge/наступного launch.
+PIV-04/PIV-05 In Progress; native/source/FX/PIT/rights/resources/engine gates OPEN.
+Нижчі candidate/NEEDS FIX snapshots історичні; FSR findings ними не відкриваються повторно.
+
 #### PR10B F-01/F-02 remediation current · 03.12.2026
 
 **PR #31 overall NEEDS FIX; F-01/F-02 pending independent closure.** Same branch/worktree `pr10b`,

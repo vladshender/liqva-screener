@@ -107,6 +107,52 @@ Resource policy: batch_rows1…4096; delivered batch canonical string representa
 
 Context exit/cancel/error закриває iterator/native connection під Control lifetime lock до release crypto lock/heavy/offline owner. Немає persistent cache, pin creation, file copy чи publication у reader. [Receipt/перевірки/обмеження](../07-Implementation/PIV-04-PR07A.md). PR07B current contract нижче; PR07C causal helpers candidate нижче, PR08 FX/calendar та public Strategy/EventStudy implementations pending.
 
+#### NQ-01 — bounded offline native crypto diagnostics
+
+`python scripts/native_quality.py --root <crypto-v2> --owner-root <existing-app-owner>
+--series-id <s2-id> --revision-id <uuid> --manifest-sha256 <sha256>
+--start-us <UTCµs> --end-us <UTCµs>` повертає один JSON у stdout. Усі identity/range
+arguments обов'язкові; active/latest fallback відсутній. Root має бути existing native root,
+owner — той самий app owner, а не новий альтернативний root. App/Store mode доступний
+Python caller через `native_quality.diagnose(..., store=...)`; offline CLI бере OS owner.
+
+Report rule `native-crypto-diagnostics-v1`: exact requested series/revision/manifest SHA256
+та half-open UTCµs `[start,end)`, resolved full instrument/feed/profile/spec identity і
+DatasetRef provenance. `checks` окремо фіксує identity/manifest binding, resource admission,
+selected integrity та returned range/order. Shared native helpers перевіряють contained
+single-link files, SHA256, schema/ZSTD і semantic hash/rows. Claim лише selected artifacts;
+unselected history не сканується. Report повертається після actual native close й release.
+
+`scan_status` complete/failed/cancelled незалежний від integrity та coverage. `facts`
+містить лише observed row count, min/max UTCµs, selected/unobserved days і selected bytes;
+failed/cancelled/early-close → facts=null. Coverage лишається **unknown**, навіть після
+hash/scan PASS, nonempty source, adjacent IDs або empty query. Per-day intervals clipped
+до exact range, partial-day flags, missing-day reasons і partition hash references видимі.
+Zero observations — не zero market volume та не підтверджений empty interval.
+
+Declared unknown/excluded/unsupported coverage і reasons збережені під **повною identity
+цього manifest**. Unsupported declaration (включно excluded/complete у нинішньому SDK)
+блокує scan, effective state=unknown із reason; exclusion не стає eligible. Відсутні reasons
+також unknown/failure. Legacy BTC USD-M mask не переноситься на native agg feed, Spot,
+ETH/SOL чи нові profiles. Нового registry або зовнішнього quality input немає.
+
+`research_eligibility=unavailable`: report перелічує missing/unqualified range coverage,
+versioned scoped quality, historical spec/available_at, source rights, representative
+resource qualification та protocol-specific evidence. Це diagnostic checklist, не новий
+preflight policy; PIT evidence не вигадується. Production SDK/StudyJobs/DTO/UI незмінні.
+Evidence integration потребує окремого launch.
+
+Fixed admission caps: ≤31 touched UTC days, ≤64MiB selected compressed artifacts,
+≤250000 declared selected artifact rows та returned rows, batches≤4096/4MiB; existing
+metadata≤1MiB, DuckDB128MiB/1thread/no-spill. Report≤1MiB. Declared row admission не
+є proof actual row count: shared semantic verification ще має завершитися. Це bounds
+input/native memory, не hard process RSS/CPU deadline qualification. Failure report не
+містить provisional facts; raw OS/native errors sanitized. Exit0 означає завершений scan
+(eligibility усе ще unavailable), exit1 — failed/cancelled report; invalid arguments exit2.
+Market/metadata/pins/pointers/history read-only; існуючі ownership lock/lease files можуть
+створюватися shared admission helpers. Output тільки stdout, без report writes у Store.
+[Receipt та acceptance](../07-Implementation/NQ-01.md).
+
 #### PR07B — completed bars, Delta та segmented CVD
 
 У existing `open_reader` context: `reader.iter_bars(ref, BarRequest(range, timeframe_s, as_of_us, anchor_us, warmup, lag_us=0, resets_us=()), quality_policy=NATIVE_QUALITY, batch_rows=256, input_batch_rows=4096)`. `BarRequest`/`NATIVE_QUALITY` доступні з `liqva.sdk`. Frozen request: TF60/300/900seconds; UTC epoch alignment; `anchor_us` та кожний explicit reset aligned до TF; `warmup` обов'язково `none` або `from-anchor`. Arbitrary resampling/calendars не додано.

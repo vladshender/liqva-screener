@@ -1,11 +1,15 @@
 #### Liqva — Personal Trading Research Laboratory
 
-#### FSR remediation current ? 03.12.2026
+#### NQ-01 — поточний стан · 04.12.2026
 
-FSR-02 logging containment ?? FSR-01 legal synthetic Perp parser implemented; code/tests `709b0d1`.
-**OPEN / NEEDS FIX ?? ??????????? focused delta review**, ??? merge/????????? features.
-[?????? receipt, RED?GREEN, checks/limits](07-Implementation/FSR-REMEDIATION.md). One final PR CI Windows full/Linux portable; pending?handoff ??? polling.
-PR #31 merged08e6ff2; PIV-04/PIV-05 ?? native/source/rights/engine gates OPEN.
+PR #32 merged `b7124ab`; FSR-01/FSR-02 independently **CLOSED** на `16b83ab`,
+required Windows/Linux CI47198562476 SUCCESS. Closure збережено у research remediation-review/REVIEW.md.
+NQ-01: bounded offline native crypto JSON diagnostics для explicit revision/manifest/range,
+integrity/coverage/eligibility окремі; native coverage unknown і production guards збережені.
+[Один receipt, перевірки та межі](07-Implementation/NQ-01.md). Один PR CI query → pending/checkpoint без polling.
+**STOP independent focused R2 review** (6.1 Sol High/Standard); без merge/наступного launch.
+PIV-04/PIV-05 In Progress; native/source/FX/PIT/rights/resources/engine gates OPEN.
+Нижчі candidate/NEEDS FIX snapshots історичні; FSR findings ними не відкриваються повторно.
 
 #### Historical PR10B F-01/F-02 remediation · 03.12.2026
 
