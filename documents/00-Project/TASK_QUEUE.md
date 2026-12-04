@@ -1,15 +1,14 @@
 #### Current task queue — Liqva Research
 
-#### NQ-02B — integration candidate / R2 review pending · 04.12.2026
+#### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
 
-NQ-S01 independent PASS/G01 resolved для exact BTCUSDT Spot2018-07-21 object.
-Accepted proof→SDK bars/features→preflight/prepare/client integration candidate;
-raw manifests/refs та qualification решти inputs не змінені. Frozen quality hash,
-old body/key/history і backup A compatibility; без schema migration.
-[Один receipt/перевірки/delivery](../07-Implementation/NQ-02B.md). Один required Windows/Linux PR CI query;
-pending→handoff, **STOP independent focused R2 review** (6.1 Sol High/Standard).
-Без merge/PO activation/Study pilot. Решта profiles/PIV/MVP/rights/resources gates відкриті.
-Старі NQ-02 source-proof STOP snapshots нижче історичні для цього accepted object.
+NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
+Actual SDK/resolver prefix/CVD/features/asof RED2FAIL→GREEN7PASS; foreign inputs і
+frozen admission/drift guards збережені. Relevant31backend+5edge/71client/1browser PASS.
+[Existing receipt/delta/checks](../07-Implementation/NQ-02B.md). Один final required Windows/Linux PR CI,
+one read/pending→checkpoint без polling. **STOP independent focused R2 re-review**;
+F01 не закрито self-tests/CI. G01 object-source CLOSED, other gates open.
+Без merge/PO activation/Study pilot; original qualification receipts/card unchanged.
 
 #### PR10B F-01/F-02 remediation current · 03.12.2026
 

@@ -300,8 +300,10 @@ class StudyJobs:
             # adapters retain their explicit fixture policy and original refs.
             quality = getattr(stream, "quality", QualityPolicy(NATIVE_QUALITY))
             effective_ref = getattr(stream, "effective_ref", ref)
-            bound = json.loads(effective_ref.provenance_json).get("source_qualification")
+            bound = getattr(stream, "source_admission", None)
             if (bound["quality_sha256"] if bound else None) != body.quality_sha256:
+                raise ValueError("study_evidence_changed")
+            if bound and bound["range"] != {"start_us": body.start_us, "end_us": body.end_us}:
                 raise ValueError("study_evidence_changed")
             bars = BarSeriesRef.from_request(effective_ref, request, quality)
             protocol = StudyProtocol(

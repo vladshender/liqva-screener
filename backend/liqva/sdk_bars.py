@@ -51,6 +51,7 @@ class CompletedBarStream:
         self.quality = proof.quality if proof else QualityPolicy(NATIVE_QUALITY)
         self._quality_sha256 = proof.quality_sha256 if proof else None
         self.effective_ref = proof.effective_ref(ref) if proof else ref
+        self.source_admission = proof.admission_payload() if proof else None
         self.reader, self.ref, self.request, self.batch_rows = reader, ref, request, batch_rows
         self.status: Literal["pending", "streaming", "complete", "incomplete", "failed"] = "pending"
         self.input: BatchStream | None = None
@@ -63,6 +64,7 @@ class CompletedBarStream:
                 "input_ref": asdict(self.effective_ref),
                 "algorithm": ALGORITHM,
                 "request": request.payload(),
+                **({"source_admission": self.source_admission} if proof else {}),
                 "quality_policy": self.quality.profile_id,
                 "coverage": "published-source-complete" if proof else "unknown",
                 "historical_available_at": "missing",

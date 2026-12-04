@@ -1,10 +1,17 @@
 import {describe,it,expect} from 'vitest';
 import fixture from './qualifiedStudy.fixture.json';
+import legacy from './qualifiedStudyLegacy.fixture.json';
 import {studyBody,parsePreflight} from './studyJobs';
 import {parseResult} from './research';
 import {parseIntent,readIntent,saveIntent} from '../features/research/studyIntent';
 
 describe('actual backend synthetic qualified resolver journey',()=>{
+  it('keeps the previously captured historical result readable',()=>{
+    const result=parseResult(legacy.result,legacy.result.data.record.id);
+    const proof=JSON.parse(result.output.protocol.series.bars.dataset.provenance_json).source_qualification;
+    expect(proof.quality_sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(proof.range).toEqual(result.output.protocol.range);
+  });
   it('parses preflight and result from the real SDK/HTTP/worker without an availability stub',()=>{
     expect(fixture.label).toContain('SYNTHETIC');
     const initial=studyBody(fixture.body),permit=parsePreflight(fixture.preflight,initial);
@@ -14,7 +21,10 @@ describe('actual backend synthetic qualified resolver journey',()=>{
     expect(frozen).toEqual(studyBody(fixture.frozen_body));
     const result=parseResult(fixture.result,fixture.result.data.record.id);
     const proof=JSON.parse(result.output.protocol.series.bars.dataset.provenance_json).source_qualification;
-    expect(proof.quality_sha256).toBe(frozen.quality_sha256);
+    expect(proof).not.toHaveProperty('quality_sha256');
+    expect(proof).not.toHaveProperty('range');
+    expect(proof.record_sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.output.protocol.range).toEqual({start_us:frozen.start_us,end_us:frozen.end_us});
     expect(proof.record.witness).toBe('synthetic-fixture');
     expect(result.manifest.provenance.synthetic).toBe(true);
     expect(result.output.protocol.series.bars.quality.profile_id).toBe('published-source-complete-v1');

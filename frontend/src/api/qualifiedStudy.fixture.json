@@ -2,8 +2,8 @@
   "label": "SYNTHETIC TEST ONLY / actual resolver + worker responses",
   "body": {
     "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
-    "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
-    "manifest_sha256": "d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098",
+    "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
+    "manifest_sha256": "0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b",
     "start_us": "1735689600000000",
     "end_us": "1735690020000000",
     "timeframe_s": "60",
@@ -23,8 +23,8 @@
   },
   "frozen_body": {
     "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
-    "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
-    "manifest_sha256": "d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098",
+    "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
+    "manifest_sha256": "0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b",
     "start_us": "1735689600000000",
     "end_us": "1735690020000000",
     "timeframe_s": "60",
@@ -41,21 +41,21 @@
       "1735689960000000"
     ],
     "overlap": "allow",
-    "quality_sha256": "7b3a435401dbc7182fb80c1090dbe00d43e2c4aecf9270de57bae9fe819cd17a"
+    "quality_sha256": "ab80cd5d218790b9647f46d3930d9f9235dc2d3d8b25334ee55e8a59e45e5b45"
   },
   "preflight": {
     "data": {
       "available": true,
       "reason": null,
       "native_research_ready": false,
-      "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
-      "manifest_sha256": "d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098",
+      "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
+      "manifest_sha256": "0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b",
       "executor": null,
-      "quality_sha256": "7b3a435401dbc7182fb80c1090dbe00d43e2c4aecf9270de57bae9fe819cd17a",
+      "quality_sha256": "ab80cd5d218790b9647f46d3930d9f9235dc2d3d8b25334ee55e8a59e45e5b45",
       "quality_scope": "published-source-complete"
     },
     "meta": {
-      "request_id": "ae3ab100-eb31-4995-a10e-0d96d60b084a",
+      "request_id": "b647bafd-56c8-46e5-a738-3569eac0d4f9",
       "series_id": null,
       "revision_id": null,
       "config_hash": null,
@@ -95,30 +95,30 @@
       "source_profile_version": "binance-agg-archive-v1",
       "time_profile": "binance-spot-date-unit-v1"
     },
-    "observed_at_us": "1796389945922923",
+    "observed_at_us": "1796394169955989",
     "partitions": {
       "2025-01-01": {
         "coverage": "unknown",
-        "path": "revision-4ec3ad56-8040-4668-a15d-ab05e0dbbe4a/2025-01-01.parquet",
+        "path": "revision-83ab73f2-11c0-41cd-8a53-f544ef87138e/2025-01-01.parquet",
         "reasons": [
           "observations-do-not-prove-completeness"
         ],
         "rows": "7",
         "semantic_sha256": "7098a47b257e136efb418109b082a12a16360da51cf40a230c045b001aa6d00e",
-        "sha256": "7f2b7040977a0048ab8f3a84c6b9dd0155878efbe03289c61da855587996a924"
+        "sha256": "aaefe4759461fb507a627b236a99c77d6827833897bc25547c1c650982db9966"
       }
     },
-    "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
+    "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
     "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
     "sources": {
-      "63efdb921a4141404ef93e52af52e42f9bc2c6921bd5c19daae376419b00dd70": {
+      "71260417ac12af0b8ae28be3e03dbae4e40dd5d70edb911cb0cd14d546e265ae": {
         "period": "2025-01-01",
         "profile": "binance-agg-archive-v1",
         "qualification": "synthetic-tested-real-source-pending",
         "range_end_us": "1735776000000000",
         "range_start_us": "1735689600000000",
         "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
-        "sha256": "a4f808d29ad0b620f05d212ebee89db2b236156e167bb9ef2ed0e3d0719d34c6",
+        "sha256": "fa61060bc3b31b4faf4999a0f32c499f43a8ceef6be574e726d0a40f8c5e6d52",
         "variant": "no-header"
       }
     },
@@ -150,16 +150,16 @@
   },
   "accepted_job": {
     "data": {
-      "job_id": "017d56f6-839c-434b-bcd4-383dc36d4f27",
+      "job_id": "1df3d7e5-e770-4262-b936-da14ffa73b93",
       "state": "queued",
       "stage": "queued",
-      "created_us": "1796389946597535",
-      "updated_us": "1796389946597535",
+      "created_us": "1796394170571886",
+      "updated_us": "1796394170571887",
       "error_code": null,
       "run_id": null
     },
     "meta": {
-      "request_id": "901eff8d-e0bf-4cbf-a732-9b363d540747",
+      "request_id": "92a94791-7923-4798-98d8-c6aa0587b1e9",
       "series_id": null,
       "revision_id": null,
       "config_hash": null,
@@ -170,7 +170,7 @@
   },
   "terminal_job": {
     "meta": {
-      "request_id": "ae3ab100-eb31-4995-a10e-0d96d60b084a",
+      "request_id": "b647bafd-56c8-46e5-a738-3569eac0d4f9",
       "series_id": null,
       "revision_id": null,
       "config_hash": null,
@@ -179,35 +179,35 @@
       "quality_summary": null
     },
     "data": {
-      "job_id": "017d56f6-839c-434b-bcd4-383dc36d4f27",
+      "job_id": "1df3d7e5-e770-4262-b936-da14ffa73b93",
       "state": "succeeded",
       "stage": "succeeded",
-      "created_us": "1796389946597535",
-      "updated_us": "1796389947688798",
+      "created_us": "1796394170571886",
+      "updated_us": "1796394171522877",
       "error_code": null,
-      "run_id": "fe8ca648-3f7c-4f7b-b7e2-c728963939c5"
+      "run_id": "3de4973d-49c4-43ce-9388-f0e09abfe0da"
     }
   },
   "result": {
     "data": {
       "record": {
-        "id": "fe8ca648-3f7c-4f7b-b7e2-c728963939c5",
+        "id": "3de4973d-49c4-43ce-9388-f0e09abfe0da",
         "format": "1",
-        "created_us": "1796389947604572",
+        "created_us": "1796394171458377",
         "parent_id": null,
-        "result_id": "study-result_e897a74b25316d97528b4b8ba94753cebf70ff4f3574d5f745508e6d96c0ab9d",
-        "manifest_sha256": "e9cde3db93a4f82e96899d67f979248c9ad015709f92a61a1f5bccd9ad8f8abd",
-        "output_sha256": "4a8f5f21d327dfdfa80b9d0c4441ff7946af37805fe4f8530842f8e04ea26f3e",
-        "source_sha256": "6d593f2b57c098ad25c69ac7f1134c05ffb014470dbedd8ece1ccea44f43c950"
+        "result_id": "study-result_b6d184f31acc49a0ccf3202025db633220dde379165cee0798107e3529674196",
+        "manifest_sha256": "806924c748b727eebcc688621a9208fc2ce42e8876441b417d42711f413ec784",
+        "output_sha256": "58f8ac36b3f29306040fe6417b5f8b57fa2090c9808857b1aff79a32d5ef9bfb",
+        "source_sha256": "0b2cc2a236727970dfa515146f2618d01d128afad9f20e0b3edfd2fd68822524"
       },
       "manifest": {
         "algorithm": "completed-close-event-study-v1",
         "availability": "latest-final-not-point-in-time",
-        "created_us": "1796389947604572",
+        "created_us": "1796394171458377",
         "format": "completed-study-history-v1",
-        "input_ref_id": "study-input_74b3842606dcc299e2d1f31689224af7068bf9669da418b6ab02aaa5c51d11a3",
+        "input_ref_id": "study-input_392f45a7e360d1cf7cc19c20c924714b0611aaf0f854374ba98297b10a2fcf97",
         "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
-        "output_sha256": "4a8f5f21d327dfdfa80b9d0c4441ff7946af37805fe4f8530842f8e04ea26f3e",
+        "output_sha256": "58f8ac36b3f29306040fe6417b5f8b57fa2090c9808857b1aff79a32d5ef9bfb",
         "parent_run_id": null,
         "protocol": {
           "basis": "completed-close",
@@ -232,10 +232,10 @@
               "dataset": {
                 "identity_json": "{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"}",
                 "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
-                "manifest_sha256": "d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098",
+                "manifest_sha256": "0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b",
                 "pin_id": null,
-                "provenance_json": "{\"availability\":\"latest-final-not-point-in-time\",\"available_at_evidence\":\"missing\",\"calendar_evidence\":\"missing\",\"coverage\":\"unknown\",\"historical_spec_evidence\":\"unqualified\",\"observed_at_us\":\"1796389945922923\",\"quality_profile_evidence\":\"unversioned-native-coverage-unknown\",\"source_qualification\":{\"quality_sha256\":\"7b3a435401dbc7182fb80c1090dbe00d43e2c4aecf9270de57bae9fe819cd17a\",\"range\":{\"end_us\":\"1735690020000000\",\"start_us\":\"1735689600000000\"},\"record\":{\"acceptance\":{\"decision\":\"PASS_OBJECT_ONLY\"},\"binding\":{\"identity\":{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"},\"manifest_sha256\":\"d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098\",\"partitions\":{\"2025-01-01\":{\"coverage\":\"unknown\",\"path\":\"revision-4ec3ad56-8040-4668-a15d-ab05e0dbbe4a/2025-01-01.parquet\",\"reasons\":[\"observations-do-not-prove-completeness\"],\"rows\":\"7\",\"semantic_sha256\":\"7098a47b257e136efb418109b082a12a16360da51cf40a230c045b001aa6d00e\",\"sha256\":\"7f2b7040977a0048ab8f3a84c6b9dd0155878efbe03289c61da855587996a924\"}},\"revision_id\":\"4ec3ad56-8040-4668-a15d-ab05e0dbbe4a\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sources\":{\"63efdb921a4141404ef93e52af52e42f9bc2c6921bd5c19daae376419b00dd70\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"a4f808d29ad0b620f05d212ebee89db2b236156e167bb9ef2ed0e3d0719d34c6\",\"variant\":\"no-header\"}}},\"limitations\":[\"SYNTHETIC TEST ONLY; no provider qualification\"],\"overrides\":[],\"rule\":\"published-source-complete-v1\",\"span\":{\"end_us\":\"1735690200000000\",\"start_us\":\"1735689600000000\"},\"version\":\"accepted-source-qualification-v1\",\"witness\":\"synthetic-fixture\"},\"record_sha256\":\"b517ac3d0d4d3dd2284fa2ee873ebd4604a89e81f9cb5e00dfca2b1f2d4b0922\",\"scope\":\"published-source-complete\"},\"sources\":{\"63efdb921a4141404ef93e52af52e42f9bc2c6921bd5c19daae376419b00dd70\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"a4f808d29ad0b620f05d212ebee89db2b236156e167bb9ef2ed0e3d0719d34c6\",\"variant\":\"no-header\"}},\"writer\":{\"compression\":\"ZSTD\",\"id\":\"crypto-agg-zstd-v1\",\"level\":\"3\",\"ordering\":[\"trade_time_us\",\"source_event_id\"],\"row_group_size\":\"122880\",\"schema\":{\"buyer_is_maker\":\"BOOLEAN\",\"first_trade_id\":\"DECIMAL(38,0)\",\"last_trade_id\":\"DECIMAL(38,0)\",\"original_precision\":\"VARCHAR\",\"original_timestamp\":\"BIGINT\",\"price\":\"DECIMAL(38,8)\",\"qty_base\":\"DECIMAL(38,8)\",\"source_event_id\":\"DECIMAL(38,0)\",\"source_hash\":\"VARCHAR\",\"source_ordinal\":\"BIGINT\",\"trade_time_us\":\"BIGINT\"}}}",
-                "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
+                "provenance_json": "{\"availability\":\"latest-final-not-point-in-time\",\"available_at_evidence\":\"missing\",\"calendar_evidence\":\"missing\",\"coverage\":\"unknown\",\"historical_spec_evidence\":\"unqualified\",\"observed_at_us\":\"1796394169955989\",\"quality_profile_evidence\":\"unversioned-native-coverage-unknown\",\"source_qualification\":{\"record\":{\"acceptance\":{\"decision\":\"PASS_OBJECT_ONLY\"},\"binding\":{\"identity\":{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"},\"manifest_sha256\":\"0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b\",\"partitions\":{\"2025-01-01\":{\"coverage\":\"unknown\",\"path\":\"revision-83ab73f2-11c0-41cd-8a53-f544ef87138e/2025-01-01.parquet\",\"reasons\":[\"observations-do-not-prove-completeness\"],\"rows\":\"7\",\"semantic_sha256\":\"7098a47b257e136efb418109b082a12a16360da51cf40a230c045b001aa6d00e\",\"sha256\":\"aaefe4759461fb507a627b236a99c77d6827833897bc25547c1c650982db9966\"}},\"revision_id\":\"83ab73f2-11c0-41cd-8a53-f544ef87138e\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sources\":{\"71260417ac12af0b8ae28be3e03dbae4e40dd5d70edb911cb0cd14d546e265ae\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"fa61060bc3b31b4faf4999a0f32c499f43a8ceef6be574e726d0a40f8c5e6d52\",\"variant\":\"no-header\"}}},\"limitations\":[\"SYNTHETIC TEST ONLY; no provider qualification\"],\"overrides\":[],\"rule\":\"published-source-complete-v1\",\"span\":{\"end_us\":\"1735690200000000\",\"start_us\":\"1735689600000000\"},\"version\":\"accepted-source-qualification-v1\",\"witness\":\"synthetic-fixture\"},\"record_sha256\":\"46381db6bbdff76c1bb44182835e88ae8ba7ac7e7484ccbfc895cf660a9b95df\",\"scope\":\"published-source-complete\"},\"sources\":{\"71260417ac12af0b8ae28be3e03dbae4e40dd5d70edb911cb0cd14d546e265ae\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"fa61060bc3b31b4faf4999a0f32c499f43a8ceef6be574e726d0a40f8c5e6d52\",\"variant\":\"no-header\"}},\"writer\":{\"compression\":\"ZSTD\",\"id\":\"crypto-agg-zstd-v1\",\"level\":\"3\",\"ordering\":[\"trade_time_us\",\"source_event_id\"],\"row_group_size\":\"122880\",\"schema\":{\"buyer_is_maker\":\"BOOLEAN\",\"first_trade_id\":\"DECIMAL(38,0)\",\"last_trade_id\":\"DECIMAL(38,0)\",\"original_precision\":\"VARCHAR\",\"original_timestamp\":\"BIGINT\",\"price\":\"DECIMAL(38,8)\",\"qty_base\":\"DECIMAL(38,8)\",\"source_event_id\":\"DECIMAL(38,0)\",\"source_hash\":\"VARCHAR\",\"source_ordinal\":\"BIGINT\",\"trade_time_us\":\"BIGINT\"}}}",
+                "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
                 "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480"
               },
               "lag_us": "0",
@@ -244,7 +244,7 @@
                 "spans": [
                   {
                     "coverage": "complete",
-                    "evidence_id": "b517ac3d0d4d3dd2284fa2ee873ebd4604a89e81f9cb5e00dfca2b1f2d4b0922",
+                    "evidence_id": "46381db6bbdff76c1bb44182835e88ae8ba7ac7e7484ccbfc895cf660a9b95df",
                     "range": {
                       "end_us": "1735690200000000",
                       "start_us": "1735689600000000"
@@ -265,7 +265,7 @@
             }
           }
         },
-        "protocol_id": "study-protocol_25c4c998dbb8d1256db23ab14bb5a65c88ab9159b02dc32ac690368d0de4803e",
+        "protocol_id": "study-protocol_14dfc77f47a0ff92044f54c98731cd5e8accede5bb1b78fdb2eb4361f6658998",
         "provenance": {
           "application_version": "0.1.0",
           "calendar_cost_engine": "not-applicable: crypto descriptive price labels",
@@ -273,8 +273,8 @@
           "executor": "built-in-study-executor-v1",
           "kernel_version": "completed-close-event-study-v1",
           "platform": "Windows-11-10.0.26300-SP0",
-          "prepared_bars_sha256": "b6404adad9d98a55dbebff603bd52d0b54f72c6603ffd1359898f15e9af3b614",
-          "prepared_input_sha256": "59a2aec2f5d6c125f3812fafe7e50b73c4368fe4ef46cc4333a4467790bb18e4",
+          "prepared_bars_sha256": "7f58fa4679b13226cfeca1922ac8d22976e507ad50197c67b0fcfe0710d32347",
+          "prepared_input_sha256": "dca98b931f6bfee2f464f568ce093ad9876b05880f798e4806a28869a3a09f00",
           "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
           "quality_spec": "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT",
           "reproduction": "retained-built-in-source-and-lock; environment/data not bundled",
@@ -293,13 +293,13 @@
             "backend/liqva/observability.py": "6bb635e7f99419f6c330a86be7de65ea56fd9b490a7f52f8ffff18e596139c1a",
             "backend/liqva/ownership.py": "1527270f94117d49fbe62fdd69c824d11680fc935377726bfce7d820c077bcd6",
             "backend/liqva/sdk.py": "bb26240001cf70f46d6af97ba445255073bbcf8f2997bb14b02b69a314d06cec",
-            "backend/liqva/sdk_bars.py": "410d63ecdf2c9e7f4f1c240d7823fc3987c33bbbb2121f723c0dc8792e15175f",
+            "backend/liqva/sdk_bars.py": "971c3092d31935fec4d3efd40714b293132ccc992ba48e87fe4eb360bf418e0c",
             "backend/liqva/sdk_features.py": "6f355e43b36892804c767cdcc6b8f0abce34cd1d8bd2e77f5eb102892a325778",
             "backend/liqva/services/bars.py": "8fb3fe13e01a9685ad7ee4a61cee9112db5d6aca94e3b54432aad1afabe42317",
             "backend/liqva/services/jobs.py": "8b7d1571c048110e47e6f6064845018424fbcb77d75d4069a5aaf31527da9bce",
-            "backend/liqva/services/study_jobs.py": "a2179576c8a315f7ac21738237684eb0518132c31bcc17100ec40cf9b4519a8d",
+            "backend/liqva/services/study_jobs.py": "63c4075f77a04fd1f657ec568231a779695b9e055431c1a8455207dfa73de6ad",
             "backend/liqva/source-qualification-v1.json": "b0b6bf4ea59f044724fde244c7f4a708e115f28661c8750a04adc49f75e5a07d",
-            "backend/liqva/source_evidence.py": "a4e6d99847d96063bc5a427fb4382b99ed13cc4501ceb0e942cdb15878332457",
+            "backend/liqva/source_evidence.py": "5b069ef6161d6add9cdcca8b35c5d618e5d57c3f245ae1b7050f42107839c14a",
             "backend/liqva/storage/__init__.py": "58941bb21c2e685dc2f4b95c8c9593c4e352f32d07b8d315bf8d581a51550f67",
             "backend/liqva/study_child.py": "232f7f4bbc395b980f24c52c4a78568aada79c7944f3fecc06b8b01b94110092",
             "backend/liqva/study_history.py": "d61094d7300b6390afd4e3a3663a91682f20aae73aba053bd8b757b50884d58a",
@@ -311,14 +311,14 @@
           },
           "synthetic": true
         },
-        "result_id": "study-result_e897a74b25316d97528b4b8ba94753cebf70ff4f3574d5f745508e6d96c0ab9d",
-        "run_id": "fe8ca648-3f7c-4f7b-b7e2-c728963939c5",
-        "source_sha256": "6d593f2b57c098ad25c69ac7f1134c05ffb014470dbedd8ece1ccea44f43c950"
+        "result_id": "study-result_b6d184f31acc49a0ccf3202025db633220dde379165cee0798107e3529674196",
+        "run_id": "3de4973d-49c4-43ce-9388-f0e09abfe0da",
+        "source_sha256": "0b2cc2a236727970dfa515146f2618d01d128afad9f20e0b3edfd2fd68822524"
       },
       "output": {
         "algorithm": "completed-close-event-study-v1",
         "availability": "latest-final-not-point-in-time",
-        "input_ref_id": "study-input_74b3842606dcc299e2d1f31689224af7068bf9669da418b6ab02aaa5c51d11a3",
+        "input_ref_id": "study-input_392f45a7e360d1cf7cc19c20c924714b0611aaf0f854374ba98297b10a2fcf97",
         "interpretation": "descriptive price return, not trade PnL or evidence of edge",
         "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
         "outcomes": [
@@ -587,10 +587,10 @@
               "dataset": {
                 "identity_json": "{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"}",
                 "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
-                "manifest_sha256": "d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098",
+                "manifest_sha256": "0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b",
                 "pin_id": null,
-                "provenance_json": "{\"availability\":\"latest-final-not-point-in-time\",\"available_at_evidence\":\"missing\",\"calendar_evidence\":\"missing\",\"coverage\":\"unknown\",\"historical_spec_evidence\":\"unqualified\",\"observed_at_us\":\"1796389945922923\",\"quality_profile_evidence\":\"unversioned-native-coverage-unknown\",\"source_qualification\":{\"quality_sha256\":\"7b3a435401dbc7182fb80c1090dbe00d43e2c4aecf9270de57bae9fe819cd17a\",\"range\":{\"end_us\":\"1735690020000000\",\"start_us\":\"1735689600000000\"},\"record\":{\"acceptance\":{\"decision\":\"PASS_OBJECT_ONLY\"},\"binding\":{\"identity\":{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"},\"manifest_sha256\":\"d86f01456106e7f89cb9cbdfa916c362949c86dbe19c818a43840c372608e098\",\"partitions\":{\"2025-01-01\":{\"coverage\":\"unknown\",\"path\":\"revision-4ec3ad56-8040-4668-a15d-ab05e0dbbe4a/2025-01-01.parquet\",\"reasons\":[\"observations-do-not-prove-completeness\"],\"rows\":\"7\",\"semantic_sha256\":\"7098a47b257e136efb418109b082a12a16360da51cf40a230c045b001aa6d00e\",\"sha256\":\"7f2b7040977a0048ab8f3a84c6b9dd0155878efbe03289c61da855587996a924\"}},\"revision_id\":\"4ec3ad56-8040-4668-a15d-ab05e0dbbe4a\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sources\":{\"63efdb921a4141404ef93e52af52e42f9bc2c6921bd5c19daae376419b00dd70\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"a4f808d29ad0b620f05d212ebee89db2b236156e167bb9ef2ed0e3d0719d34c6\",\"variant\":\"no-header\"}}},\"limitations\":[\"SYNTHETIC TEST ONLY; no provider qualification\"],\"overrides\":[],\"rule\":\"published-source-complete-v1\",\"span\":{\"end_us\":\"1735690200000000\",\"start_us\":\"1735689600000000\"},\"version\":\"accepted-source-qualification-v1\",\"witness\":\"synthetic-fixture\"},\"record_sha256\":\"b517ac3d0d4d3dd2284fa2ee873ebd4604a89e81f9cb5e00dfca2b1f2d4b0922\",\"scope\":\"published-source-complete\"},\"sources\":{\"63efdb921a4141404ef93e52af52e42f9bc2c6921bd5c19daae376419b00dd70\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"a4f808d29ad0b620f05d212ebee89db2b236156e167bb9ef2ed0e3d0719d34c6\",\"variant\":\"no-header\"}},\"writer\":{\"compression\":\"ZSTD\",\"id\":\"crypto-agg-zstd-v1\",\"level\":\"3\",\"ordering\":[\"trade_time_us\",\"source_event_id\"],\"row_group_size\":\"122880\",\"schema\":{\"buyer_is_maker\":\"BOOLEAN\",\"first_trade_id\":\"DECIMAL(38,0)\",\"last_trade_id\":\"DECIMAL(38,0)\",\"original_precision\":\"VARCHAR\",\"original_timestamp\":\"BIGINT\",\"price\":\"DECIMAL(38,8)\",\"qty_base\":\"DECIMAL(38,8)\",\"source_event_id\":\"DECIMAL(38,0)\",\"source_hash\":\"VARCHAR\",\"source_ordinal\":\"BIGINT\",\"trade_time_us\":\"BIGINT\"}}}",
-                "revision_id": "4ec3ad56-8040-4668-a15d-ab05e0dbbe4a",
+                "provenance_json": "{\"availability\":\"latest-final-not-point-in-time\",\"available_at_evidence\":\"missing\",\"calendar_evidence\":\"missing\",\"coverage\":\"unknown\",\"historical_spec_evidence\":\"unqualified\",\"observed_at_us\":\"1796394169955989\",\"quality_profile_evidence\":\"unversioned-native-coverage-unknown\",\"source_qualification\":{\"record\":{\"acceptance\":{\"decision\":\"PASS_OBJECT_ONLY\"},\"binding\":{\"identity\":{\"event_kind\":\"agg_trade\",\"feed\":\"agg\",\"identity_version\":\"series-v2\",\"instrument\":{\"asset_class\":\"crypto\",\"base_currency\":\"BTC\",\"identity_version\":\"instrument-v2\",\"market\":\"spot\",\"provider\":\"binance\",\"quote_currency\":\"USDT\",\"settlement_currency\":null,\"symbol\":\"BTCUSDT\",\"venue\":\"binance\"},\"instrument_spec_version\":\"unqualified-spec-v1\",\"normalizer_version\":\"v2\",\"numeric_profile\":{\"id\":\"decimal38-8-8-v1\",\"precision\":\"38\",\"price_scale\":\"8\",\"qty_scale\":\"8\"},\"schema_version\":\"v2\",\"source_profile\":\"vision_archive\",\"source_profile_version\":\"binance-agg-archive-v1\",\"time_profile\":\"binance-spot-date-unit-v1\"},\"manifest_sha256\":\"0ce04bcf944f733d454ef536da433708da79330232082388285d897d36aa485b\",\"partitions\":{\"2025-01-01\":{\"coverage\":\"unknown\",\"path\":\"revision-83ab73f2-11c0-41cd-8a53-f544ef87138e/2025-01-01.parquet\",\"reasons\":[\"observations-do-not-prove-completeness\"],\"rows\":\"7\",\"semantic_sha256\":\"7098a47b257e136efb418109b082a12a16360da51cf40a230c045b001aa6d00e\",\"sha256\":\"aaefe4759461fb507a627b236a99c77d6827833897bc25547c1c650982db9966\"}},\"revision_id\":\"83ab73f2-11c0-41cd-8a53-f544ef87138e\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sources\":{\"71260417ac12af0b8ae28be3e03dbae4e40dd5d70edb911cb0cd14d546e265ae\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"fa61060bc3b31b4faf4999a0f32c499f43a8ceef6be574e726d0a40f8c5e6d52\",\"variant\":\"no-header\"}}},\"limitations\":[\"SYNTHETIC TEST ONLY; no provider qualification\"],\"overrides\":[],\"rule\":\"published-source-complete-v1\",\"span\":{\"end_us\":\"1735690200000000\",\"start_us\":\"1735689600000000\"},\"version\":\"accepted-source-qualification-v1\",\"witness\":\"synthetic-fixture\"},\"record_sha256\":\"46381db6bbdff76c1bb44182835e88ae8ba7ac7e7484ccbfc895cf660a9b95df\",\"scope\":\"published-source-complete\"},\"sources\":{\"71260417ac12af0b8ae28be3e03dbae4e40dd5d70edb911cb0cd14d546e265ae\":{\"period\":\"2025-01-01\",\"profile\":\"binance-agg-archive-v1\",\"qualification\":\"synthetic-tested-real-source-pending\",\"range_end_us\":\"1735776000000000\",\"range_start_us\":\"1735689600000000\",\"series_id\":\"s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480\",\"sha256\":\"fa61060bc3b31b4faf4999a0f32c499f43a8ceef6be574e726d0a40f8c5e6d52\",\"variant\":\"no-header\"}},\"writer\":{\"compression\":\"ZSTD\",\"id\":\"crypto-agg-zstd-v1\",\"level\":\"3\",\"ordering\":[\"trade_time_us\",\"source_event_id\"],\"row_group_size\":\"122880\",\"schema\":{\"buyer_is_maker\":\"BOOLEAN\",\"first_trade_id\":\"DECIMAL(38,0)\",\"last_trade_id\":\"DECIMAL(38,0)\",\"original_precision\":\"VARCHAR\",\"original_timestamp\":\"BIGINT\",\"price\":\"DECIMAL(38,8)\",\"qty_base\":\"DECIMAL(38,8)\",\"source_event_id\":\"DECIMAL(38,0)\",\"source_hash\":\"VARCHAR\",\"source_ordinal\":\"BIGINT\",\"trade_time_us\":\"BIGINT\"}}}",
+                "revision_id": "83ab73f2-11c0-41cd-8a53-f544ef87138e",
                 "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480"
               },
               "lag_us": "0",
@@ -599,7 +599,7 @@
                 "spans": [
                   {
                     "coverage": "complete",
-                    "evidence_id": "b517ac3d0d4d3dd2284fa2ee873ebd4604a89e81f9cb5e00dfca2b1f2d4b0922",
+                    "evidence_id": "46381db6bbdff76c1bb44182835e88ae8ba7ac7e7484ccbfc895cf660a9b95df",
                     "range": {
                       "end_us": "1735690200000000",
                       "start_us": "1735689600000000"
@@ -620,8 +620,8 @@
             }
           }
         },
-        "protocol_id": "study-protocol_25c4c998dbb8d1256db23ab14bb5a65c88ab9159b02dc32ac690368d0de4803e",
-        "result_id": "study-result_e897a74b25316d97528b4b8ba94753cebf70ff4f3574d5f745508e6d96c0ab9d",
+        "protocol_id": "study-protocol_14dfc77f47a0ff92044f54c98731cd5e8accede5bb1b78fdb2eb4361f6658998",
+        "result_id": "study-result_b6d184f31acc49a0ccf3202025db633220dde379165cee0798107e3529674196",
         "summaries": [
           {
             "anchors": 2,
@@ -681,7 +681,7 @@
       }
     },
     "meta": {
-      "request_id": "b535de3d-c1c9-4683-ad34-c7bb4369707f",
+      "request_id": "036b48c7-f865-4914-8754-bdb045d82064",
       "series_id": null,
       "revision_id": null,
       "config_hash": null,

@@ -198,10 +198,20 @@ def test_positive_http_frozen_proof_retry_history_and_A_restore(tmp_path, monkey
         assert job["state"] == "succeeded", job
         result = StudyHistory(service.store).show(job["run_id"])
         retained = result["output"]["protocol"]["series"]["bars"]["dataset"]["provenance_json"]
-        assert (
-            json.loads(retained)["source_qualification"]["quality_sha256"]
-            == frozen["quality_sha256"]
-        )
+        stable = json.loads(retained)["source_qualification"]
+        assert "quality_sha256" not in stable and "range" not in stable
+        assert stable["record_sha256"] == evidence._CARD_SHA256
+        assert result["output"]["protocol"]["range"] == {
+            "start_us": frozen["start_us"],
+            "end_us": frozen["end_us"],
+        }
+        with service.store.db() as db:
+            saved = json.loads(
+                db.execute(
+                    "SELECT body_json FROM study_jobs WHERE id=?", [job["job_id"]]
+                ).fetchone()[0]
+            )
+        assert saved == frozen  # Query hash persists separately from stable series identity.
         assert result["manifest"]["provenance"]["synthetic"] is True
         path.unlink()
         replay = http.post(

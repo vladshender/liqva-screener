@@ -40,10 +40,16 @@ class BoundEvidence:
             "scope": "published-source-complete",
             "record": json.loads(self.record_json),
             "record_sha256": self.record_sha256,
+        }
+        return replace(ref, provenance_json=canonical(provenance))
+
+    def admission_payload(self) -> dict[str, Any]:
+        # Query-specific fields must not affect DatasetRef/series/CVD equality.
+        return {
+            "record_sha256": self.record_sha256,
             "quality_sha256": self.quality_sha256,
             "range": {k: str(v) for k, v in asdict(self.range).items()},
         }
-        return replace(ref, provenance_json=canonical(provenance))
 
 
 def resolve(

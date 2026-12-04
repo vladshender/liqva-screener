@@ -130,7 +130,9 @@ export function parseResult(v: unknown, id: string): StudyResult {
   let synthetic=JSON.parse(input.identity_json).source_profile === 'synthetic_fixture';
   if('source_qualification' in inputProvenance){
     const proof=object(inputProvenance.source_qualification),record=object(proof.record),binding=object(record.binding);
-    one('published-source-complete')(proof.scope);hash(proof.record_sha256);hash(proof.quality_sha256);
+    one('published-source-complete')(proof.scope);hash(proof.record_sha256);
+    // Older saved results retained query admission in this object. New refs are stable.
+    if('quality_sha256' in proof||'range' in proof){hash(proof.quality_sha256);range(proof.range);}
     one('provider-source','synthetic-fixture')(record.witness);one('published-source-complete-v1')(record.rule);
     if(binding.series_id!==input.series_id||binding.revision_id!==input.revision_id||binding.manifest_sha256!==input.manifest_sha256||
       o.protocol.series.bars.quality.profile_id!=='published-source-complete-v1')fail();

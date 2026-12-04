@@ -1,5 +1,52 @@
 #### NQ-02B — accepted evidence integration · 04.12.2026
 
+##### NQ02B-F01 — remediation / NEEDS FIX до independent re-review
+
+Reviewed HEAD `db0340e1ebd681fb9f48cbd798159a3a5840a416`; P2 confirmed independent
+review та [automated comment r4800323737](https://github.com/vladshender/liqva-screener/pull/35#discussion_r4800323737).
+Query bounds/range-derived hash у effective DatasetRef змінювали BarSeriesRef/CVD
+segment identity й ламали AsOfCursor для corresponding prefix. Один finding, не два.
+
+Мінімальний fix: stable effective DatasetRef утримує scope/card/record SHA, а
+query-specific range/quality_sha256 винесено до SDK `source_admission` provenance.
+Same dataset/card/quality/anchor/TF тепер має однакові stable series та CVD IDs при
+cutoff/end extension. Foreign-series equality/rejection і pure kernels не змінені.
+Different revision/proof/quality/anchor/TF лишаються distinct.
+
+StudyRequest quality hash/body/key та range-aware resolver/hash algorithm не змінені.
+Prepare читає окремий stream admission, перевіряє frozen hash і exact body range.
+Preflight/start/exhaustion/post-prepare guards збережені. Persistent job body зберігає
+query hash; protocol range + stable proof/quality та prepared-input hash зберігають
+query binding без додавання protocol/DB schema. Старі results не переписуються.
+Strict client приймає новий stable ref і колишній captured result із paired legacy
+range/hash. Active fixture повторно отримано від actual synthetic resolver/worker;
+окремо збережено actual legacy wire, без ручної підгонки позитивного payload.
+
+RED: **2FAIL** на reviewed code — cutoff-only/range-end-only series equality.
+Original independent `prefix-result.json`/review збережені; нові red.log/xml окремо.
+GREEN: **7PASS** — exact completed prefix/CVD/availability/quality, confirmed feature
+refs і AsOfCursor;5different-proof/revision/quality/config foreign-input negatives.
+Окремо **2PASS**: frozen query hash не можна використати для іншого start/end;
+preflight повертає evidence_changed, POST409 без job INSERT/thread/child.
+Relevant regressions **31PASS** у25.63s (включають7prefix), caps/native-close/foreign
+edges **5PASS** у3.37s; client **71PASS**, targeted browser **1PASS**. Ruff110files,
+mypy49modules/TypeScript/build PASS; existing chunk warning unchanged. Full local
+runner/source experiment/download/Study pilot не виконувалися.
+
+Actual RED/GREEN commands, із `PYTHONPATH=backend`, borrowed pr09c Python `-B`:
+
+```text
+python -m pytest -q tests/integration/test_qualified_prefix.py::test_qualified_shared_prefix_has_stable_series_cvd_and_asof --tb=short --junitxml=tmp/nq-02b-f01/red.xml
+python -m pytest -q tests/integration/test_qualified_prefix.py --tb=short --junitxml=tmp/nq-02b-f01/green.xml
+python -m pytest -q tests/integration/test_source_evidence.py tests/integration/test_qualified_prefix.py tests/integration/test_study_ui_intent.py tests/integration/test_study_jobs.py::test_real_child_http_restart_exact_history_and_retry --tb=short --junitxml=tmp/nq-02b-f01/regressions.xml
+python -m pytest -q tests/integration/test_sdk_bars.py::test_derived_cleanup_holds_native_owner_heavy_until_close tests/integration/test_sdk_features.py::test_feature_caps_and_large_missing_range_are_bounded tests/integration/test_sdk_features.py::test_native_overrides_mismatches_and_empty_request --tb=short --junitxml=tmp/nq-02b-f01/edge.xml
+```
+
+Same PR35; один final required Windows/Linux CI на fix HEAD, один status read без
+polling/artifacts. **F01 NEEDS FIX до незалежного focused delta closure**; self-tests/CI
+не закривають finding. G01/object-source acceptance CLOSED, qualification card unchanged.
+Без merge/PO activation/Study pilot. Нижче — original integration receipt/history.
+
 Branch `feat/nq-02b-qualified-evidence-integration`, окремий clean checkout `nq-02b`.
 Base — GitHub-verified main/PR34 merge `3d0aaf67fc5e74a5bb6936eb2515fd785cc9b62a`.
 Рекомендація6.1 Sol High/Standard, R2; поточна сесія GPT-6.2.
@@ -17,7 +64,8 @@ existing integrity збережені; missing/wrong/tampered/stale/out-of-span 
 Production qualification стосується лише прийнятого BTCUSDT Spot2018-07-21 object.
 
 Raw DatasetRef/manifest/pins не змінюються. Bars/features мають окремий effective ref
-із повною card, proof hash/range та policy `published-source-complete-v1`.
+із повною card/record SHA та policy `published-source-complete-v1`; query hash/range
+після F01 fix зберігаються окремо в stream admission, не у stable dataset identity.
 Scoped unknown/excluded перемагає; covered-empty zero лише всередині proof span.
 Warmup/scan bounds не можуть розширити proof; на exhaustion identity перевіряється знову.
 Source-only completeness не стає market-complete/PIT або historical available_at.

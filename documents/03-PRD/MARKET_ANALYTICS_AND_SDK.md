@@ -109,6 +109,14 @@ Context exit/cancel/error закриває iterator/native connection під Con
 
 #### NQ-02B — effective published-source quality
 
+F01 clarification: effective dataset identity містить лише stable card/scope/record SHA;
+query bounds/admission hash належать окремому SDK stream provenance `source_admission`.
+Cutoff/end extension за однакових dataset/quality/anchor/TF не змінює BarSeriesRef/CVD
+або confirmed feature refs; foreign series досі відхиляються. Frozen request body/hash
+і exact range перевіряються окремо при Study admission/prepare; protocol range та
+stable proof/quality лишаються immutable. Legacy saved result provenance читається без
+перезапису; no schema migration. F01 closure потребує independent focused re-review.
+
 Accepted object-only source qualification is now consumed by the internal app-shipped
 resolver. [Portable acceptance](../08-Pivot-20261127/NQ-S01_SOURCE_QUALIFICATION.md),
 [implementation/limits](../07-Implementation/NQ-02B.md). Exact identity/revision/manifest/
