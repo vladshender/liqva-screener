@@ -43,6 +43,15 @@ export function readableUtc(value: string): string {
   return `${day}.${month}.${year}, ${clock.endsWith(':00') ? clock.slice(0, 5) : clock}`;
 }
 
+export function displayTime(value: string, withDate: boolean): string {
+  const readable = readableUtc(value);
+  return withDate ? readable : readable.split(', ')[1];
+}
+
+export function studyRule(side: 'high' | 'low'): string {
+  return side === 'high' ? 'Swing High' : 'Swing Low';
+}
+
 const reasons: Record<string, string> = {
   overlap_rejected: 'Перетин з іншим спостереженням',
   excess_start_delay: 'Початкова ціна з’явилася запізно',

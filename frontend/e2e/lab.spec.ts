@@ -68,13 +68,13 @@ async function setRange(start: string, end: string, tf = '1m', allowPending = fa
 }
 test('actual import → exact API → independent screen and tri-state pair', async () => {
   await importFile('source_spot_raw.zip');
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   const spot = page.getByTestId('market-spot'), perp = page.getByTestId('market-usd_m_perpetual');
   await expect(spot.getByTestId('exact-spot')).toContainText('0.70000000');
   await expect(perp).toContainText('Імпортуйте dataset Perpetual');
   await page.screenshot({ path: resolve(evidence, 'one-market.png'), fullPage: true });
   await importFile('source_perp_raw.zip');
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('-0.20000000');
   await page.getByLabel('Парне порівняння').check();
   await expect(page.getByTestId('opposite')).toContainText('так');
@@ -98,7 +98,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
   test.setTimeout(90000);
   await importFile('chart_spot_raw.zip');
   await importFile('chart_perp_raw.zip');
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await setRange('2026-11-18T00:00', '2026-11-19T00:00');
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '1440');
   await expect(page.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-slots', '1440');
@@ -112,7 +112,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     p.on('pageerror', e => errors.push(e.message));
     const started = Date.now();
     await p.goto('/');
-    await p.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+    await p.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
     await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
     await p.getByLabel('Від UTC', { exact: true }).fill('2026-11-18T00:00');
     await p.getByLabel('До UTC (не включно)').fill('2026-11-19T00:00');
@@ -283,7 +283,7 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     await start(); await expect(page.locator('.job h3')).toContainText('У черзі');
     job = { ...job, state: 'running', phase: 'running' };
     await expect(page.locator('.job h3')).toContainText('Нормалізація');
-    await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+    await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
     job = { ...job, state: 'validating', phase: 'validating' };
     // Polling continues while Data is hidden; navigation neither cancels nor restarts this job.
     await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
@@ -327,7 +327,7 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     }
     await page.screenshot({ path: resolve(evidence, 'ui-1-import-disk-error.png'), fullPage: true });
   } finally { await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
@@ -383,7 +383,7 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
       transport_retry_same_job: imported[0].jobId === imported[1].jobId,
       new_job_after_interruption: imported[0].jobId !== interruptedId, final_state: 'succeeded' }, null, 2) + '\n');
   } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
@@ -393,7 +393,7 @@ test('v2 catalog availability and incompatible feed selection keep standalone pa
   await catalog.click();
   await expect(page.getByText('ETHUSDT · spot · У legacy сховищі не імпортовано;', { exact: false })).toBeVisible();
   await expect(page.getByText('EURUSD · forex · У legacy сховищі не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');
   await expect(page.getByTestId('exact-spot')).toContainText('0.70000000');
@@ -450,7 +450,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await p.goForward();
     expect(p.url()).toBe(dataURL);
     await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
-    await p.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+    await p.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
     await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
     await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
     expect(reads.length).toBe(readCount);
@@ -592,7 +592,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.unrouteAll();
   await page.reload();
-  await page.getByRole('button', { name: 'Market Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.

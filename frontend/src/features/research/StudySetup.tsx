@@ -1,10 +1,15 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ApiError,errorLabel} from '../../api/client';
 import {nativeDatasets,nativePin,uuid,type NativeDataset} from '../../api/native';
 import * as api from '../../api/studyJobs';
 import {readIntent,saveIntent,STUDY_INTENT,type StudyIntent} from './studyIntent';
 
-export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void;onResult:(id:string|null)=>void}) {
+const jobLabels: Record<string, string> = {
+  queued:'Очікує запуску', running:'Дослідження триває', committing:'Збереження результату', cancel_requested:'Скасування запитано',
+  succeeded:'Результат збережено', failed:'Помилка дослідження', cancelled:'Дослідження скасовано', interrupted:'Дослідження перервано',
+};
+
+export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(id:string|null)=>void;historyPanel:ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<api.StudyJob|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
@@ -56,34 +61,67 @@ export function StudySetup({sessionLost,onResult}:{sessionLost:(e:unknown)=>void
     }catch{setStorageError('Не вдалося очистити rejected intent. Новий POST заблоковано; frozen body/key збережено в поточному контексті.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
     try{const value=await api.studyCancel(id,c.signal);if(!c.signal.aborted)accept(value);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
-  return <section className="study-setup" aria-label="Event Study setup"><button onClick={()=>setOpen(v=>!v)}>{open?'Згорнути setup':'Нове дослідження'}</button>
+  return <section className="study-setup" aria-label="Створення та історія">
+    <div className="study-messages">
     {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<p role="alert" className="error">{error} Збережений intent не означає, що серверне завдання зупинено.</p>}
-    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий intent</button>
-      {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до editable setup</button>}</div>}
-    {id&&<article className="research-message" aria-label="Study job"><h3>Event Study / {job?.state??'відновлення status'}</h3><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id})}>Посилання на job status</a>
-      {job&&<><p>Stage: {job.stage} · {job.error_code??'без error code'}</p><p>{job.state==='cancel_requested'?'Скасування запитано; очікуємо actual worker exit.':job.state==='committing'?'Публікація результату; скасування вже advisory.':'Стан визначає сервер; відсотки не обчислюються.'}</p>
+    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
+      {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
+    {id&&<article className="research-message" aria-label="Study job"><h3>{job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
+      <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id})}>Посилання на стан запуску</a>
+        {job&&<p>{job.state} · {job.stage} · {job.error_code??'без коду помилки'}</p>}</details>
+      {job&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
         {job.run_id&&<button onClick={()=>callback.current(job.run_id!)}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
         {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={()=>{try{sessionStorage.removeItem(STUDY_INTENT);if(sessionStorage.getItem(STUDY_INTENT)!==null)throw Error();const url=new URL(location.href);url.searchParams.delete('job');history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownId(null);setJob(null);setPermit(null);setOpen(true);}catch{setStorageError('Не вдалося очистити terminal intent.');}}}>Нова спроба з новим ключем</button>}
-      </>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Прочитати status</button></article>}
-    {intent&&<details><summary>Frozen intent / exact body та key</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
-    {open&&<><h3>Нове Event Study</h3><p className="muted">Built-in strict swing · completed-close · latest-final, не PIT. Forward returns, не trade PnL. Eligibility визначає actual preflight; native coverage unknown не обходиться.</p>
-      <div className="research-protocol"><fieldset disabled={!!intent||!!knownId||busy}><legend>Input та протокол</legend>
-        <label>Native dataset <select aria-label="Native dataset" value={datasets.some(d=>d===input)?input?.manifest.revision_id:''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть actual snapshot</option>{datasets.map(d=><option key={d.manifest.revision_id} value={d.manifest.revision_id}>{d.manifest.identity.instrument.symbol} / {d.manifest.identity.instrument.market}</option>)}</select></label>
-        <button disabled={after===undefined} onClick={()=>setAfter(undefined)}>Перші inputs</button><button disabled={!next} onClick={()=>setAfter(next!)}>Наступні inputs</button>
-        <label>Existing pin UUID <input value={pin} onChange={e=>setPin(e.target.value)}/></label><button onClick={async()=>{const c=new AbortController();if(gate.current)return;gate.current=c;setBusy(true);try{const p=await nativePin(pin,c.signal);if(!c.signal.aborted)choose(p.dataset);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}}}>Resolve pin</button>
-        {input&&<p className="study-frozen">{input.manifest.identity.instrument.symbol} / {input.manifest.identity.instrument.market}<br/>Revision: {input.manifest.revision_id}<br/>SHA256: {input.manifest_sha256}<br/>Frozen selection; active snapshot не підміняється автоматично.</p>}
-        {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від UTC':'До UTC / exclusive'}<input type="datetime-local" value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
-        <label>TF <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1m</option><option value="300">5m</option><option value="900">15m</option></select></label>
-        <label>Swing side <select value={fields.side} onChange={e=>change('side',e.target.value)}><option>high</option><option>low</option></select></label>
-        {(['left','right','horizons'] as const).map(k=><label key={k}>{k==='horizons'?'Horizons / хв, sorted unique':k}<input value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
-        <details><summary>Advanced protocol</summary><label>Fixed controls / UTC μs, sorted unique<input value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label><label>Max delay / хв<input value={fields.delay} onChange={e=>change('delay',e.target.value)}/></label><label>Overlap<select value={fields.overlap} onChange={e=>change('overlap',e.target.value)}><option>allow</option><option>reject</option></select></label></details>
-      </fieldset><div className="research-message"><h3>Перевірка перед запуском</h3><p>≤4096 TF bars · ≤8 horizons · ≤256 fixed controls · без random sampler / bootstrap.</p>
-        {!body&&<p>Виберіть input і валідний epoch-aligned діапазон UTC та протокол.</p>}
-        <button disabled={!body||busy||!!intent||!!knownId||!!storageError} onClick={check}>Перевірити preflight</button>
-        {permit&&permit.body===canonical&&<p role="status">{permit.available?'Preflight дозволяє запуск':`Запуск недоступний: ${permit.reason}`}</p>}
-        {permit?.available&&permit.quality_sha256&&<p>Published-source-complete для вибраного input/range; latest-final, не market-complete/PIT.</p>}
-        <button className="primary" disabled={!body||!permit?.available||permit.body!==canonical||busy||!!intent||!!knownId||!!storageError} onClick={()=>start()}>Запустити Event Study</button>
-      </div></div></>}
+      </>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
+    {intent&&<details><summary>Збережені параметри та ключ запиту</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
+    </div>
+    <div className="study-layout">
+      <section className="research-panel study-form" aria-label="Нове дослідження">
+        <div className="section-heading"><h3>Нове дослідження</h3><button className={open?'':'primary'} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Згорнути налаштування':'Налаштувати дослідження'}</button></div>
+        {!open&&<p className="muted">Налаштуйте дослідження локальних максимумів або мінімумів на історичних даних.</p>}
+        {open&&<fieldset disabled={!!intent||!!knownId||busy}>
+        <legend className="sr-only">Дані та параметри</legend>
+        <h4>Тип і правило</h4><div className="study-rule">Event Study · дослідження подій</div>
+        <div className="study-fields">
+        <label>Вбудоване правило <select value={fields.side} onChange={e=>change('side',e.target.value)}><option value="high">Swing High (локальна вершина)</option><option value="low">Swing Low (локальна западина)</option></select></label>
+        <label>Версія правила<input readOnly value="strict-window-swing-v1" className="mono" /></label>
+        {(['left','right'] as const).map(k=><label key={k}>{k==='left'?'Свічок до події':'Свічок після події'}<input value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
+        </div>
+        <h4>Історичні дані</h4>
+        <label>Інструмент і версія даних <select aria-label="Інструмент і версія даних" value={datasets.some(d=>d===input)?input?.manifest.revision_id:''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть збережену версію</option>{datasets.map(d=><option key={d.manifest.revision_id} value={d.manifest.revision_id}>{d.manifest.identity.instrument.symbol} · {d.manifest.identity.instrument.venue} · {d.manifest.identity.instrument.market==='spot'?'Spot':'USD-M Perpetual'} · {d.manifest.revision_id.slice(0,8)}…</option>)}</select></label>
+        <button disabled={after===undefined} onClick={()=>setAfter(undefined)}>Перші версії</button><button disabled={!next} onClick={()=>setAfter(next!)}>Наступні версії</button>
+        <details><summary>Відкрити закріплену версію</summary>
+        <label>UUID закріплення <input value={pin} onChange={e=>setPin(e.target.value)}/></label><button onClick={async()=>{const c=new AbortController();if(gate.current)return;gate.current=c;setBusy(true);try{const p=await nativePin(pin,c.signal);if(!c.signal.aborted)choose(p.dataset);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}}}>Знайти за ID</button></details>
+        {input&&<details><summary>Вибрана версія · {input.manifest.revision_id.slice(0,8)}…</summary><p className="study-frozen">{input.manifest.identity.instrument.symbol} / {input.manifest.identity.instrument.market}<br/>Версія  {input.manifest.revision_id}<br/>SHA256: {input.manifest_sha256}<br/>Вибір зафіксовано до наступної зміни.</p></details>}
+        <h4>Період і параметри</h4>
+        <div className="study-fields">
+        {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}<input type="datetime-local" value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
+        <label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1 хв</option><option value="300">5 хв</option><option value="900">15 хв</option></select></label>
+        <label>Час оцінки (хв, через кому)<input value={fields.horizons} onChange={e=>change('horizons',e.target.value)}/></label>
+        </div>
+        <label>Точки порівняння (UTC μs, необов’язково)<input value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label>
+        <p className="muted">Вводьте час як мікросекунди UTC. Точки й інтервали мають іти за зростанням без повторів.</p>
+        <details className="study-advanced"><summary>Додаткові параметри</summary><div className="study-fields">
+        <label>Максимальна затримка (хв)<input value={fields.delay} onChange={e=>change('delay',e.target.value)}/></label>
+        <label>Перетин спостережень<select value={fields.overlap} onChange={e=>change('overlap',e.target.value)}><option value="allow">Дозволяти</option><option value="reject">Відхиляти</option></select></label></div></details>
+      </fieldset>}
+      </section>
+      <div className="study-side">
+      {open&&<section className="research-panel study-preflight"><h3>Перевірка перед запуском</h3><p>До 4 096 свічок, 8 інтервалів оцінки і 256 заданих точок.</p>
+        {!body&&<p>Виберіть версію й коректні межі UTC, вирівняні за таймфреймом.</p>}
+        {permit&&permit.body===canonical&&<div role="status" className={permit.available?'study-checked':'research-warning'}>
+          <strong>{permit.available?'Перевірку пройдено':'Запуск недоступний'}</strong>
+          <p>{permit.available?'Лише для вибраної версії й періоду.':permit.reason==='native_coverage_unknown'?'Повноту вибраних даних не підтверджено.':permit.reason==='native_store_unconfigured'?'Сховище історичних даних не налаштовано.':'Сервер не дозволив запуск для вибраних даних.'}</p>
+          {!permit.available&&<details><summary>Код причини</summary><code>{permit.reason}</code></details>}</div>}
+        {permit?.available&&permit.quality_sha256&&<p>Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».</p>}
+        <div className="study-actions">
+          <button disabled={!body||busy||!!intent||!!knownId||!!storageError} onClick={check}>Перевірити дані</button>
+          <button className="primary" disabled={!body||!permit?.available||permit.body!==canonical||busy||!!intent||!!knownId||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
+        </div>
+      </section>}
+      {historyPanel}
+      </div>
+    </div>
   </section>;
 }

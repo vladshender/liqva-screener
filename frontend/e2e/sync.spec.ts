@@ -123,7 +123,7 @@ test('late poll cannot undo cancel intent; polling pauses outside Data and never
   await page.route('**/api/v2/sync/operations/'+id,async route=>{requested();await gate;await route.fulfill({contentType:'application/json',body:JSON.stringify({...f.config,data:running})});},{times:1});
   try{await started;await panel.getByRole('button',{name:'Скасувати оновлення'}).click();await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();}finally{release();}
   await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();
-  await page.getByRole('button',{name:'Market Inspector',exact:true}).click();await expect(panel).toBeHidden();
+  await page.getByRole('button',{name:'Графіки ринку',exact:true}).click();await expect(panel).toBeHidden();
   await page.clock.install();const count=state.gets;await page.clock.fastForward(30000);expect(state.gets).toBe(count);
   await page.getByRole('button',{name:'Дані',exact:true}).click();await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();
   await expect.poll(()=>state.gets).toBeGreaterThan(count);
