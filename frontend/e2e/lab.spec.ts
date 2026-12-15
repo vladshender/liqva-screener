@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -67,7 +67,38 @@ async function setRange(start: string, end: string, tf = '1m', allowPending = fa
   await page.getByRole('button', { name: 'Застосувати', exact: true }).click();
 }
 test('actual import → exact API → independent screen and tri-state pair', async () => {
-  await importFile('source_spot_raw.zip');
+  await test.step('late catalog refresh preserves the imported series and its selection', async () => {
+    const datasetsUrl = '**/api/v2/datasets';
+    const oldCatalog = await context.request.get('/api/v2/datasets');
+    const {data, meta} = await oldCatalog.json();
+    expect(data).toEqual([]);
+    const releaseOld = Promise.withResolvers<void>();
+    const oldRequested = Promise.withResolvers<void>();
+    const serveOldCatalog = async (route: Route) => {
+      oldRequested.resolve();
+      await releaseOld.promise;
+      await route.fulfill({ response: oldCatalog });
+    };
+    await page.route(datasetsUrl, serveOldCatalog, { times: 1 });
+    const refresh = page.getByRole('button', { name: 'Оновити список', exact: true });
+    try {
+      await refresh.click();
+      await oldRequested.promise;
+      await importFile('source_spot_raw.zip');
+      await expect(page.locator('.dataset[data-selected=true]')).toContainText('BTCUSDT · Spot / RAW');
+      const delivered = page.waitForResponse(async response =>
+        new URL(response.url()).pathname === '/api/v2/datasets' &&
+        (await response.json()).meta.request_id === meta.request_id);
+      releaseOld.resolve();
+      expect(await (await delivered).finished()).toBeNull();
+    } finally {
+      releaseOld.resolve();
+    }
+    await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+    await expect(page.getByLabel('Dataset Spot')).toHaveValue(/^[0-9a-f-]{36}$/);
+    await page.getByRole('button', { name: 'Дані', exact: true }).click();
+    await expect(page.locator('.dataset[data-selected=true]')).toContainText('BTCUSDT · Spot / RAW');
+  });
   await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   const spot = page.getByTestId('market-spot'), perp = page.getByTestId('market-usd_m_perpetual');
   await expect(spot.getByTestId('exact-spot')).toContainText('0.70000000');
