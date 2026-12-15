@@ -4,7 +4,7 @@ import fixture from './research.fixture.json';
 import perp from './researchPerp.fixture.json';
 import { parseAvailability, parseHistory, parseResult, researchHistory, researchResult } from './research';
 import { settleRead } from '../features/research/read';
-import { utc } from '../features/research/Research';
+import { utc } from '../features/research/presentation';
 
 const id = fixture.child.data.record.id;
 describe('research source time-profile matrix', () => {

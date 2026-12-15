@@ -1,0 +1,71 @@
+const SECOND = 1_000_000n;
+const MINUTE = 60n * SECOND;
+
+export function horizon(value: string): string {
+  const us = BigInt(value);
+  const minutes = us / MINUTE;
+  const remainder = us % MINUTE;
+  const fraction = (remainder % SECOND).toString().padStart(6, '0').replace(/0+$/, '');
+  const seconds = `${remainder / SECOND}${fraction ? ',' + fraction : ''}`;
+  if (!minutes) return `${seconds} с`;
+  return remainder ? `${minutes} хв ${seconds} с` : `${minutes} хв`;
+}
+
+// The wire field has 12 decimal places. The scaled integer preserves its full sign and magnitude.
+export function ratioUnits(value: string): bigint {
+  return BigInt(value.replace('.', ''));
+}
+
+export function percentage(value: string | null): string {
+  if (value === null) return 'Недоступно';
+  const units = ratioUnits(value);
+  if (units === 0n) return '0%';
+  const sign = units < 0n ? '−' : '+';
+  const magnitude = units < 0n ? -units : units;
+  // Four places after multiplying the ratio by 100, rounded half-up for display only.
+  const rounded = (magnitude + 500_000n) / 1_000_000n;
+  if (rounded === 0n) return `${sign}0,${magnitude.toString().padStart(10, '0').replace(/0+$/, '')}%`;
+  const parts = (rounded % 10_000n).toString().padStart(4, '0').replace(/0+$/, '');
+  return `${sign}${rounded / 10_000n}${parts ? ',' + parts : ''}%`;
+}
+
+// Date is presentation only. Keep the exact microseconds in the expanded details.
+export function utc(value: string): string {
+  const t = BigInt(value);
+  return new Date(Number(t / 1000n)).toISOString().slice(0, 19) + '.' +
+    (t % SECOND).toString().padStart(6, '0') + 'Z';
+}
+
+export function readableUtc(value: string): string {
+  const iso = utc(value);
+  const [year, month, day] = iso.slice(0, 10).split('-');
+  const clock = iso.slice(11, 19);
+  return `${day}.${month}.${year}, ${clock.endsWith(':00') ? clock.slice(0, 5) : clock}`;
+}
+
+export function displayTime(value: string, withDate: boolean): string {
+  const readable = readableUtc(value);
+  return withDate ? readable : readable.split(', ')[1];
+}
+
+export function studyRule(side: 'high' | 'low'): string {
+  return side === 'high' ? 'Swing High' : 'Swing Low';
+}
+
+const reasons: Record<string, string> = {
+  overlap_rejected: 'Перетин з іншим спостереженням',
+  excess_start_delay: 'Початкова ціна з’явилася запізно',
+  excess_end_delay: 'Кінцева ціна з’явилася запізно',
+  missing_prefix: 'Бракує початкових даних',
+  gap: 'Пропуск у даних',
+  unknown: 'Покриття даних невідоме',
+  excluded: 'Інтервал виключено правилами якості',
+  empty_ohlc: 'Свічка без ціни',
+  coverage_not_proven: 'Покриття не підтверджено',
+  horizon_outside_range: 'Горизонт виходить за межі дослідження',
+  missing_end: 'Бракує кінцевої ціни',
+};
+
+export function reasonLabel(reason: string | null): string {
+  return reason === null ? 'Враховано' : reasons[reason] ?? reason;
+}
