@@ -1,5 +1,17 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### PIV-04 · Завершені свічки FX · кандидат для R2
+
+Гілка `feat/piv-04-fx-completed-bars` від `origin/main=e4fe1e09`. Завершені
+Bid/Ask/Mid для UTC 1/5/15 хв через чинний pinned FX reader. Точний midpoint,
+explicit calendar closure і заявлене покриття синтетичних fixtures.
+[Перевірки й обмеження](../07-Implementation/PIV-04-FX-COMPLETED-BARS.md).
+
+**STOP для незалежного focused R2 review перед merge.** Точний SHA та стан
+required Windows/Linux CI наведено в PR і повідомленні передачі. PIV-04
+лишається In Progress. Реальний EURUSD Event Study очікує кваліфікований
+BI5 і доказ покриття сесії. FX-Q2 PARTIAL, реальний BI5 FX-Q4 BLOCKED.
+
 #### UX-V2-03 · Market Inspector · 15.12.2026
 
 Кандидат B3/B5 у `feat/ux-v2-03-market-inspector` від `origin/main=52eac4f`, merge PR #37. Незалежні панелі Spot та USD-M Perpetual показують фактичне покриття імпортованих legacy-серій і спільну маску порівняння. Нативні ревізії представлені в Data Hub. [Перевірки, обмеження та скриншоти 1440/1024](../07-Implementation/UX-V2-03.md).

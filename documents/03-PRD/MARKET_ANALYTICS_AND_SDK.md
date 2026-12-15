@@ -87,9 +87,42 @@ Limits: selected objects≤256/artifacts≤256/physical bytes≤128MiB; configur
 `FXReadLimits`, batch rows1…4096/payload≤4MiB, oversize row fails. DuckDB64MiB/one thread/
 no spill (не hard RSS cap); B1 verification≤65536 records/object, bounded duplicate set,
 manifest≤1MiB/root≤256MiB/4096entries. No history DataFrame/list. Quotes support тільки
-bid/ask/quote_size/quote_activity через `ref.require`; Volume/Delta/CVD/Footprint/bars/
-joins/execution відхиляються. Sizes/activity не executed trades. Real-source/rights/
-cost/resources/full history/pins/restore/engine gates OPEN; PIV-04 In Progress.
+bid/ask/quote_size/quote_activity через `ref.require`. FX-свічки доступні окремим
+методом `reader.iter_bars` нижче. Котирування не мають executed Volume/Delta/CVD/Footprint.
+Real-source/rights/cost/resources/full history/pins/restore/engine gates OPEN; PIV-04 In Progress.
+
+##### PIV-04 · Завершені свічки FX v1
+
+`reader.iter_bars(ref, FXBarRequest(range, timeframe_s, basis, as_of_us, lag_us=0), calendar=...)`
+використовує один read-only FX-сеанс із точною ревізією та manifest SHA-256.
+Слоти 60/300/900 с вирівняні до UTC epoch, повністю містяться у запитаному
+`[start,end)` і завершуються до `as_of_us - lag_us` включно. Час
+`available_at_us=end_us+lag_us` — момент готовності алгоритму. Історичний
+час надходження даних лишається відсутнім.
+
+Basis `bid` і `ask` зберігають масштаб профілю. Для `mid` спочатку
+обчислюється точна середина кожної пари, потім OHLC. Результат має один
+додатковий десятковий розряд і серіалізується десятковим рядком. При рівних
+часових мітках open/close визначає порядок читача за `source_ordinal`.
+Кількість котирувань рахує валідні записи, які надав читач. Зворотний час
+серед валідних записів у слоті або повернення у вже оброблений слот
+завершує агрегацію помилкою.
+
+Доказ покриття задається явним `FXFixtureQuality` із точним `FXDatasetRef`
+і `QualityPolicy` лише для синтетичних fixtures. Нативне покриття лишається
+`unknown`. Без явного цілого покриття OHLC і кількість котирувань мають
+`null`. Таймований карантин, прогалина всередині заявленого покриття та
+declared closure мають окремі стани. Рядки без UTC-міток лишаються в
+діагностиці читача. Повне закриття потребує календарного доказу на весь
+слот. Часткове закриття позначається окремо, а запис усередині цілком
+закритого слота є конфліктом. Звичайний часовий пояс або відсутність рядків
+не дає доказу закриття.
+
+Потік зберігає provenance ревізії, basis, календарний version/evidence,
+числову й часову політики. Стан `complete` настає після вичерпання
+вхідного й вихідного потоків. Дострокове закриття лишає `incomplete`,
+помилка або скасування дає `failed`. Агрегація тримає один поточний слот,
+одне наступне котирування і bounded пакети. [Офлайн-приклад](../../scripts/sdk_fx_example.py).
 
 02.12.2026 · PR07A accepted/PR #18 merged e308616; PR07B accepted: independent R2 PASS82a2237, PR #19 merged9c55a1f. PR07C typed feature/as-of/strict swing baseline candidate64c1156 → required CI/independent focused R2 review. Native coverage лишається unknown/unavailable. Strategy/ResearchContext/remaining feature catalog — target design; trading-methodology plugins Pending R4.
 
