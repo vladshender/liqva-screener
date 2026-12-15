@@ -1,6 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### UX-V2-02 · Data Hub · 15.12.2026
+#### UX-V2-03 · Market Inspector · 15.12.2026
+
+Кандидат B3/B5 у `feat/ux-v2-03-market-inspector` від `origin/main=52eac4f`, merge PR #37. Незалежні панелі Spot та USD-M Perpetual показують фактичне покриття імпортованих legacy-серій і спільну маску порівняння. Нативні ревізії представлені в Data Hub. [Перевірки, обмеження та скриншоти 1440/1024](../07-Implementation/UX-V2-03.md).
+
+**STOP для focused R1 review і приймання PO.** Точний HEAD і одноразовий знімок required Windows/Linux CI наведено в PR або повідомленні передачі. Після приймання та merge наступний етап потребує окремого FX research launch.
+
+#### Історично · UX-V2-02 · прийнято у PR #37 · 15.12.2026
 
 PR #36 прийнято PO та змерджено як `cbb04db`. Від цього `origin/main` підготовлено Data Hub B2/B5 у `feat/ux-v2-02-data-hub`. Каталог, вибрана версія, ручний план і локальний імпорт доступні в Paper V2. [Реалізація, перевірки та скриншоти](../07-Implementation/UX-V2-02.md).
 

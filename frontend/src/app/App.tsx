@@ -14,7 +14,7 @@ function Shell({ status, view, navigate, selectedResult, children }: { status: s
         <button aria-current={view === 'inspector' ? 'location' : undefined} onClick={() => navigate('inspector')}><span className="nav-symbol" aria-hidden="true">⌁</span>Графіки ринку</button>
         <button aria-current={view === 'research' ? 'page' : undefined} onClick={() => navigate('research')}><span className="nav-symbol" aria-hidden="true">◎</span>Дослідження</button></nav>}
       <p className="sidebar-note"><strong>Локальний простір</strong><br />Історичні дані</p></aside>
-    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view ? `Дані / ${view === 'inspector' ? 'Графіки ринку' : 'Каталог історії'}` : 'Локальна сесія'}</span>
+    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view === 'inspector' ? 'Графіки ринку / Market Inspector' : view === 'data' ? 'Дані / Каталог історії' : 'Локальна сесія'}</span>
       <p role="status" className="server-status" data-ok={status === 'Локальний сервер працює'} title={status}>Локальний research · <span className="sr-only">{status}</span><span aria-hidden="true" className="server-dot">●</span></p></header>
       <main id="workspace" tabIndex={-1}>{children}</main>
       <footer><span>Liqva / Personal Trading Research Laboratory</span><span>TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></span></footer>
@@ -43,8 +43,8 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     update({ ...route, selection: { ...route.selection, [market]: id } });
   };
   return <Shell status={status} view={route.view} navigate={navigate} selectedResult={route.view === 'research' && !!route.runId}>
-    {route.view !== 'data' && (route.view === 'inspector' || !route.runId) && <div className="page-heading"><p className="eyebrow">{route.view === 'research' ? 'RESEARCH / SAVED RESULTS' : 'DATA HUB / INSPECTOR'}</p><h2>{route.view === 'research' ? 'Дослідження' : 'Market Inspector'}</h2>
-      <p className="muted">{route.view === 'research' ? 'Налаштування нового запуску або перегляд збереженого результату.' : 'Історичний перегляд · незалежні Spot / Perpetual серії.'}</p></div>}
+    {route.view === 'research' && !route.runId && <div className="page-heading"><p className="eyebrow">RESEARCH / SAVED RESULTS</p><h2>Дослідження</h2>
+      <p className="muted">Налаштування нового запуску або перегляд збереженого результату.</p></div>}
     {route.view === 'research' && <Research runId={route.runId} invalidRun={route.invalidRun} sessionLost={session.lock}
       select={runId => update({ ...route, runId, invalidRun: false }, runId !== route.runId || route.invalidRun)}
       href={runId => navigationSearch({ ...route, view: 'research', runId, invalidRun: false })} goData={() => navigate('data')} />}

@@ -36,9 +36,12 @@ test.beforeAll(async ({ browser }) => {
   const empty = await context.newPage();
   try {
     await empty.goto('/?view=lab');
-    await expect(empty.getByText('Імпортуйте dataset у розділі «Дані».', { exact: true })).toBeVisible();
+    await expect(empty.getByTestId('market-spot')).toContainText('Імпортуйте dataset Spot');
     await expect(empty.locator('.chart')).toHaveCount(0);
+    await expect(empty.locator('.inspector-capability')).toContainText('FX-графіки очікують підключення історичних Bid/Ask котирувань');
     await empty.screenshot({ path: resolve(evidence, 'ui-1-empty.png'), fullPage: true });
+    await empty.getByTestId('market-spot').getByRole('button', { name: 'Перейти до Даних →' }).click();
+    await expect(empty.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
   } finally { await empty.close(); }
 });
 test.afterAll(async () => { await context?.close(); });
@@ -112,7 +115,7 @@ test('actual import → exact API → independent screen and tri-state pair', as
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
   await expect(page.getByTestId('opposite')).toContainText('ні');
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
-  await expect(page.getByTestId('opposite')).toContainText('недоступно');
+  await expect(page.getByTestId('opposite')).toContainText('Парні метрики недоступні');
   await expect(page.getByTestId('quality-spot')).toContainText('Невідоме покриття');
   await page.getByRole('button', { name: 'Наступний бар', exact: true }).click();
   await page.getByLabel('Час Києва').check();
@@ -137,7 +140,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
   const storage = await context.storageState();
   const measurements: object[] = [];
-  for (const width of [1280, 1600]) for (const dpr of [1, 2]) {
+  for (const width of [1440, 1024]) for (const dpr of [1, 2]) {
     const view = await browser.newContext({ storageState: storage, viewport: { width, height: 1000 }, deviceScaleFactor: dpr });
     const p = await view.newPage(); const errors: string[] = [];
     p.on('pageerror', e => errors.push(e.message));
@@ -177,10 +180,12 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     await p.getByLabel('Зв’язати pan/zoom').check();
     await p.getByRole('button', { name: 'Наступний бар', exact: true }).click();
     const cursor = await p.getByTestId('utc-cursor').innerText();
-    await expect(p.getByTestId('exact-spot')).toContainText(cursor.replace('UTC cursor: ', ''));
-    await expect(p.getByTestId('exact-usd_m_perpetual')).toContainText(cursor.replace('UTC cursor: ', ''));
+    await expect(p.getByTestId('exact-spot')).toContainText(cursor);
+    await expect(p.getByTestId('exact-usd_m_perpetual')).toContainText(cursor);
     await p.setViewportSize({ width: width - 80, height: 900 });
     await expect(p.getByTestId('chart-spot')).toBeVisible();
+    await expect.poll(async () => (await canvas.boundingBox())?.width).not.toBe(box.width);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await p.screenshot({ path: resolve(evidence, `chart-${width}-dpr${dpr}.png`), fullPage: true });
     expect(errors).toEqual([]);
     measurements.push({ width, dpr, elapsed_ms: Date.now() - started, slots_per_market: 1440, errors });
@@ -218,12 +223,35 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       await expect(p.getByTestId('market-usd_m_perpetual').locator('.bar-status')).toHaveText('Бар: перевірено');
       await expect(p.locator('.exact-details[open]')).toHaveCount(0);
       const left = (await p.getByTestId('chart-spot').boundingBox())!, right = (await p.getByTestId('chart-usd_m_perpetual').boundingBox())!;
-      if (width >= 1100) expect(Math.abs(left.y - right.y)).toBeLessThan(1); else expect(right.y).toBeGreaterThan(left.y + left.height);
+      expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+      expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
       expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const panes = await p.getByTestId('chart-spot').locator('.chart table tr').count();
       expect(panes).toBeGreaterThanOrEqual(4);
       await p.mouse.move(0, 0);
       await p.screenshot({ path: resolve(evidence, `ui-r02-inspector-${width}-dpr${dpr}.png`), fullPage: true });
+      const spot = p.getByTestId('market-spot');
+      await p.locator('.lab').focus();
+      for (let slot = 0; slot < 10; slot++) await p.keyboard.press('ArrowRight');
+      await expect(p.getByTestId('utc-cursor')).toHaveText('2026-11-18T12:00:00Z');
+      await expect(spot.locator('.bar-status')).toHaveText('Бар: перевірено');
+      await expect(p.getByTestId('quality-usd_m_perpetual')).toContainText('CVD розірвано');
+      await expect(p.getByTestId('opposite')).toContainText('недоступні');
+      const perpChart = p.getByTestId('chart-usd_m_perpetual');
+      await expect(perpChart).toHaveAttribute('data-segments', '2');
+      await expect.poll(async () => {
+        const gap = await perpChart.getByTestId('gap').boundingBox();
+        const marker = await perpChart.locator('.time-cursor').boundingBox();
+        return gap && marker ? Math.abs(gap.x + gap.width / 2 - marker.x) : Infinity;
+      }).toBeLessThan(2);
+      if (dpr === 1 && width !== 1280) {
+        await p.locator('.lab').evaluate(el => { (el as HTMLElement).blur(); scrollTo(0, 0); });
+        await p.mouse.move(0, 0);
+        await p.screenshot({ path: resolve(evidence, `ux-v2-03-inspector-${width}.png`), fullPage: true });
+        await p.locator('.lab').focus();
+      }
+      for (let slot = 0; slot < 10; slot++) await p.keyboard.press('ArrowLeft');
+      await expect(p.getByTestId('utc-cursor')).toHaveText('2026-11-18T11:50:00Z');
       const details = p.getByTestId('market-spot').locator('.exact-details > summary');
       await details.focus(); await p.keyboard.press('Enter');
       await expect(p.getByTestId('exact-spot')).toBeVisible();
@@ -274,8 +302,8 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
   await page.getByRole('button', { name: 'Наступний бар' }).click();
   await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Виключено дослідницькою маскою');
-  await expect(page.getByTestId('coverage-usd_m_perpetual')).toContainText('недоступні 1');
-  await expect(page.getByTestId('opposite')).toContainText('недоступно');
+  await expect(page.getByTestId('market-usd_m_perpetual').locator('.quality-summary')).toContainText('Недоступні 1');
+  await expect(page.getByTestId('opposite')).toContainText('Парні метрики недоступні');
   await expect(page.getByTestId('market-spot').locator('.bar-status')).toHaveText('Бар: перевірено');
   await page.screenshot({ path: resolve(evidence, 'ui-1-excluded.png'), fullPage: true });
   const selectedPerp = await page.getByLabel('Dataset Perpetual').inputValue();
@@ -290,12 +318,12 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.getByRole('button', { name: 'Наступний бар' }).click();
   await expect(page.getByTestId('quality-usd_m_perpetual')).toContainText('Також невідоме покриття');
-  await expect(page.getByTestId('coverage-usd_m_perpetual')).toContainText('недоступні 1 (невідомі 1 / виключені 1)');
+  await expect(page.getByTestId('market-usd_m_perpetual').locator('.quality-summary')).toContainText('Недоступні 1 · невідомі 1 · виключені 1');
   await expect(page.getByTestId('market-usd_m_perpetual').locator('.bar-status')).toHaveText('Бар: виключено');
   await page.screenshot({ path: resolve(evidence, 'ui-1-excluded-unknown.png'), fullPage: true });
   await page.unrouteAll({ behavior: 'wait' });
   await page.getByLabel('Dataset Perpetual').selectOption('');
-  await expect(page.getByTestId('market-usd_m_perpetual')).toContainText('Імпортуйте dataset Perpetual');
+  await expect(page.getByTestId('market-usd_m_perpetual')).toContainText('Виберіть серію для цього ринку');
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await page.getByLabel('Dataset Perpetual').selectOption(selectedPerp);
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
