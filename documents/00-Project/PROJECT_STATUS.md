@@ -1,5 +1,12 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### PILOT-UX-01 · candidate для focused UI review та PO visual acceptance · 15.12.2026
+
+Гілка `feat/pilot-ux-01` від `origin/main=8e260f9`, перевірений код `02438c8`.
+Огляд Event Study за Paper Research, фактичні середні подій і контролю, читабельні горизонти та історія, точні деталі, UI remediation PILOT-F01.
+82 targeted Vitest, 18 Playwright, build/static і скриншоти 1440/1024. [Підсумок і перевірки](../07-Implementation/PILOT-UX-01.md).
+Один required Windows/Linux PR run, зі знімком статусу у research checkpoint. **STOP для focused UI review і PO visual acceptance**, без merge та наступного етапу.
+
 #### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
 
 NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
