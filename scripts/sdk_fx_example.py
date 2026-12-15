@@ -11,14 +11,13 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from liqva.domain.completed_bars import QualityPolicy, QualitySpan  # noqa: E402
 from liqva.domain.v2 import Instrument, TimeProfile, TimeRange  # noqa: E402
 from liqva.fx import BI5Profile  # noqa: E402
 from liqva.fx_calendar import Calendar, Closure  # noqa: E402
 from liqva.fx_store import Source, ingest  # noqa: E402
 from liqva.observability import setup  # noqa: E402
 from liqva.sdk_fx import open_fx_reader  # noqa: E402
-from liqva.sdk_fx_bars import FXBarRequest, FXFixtureQuality  # noqa: E402
+from liqva.sdk_fx_bars import FXBarRequest  # noqa: E402
 
 
 def main() -> None:
@@ -65,26 +64,18 @@ def main() -> None:
             "example-calendar-v1",
             (Closure(TimeRange(minute, 2 * minute), "synthetic session closure"),),
         )
-        quality = FXFixtureQuality(
-            ref,
-            QualityPolicy(
-                "example-fx-v1",
-                (QualitySpan(TimeRange(0, minute), "complete", "synthetic-example-v1"),),
-            ),
-        )
         with open_fx_reader(root, owner_root=owner) as reader:
             completed = reader.iter_bars(
                 ref,
                 FXBarRequest(bounds, 60, "mid", bounds.end_us),
                 calendar=calendar,
-                fixture_quality=quality,
                 input_batch_rows=1,
                 batch_rows=1,
             )
             bars = [bar.payload() for batch in completed for bar in batch]
             assert completed.status == "complete"
             assert [(bar["status"], bar["close"]) for bar in bars] == [
-                ("complete", "1.234530"),
+                ("unknown", None),
                 ("declared_closed", None),
             ]
         print(
@@ -102,7 +93,7 @@ def main() -> None:
                     ],
                     "summary": summary,
                     "completed_bars": bars,
-                    "limits": "native coverage unknown; untimed diagnostics stay in the reader summary; sizes are quote sizes; synthetic closure and coverage evidence",
+                    "limits": "Native coverage is unknown. Untimed diagnostics stay in the reader summary. The closure is synthetic.",
                 }
             )
         )

@@ -1,5 +1,36 @@
 #### PIV-04 · Завершені свічки FX · receipt
 
+##### FX-BARS-F01 / P2 · 16.12.2026
+
+PR #39, reviewed HEAD `2275ed5`. **NEEDS FIX до незалежного focused re-review.**
+RED на тому самому звичайному pinned BI5 ref: без декларації бар мав
+`unknown` і порожні OHLC. Передання `FXFixtureQuality` змінило статус на
+`complete` і заповнило OHLC. Тест впав на порівнянні цих двох результатів.
+GREEN: публічний `iter_bars` відхиляє `fixture_quality` з `TypeError`.
+Звичайний виклик повертає `unknown` з порожніми OHLC і кількістю котирувань.
+Оракули Bid/Ask/Mid викликають спільне ядро агрегації з тестовою політикою
+через окремий helper у тестах. Чинна BI5 схема, календар і математичні правила збережені.
+
+На ізольованому worktree і pinned Python 3.13.17 regression дав **1 failed → 1 passed**.
+Цільовий набір дав **123 passed, 1 skipped**, з них 19 перевірок свічок.
+Існуючий hardlink-кейс пропущено через sandbox WinError 5, окремо поза sandbox
+він дав **1 passed**. Ruff check/format 112 файлів, mypy 50 модулів,
+офлайн-приклад `unknown / declared_closed` і `git diff --check` пройшли.
+Новий HEAD та одноразовий стан required Windows/Linux CI наведено в PR і research checkpoint.
+
+```powershell
+$fxPython = '../../../../pr08a/.venv/Scripts/python.exe'
+& $fxPython -m pytest -q tests/integration/test_sdk_fx_bars.py::test_native_bi5_ref_cannot_take_fixture_coverage --basetemp=../../../tmp/fx-bars-f01-green --tb=short
+& $fxPython -m pytest -q -rs tests/integration/test_sdk_fx_bars.py tests/integration/test_sdk_fx.py tests/unit/test_fx_calendar.py tests/unit/test_fx.py --basetemp=../../../tmp/fx-bars-f01-final --tb=short
+& $fxPython -m pytest -q -rs tests/unit/test_fx.py::test_hardlink_rejected --basetemp=../../../tmp/fx-bars-f01-hardlink --tb=short
+```
+
+**STOP для focused R2 re-review FX-BARS-F01 перед merge.** Нижче збережено
+початковий receipt для reviewed HEAD. Команди статичних перевірок і прикладу
+ті самі. Реальний BI5 FX-Q4 BLOCKED.
+
+##### Початкова доставка · 15.12.2026
+
 База `origin/main=e4fe1e09f180a557b0b7e878d58c6f38bdd36f9f`, merge PR #38.
 Гілка `feat/piv-04-fx-completed-bars` в окремому worktree. Точний candidate
 SHA та одноразовий стан required Windows/Linux CI наведено в PR і research checkpoint.

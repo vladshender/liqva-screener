@@ -21,7 +21,7 @@ from liqva.storage import Store, canonical
 
 if TYPE_CHECKING:
     from liqva.fx_calendar import Calendar
-    from liqva.sdk_fx_bars import FXBarRequest, FXCompletedBarStream, FXFixtureQuality
+    from liqva.sdk_fx_bars import FXBarRequest, FXCompletedBarStream
 
 COLUMNS = (*fx.SCHEMA, "object_id")
 MAX_BATCH_ROWS = 4096
@@ -357,7 +357,6 @@ class FXResearchReader:
         request: "FXBarRequest",
         *,
         calendar: "Calendar",
-        fixture_quality: "FXFixtureQuality | None" = None,
         batch_rows: int = 256,
         input_batch_rows: int = 256,
     ) -> "FXCompletedBarStream":
@@ -367,7 +366,7 @@ class FXResearchReader:
         if self.stream is not None or self.derived_stream is not None:
             raise ValueError("fx_one_stream_per_session")
         self.derived_stream = FXCompletedBarStream(
-            self, ref, request, calendar, fixture_quality, batch_rows, input_batch_rows
+            self, ref, request, calendar, batch_rows, input_batch_rows
         )
         return self.derived_stream
 

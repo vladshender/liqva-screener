@@ -1,6 +1,6 @@
 """Completed FX quote bars on the existing pinned, read-only FX reader."""
 
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import asdict, dataclass
 from decimal import Decimal, localcontext
 from typing import TYPE_CHECKING, Literal
@@ -59,18 +59,6 @@ class FXBarRequest:
 
 
 @dataclass(frozen=True)
-class FXFixtureQuality:
-    """A caller's synthetic coverage declaration for one exact ref."""
-
-    ref: FXDatasetRef
-    policy: QualityPolicy
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.ref, FXDatasetRef) or not isinstance(self.policy, QualityPolicy):
-            raise ValueError("invalid_fx_fixture_quality")
-
-
-@dataclass(frozen=True)
 class FXCompletedBar:
     start_us: int
     end_us: int
@@ -126,6 +114,103 @@ class _Slot:
         self.count += 1
 
 
+def _timed_facts(stream: FXBatchStream) -> Iterator[tuple[int, int, int, bool]]:
+    for batch in stream:
+        for stamp, bid, ask, valid in batch:
+            # Untimed diagnostics remain visible on the raw reader summary.
+            if stamp is not None:
+                yield stamp, bid, ask, valid
+    if stream.status != "complete":
+        raise ValueError("incomplete_fx_bar_input")
+
+
+def _aggregate_bars(
+    facts: Iterator[tuple[int, int, int, bool]],
+    bounds: TimeRange,
+    request: FXBarRequest,
+    calendar: Calendar,
+    price_scale: int,
+    *,
+    check: Callable[[], None],
+    quality: QualityPolicy | None = None,
+) -> Iterator[FXCompletedBar]:
+    """Shared arithmetic. Only isolated tests supply declared fixture coverage."""
+    fact = next(facts, None)
+    step = request.step
+    basis = request.basis
+    for start in range(bounds.start_us, bounds.end_us, step):
+        check()
+        end = start + step
+        slot = _Slot()
+        while fact is not None and fact[0] < end:
+            stamp, bid, ask, valid = fact
+            if stamp < start:
+                raise ValueError("fx_bar_record_in_finalized_slot")
+            if valid:
+                price = bid if basis == "bid" else ask if basis == "ask" else (bid + ask) * 5
+                slot.add(stamp, price)
+            else:
+                slot.quarantined += 1
+            fact = next(facts, None)
+        yield _finish_bar(start, end, slot, request, calendar, price_scale, quality)
+
+
+def _finish_bar(
+    start: int,
+    end: int,
+    slot: _Slot,
+    request: FXBarRequest,
+    calendar: Calendar,
+    price_scale: int,
+    quality: QualityPolicy | None,
+) -> FXCompletedBar:
+    spans = calendar.spans(TimeRange(start, end))
+    labels = {label for _, label in spans}
+    coverage, reason = quality.at(start, end) if quality else ("unknown", "coverage_not_proven")
+    status: BarStatus
+    if labels == {"declared_closed"}:
+        if slot.count or slot.quarantined:
+            status, reason = "closure_conflict", "records_in_declared_closure"
+        else:
+            status, reason = "declared_closed", "calendar_closure"
+    elif slot.quarantined:
+        status, reason = "quarantined", "invalid_timed_quotes"
+    elif "declared_closed" in labels:
+        status, reason = "partial_closure", "slot_intersects_declared_closure"
+    elif coverage == "excluded":
+        status = "excluded"
+    elif coverage != "complete":
+        status = "unknown"
+    elif slot.first is None:
+        status, reason = "gap", "no_quotes_in_declared_fixture_span"
+    else:
+        status, reason = "complete", ""
+    prices: tuple[Decimal | None, Decimal | None, Decimal | None, Decimal | None]
+    if status == "complete":
+        assert slot.first is not None
+        with localcontext() as ctx:
+            ctx.prec = 100
+            prices = (
+                Decimal(slot.first).scaleb(-price_scale),
+                Decimal(slot.high).scaleb(-price_scale),
+                Decimal(slot.low).scaleb(-price_scale),
+                Decimal(slot.last).scaleb(-price_scale),
+            )
+    else:
+        prices = (None, None, None, None)
+    return FXCompletedBar(
+        start,
+        end,
+        end + request.lag_us,
+        request.basis,
+        status,
+        reason or None,
+        *prices,
+        slot.count if status == "complete" else None,
+        slot.quarantined,
+    )
+
+
 class FXCompletedBarStream:
     """The reader owns the input lifetime. All yielded bars are provisional."""
 
@@ -135,16 +220,11 @@ class FXCompletedBarStream:
         ref: FXDatasetRef,
         request: FXBarRequest,
         calendar: Calendar,
-        fixture_quality: FXFixtureQuality | None,
         batch_rows: int,
         input_batch_rows: int,
     ) -> None:
         if not isinstance(request, FXBarRequest) or not isinstance(calendar, Calendar):
             raise ValueError("invalid_fx_bar_request_or_calendar")
-        if fixture_quality is not None and (
-            not isinstance(fixture_quality, FXFixtureQuality) or fixture_quality.ref != ref
-        ):
-            raise ValueError("fx_fixture_ref_mismatch")
         if any(
             type(n) is not int or not 1 <= n <= MAX_BATCH_ROWS
             for n in (batch_rows, input_batch_rows)
@@ -153,7 +233,6 @@ class FXCompletedBarStream:
 
         reader._manifest(ref)
         self.reader, self.ref, self.request, self.calendar = reader, ref, request, calendar
-        self.quality = fixture_quality.policy if fixture_quality else None
         self.batch_rows = batch_rows
         self.bounds = request.scan_range
         self.price_scale = ref.profile.price_scale + int(request.basis == "mid")
@@ -192,8 +271,7 @@ class FXCompletedBarStream:
                         for closure in calendar.closures
                     ],
                 },
-                "quality_scope": "declared-synthetic-fixture" if self.quality else "native-unknown",
-                "fixture_quality": self.quality.payload() if self.quality else None,
+                "quality_scope": "native-unknown",
                 "native_coverage": "unknown",
                 "availability": "latest-final-not-point-in-time",
                 "historical_available_at": "missing",
@@ -228,97 +306,18 @@ class FXCompletedBarStream:
         if self.status not in ("complete", "failed"):
             self.status = "failed" if self.reader.control.is_cancelled() else "incomplete"
 
-    def _facts(self) -> Iterator[tuple[int, int, int, bool]]:
-        if self.input is None:
-            return
-        for batch in self.input:
-            for stamp, bid, ask, valid in batch:
-                # Untimed diagnostics remain visible on the raw reader summary.
-                if stamp is not None:
-                    yield stamp, bid, ask, valid
-        if self.input.status != "complete":
-            raise ValueError("incomplete_fx_bar_input")
-
-    def _bars(self, bounds: TimeRange) -> Iterator[FXCompletedBar]:
-        facts = self._facts()
-        fact = next(facts, None)
-        step = self.request.step
-        basis = self.request.basis
-        for start in range(bounds.start_us, bounds.end_us, step):
-            self.reader.check()
-            end = start + step
-            slot = _Slot()
-            while fact is not None and fact[0] < end:
-                stamp, bid, ask, valid = fact
-                if stamp < start:
-                    raise ValueError("fx_bar_record_in_finalized_slot")
-                if valid:
-                    price = bid if basis == "bid" else ask if basis == "ask" else (bid + ask) * 5
-                    slot.add(stamp, price)
-                else:
-                    slot.quarantined += 1
-                fact = next(facts, None)
-            yield self._finish(start, end, slot)
-
-    def _finish(self, start: int, end: int, slot: _Slot) -> FXCompletedBar:
-        spans = self.calendar.spans(TimeRange(start, end))
-        labels = {label for _, label in spans}
-        coverage, reason = (
-            self.quality.at(start, end)
-            if self.quality
-            else (
-                "unknown",
-                "coverage_not_proven",
-            )
-        )
-        status: BarStatus
-        if labels == {"declared_closed"}:
-            if slot.count or slot.quarantined:
-                status, reason = "closure_conflict", "records_in_declared_closure"
-            else:
-                status, reason = "declared_closed", "calendar_closure"
-        elif slot.quarantined:
-            status, reason = "quarantined", "invalid_timed_quotes"
-        elif "declared_closed" in labels:
-            status, reason = "partial_closure", "slot_intersects_declared_closure"
-        elif coverage == "excluded":
-            status = "excluded"
-        elif coverage != "complete":
-            status = "unknown"
-        elif slot.first is None:
-            status, reason = "gap", "no_quotes_in_declared_fixture_span"
-        else:
-            status, reason = "complete", ""
-        prices: tuple[Decimal | None, Decimal | None, Decimal | None, Decimal | None]
-        if status == "complete":
-            assert slot.first is not None
-            with localcontext() as ctx:
-                ctx.prec = 100
-                prices = (
-                    Decimal(slot.first).scaleb(-self.price_scale),
-                    Decimal(slot.high).scaleb(-self.price_scale),
-                    Decimal(slot.low).scaleb(-self.price_scale),
-                    Decimal(slot.last).scaleb(-self.price_scale),
-                )
-        else:
-            prices = (None, None, None, None)
-        return FXCompletedBar(
-            start,
-            end,
-            end + self.request.lag_us,
-            self.request.basis,
-            status,
-            reason or None,
-            *prices,
-            slot.count if status == "complete" else None,
-            slot.quarantined,
-        )
-
     def _iterate(self) -> Generator[tuple[FXCompletedBar, ...], None, None]:
         self.status = "streaming"
         batch: list[FXCompletedBar] = []
-        if self.bounds is not None:
-            for bar in self._bars(self.bounds):
+        if self.input is not None:
+            for bar in _aggregate_bars(
+                _timed_facts(self.input),
+                self.input.bounds,
+                self.request,
+                self.calendar,
+                self.price_scale,
+                check=self.reader.check,
+            ):
                 batch.append(bar)
                 if len(batch) == self.batch_rows:
                     yield tuple(batch)

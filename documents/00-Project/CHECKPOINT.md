@@ -1,14 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### PIV-04 · Завершені свічки FX · кандидат для R2
+#### PIV-04 · Завершені свічки FX · FX-BARS-F01 · 16.12.2026
 
-Гілка `feat/piv-04-fx-completed-bars` від `origin/main=e4fe1e09`. Завершені
-Bid/Ask/Mid для UTC 1/5/15 хв через чинний pinned FX reader. Точний midpoint,
-explicit calendar closure і заявлене покриття синтетичних fixtures.
+PR #39, `feat/piv-04-fx-completed-bars`, remediation від reviewed HEAD
+`2275ed5`. Публічний pinned reader повертає `unknown` і порожні OHLC за
+непідтвердженого покриття. Синтетичні оракули Bid/Ask/Mid перевіряють те саме
+ядро агрегації в test-only шляху. RED→GREEN і локальний набір 123 passed.
 [Перевірки й обмеження](../07-Implementation/PIV-04-FX-COMPLETED-BARS.md).
 
-**STOP для незалежного focused R2 review перед merge.** Точний SHA та стан
-required Windows/Linux CI наведено в PR і повідомленні передачі. PIV-04
+**NEEDS FIX до незалежного focused R2 re-review перед merge.** Точний SHA
+та стан required Windows/Linux CI наведено в PR і повідомленні передачі. PIV-04
 лишається In Progress. Реальний EURUSD Event Study очікує кваліфікований
 BI5 і доказ покриття сесії. FX-Q2 PARTIAL, реальний BI5 FX-Q4 BLOCKED.
 
