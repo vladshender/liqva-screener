@@ -14,7 +14,7 @@ function Shell({ status, view, navigate, selectedResult, children }: { status: s
         <button aria-current={view === 'inspector' ? 'location' : undefined} onClick={() => navigate('inspector')}><span className="nav-symbol" aria-hidden="true">⌁</span>Графіки ринку</button>
         <button aria-current={view === 'research' ? 'page' : undefined} onClick={() => navigate('research')}><span className="nav-symbol" aria-hidden="true">◎</span>Дослідження</button></nav>}
       <p className="sidebar-note"><strong>Локальний простір</strong><br />Історичні дані</p></aside>
-    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view ? `Дані / ${view === 'inspector' ? 'Графіки ринку' : 'Джерела й набори даних'}` : 'Локальна сесія'}</span>
+    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view ? `Дані / ${view === 'inspector' ? 'Графіки ринку' : 'Каталог історії'}` : 'Локальна сесія'}</span>
       <p role="status" className="server-status" data-ok={status === 'Локальний сервер працює'} title={status}>Локальний research · <span className="sr-only">{status}</span><span aria-hidden="true" className="server-dot">●</span></p></header>
       <main id="workspace" tabIndex={-1}>{children}</main>
       <footer><span>Liqva / Personal Trading Research Laboratory</span><span>TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></span></footer>
@@ -43,12 +43,12 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     update({ ...route, selection: { ...route.selection, [market]: id } });
   };
   return <Shell status={status} view={route.view} navigate={navigate} selectedResult={route.view === 'research' && !!route.runId}>
-    {(route.view !== 'research' || !route.runId) && <div className="page-heading"><p className="eyebrow">{route.view === 'research' ? 'RESEARCH / SAVED RESULTS' : `DATA HUB / ${route.view === 'inspector' ? 'INSPECTOR' : 'SOURCES'}`}</p><h2>{route.view === 'research' ? 'Дослідження' : route.view === 'inspector' ? 'Market Inspector' : 'Дані'}</h2>
-      <p className="muted">{route.view === 'research' ? 'Налаштування нового запуску або перегляд збереженого результату.' : route.view === 'inspector' ? 'Історичний перегляд · незалежні Spot / Perpetual серії.' : 'Імпорт, якість та незмінні історичні datasets.'}</p></div>}
+    {route.view !== 'data' && (route.view === 'inspector' || !route.runId) && <div className="page-heading"><p className="eyebrow">{route.view === 'research' ? 'RESEARCH / SAVED RESULTS' : 'DATA HUB / INSPECTOR'}</p><h2>{route.view === 'research' ? 'Дослідження' : 'Market Inspector'}</h2>
+      <p className="muted">{route.view === 'research' ? 'Налаштування нового запуску або перегляд збереженого результату.' : 'Історичний перегляд · незалежні Spot / Perpetual серії.'}</p></div>}
     {route.view === 'research' && <Research runId={route.runId} invalidRun={route.invalidRun} sessionLost={session.lock}
       select={runId => update({ ...route, runId, invalidRun: false }, runId !== route.runId || route.invalidRun)}
       href={runId => navigationSearch({ ...route, view: 'research', runId, invalidRun: false })} goData={() => navigate('data')} />}
-    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} openLab={s => update({ ...route, view: 'inspector', selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
+    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} refreshSeries={refresh} openLab={s => update({ ...route, view: 'inspector', selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;
           update({ ...current, query: !datasets.length && !queryExplicit.current ? readNavigation('', updated).query : current.query, selection: { ...current.selection, [source.market]: s.series_id } }); } }} /></div>

@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import * as sync from '../../api/sync';
 import { ApiError, errorLabel } from '../../api/client';
 import { readIntent, saveIntent, type Intent } from './syncIntent';
 import { observedUtc } from './NativeData';
 
 const PAGE=5;
+const number = new Intl.NumberFormat('uk-UA', {maximumFractionDigits: 2});
+function cycleLimits({max_objects, max_seconds, max_download_bytes}:sync.SyncConfig['limits']) {
+  const bytes = Number(max_download_bytes);
+  const size = bytes >= 2 ** 20 ? `${number.format(bytes / 2 ** 20)} MiB (${number.format(bytes)} байт)`
+    : bytes >= 2 ** 10 ? `${number.format(bytes / 2 ** 10)} KiB (${number.format(bytes)} байт)` : `${number.format(bytes)} байт`;
+  return `Ліміт файлів за цикл — ${max_objects} · ${max_seconds} с · ${size}`;
+}
 const statusLabel:Record<sync.Operation['state'],string>={accepted:'Цикл прийнято',running:'Оновлення триває',succeeded:'Один цикл завершено',failed:'Цикл не завершено',cancelled:'Цикл зупинено',interrupted:'Процес перервано'};
 export function outcome(o:sync.Operation):string {
   if(!sync.isTerminal(o))return o.cancellation_requested?'Скасування запитано. Очікуємо завершення поточної роботи; ресурс ще може бути зайнятий.':'Виконується один обмежений цикл історичного оновлення.';
@@ -33,7 +40,7 @@ function Job({job,canCancel,cancelling,cancel,refreshNative}:{job:sync.Operation
     </div>}</details>
   </article>;
 }
-export function ManualSync({visible,refreshNative}:{visible:boolean;refreshNative:()=>void}) {
+export function ManualSync({visible,refreshNative,headingRef}:{visible:boolean;refreshNative:()=>void;headingRef:Ref<HTMLHeadingElement>}) {
   const [summary,setSummary]=useState<sync.Summary|null>(null),[plan,setPlan]=useState<sync.Plan|null>(null),[after,setAfter]=useState('0');
   const [intent,setIntent]=useState<Intent|null>(null),[job,setJob]=useState<sync.Operation|null>(null),[storageError,setStorageError]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[cancelBusy,setCancelBusy]=useState(false),[ready,setReady]=useState(false);
@@ -91,20 +98,37 @@ export function ManualSync({visible,refreshNative}:{visible:boolean;refreshNativ
     catch(e){if(!c.signal.aborted&&currentId.current===intent.operation_id)setError(errorLabel(e));}finally{if(!c.signal.aborted){cancelController.current=null;setCancelBusy(false);setReconnect(n=>n+1);}}};
   const loadHistory=async(offset='')=>{const t=begin();if(!t)return;try{const p=await sync.syncOperations(offset,PAGE,t.c.signal);if(valid(t)){setHistory(p);setHistoryAfter(offset);}}catch(e){if(valid(t))setError(errorLabel(e));}finally{finish(t);}};
   const selectHistory=(o:sync.Operation)=>{if(gate.current||unresolved||nonterminal||storageError)return;try{persist({body:{config_id:o.config_id,config_version:o.config_version,config_fingerprint:o.config_fingerprint},key:null,operation_id:o.operation_id});setJob(o);}catch{setStorageError(true);}};
-  return <section className="manual-sync" aria-labelledby="sync-title"><div className="section-heading"><div><p className="eyebrow">ІСТОРИЧНІ ДАНІ / ОНОВЛЕННЯ</p><h2 id="sync-title">Оновлення архіву вручну</h2><p className="muted">Один обмежений цикл за вашим підтвердженням</p></div><button disabled={busy} onClick={loadConfig}>Перевірити налаштування</button></div>
+  return <section className="manual-sync data-card" aria-labelledby="sync-title">
+    <h3 id="sync-title" ref={headingRef} tabIndex={-1}>Оновлення історії</h3>
+    <p className="muted">Перегляньте план і підтвердьте один обмежений цикл.</p>
+    <ol className="sync-steps" aria-label="Етапи підготовки">
+      <li aria-current={!config?'step':undefined}>Налаштування</li>
+      <li aria-current={config&&!plan?'step':undefined}>План</li>
+      <li aria-current={plan?'step':undefined}>Підтвердження</li>
+    </ol>
     {busy&&<p role="status">Очікування відповіді сервера…</p>}{error&&<p className="warning" role="alert">{error} Невизначений запит запуску повторюється лише з тим самим ключем.</p>}
     {storageError&&<p role="alert" className="error">Не вдалося прочитати або зберегти поточну спробу в браузері. Запуск заблоковано: спочатку відновіть запис цієї вкладки.</p>}
     {summary?.state==='unconfigured'&&<p className="empty">Ручне оновлення не налаштовано. Зареєструйте конфігурацію під час запуску локального сервера.</p>}
-    {config&&<><p className="sync-summary"><span className="badge">{summary?.state==='enabled'?'Запуск дозволено':'Запуск вимкнено'}</span> UTC {config.start} — {config.end} (кінець не включено)</p><p>{config.instruments.map(i=>`${i.symbol} · ${i.market==='spot'?'Spot':'USD-M'} / AGG`).join(' · ')}</p>
-      <p>До {config.limits.max_objects} об’єктів за цикл · до {config.limits.max_seconds} с · до {config.limits.max_download_bytes} bytes на завантаження.</p>
+    {config&&<div className="sync-config"><p className="sync-summary"><span className="badge">{summary?.state==='enabled'?'Запуск дозволено':'Запуск вимкнено'}</span> UTC {config.start} — {config.end} (кінець не включено)</p><p>{config.instruments.map(i=>`${i.symbol} · Binance ${i.market==='spot'?'Spot':'USD-M'} / aggTrade`).join(' · ')}</p>
+      {!plan && <p>{cycleLimits(config.limits)}</p>}
       {summary?.state==='disabled'&&<p className="muted">Можна переглянути план. Для запуску потрібне ввімкнення на сервері.</p>}
-      <button disabled={busy} onClick={()=>loadPlan()}>Переглянути план без завантаження</button>
       <details><summary>Профілі та обмеження</summary><div className="sync-detail-scroll"><Exact label="Registered config ID" value={config.config_id}/><Exact label="Registered fingerprint" value={config.fingerprint}/><p>{config.version} · покриття невідоме · оновлення перевірених об’єктів: {config.refresh_verified?'так':'ні'}</p><p>Спроб на об’єкт: {config.limits.max_attempts} · timeout {config.limits.timeout} с · пауза повтору {config.limits.retry_seconds} с</p>{config.instruments.map(i=><p key={i.symbol+i.market}>{i.symbol} / {i.market} · {i.variant} · {i.identity.source_profile_version} · {i.identity.time_profile} · {i.identity.numeric_profile.id} · {i.identity.instrument_spec_version}</p>)}</div></details>
-    </>}
-    {plan&&<article className="sync-plan" aria-label="План оновлення"><h3>План історичного оновлення</h3><p>У плані {plan.total} об’єктів; показано {plan.items.length}. Доступність джерел не перевірено, покриття невідоме.</p><ul>{plan.items.map(i=><li key={i.key}>{i.symbol} · {i.market==='spot'?'Spot':'USD-M'} · UTC {i.period} · AGG</li>)}</ul>
-      <div className="native-pages"><button disabled={busy||after==='0'} onClick={()=>loadPlan()}>Початок плану</button><button disabled={busy||!plan.next_after} onClick={()=>loadPlan(plan.next_after!)}>Наступна сторінка плану</button></div>
-      <p className="muted">План — перелік можливих джерел, а не гарантія наявності. Старт обробляє лише один цикл у межах лімітів.</p>
+    </div>}
+    {!plan&&!busy&&config&&<p className="empty">План ще не прочитано. До перевірки плану кількість джерел невідома.</p>}
+    <div className="data-actions">
+      <button className={config?undefined:'primary'} disabled={busy} onClick={loadConfig}>Перевірити налаштування</button>
+      <button className={config&&!plan?'primary':undefined} disabled={busy||!config} onClick={()=>loadPlan()}>Переглянути план</button>
+    </div>
+    {plan&&config&&<article className="sync-plan" aria-label="План оновлення">
+      <h4>План одного циклу</h4>
+      <div className="sync-plan-summary"><strong>У плані {plan.total} файлів · показано {plan.items.length}</strong><p>{cycleLimits(config.limits)}</p></div>
+      {plan.items.length > 0 && <table className="sync-plan-table"><thead><tr><th scope="col">Період UTC</th><th scope="col">Інструмент / потік</th></tr></thead><tbody>
+        {plan.items.map(i=><tr key={i.key}><td className="mono">{i.period}</td><td>{i.symbol} · {i.market==='spot'?'Spot':'USD-M'} · aggTrade</td></tr>)}
+      </tbody></table>}
+      <p className="catalog-check">Доступність файлів не перевірено. Покриття невідоме.</p>
+      <div className="data-actions sync-plan-actions"><button disabled={busy||after==='0'} onClick={()=>loadPlan()}>Початок плану</button><button disabled={busy||!plan.next_after} onClick={()=>loadPlan(plan.next_after!)}>Наступна сторінка плану</button>
       <button className="primary" disabled={busy||storageError||summary?.state!=='enabled'||unresolved||nonterminal||plan.total==='0'} onClick={()=>start()}>Підтвердити й запустити один цикл</button>
+      </div>
     </article>}
     {intent&&!job&&<div className="sync-pending"><p role="status">{intent.operation_id?'Відновлення відомої операції…':'Результат попередньої спроби невідомий. Нову операцію не створено в інтерфейсі.'}</p>{!intent.operation_id&&<button disabled={busy||!bound||storageError||summary?.state!=='enabled'} onClick={()=>start(true)}>Відновити спробу з тим самим ключем</button>}</div>}
     {intent&&config&&!bound&&<p className="warning">Збережена операція належить іншій конфігурації. Її ключ і параметри збережено без підміни; запуск і скасування тут недоступні.</p>}

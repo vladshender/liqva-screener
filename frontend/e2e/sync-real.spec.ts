@@ -11,10 +11,10 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
     return route.continue();
   });
   await page.goto('/#token='+process.env.LIQVA_E2E_TOKEN);
-  const panel=page.getByRole('region',{name:'Оновлення архіву вручну'});
+  const panel=page.getByRole('region',{name:'Оновлення історії'});
   await expect(panel.getByText('Запуск дозволено',{exact:true})).toBeVisible();
   await expect(panel.getByRole('article')).toHaveCount(0);
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();
   const start=panel.getByRole('button',{name:'Підтвердити й запустити один цикл'});
   await start.evaluate((button:HTMLButtonElement)=>{button.click();button.click();});
   const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});
@@ -35,7 +35,7 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!).operation_id)).toBe(id);
   // A new explicit key starts the next cycle. Cancel while its real source gate is held.
   unlinkSync(process.env.LIQVA_SYNC_RELEASE!);
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();
   await start.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();
   expect(posts).toHaveLength(3);expect(posts[2].key).not.toBe(posts[0].key);
   await panel.getByRole('button',{name:'Скасувати оновлення'}).click();

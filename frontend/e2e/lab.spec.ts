@@ -28,7 +28,7 @@ test.beforeAll(async ({ browser }) => {
   const failures: string[] = [];
   page.on('pageerror', error => failures.push(error.message));
   await page.goto('/bootstrap#token=' + process.env.LIQVA_E2E_TOKEN);
-  await expect(page.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
   expect(page.url()).not.toContain('#');
   await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeVisible();
   expect(failures).toEqual([]);
@@ -220,8 +220,8 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       await expect(p.locator('.dataset')).toHaveCount(2);
       await expect(p.locator('.dataset[data-selected=true]')).toHaveCount(2);
       expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const sections = await p.locator('#datasets-title, #data-title').evaluateAll(nodes => nodes.map(n => n.id));
-      expect(sections).toEqual(['datasets-title', 'data-title']);
+      const sections = await p.locator('#datasets-title, #import-title').evaluateAll(nodes => nodes.map(n => n.id));
+      expect(sections).toEqual(['datasets-title', 'import-title']);
       await p.screenshot({ path: resolve(evidence, `ui-r02-data-${width}-dpr${dpr}.png`), fullPage: true });
       await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Inspector →' }).click();
       await expect(p.getByTestId('chart-spot')).toBeVisible();
@@ -389,10 +389,10 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
 
 test('v2 catalog availability and incompatible feed selection keep standalone panels', async () => {
   await importFile('source_perp_agg.zip');
-  const catalog = page.getByText('Каталог інструментів · доступність у legacy Inspector', { exact: true });
+  const catalog = page.getByText('Каталог інструментів · доступність для графіків', { exact: true });
   await catalog.click();
-  await expect(page.getByText('ETHUSDT · spot · У legacy сховищі не імпортовано;', { exact: false })).toBeVisible();
-  await expect(page.getByText('EURUSD · forex · У legacy сховищі не імпортовано;', { exact: false })).toContainText('executed Volume / Delta / CVD недоступні');
+  await expect(page.getByText('ETHUSDT · spot · Серію для графіків ще не імпортовано', { exact: false })).toBeVisible();
+  await expect(page.getByText('EURUSD · forex · Серію для графіків ще не імпортовано', { exact: false })).toContainText('Обсяг виконань, Delta та CVD недоступні');
   await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');
@@ -449,7 +449,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await expect(p.getByTestId('chart-spot')).toHaveAttribute('data-retained', 'yes');
     await p.goForward();
     expect(p.url()).toBe(dataURL);
-    await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
+    await expect(p.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
     await p.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
     await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
     await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
@@ -509,7 +509,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     expect(await p.evaluate(() => document.fonts.status)).toBe('loaded');
     expect(external).toEqual([]); expect(secrets).toEqual([]);
     await p.goto('/?view=journal&spot=../../private&perp=spot-id&tf=1s');
-    await expect(p.getByRole('heading', { name: 'Зареєстровані джерела' })).toBeVisible();
+    await expect(p.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
     await expect(p.getByRole('navigation').getByRole('button')).toHaveCount(3);
     await view.clearCookies();
     const gate = new Promise<void>(resolve => { releaseSession = resolve; });

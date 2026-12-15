@@ -8,7 +8,7 @@ const catalog=JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json')
 // Presentation scenarios derive from captured real HTTP shapes; expanded dates/results are synthetic.
 async function setup(page:Page,options:{state?:string;job?:any;pending?:boolean;busy?:boolean;intentBody?:any}={}) {
   const state={config:{...structuredClone(f.config.data),state:options.state??'enabled'},job:options.job??null,
-    posts:[] as {key:string;body:any}[],cancels:[] as string[],gets:0,malformed:false,wrongPlan:false,history:[] as any[]};
+    posts:[] as {key:string;body:any}[],cancels:[] as string[],gets:0,planReads:0,malformed:false,wrongPlan:false,history:[] as any[]};
   state.config.config.end='2025-02-01';if(state.config.state==='unconfigured')state.config.config=null;
   if(options.job||options.pending)await page.addInitScript(({body,id,pending})=>{if(!sessionStorage.getItem('liqva.manual-sync.v1'))sessionStorage.setItem('liqva.manual-sync.v1',JSON.stringify({body,key:'00000000-0000-4000-8000-000000000001',operation_id:pending?null:id}));},{body:options.intentBody??body,id,pending:!!options.pending});
   await page.route('**/api/**',async route=>{
@@ -27,6 +27,7 @@ async function setup(page:Page,options:{state?:string;job?:any;pending?:boolean;
     const json=(data:unknown,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(status===200?{...f.config,data}:{error:{code:data}})});
     if(path.endsWith('/config'))return json(state.config);
     if(path.endsWith('/plan')){
+      state.planReads++;
       const after=Number(url.searchParams.get('after')??0),limit=Number(url.searchParams.get('limit'));
       const all=Array.from({length:12},(_,i)=>({...f.plan0.data.items[0],key:`ETHUSDT/spot/no-header/2025-01-${String(i+1).padStart(2,'0')}`,period:`2025-01-${String(i+1).padStart(2,'0')}`}));
       return json({...f.plan0.data,config_fingerprint:state.wrongPlan?'0'.repeat(64):state.config.config.fingerprint,total:'12',items:all.slice(after,after+limit),next_after:after+limit<12?String(after+limit):null});
@@ -46,7 +47,7 @@ async function setup(page:Page,options:{state?:string;job?:any;pending?:boolean;
     throw Error('unexpected sync route '+path);
   });
   await page.goto('/');
-  const panel=page.getByRole('region',{name:'Оновлення архіву вручну'});
+  const panel=page.getByRole('region',{name:'Оновлення історії'});
   await expect(panel.getByRole('button',{name:'Перевірити налаштування'})).toBeEnabled();
   return {state,panel};
 }
@@ -62,22 +63,36 @@ async function screenshots(page:Page,name:string) {
 test('configuration states, bounded manual pages, stale plan and fresh consent',async({page})=>{
   const {state,panel}=await setup(page,{state:'unconfigured'});
   await expect(panel.getByText('Ручне оновлення не налаштовано.',{exact:false})).toBeVisible();expect(state.posts).toHaveLength(0);
+  await page.getByRole('button',{name:'Оновити історію',exact:true}).click();
+  await expect(panel.getByRole('heading',{name:'Оновлення історії'})).toBeFocused();
+  await expect(panel.getByRole('button',{name:'Переглянути план'})).toBeDisabled();
+  expect(state.planReads).toBe(0);
+  expect(state.posts).toHaveLength(0);
   state.config={...structuredClone(f.disabled.data)};state.config.config.end='2025-02-01';
   await panel.getByRole('button',{name:'Перевірити налаштування'}).click();
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();
   const plan=panel.getByRole('article',{name:'План оновлення'}),start=panel.getByRole('button',{name:'Підтвердити й запустити один цикл'});
-  await expect(plan.locator('li')).toHaveCount(5);await expect(start).toBeDisabled();
+  await expect(plan.locator('tbody tr')).toHaveCount(5);await expect(start).toBeDisabled();
+  await expect(plan).toContainText('У плані 12 файлів · показано 5');
+  await expect(plan).toContainText(/64 MiB \(67\s108\s864 байт\)/);
   await panel.getByRole('button',{name:'Наступна сторінка плану'}).click();await expect(plan).toContainText('2025-01-06');
   state.config.state='enabled';await panel.getByRole('button',{name:'Перевірити налаштування'}).click();await expect(plan).toHaveCount(0);
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();await expect(start).toBeEnabled();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();await expect(start).toBeEnabled();
+  expect(state.posts).toHaveLength(0);
+  const evidence=process.env.LIQVA_UX_V2_02_EVIDENCE;
+  if(evidence){
+    mkdirSync(evidence,{recursive:true});
+    await page.setViewportSize({width:1440,height:1000});
+    await panel.screenshot({path:resolve(evidence,'manual-plan-1440.png')});
+  }
   await start.focus();await expect(start).toBeFocused();await screenshots(page,'plan');
   state.config.config.fingerprint='b'.repeat(64);await start.click();await expect(plan).toHaveCount(0);expect(state.posts).toHaveLength(0);
-  state.wrongPlan=true;await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();await expect(panel.getByRole('alert')).toBeVisible();await expect(start).toHaveCount(0);
-  await expect(page.getByRole('heading',{name:'Native datasets'})).toBeVisible();await expect(page.getByRole('heading',{name:'Legacy datasets для Inspector'})).toBeVisible();
+  state.wrongPlan=true;await panel.getByRole('button',{name:'Переглянути план'}).click();await expect(panel.getByRole('alert')).toBeVisible();await expect(start).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Історичні серії'})).toBeVisible();await expect(page.getByRole('heading',{name:'Дані для графіків · попереднє сховище'})).toBeVisible();
 });
 test('busy admission and malformed response retain one exact pending intent without phantom job',async({page})=>{
   const {state,panel}=await setup(page,{busy:true});
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();
   const start=panel.getByRole('button',{name:'Підтвердити й запустити один цикл'});
   await start.evaluate((b:HTMLButtonElement)=>{b.click();b.click();});
   const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});await expect(retry).toBeEnabled();
@@ -88,7 +103,7 @@ test('busy admission and malformed response retain one exact pending intent with
 });
 test('malformed mutation success remains uncertain after reload; no implicit POST or replacement',async({page})=>{
   const {state,panel}=await setup(page);state.malformed=true;
-  await panel.getByRole('button',{name:'Переглянути план без завантаження'}).click();await panel.getByRole('button',{name:'Підтвердити й запустити один цикл'}).click();
+  await panel.getByRole('button',{name:'Переглянути план'}).click();await panel.getByRole('button',{name:'Підтвердити й запустити один цикл'}).click();
   const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});await expect(retry).toBeEnabled();
   await page.reload();await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
   state.malformed=false;await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();expect(state.posts[1]).toEqual(state.posts[0]);
