@@ -43,8 +43,8 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     update({ ...route, selection: { ...route.selection, [market]: id } });
   };
   return <Shell status={status} view={route.view} navigate={navigate}>
-    <div className="page-heading"><p className="eyebrow">{route.view === 'research' ? 'RESEARCH / SAVED RESULTS' : `DATA HUB / ${route.view === 'inspector' ? 'INSPECTOR' : 'SOURCES'}`}</p><h2>{route.view === 'research' ? 'Дослідження' : route.view === 'inspector' ? 'Market Inspector' : 'Дані'}</h2>
-      <p className="muted">{route.view === 'research' ? 'Збережені Event Study · протокол, результати та походження.' : route.view === 'inspector' ? 'Історичний перегляд · незалежні Spot / Perpetual серії.' : 'Імпорт, якість та незмінні історичні datasets.'}</p></div>
+    {(route.view !== 'research' || !route.runId) && <div className="page-heading"><p className="eyebrow">{route.view === 'research' ? 'RESEARCH / SAVED RESULTS' : `DATA HUB / ${route.view === 'inspector' ? 'INSPECTOR' : 'SOURCES'}`}</p><h2>{route.view === 'research' ? 'Дослідження' : route.view === 'inspector' ? 'Market Inspector' : 'Дані'}</h2>
+      <p className="muted">{route.view === 'research' ? 'Збережені Event Study · протокол, результати та походження.' : route.view === 'inspector' ? 'Історичний перегляд · незалежні Spot / Perpetual серії.' : 'Імпорт, якість та незмінні історичні datasets.'}</p></div>}
     {route.view === 'research' && <Research runId={route.runId} invalidRun={route.invalidRun} sessionLost={session.lock}
       select={runId => update({ ...route, runId, invalidRun: false }, runId !== route.runId || route.invalidRun)}
       href={runId => navigationSearch({ ...route, view: 'research', runId, invalidRun: false })} goData={() => navigate('data')} />}

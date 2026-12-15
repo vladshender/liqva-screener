@@ -28,6 +28,8 @@ const stages=JSON.parse(readFileSync(resolve('src/api/studyStages.fixture.json')
 test('qualified resolver response freezes proof through UI reload/retry and renders actual synthetic result',async({page})=>{
   const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
   await mockShell(page);
+  await page.route('**'+base+'/availability',route=>route.fulfill({json:{...fixture.availability,
+    data:{...fixture.availability.data,reason:'native_coverage_unknown'}}}));
   const selected={...native.datasets.data.items[0],manifest:qualified.native_manifest,
     manifest_sha256:qualified.body.manifest_sha256,instrument_id:qualified.result.data.output.protocol.series.bars.dataset.instrument_id};
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:[selected],next_after:null}}}));
@@ -42,11 +44,13 @@ test('qualified resolver response freezes proof through UI reload/retry and rend
   await page.getByLabel('Fixed controls / UTC μs, sorted unique').fill(qualified.body.controls_us.join(','));
   await page.getByRole('button',{name:'Перевірити preflight'}).click();
   await expect(page.getByText('Published-source-complete для вибраного input/range; latest-final, не market-complete/PIT.')).toBeVisible();
+  await expect(page.getByText('Загальне покриття даних не підтверджено.', {exact:false})).toBeVisible();
+  await expect(page.getByText('Лише перегляд', {exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Запустити Event Study',exact:true}).click();
   await expect(page.getByRole('button',{name:'Повторити той самий intent'})).toBeVisible();
   expect(posts[0].body).toEqual(qualified.frozen_body);
   await page.reload();await page.getByRole('button',{name:'Повторити той самий intent'}).click();
-  await expect(page.locator('.research-run')).toHaveText(qualified.result.data.record.id);
+  await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', qualified.result.data.record.id);
   expect(posts[1]).toEqual(posts[0]);
 });
 test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt',async({page})=>{
@@ -79,7 +83,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   if(evidence)await page.screenshot({path:resolve(evidence,'job-active.png'),fullPage:true});
   await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('cancel_requested');
   state='committing';await expect(page.getByRole('button',{name:'Прочитати status'})).toBeEnabled();await page.getByRole('button',{name:'Прочитати status'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('committing');
-  state='succeeded';await expect(page.getByRole('button',{name:'Прочитати status'})).toBeEnabled();await page.getByRole('button',{name:'Прочитати status'}).click();await expect(page.locator('.research-run')).toHaveText(fixture.child.data.record.id);
+  state='succeeded';await expect(page.getByRole('button',{name:'Прочитати status'})).toBeEnabled();await page.getByRole('button',{name:'Прочитати status'}).click();await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', fixture.child.data.record.id);
   if(evidence)await page.screenshot({path:resolve(evidence,'job-result.png'),fullPage:true});
   expect(posts).toHaveLength(2);expect(preflights).toBe(3);
   await page.getByRole('button',{name:'Нова спроба з новим ключем'}).click();
