@@ -1,5 +1,10 @@
 #### Liqva — Project Status, 27.11.2026
 
+#### UX-V2-01 · candidate у PR #36 · 15.12.2026
+
+Paper Research V2 для статистики, спостережень, створення, історії й точних даних запуску. Спільний стиль застосовано також до Data й Inspector без функціональних змін. Кластерна аналітика обмежена кваліфікованими crypto feeds за [уточненим scope](../03-PRD/MVP_SCOPE.md). [Перевірки й скриншоти](../07-Implementation/PILOT-UX-01.md#ux-v2-01--paper-research-v2--15122026).
+Код `d7f2533`, 96 Vitest, 38 Playwright та 8 повторних Research після responsive корекції. Один required CI із фіксацією стану у research checkpoint. **STOP для focused R1 review та PO visual acceptance**, без merge і наступних задач.
+
 #### PILOT-UX-01 · candidate для focused UI review та PO visual acceptance · 15.12.2026
 
 Гілка `feat/pilot-ux-01` від `origin/main=8e260f9`, перевірений код `02438c8`.

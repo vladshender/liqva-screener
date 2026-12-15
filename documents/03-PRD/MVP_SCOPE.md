@@ -10,6 +10,8 @@ PIV-01…05: instrument-aware immutable catalog, crypto historical ingest, pinne
 
 Підтримка шести crypto identities не означає завантаження всіх 206 GB ZIP. Первинний backfill — обмежений manifest періодів за дисковим бюджетом; максимальна історія — подальший керований backfill. FX online access залежить від каналу/terms; локальний декодер і lawful operator-provided samples можуть кваліфікуватися незалежно.
 
+Уточнення PO від 15.12.2026. Обсяг виконаних угод, Delta, CVD, Footprint, Volume Profile, imbalance та інша кластерна аналітика доступні лише для кваліфікованих потоків виконаних crypto-угод. FX-дослідження спираються на Bid/Ask/Mid, спред, сесії, волатильність і цінові формації. Активність котирувань не є виконаним обсягом. Проксі через біржові ф’ючерси поза scope. [Рішення PO](../../../research/operations/ui-implementation-plan-20261128/UX_RESET_BRIEF_20261215.md) · [V2 handoff](../../../research/operations/ui-implementation-plan-20261128/UX-D01_V2_CHECKPOINT.md).
+
 #### MVP — Personal Research v1
 
 | Scope | Must для завершеного MVP | Межі |
