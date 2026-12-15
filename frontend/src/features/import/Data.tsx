@@ -17,8 +17,9 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, selection, openLab, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; visible:boolean }) {
+export function Data({ onImported, datasets, selection, openLab, refreshSeries, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean }) {
   const [nativeRefresh,setNativeRefresh]=useState(0);
+  const syncHeading = useRef<HTMLHeadingElement>(null);
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<api.CatalogEntry[]>([]);
   const [active, setActive] = useState<{ job: api.Job; source: api.Source } | null>(null), [pending, setPending] = useState(false);
@@ -72,33 +73,47 @@ export function Data({ onImported, datasets, selection, openLab, visible }: { on
   };
   const busy = pending || !!(active && !terminal.includes(active.job.state));
   const recovery = importRecovery(active?.job.error_code ?? null);
-  return <section aria-labelledby="data-title">
-    <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} />
-    <NativeData refreshToken={nativeRefresh} />
-    <section className="datasets" aria-labelledby="datasets-title"><div className="hub-section-heading"><div><p className="eyebrow">LEGACY / INSPECTOR</p><h2 id="datasets-title">Legacy datasets для Inspector</h2><p className="muted">Серії попереднього сховища та їхні ревізії</p></div></div>
-      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність у legacy Inspector</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Legacy dataset у списку нижче' : 'У legacy сховищі не імпортовано; legacy Inspector недоступний'}. {i.instrument.market === 'forex' ? 'Bid/Ask quotes; executed Volume / Delta / CVD недоступні.' : 'Тип executions; наявність і якість даних перевіряються окремо.'} Модель не кваліфікована.</p>)}</details>}
-      {!datasets.length && <p className="empty">У legacy сховищі немає datasets для Inspector. Імпортуйте зареєстроване джерело.</p>}
+  return <section className="data-hub" aria-labelledby="data-title">
+    <header className="page-heading data-hub-heading">
+      <div><h2 id="data-title">Дані</h2><p className="muted">Історія для досліджень та перегляду ринку</p></div>
+      <div className="data-actions">
+        <button disabled={loading} onClick={()=>{
+          setNativeRefresh(n=>n+1);
+          refresh();
+          refreshSeries().catch(e=>setError(api.errorLabel(e)));
+        }}>Оновити список</button>
+        <button className="primary" onClick={()=>syncHeading.current?.focus()}>Оновити історію</button>
+      </div>
+    </header>
+    <div className="data-grid">
+    <NativeData refreshToken={nativeRefresh} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
+      <h4 id="datasets-title">Дані для графіків · попереднє сховище</h4>
+      <p className="muted">Графіки використовують окремо імпортовані серії.</p>
+      {catalog.length > 0 && <details><summary>Каталог інструментів · доступність для графіків</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Імпортована серія у списку нижче' : 'Серію для графіків ще не імпортовано'}. {i.instrument.market === 'forex' ? 'Bid/Ask-котирування. Обсяг виконань, Delta та CVD недоступні.' : 'Виконані угоди. Якість перевіряється окремо.'} Модель не кваліфікована.</p>)}</details>}
+      {!datasets.length && <p className="muted">Серій для графіків немає. Імпортуйте зареєстроване джерело.</p>}
       {datasets.map(s => <article className="dataset" key={s.series_id} data-selected={selection[s.market] === s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
         <p className="dataset-state">{selection[s.market] === s.series_id ? 'Вибрано для Inspector' : 'Не вибрано для Inspector'} · {s.available ? 'ревізія доступна' : 'ревізія недоступна'}</p>
         <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
         {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
         <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
         <button className="primary" onClick={() => openLab(s)}>Відкрити Inspector →</button></article>)}
-    </section>
-    <div className="section-heading data-heading"><div><p className="eyebrow">IMPORT / ДЖЕРЕЛА</p><h2 id="data-title">Зареєстровані джерела</h2><p className="muted">Імпорт із локально зареєстрованих джерел</p></div>
-      <button onClick={refresh} disabled={loading}>Оновити список</button></div>
+    </section>} />
+    <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} headingRef={syncHeading} />
+    <section className="data-card local-import" aria-labelledby="import-title">
+      <h3 id="import-title">Локальний імпорт</h3>
+      <p className="muted">Окремо від оновлення архіву.</p>
     {loading && <p role="status">Завантаження каталогу…</p>}
     {error && <p role="alert" className="error">{error}</p>}
-    {!loading && !sources.length && !error && <p className="empty">Немає зареєстрованих джерел. Налаштуйте managed inbox локально та перезапустіть застосунок.</p>}
-    <div className="source-head" aria-hidden="true"><span>Джерело / UTC день</span><span>Ринок / feed</span><span>Профіль / schema</span><span>Дія</span></div>
+    {!loading && !sources.length && !error && <p className="empty"><strong>Немає зареєстрованих джерел</strong><br/>Налаштуйте локальну папку імпорту та перезапустіть застосунок.</p>}
     <div className="source-list">{sources.map(source => <article className="source" key={source.file_id}>
-      <div><h3>{source.name} · {source.date}</h3>
+      <div><h4>{source.name} · {source.date} UTC</h4>
       <details><summary>Джерело / manifest / критерій</summary><dl><dt>Критерій покриття</dt><dd>{source.validation_method}</dd><dt>Schema</dt><dd>{source.schema_id}</dd><dt>Розмір</dt><dd>{source.size} bytes</dd><dt>SHA256</dt><dd>{source.sha256}</dd><dt>File ID</dt><dd>{source.file_id}</dd></dl></details></div>
       <p>{marketName(source.market)} · <span className="badge">{source.feed.toUpperCase()}</span></p>
       <p className="source-label">{source.source_profile}<br /><span className="mono">{source.schema_id}</span></p>
       <button disabled={busy} aria-label={`Імпортувати ${marketName(source.market)} ${source.feed}`} onClick={() => start(source)}>{busy && active?.source.file_id === source.file_id ? 'Обробляється…' : 'Імпортувати'}</button>
     </article>)}</div>
-    <p className="muted">AGG: кількість повідомлень ≠ кількість виконань. Незмінні оригінали · provenance у details.</p>
+    <button onClick={refresh} disabled={loading}>Оновити список джерел</button>
+    {sources.length > 0 && <p className="muted">Кількість записів AGG не визначає кількість виконаних угод.</p>}
     {active && <article className="job" aria-live="polite"><div className="section-heading"><h3>{phases[active.job.state]} · {marketName(active.source.market)} / {active.source.feed.toUpperCase()}</h3>
       {!terminal.includes(active.job.state) && <button disabled={active.job.state === 'committing' || active.job.cancellation_requested} onClick={cancel}>Скасувати імпорт</button>}
       </div><div className="import-progress">
@@ -113,7 +128,9 @@ export function Data({ onImported, datasets, selection, openLab, visible }: { on
       {recovery.retry && ['failed', 'interrupted', 'cancelled'].includes(active.job.state) && <button disabled={pending} onClick={() => start(active.source, active.job.job_id)}>Нова спроба</button>}
       <details><summary>Деталі операції</summary><p className="mono break">Job {active.job.job_id} · {active.job.phase}<br />Revision {active.job.revision_id ?? '—'}</p></details></div>
     </article>}
-    <details className="diagnostics"><summary onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Локальний сервер та сховище</summary>
+    <details className="diagnostics"><summary onClick={async () => { try { setDiagnostics(api.object(api.object(await api.request('/diagnostics')).data)); } catch (e) { setError(api.errorLabel(e)); } }}>Сховище та діагностика</summary>
       {diagnostics && <p>Режим: історичне дослідження · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</details>
+    </section>
+    </div>
   </section>;
 }

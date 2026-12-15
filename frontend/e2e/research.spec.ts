@@ -40,7 +40,7 @@ test('actual saved synthetic Perp result remains readable with limits and market
 const researchButton = (page: Page) => page.getByRole('navigation').getByRole('button', {name: 'Дослідження', exact: true});
 async function login(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('heading', {name: 'Зареєстровані джерела'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Локальний імпорт'})).toBeVisible();
 }
 async function screenshot(page: Page, name: string) {
   const target = process.env.LIQVA_PR10A_EVIDENCE;

@@ -1,6 +1,10 @@
 #### Paper Research — UI implementation plan
 
-#### UX-V2-01 · candidate у PR #36 · 15.12.2026
+#### UX-V2-02 · Data Hub · 15.12.2026
+
+Реалізація B2/B5 готова до focused R1 review та приймання PO. Каталог показує метадані й точні ревізії. Графіки використовують окремо імпортовані серії. План ручного оновлення та локальний імпорт мають власні панелі. [Перевірки й скриншоти](../07-Implementation/UX-V2-02.md).
+
+#### Історично · UX-V2-01 · прийнято у PR #36 · 15.12.2026
 
 Paper Research V2 для статистики, спостережень, створення, історії й точних даних запуску. Спільний стиль застосовано також до Data й Inspector без функціональних змін. Кластерна аналітика обмежена кваліфікованими crypto feeds за [уточненим scope](../03-PRD/MVP_SCOPE.md). [Перевірки й скриншоти](../07-Implementation/PILOT-UX-01.md#ux-v2-01--paper-research-v2--15122026).
 Код `d7f2533`, 96 Vitest, 38 Playwright та 8 повторних Research після responsive корекції. Один required CI із фіксацією стану у research checkpoint. **STOP для focused R1 review та PO visual acceptance**, без merge і наступних задач.
