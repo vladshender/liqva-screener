@@ -17,6 +17,7 @@ import tomllib
 from typing import Any
 from uuid import UUID, uuid4
 
+from liqva import study_artifact as codec
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyResult
 from liqva.domain.v2 import digest
@@ -25,8 +26,11 @@ from liqva.ownership import owner
 from liqva.observability import event
 from liqva.storage import Store, canonical
 from liqva.source_evidence import synthetic_dataset
+from liqva.study_fixture import check_fixture_protocol, write_fixture
 
 FORMAT = "completed-study-history-v1"
+STREAM_FORMAT = "completed-streamed-study-history-v1"
+STREAM_DIRECTORY = "research-v2"
 MAX_PAYLOAD = 1024**2
 MAX_SOURCE = 512 * 1024
 MAX_RUNS = 512
@@ -38,6 +42,23 @@ DDL = (
     "result_id TEXT NOT NULL, manifest_sha256 TEXT NOT NULL, "
     "output_sha256 TEXT NOT NULL, source_sha256 TEXT NOT NULL"
 )
+STREAM_DDL = (
+    "id TEXT PRIMARY KEY, format INTEGER NOT NULL CHECK(format IN (1,2)), "
+    "created_us INTEGER NOT NULL, parent_id TEXT REFERENCES study_runs(id), "
+    "result_id TEXT, manifest_sha256 TEXT NOT NULL, output_sha256 TEXT, "
+    "source_sha256 TEXT NOT NULL, artifact_id TEXT, artifact_manifest_sha256 TEXT, "
+    "artifact_content_sha256 TEXT, "
+    "CHECK((format=1 AND result_id IS NOT NULL AND output_sha256 IS NOT NULL "
+    "AND artifact_id IS NULL AND artifact_manifest_sha256 IS NULL "
+    "AND artifact_content_sha256 IS NULL) OR "
+    "(format=2 AND result_id IS NULL AND output_sha256 IS NULL "
+    "AND artifact_id IS NOT NULL AND artifact_manifest_sha256 IS NOT NULL "
+    "AND artifact_content_sha256 IS NOT NULL))"
+)
+LEGACY_COLUMNS = (
+    "id,format,created_us,parent_id,result_id,manifest_sha256,output_sha256,source_sha256"
+)
+STREAM_COLUMNS = LEGACY_COLUMNS + ",artifact_id,artifact_manifest_sha256,artifact_content_sha256"
 TRIGGERS = {
     "study_runs_no_" + op.lower(): (
         f"CREATE TRIGGER study_runs_no_{op.lower()} BEFORE {op} ON study_runs "
@@ -58,6 +79,20 @@ SOURCE_FILES = (
     "pyproject.toml",
     "requirements.lock",
 )
+STREAM_SOURCE_FILES = SOURCE_FILES[1:] + (
+    "backend/liqva/crypto_ingest.py",
+    "backend/liqva/ingest/__init__.py",
+    "backend/liqva/storage/__init__.py",
+    "backend/liqva/ownership.py",
+    "backend/liqva/study_lifetime.py",
+    "backend/liqva/observability.py",
+    "backend/liqva/services/jobs.py",
+    "backend/liqva/study_artifact.py",
+    "backend/liqva/study_fixture.py",
+    "backend/liqva/study_history.py",
+)
+FIXTURE_QUALITY = "declared-input-refs; synthetic-only, not historical qualification"
+EXECUTOR_QUALITY = "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
 EXECUTOR_V1_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
     "backend/liqva/study_worker.py",
     "backend/liqva/study_history.py",
@@ -94,6 +129,16 @@ def _executor_source(source: dict[str, Any]) -> bool:
 
 
 FILES = {"manifest.json": MAX_PAYLOAD, "output.json": MAX_PAYLOAD, "source.json": MAX_SOURCE}
+CODEC_FILES = {
+    codec.OUTCOMES: codec.MAX_CONTENT_BYTES,
+    codec.MANIFEST: codec.MAX_MANIFEST_BYTES,
+    codec.COMPLETE: 0,
+}
+STREAM_FILES = {
+    "run.json": MAX_PAYLOAD,
+    "source.json": MAX_SOURCE,
+    **{f"artifact/{name}": limit for name, limit in CODEC_FILES.items()},
+}
 
 
 def sha(data: bytes) -> str:
@@ -108,19 +153,50 @@ def run_id(value: str) -> str:
 
 def artifact_paths(row: dict[str, Any]) -> dict[str, str]:
     run_id(row["id"])
-    if row["format"] != 1 or type(row["created_us"]) is not int or row["created_us"] <= 0:
+    if type(row["created_us"]) is not int or row["created_us"] <= 0:
         raise ValueError("study_record_format")
     if row["parent_id"] is not None:
         run_id(row["parent_id"])
-    if not re.fullmatch(r"study-result_[0-9a-f]{64}", row["result_id"]):
-        raise ValueError("study_result_identity")
+    if row["format"] == 1:
+        if not _matches(row["result_id"], "study-result_[0-9a-f]{64}"):
+            raise ValueError("study_result_identity")
+        directory = "research-v1"
+        files = {name: row[name.split(".")[0] + "_sha256"] for name in FILES}
+    elif row["format"] == 2:
+        if not _matches(row["artifact_id"], codec.FORMAT + "_[0-9a-f]{64}"):
+            raise ValueError("study_artifact_identity")
+        directory = STREAM_DIRECTORY
+        files = {
+            "run.json": row["manifest_sha256"],
+            "source.json": row["source_sha256"],
+            f"artifact/{codec.MANIFEST}": row["artifact_manifest_sha256"],
+            f"artifact/{codec.OUTCOMES}": row["artifact_content_sha256"],
+            f"artifact/{codec.COMPLETE}": sha(b""),
+        }
+    else:
+        raise ValueError("study_record_format")
     result = {}
-    for name in FILES:
-        checksum = row[name.split(".")[0] + "_sha256"]
-        if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+    for name, checksum in files.items():
+        if not _matches(checksum, "[0-9a-f]{64}"):
             raise ValueError("study_record_hash")
-        result[f"research-v1/{row['id']}/{name}"] = checksum
+        result[f"{directory}/{row['id']}/{name}"] = checksum
     return result
+
+
+def _matches(value: object, pattern: str) -> bool:
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def study_file_limit(path: str) -> int | None:
+    folder, _, rest = path.partition("/")
+    if folder not in ("research-v1", STREAM_DIRECTORY):
+        return None
+    identifier, _, name = rest.partition("/")
+    run_id(identifier)
+    files = FILES if folder == "research-v1" else STREAM_FILES
+    if name not in files:
+        raise ValueError("study_artifact_entry")
+    return files[name]
 
 
 def _read(root: Path, path: str, limit: int) -> tuple[dict[str, Any], bytes]:
@@ -167,41 +243,59 @@ def check_owner_paths(root: Path) -> None:
                     raise ValueError("study_owner_file_link")
 
 
-def has_history(db: sqlite3.Connection) -> bool:
-    found = db.execute("SELECT sql FROM sqlite_master WHERE name='study_runs'").fetchone()
+def history_schema(db: sqlite3.Connection) -> int:
+    found = db.execute("SELECT type,sql FROM sqlite_master WHERE name='study_runs'").fetchone()
     if found is None:
-        return False
-    if (
-        re.sub(r"\s+", "", found[0]).casefold()
-        != re.sub(r"\s+", "", f"CREATE TABLE study_runs({DDL})").casefold()
-    ):
+        return 0
+    schemas = {
+        re.sub(r"\s+", "", f"CREATE TABLE study_runs({ddl})").casefold(): version
+        for version, ddl in enumerate((DDL, STREAM_DDL), 1)
+    }
+    version = schemas.get(re.sub(r"\s+", "", found[1] or "").casefold())
+    if found[0] != "table" or version is None:
         raise ValueError("study_schema_unsupported")
     triggers = dict(
         db.execute(
             "SELECT name,sql FROM sqlite_master WHERE tbl_name='study_runs' AND type='trigger'"
         )
     )
-    if triggers != TRIGGERS:
+    if (
+        triggers != TRIGGERS
+        or db.execute(
+            "SELECT 1 FROM sqlite_master WHERE tbl_name='study_runs' AND type='index' AND sql IS NOT NULL"
+        ).fetchone()
+    ):
         raise ValueError("study_schema_unsupported")
     if db.execute("SELECT count(*) FROM study_runs").fetchone()[0] > MAX_RUNS:
         raise ValueError("study_record_limit")
     if db.execute("PRAGMA foreign_key_check(study_runs)").fetchone() is not None:
         raise ValueError("study_lineage_corrupt")
-    return True
+    return version
+
+
+def has_history(db: sqlite3.Connection) -> bool:
+    return bool(history_schema(db))
 
 
 def list_runs(root: Path, *, after: str | None = None, limit: int = 25) -> list[dict[str, Any]]:
+    return _list_runs(root, 1, after, limit)
+
+
+def _list_runs(root: Path, version: int, after: str | None, limit: int) -> list[dict[str, Any]]:
     if type(limit) is not int or not 1 <= limit <= MAX_PAGE:
         raise ValueError("study_page_limit")
     if after is not None:
         run_id(after)
     with metadata(root) as db:
-        if not has_history(db):
+        schema = history_schema(db)
+        if not schema or version > schema:
             return []
+        columns = LEGACY_COLUMNS if version == 1 else STREAM_COLUMNS
         rows = [
             dict(r)
             for r in db.execute(
-                "SELECT * FROM study_runs WHERE id>? ORDER BY id LIMIT ?", (after or "", limit)
+                f"SELECT {columns} FROM study_runs WHERE format=? AND id>? ORDER BY id LIMIT ?",
+                (version, after or "", limit),
             )
         ]
     for row in rows:
@@ -239,6 +333,8 @@ def _output(value: dict[str, Any]) -> None:
 
 
 def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) -> dict[str, Any]:
+    if row["format"] != 1:
+        raise ValueError("study_record_format")
     artifact_paths(row)
     values = {}
     for name, maximum in FILES.items():
@@ -283,14 +379,20 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
 
 
 def show(root: Path, identifier: str) -> dict[str, Any]:
+    return _verify(root, _load_run(root, identifier, version=1))
+
+
+def _load_run(root: Path, identifier: str, *, version: int | None = None) -> dict[str, Any]:
     run_id(identifier)
     with metadata(root) as db:
         if not has_history(db):
             raise ValueError("study_not_found")
         row = db.execute("SELECT * FROM study_runs WHERE id=?", (identifier,)).fetchone()
-        if row is None:
+        if row is None or (version is not None and row["format"] != version):
             raise ValueError("study_not_found")
-        return _verify(root, dict(row))
+        if row["format"] == 1:
+            return {name: row[name] for name in LEGACY_COLUMNS.split(",")}
+        return dict(row)
 
 
 @dataclass(frozen=True)
@@ -301,7 +403,24 @@ class Provenance:
     profile_json: str
 
 
-def _provenance(value: Any, source: dict[str, Any]) -> None:
+@dataclass(frozen=True)
+class _StreamedFixture:
+    directory: Path
+    artifact_id: str
+    provenance: Provenance
+
+
+def prepare_streamed_fixture(directory: Path, *, size: int = 1500) -> _StreamedFixture:
+    """Stage the built-in producer and retain its source closure at generation time."""
+    provenance = _snapshot(STREAM_SOURCE_FILES, True)
+    directory = codec._stage(directory)
+    artifact = write_fixture(directory, size=size)
+    if _snapshot(STREAM_SOURCE_FILES, True) != provenance:
+        raise ValueError("study_fixture_source_changed")
+    return _StreamedFixture(directory, artifact["artifact_id"], provenance)
+
+
+def _provenance(value: Any, source: dict[str, Any]) -> dict[str, Any]:
     expected = {
         "synthetic",
         "application_version",
@@ -328,18 +447,14 @@ def _provenance(value: Any, source: dict[str, Any]) -> None:
         raise ValueError("study_executor_provenance")
     if (
         type(value["synthetic"]) is not bool
-        or (set(source) == set(SOURCE_FILES) and value["synthetic"] is not True)
+        or (not _executor_source(source) and value["synthetic"] is not True)
         or value["kernel_version"] != ALGORITHM
         or value["application_version"]
         != tomllib.loads(source["pyproject.toml"])["project"]["version"]
         or value["source_hashes"] != {p: sha(v.encode()) for p, v in source.items()}
         or value["dependency_lock_sha256"] != sha(source["requirements.lock"].encode())
         or value["quality_spec"]
-        != (
-            "declared-input-refs; synthetic-only, not historical qualification"
-            if set(source) == set(SOURCE_FILES)
-            else "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
-        )
+        != (EXECUTOR_QUALITY if _executor_source(source) else FIXTURE_QUALITY)
         or value["calendar_cost_engine"] != "not-applicable: crypto descriptive price labels"
         or value["reproduction"]
         != "retained-built-in-source-and-lock; environment/data not bundled"
@@ -347,6 +462,7 @@ def _provenance(value: Any, source: dict[str, Any]) -> None:
         or not isinstance(value["platform"], str)
     ):
         raise ValueError("study_provenance_mismatch")
+    return value
 
 
 def example_provenance() -> Provenance:
@@ -370,6 +486,8 @@ def _snapshot(files: tuple[str, ...], synthetic: bool) -> Provenance:
     total = 0
     for path in files:
         with contained_open(root, path) as handle:
+            if os.fstat(handle.fileno()).st_nlink != 1:
+                raise ValueError("study_source_link")
             raw = handle.read(MAX_SOURCE + 1)
         total += len(raw)
         if total > MAX_SOURCE:
@@ -386,41 +504,246 @@ def _snapshot(files: tuple[str, ...], synthetic: bool) -> Provenance:
         "platform": platform.platform(),
         "source_hashes": {p: sha(v.encode()) for p, v in sources.items()},
         "dependency_lock_sha256": sha(sources["requirements.lock"].encode()),
-        "quality_spec": (
-            "declared-input-refs; synthetic-only, not historical qualification"
-            if files == SOURCE_FILES
-            else "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
-        ),
+        "quality_spec": FIXTURE_QUALITY
+        if synthetic and files in (SOURCE_FILES, STREAM_SOURCE_FILES)
+        else EXECUTOR_QUALITY,
         "calendar_cost_engine": "not-applicable: crypto descriptive price labels",
         "reproduction": "retained-built-in-source-and-lock; environment/data not bundled",
     }
     return Provenance(raw, canonical(profile))
 
 
-def _capacity(root: Path) -> None:
+def _capacity(root: Path, *, streamed: bool = False) -> None:
     """Count crash orphans too; no recursive unbounded scans or orphan deletion."""
-    base = safe_directory(root / "research-v1")
-    if not base.exists():
-        return
-    directories = artifacts = 0
-    with os.scandir(base) as entries:
-        for entry in entries:
-            directories += 1
-            if directories >= MAX_RUNS:
-                raise ValueError("study_directory_limit")
-            run_id(entry.name.removeprefix(".stage-"))
-            path = safe_directory(Path(entry.path))
-            if not path.is_dir():
-                raise ValueError("study_directory_format")
-            with os.scandir(path) as children:
-                for child in children:
-                    artifacts += 1
-                    if child.name not in FILES or artifacts > MAX_ARTIFACTS - 3:
-                        raise ValueError("study_artifact_limit")
-                    with contained_open(root, str(Path(child.path).relative_to(root))) as handle:
-                        info = os.fstat(handle.fileno())
-                        if info.st_nlink != 1 or info.st_size > FILES[child.name]:
-                            raise ValueError("study_artifact_guard")
+    runs, artifacts = 1, len(STREAM_FILES if streamed else FILES)
+    entries = runs + artifacts + int(streamed)
+
+    def count_files(path: Path, files: dict[str, int], *, allow_codec: bool) -> None:
+        nonlocal entries, artifacts
+        with os.scandir(safe_directory(path)) as children:
+            for child in children:
+                entries += 1
+                if entries > MAX_RUNS + MAX_ARTIFACTS:
+                    raise ValueError("study_artifact_limit")
+                if allow_codec and child.name == "artifact":
+                    count_files(Path(child.path), CODEC_FILES, allow_codec=False)
+                    continue
+                artifacts += 1
+                if child.name not in files or artifacts > MAX_ARTIFACTS:
+                    raise ValueError("study_artifact_limit")
+                with contained_open(root, str(Path(child.path).relative_to(root))) as handle:
+                    info = os.fstat(handle.fileno())
+                    if info.st_nlink != 1 or info.st_size > files[child.name]:
+                        raise ValueError("study_artifact_guard")
+
+    for directory, files in (
+        ("research-v1", FILES),
+        (STREAM_DIRECTORY, {"run.json": MAX_PAYLOAD, "source.json": MAX_SOURCE}),
+    ):
+        base = safe_directory(root / directory)
+        if not base.exists():
+            continue
+        with os.scandir(base) as children:
+            for child in children:
+                runs += 1
+                entries += 1
+                if runs > MAX_RUNS:
+                    raise ValueError("study_directory_limit")
+                if entries > MAX_RUNS + MAX_ARTIFACTS:
+                    raise ValueError("study_artifact_limit")
+                run_id(child.name.removeprefix(".stage-"))
+                path = safe_directory(Path(child.path))
+                if not path.is_dir():
+                    raise ValueError("study_directory_format")
+                count_files(path, files, allow_codec=directory == STREAM_DIRECTORY)
+    if artifacts > MAX_ARTIFACTS:
+        raise ValueError("study_artifact_limit")
+
+
+def _stream_record(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in row.items() if key not in {"result_id", "output_sha256"}}
+
+
+def _stream_checksums(artifact: dict[str, Any]) -> dict[str, str]:
+    return {
+        codec.MANIFEST: sha(canonical(artifact).encode()),
+        codec.OUTCOMES: artifact["content_sha256"],
+        codec.COMPLETE: sha(b""),
+    }
+
+
+def _stream_manifest(
+    row: dict[str, Any], artifact: dict[str, Any], profile: dict[str, Any]
+) -> dict[str, Any]:
+    check_fixture_protocol(artifact["protocol"])
+    checksums = _stream_checksums(artifact)
+    if (
+        artifact["artifact_id"] != row["artifact_id"]
+        or checksums[codec.MANIFEST] != row["artifact_manifest_sha256"]
+        or checksums[codec.OUTCOMES] != row["artifact_content_sha256"]
+    ):
+        raise ValueError("study_stream_identity_mismatch")
+    return {
+        "format": STREAM_FORMAT,
+        "run_id": row["id"],
+        "created_us": str(row["created_us"]),
+        "parent_run_id": row["parent_id"],
+        "artifact": artifact,
+        "codec_sha256": checksums,
+        "source_sha256": row["source_sha256"],
+        "provenance": profile,
+    }
+
+
+def _verify_stream(
+    root: Path,
+    row: dict[str, Any],
+    *,
+    directory: str | None = None,
+    limit: int | None = None,
+    cursor: codec.PageCursor | None = None,
+) -> tuple[dict[str, Any], codec.ArtifactPage | None]:
+    if row["format"] != 2:
+        raise ValueError("study_record_format")
+    artifact_paths(row)
+    base = directory or f"{STREAM_DIRECTORY}/{row['id']}"
+    with os.scandir(safe_directory(root / base)) as entries:
+        if any(entry.name not in {"artifact", "run.json", "source.json"} for entry in entries):
+            raise ValueError("study_artifact_entry")
+    manifest, raw = _read(root, base + "/run.json", MAX_PAYLOAD)
+    source, raw_source = _read(root, base + "/source.json", MAX_SOURCE)
+    if sha(raw) != row["manifest_sha256"] or sha(raw_source) != row["source_sha256"]:
+        raise ValueError("study_stream_manifest_or_source_corrupt")
+    if set(source) != set(STREAM_SOURCE_FILES) or any(
+        not isinstance(v, str) for v in source.values()
+    ):
+        raise ValueError("study_source_format")
+    profile = _provenance(manifest.get("provenance"), source)
+    stage = root / base / "artifact"
+    if limit is None:
+        artifact, page = codec.verify_artifact(stage), None
+    else:
+        artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor)
+    if manifest != _stream_manifest(row, artifact, profile):
+        raise ValueError("study_stream_manifest_mismatch")
+    return {"record": _stream_record(row), "manifest": manifest}, page
+
+
+def verify_record(root: Path, row: dict[str, Any]) -> None:
+    """Verify one record from an already schema-checked history inventory."""
+    if row["format"] == 1:
+        _verify(root, {name: row[name] for name in LEGACY_COLUMNS.split(",")})
+    else:
+        _verify_stream(root, row)
+
+
+def _check_save(db: sqlite3.Connection, identifier: str) -> int:
+    version = history_schema(db)
+    if version:
+        if db.execute("SELECT 1 FROM study_runs WHERE id=?", (identifier,)).fetchone():
+            raise ValueError("study_run_exists")
+        if db.execute("SELECT count(*) FROM study_runs").fetchone()[0] >= MAX_RUNS:
+            raise ValueError("study_record_limit")
+    return version
+
+
+def _check_publication_path(root: Path, identifier: str) -> None:
+    for directory in ("research-v1", STREAM_DIRECTORY):
+        if safe_directory(root / directory / identifier).exists():
+            raise ValueError("study_run_exists")
+
+
+def _stream_admission(db: sqlite3.Connection, identifier: str) -> tuple[int, int]:
+    # Use the same strict control-DB schema as Backup A before rebuilding a legacy table.
+    from liqva.backup import MAX_DB, schema
+
+    db.row_factory = None
+    version = _check_save(db, identifier)
+    size = (
+        db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
+    )
+    scratch = 2 * MAX_PAYLOAD
+    if size + scratch > MAX_DB:
+        raise ValueError("study_database_size_limit")
+    schema(db, "control.sqlite3")
+    if version == 1:
+        db.row_factory = sqlite3.Row
+        for row in db.execute("SELECT * FROM study_runs"):
+            artifact_paths(dict(row))
+    # Reserve for the new table/index, changed legacy pages and WAL before staging files.
+    return version, scratch + (2 * size if version == 1 else 0)
+
+
+def _insert_stream(
+    store: Store, row: dict[str, Any], version: int, hook: Callable[[str], None]
+) -> None:
+    with store.db() as db:
+        if version == 1:
+            # SQLite cannot replace a referenced table with FK enforcement active.
+            # This connection is private, and the complete FK graph is checked before COMMIT.
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("PRAGMA temp_store=MEMORY")
+        db.execute("BEGIN IMMEDIATE")
+        if _check_save(db, row["id"]) != version:
+            raise ValueError("study_schema_changed")
+        if version == 1:
+            db.execute(
+                f"CREATE TEMP TABLE legacy_study_runs AS SELECT {LEGACY_COLUMNS} FROM study_runs"
+            )
+            db.execute("DROP TABLE study_runs")
+        if version < 2:
+            db.execute(f"CREATE TABLE study_runs({STREAM_DDL})")
+            if version == 1:
+                db.execute(
+                    f"INSERT INTO study_runs({LEGACY_COLUMNS}) SELECT {LEGACY_COLUMNS} FROM legacy_study_runs"
+                )
+                db.execute("DROP TABLE legacy_study_runs")
+            for ddl in TRIGGERS.values():
+                db.execute(ddl)
+        hook("schema_ready")
+        columns = STREAM_COLUMNS.split(",")
+        db.execute(
+            f"INSERT INTO study_runs({STREAM_COLUMNS}) VALUES ({','.join('?' for _ in columns)})",
+            tuple(row[k] for k in columns),
+        )
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("study_lineage_corrupt")
+        hook("before_commit")
+    hook("committed")
+
+
+def _copy_codec(source: Path, target: Path, sizes: dict[str, int], hashes: dict[str, str]) -> None:
+    for name, size in sizes.items():
+        with (
+            codec._open(source, name, size) as (incoming, actual),
+            (target / name).open("xb") as out,
+        ):
+            if actual != size:
+                raise ValueError("study_artifact_changed")
+            hasher, copied = hashlib.sha256(), 0
+            while chunk := incoming.read(1024**2):
+                copied += len(chunk)
+                if copied > size:
+                    raise ValueError("study_artifact_changed")
+                hasher.update(chunk)
+                out.write(chunk)
+            if copied != size or hasher.hexdigest() != hashes[name]:
+                raise ValueError("study_artifact_changed")
+            codec._flush(out)
+
+
+def _clean_stream_stage(root: Path, stage: Path, identity: tuple[int, int]) -> None:
+    codec._owned_stage(stage, identity)
+    for name in STREAM_FILES:
+        path = safe_directory(stage / name)
+        if path.exists():
+            with contained_open(root, str(path.relative_to(root))) as handle:
+                if os.fstat(handle.fileno()).st_nlink != 1:
+                    raise ValueError("study_cleanup_link")
+            path.unlink()
+    if (stage / "artifact").exists():
+        (stage / "artifact").rmdir()
+    stage.rmdir()
 
 
 class StudyHistory:
@@ -471,14 +794,9 @@ class StudyHistory:
         try:
             event("study_started", stage="persist", operation_id=identifier)
             with metadata(store.root) as db:
-                exists = has_history(db)
-                if (
-                    exists
-                    and db.execute("SELECT count(*) FROM study_runs").fetchone()[0] >= MAX_RUNS
-                ):
-                    raise ValueError("study_record_limit")
+                _check_save(db, identifier)
             if parent_run_id is not None:
-                show(store.root, parent_run_id)
+                verify_record(store.root, _load_run(store.root, parent_run_id))
             _output(output)
             if (
                 len(provenance.source_json) > MAX_SOURCE
@@ -536,11 +854,10 @@ class StudyHistory:
             _capacity(store.root)
             store.admit(sum(map(len, blobs.values())) + 1024**2)
             hook("admitted")
+            _check_publication_path(store.root, identifier)
             base = safe_directory(store.root / "research-v1")
             base.mkdir(exist_ok=True)
             published = base / identifier
-            if published.exists():
-                raise ValueError("study_run_exists")
             new_stage = base / (".stage-" + identifier)
             new_stage.mkdir()
             stage = new_stage  # only an exclusively created directory is a cleanup target
@@ -552,6 +869,7 @@ class StudyHistory:
             _verify(store.root, row, directory=f"research-v1/{stage.name}")
             sync_directory(stage)
             hook("staged")
+            _check_publication_path(store.root, identifier)
             stage.rename(published)
             stage = None  # published orphan on precommit failure; never delete published bytes
             sync_directory(base)
@@ -564,20 +882,8 @@ class StudyHistory:
                     db.execute(ddl.replace("CREATE TRIGGER ", "CREATE TRIGGER IF NOT EXISTS ", 1))
                 hook("schema_ready")
                 db.execute(
-                    "INSERT INTO study_runs VALUES(?,?,?,?,?,?,?,?)",
-                    tuple(
-                        row[k]
-                        for k in (
-                            "id",
-                            "format",
-                            "created_us",
-                            "parent_id",
-                            "result_id",
-                            "manifest_sha256",
-                            "output_sha256",
-                            "source_sha256",
-                        )
-                    ),
+                    f"INSERT INTO study_runs({LEGACY_COLUMNS}) VALUES(?,?,?,?,?,?,?,?)",
+                    tuple(row[k] for k in LEGACY_COLUMNS.split(",")),
                 )
                 publish_job(db, identifier)
                 hook("before_commit")
@@ -614,6 +920,126 @@ class StudyHistory:
                                 raise ValueError("study_cleanup_link")
                         path.unlink()
                 stage.rmdir()
+
+    def save_streamed_fixture(
+        self,
+        fixture: _StreamedFixture,
+        *,
+        parent_run_id: str | None = None,
+        hook: Callable[[str], None] = lambda _: None,
+    ) -> dict[str, Any]:
+        """Internal publication entry point for the trusted built-in synthetic producer."""
+        store = self.store
+        if store.writer.closed:
+            raise ValueError("study_owner_closed")
+        if not isinstance(fixture, _StreamedFixture):
+            raise ValueError("streamed_study_fixture_required")
+        if not store.heavy.acquire(blocking=False):
+            raise ValueError("heavy_busy")
+        try:
+            return self._save_streamed_fixture(fixture, parent_run_id, hook)
+        finally:
+            store.heavy.release()
+
+    def _save_streamed_fixture(
+        self, fixture: _StreamedFixture, parent: str | None, hook: Callable[[str], None]
+    ) -> dict[str, Any]:
+        root = self.store.root
+        identifier = str(uuid4())
+        with metadata(root) as db:
+            version, sqlite_bytes = _stream_admission(db, identifier)
+        if parent is not None:
+            verify_record(root, _load_run(root, parent))
+        source = codec._stage(fixture.directory)
+        if source.is_relative_to(root):
+            raise ValueError("study_fixture_source_inside_owner")
+        artifact = codec.verify_artifact(source)
+        if artifact["artifact_id"] != fixture.artifact_id:
+            raise ValueError("study_fixture_artifact_changed")
+        provenance = fixture.provenance
+        hashes = _stream_checksums(artifact)
+        sizes = {
+            codec.MANIFEST: len(canonical(artifact).encode()),
+            codec.OUTCOMES: artifact["byte_count"],
+            codec.COMPLETE: 0,
+        }
+        row = {
+            "id": identifier,
+            "format": 2,
+            "created_us": time.time_ns() // 1000,
+            "parent_id": parent,
+            "result_id": None,
+            "output_sha256": None,
+            "artifact_id": artifact["artifact_id"],
+            "artifact_manifest_sha256": hashes[codec.MANIFEST],
+            "artifact_content_sha256": hashes[codec.OUTCOMES],
+            "source_sha256": sha(provenance.source_json),
+        }
+        manifest = _stream_manifest(row, artifact, json.loads(provenance.profile_json))
+        blobs = {"run.json": canonical(manifest).encode(), "source.json": provenance.source_json}
+        row["manifest_sha256"] = sha(blobs["run.json"])
+        if len(blobs["run.json"]) > MAX_PAYLOAD:
+            raise ValueError("study_artifact_byte_limit")
+        _capacity(root, streamed=True)
+        self.store.admit(sum(sizes.values()) + sum(map(len, blobs.values())) + sqlite_bytes)
+        hook("admitted")
+        _check_publication_path(root, identifier)
+        base = safe_directory(root / STREAM_DIRECTORY)
+        base.mkdir(exist_ok=True)
+        published = base / identifier
+        stage = base / (".stage-" + identifier)
+        stage.mkdir(mode=0o700)
+        identity = codec._file_id(stage.lstat())
+        renamed = False
+        try:
+            codec_dir = stage / "artifact"
+            codec_dir.mkdir(mode=0o700)
+            _copy_codec(source, codec_dir, sizes, hashes)
+            for name, raw in blobs.items():
+                with (stage / name).open("xb") as out:
+                    out.write(raw)
+                    codec._flush(out)
+            _verify_stream(root, row, directory=f"{STREAM_DIRECTORY}/{stage.name}")
+            sync_directory(codec_dir)
+            sync_directory(stage)
+            hook("staged")
+            codec._owned_stage(stage, identity)
+            _check_publication_path(root, identifier)
+            stage.rename(published)
+            renamed = True
+            sync_directory(base)
+            sync_directory(root)
+            hook("published")
+            _verify_stream(root, row)
+            _insert_stream(self.store, row, version, hook)
+        finally:
+            if not renamed:
+                _clean_stream_stage(root, stage, identity)
+        return _stream_record(row)
+
+    def list_streamed(self, *, after: str | None = None, limit: int = 25) -> list[dict[str, Any]]:
+        """Catalog committed metadata in one query; show/page additionally verify all files."""
+        return [_stream_record(row) for row in _list_runs(self.store.root, 2, after, limit)]
+
+    def show_streamed(self, identifier: str) -> dict[str, Any]:
+        row = _load_run(self.store.root, identifier, version=2)
+        return _verify_stream(self.store.root, row)[0]
+
+    def verify_streamed(self, identifier: str) -> dict[str, str]:
+        self.show_streamed(identifier)
+        return {"run_id": identifier, "status": "verified"}
+
+    def page_streamed(
+        self,
+        identifier: str,
+        *,
+        limit: int = codec.MAX_PAGE_ROWS,
+        cursor: codec.PageCursor | None = None,
+    ) -> codec.ArtifactPage:
+        row = _load_run(self.store.root, identifier, version=2)
+        _, page = _verify_stream(self.store.root, row, limit=limit, cursor=cursor)
+        assert page is not None
+        return page
 
     def list(self, *, after: str | None = None, limit: int = 25) -> list[dict[str, Any]]:
         return list_runs(self.store.root, after=after, limit=limit)

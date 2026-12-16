@@ -588,6 +588,12 @@ def verify_artifact(stage: Path) -> dict[str, Any]:
 def read_page(
     stage: Path, *, limit: int = MAX_PAGE_ROWS, cursor: PageCursor | None = None
 ) -> ArtifactPage:
+    return _verified_page(stage, limit=limit, cursor=cursor)[1]
+
+
+def _verified_page(
+    stage: Path, *, limit: int, cursor: PageCursor | None
+) -> tuple[dict[str, Any], ArtifactPage]:
     if type(limit) is not int or not 1 <= limit <= MAX_PAGE_ROWS:
         raise ValueError("study_artifact_page_limit")
     if cursor is not None and (
@@ -598,4 +604,4 @@ def read_page(
         or not re.fullmatch(FORMAT + r"_[0-9a-f]{64}", cursor.artifact_id)
     ):
         raise ValueError("study_artifact_cursor")
-    return _scan(stage, complete=True, limit=limit, cursor=cursor)[1]
+    return _scan(stage, complete=True, limit=limit, cursor=cursor)
