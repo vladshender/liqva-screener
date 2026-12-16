@@ -52,7 +52,8 @@ from liqva.study_history import (
     TRIGGERS as STUDY_TRIGGERS,
     artifact_paths as study_artifacts,
     has_history,
-    show as show_study,
+    study_file_limit,
+    verify_record as verify_study,
 )
 
 FORMAT = "liqva-scoped-backup-v1"
@@ -151,12 +152,16 @@ def cleanup_stage(stage: Path, parent: Path) -> None:
         shutil.rmtree(stage)
 
 
-def measure(handle: BinaryIO, control: Control) -> tuple[str, int]:
+def measure(
+    handle: BinaryIO, control: Control, *, limit: int = Limits().cap_bytes
+) -> tuple[str, int]:
+    if os.fstat(handle.fileno()).st_size > limit:
+        raise ValueError("backup_file_size_limit")
     hasher, total = hashlib.sha256(), 0
     while chunk := handle.read(1024**2):
         control.check()
         total += len(chunk)
-        if total > Limits().cap_bytes:
+        if total > limit:
             raise ValueError("backup_file_size_limit")
         hasher.update(chunk)
     control.check()
@@ -206,6 +211,8 @@ def schema(db: sqlite3.Connection, name: str) -> None:
         if "study_jobs" in tables and "study_runs" not in tables:
             raise ValueError("unsupported_backup_database_schema")
     for table in tables:
+        if table == "study_runs":
+            continue  # Both exact supported history schemas are checked below.
         ddl = db.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [table]
         ).fetchone()[0]
@@ -469,13 +476,14 @@ def snapshot_manifest(repo: Path, sid: str) -> dict[str, Any]:
         raise ValueError("invalid_backup_scope")
     for logical, item in result["files"].items():
         relative(logical)
+        limit = file_limit(logical)
         storage = relative(item["storage"])
         if not re.fullmatch(r"snapshots/[0-9a-f-]{36}/files/" + re.escape(logical), storage):
             raise ValueError("unsafe_backup_storage")
         identifier(storage.split("/")[1])
         if (
             type(item.get("size")) is not int
-            or not 0 <= item["size"] <= Limits().cap_bytes
+            or not 0 <= item["size"] <= limit
             or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None
         ):
             raise ValueError("invalid_backup_file_record")
@@ -487,6 +495,13 @@ def snapshot_manifest(repo: Path, sid: str) -> dict[str, Any]:
     if result.get("claims") != expected_claims:
         raise ValueError("invalid_backup_claims")
     return result
+
+
+def file_limit(logical: str) -> int:
+    limit = (
+        study_file_limit(logical.removeprefix("owner/")) if logical.startswith("owner/") else None
+    )
+    return Limits().cap_bytes if limit is None else limit
 
 
 def copy_checked(
@@ -523,9 +538,10 @@ def validate_materialized(base: Path, manifest: dict[str, Any], control: Control
     if (base / "owner/control.sqlite3").exists():
         with database(base, "owner/control.sqlite3") as db:
             if has_history(db):
-                for (identifier,) in db.execute("SELECT id FROM study_runs"):
+                db.row_factory = sqlite3.Row
+                for row in db.execute("SELECT * FROM study_runs"):
                     control.check()
-                    show_study(base / "owner", identifier)
+                    verify_study(base / "owner", dict(row))
     # Optional sync binding must describe the original owner until explicit restore rebinding.
     if (base / "market/sync.sqlite3").exists():
         with database(base, "market/sync.sqlite3") as db:
@@ -626,7 +642,7 @@ def create_owned(
                     directory, source_path = logical.split("/", 1)
                     source_root = root if directory == "market" else owner_root
                 with opened(source_root, source_path) as handle:
-                    sha, size = measure(handle, control)
+                    sha, size = measure(handle, control, limit=file_limit(logical))
                 stats["artifact_hash_read_bytes"] += size
                 if expected is not None and sha != expected:
                     raise ValueError("backup_required_artifact_corrupt")
@@ -638,7 +654,7 @@ def create_owned(
                 candidate = old["files"].get(logical) if old else None
                 if candidate and (candidate["sha256"], candidate["size"]) == (sha, size):
                     with opened(repo, candidate["storage"]) as handle:
-                        if measure(handle, control) != (sha, size):
+                        if measure(handle, control, limit=size) != (sha, size):
                             raise ValueError("backup_reuse_corrupt")
                     stats["verified_reuse_bytes"] += size
                     stats["reused_files"] += 1
@@ -680,6 +696,7 @@ def create_owned(
                     # Avoid recopying reused market history merely for native validation below.
                     if logical.endswith(".parquet"):
                         continue
+                    admission(repo, item["size"] + MAX_METADATA * 2, limits)
                     copy_checked(
                         source_root,
                         source_path,
@@ -688,6 +705,7 @@ def create_owned(
                         item["size"],
                         control,
                     )
+                    stats["artifact_copy_read_bytes"] += item["size"]
             if scope == "market":
                 with metadata(root) as db:
                     for rev, series in db.execute("SELECT id,series_id FROM revisions"):
@@ -793,7 +811,10 @@ def verify_snapshot(repo: Path, sid: str, *, control: Control | None = None) -> 
         try:
             for logical, item in manifest["files"].items():
                 with opened(repo, item["storage"]) as handle:
-                    if measure(handle, control) != (item["sha256"], item["size"]):
+                    if measure(handle, control, limit=item["size"]) != (
+                        item["sha256"],
+                        item["size"],
+                    ):
                         raise ValueError("backup_artifact_corrupt")
                 if not logical.endswith(".parquet"):
                     copy_checked(

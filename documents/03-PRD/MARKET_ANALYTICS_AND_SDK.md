@@ -126,8 +126,26 @@ endpoint returns та всі summary cells. Для eligible return frozen qualit
 помилкою. Вартість сторінки — один послідовний прохід по рядках та їх refs.
 Для `overlap=reject` reader сортує лише наявні ключі anchors. У пам'яті до
 1024 ключів, до 16 summary cells і одна сторінка.
-Immutable history publication, backup/restore та server-side paged access
-потребують окремого launch. [Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-01B.md)
+[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-01B.md)
+
+##### STUDY-SCALE-02A · внутрішня історія streamed Study
+
+`prepare_streamed_fixture` створює завершений 01B artifact фіксованим синтетичним
+producer. Він прив'язує artifact ID до знімка коду producer, codec, kernel та lock
+на час генерації. `StudyHistory.save_streamed_fixture` приймає цей typed handoff
+і перевіряє frozen protocol та dataset ref синтетичного fixture. Цей шлях
+кваліфікований для ізольованої синтетичної перевірки. Native source admission,
+point-in-time qualification та виконання jobs через цей формат потребують
+окремого приймання.
+
+`list_streamed` повертає committed metadata з UUID keyset до 100 записів за запит.
+`show_streamed`, `verify_streamed` і `page_streamed` за run UUID перевіряють run
+manifest, retained source/lock і весь артефакт. Page використовує cursor та
+ліміти 01B. На сторінку виконується один повний scan артефакту. Історія v1 зберігає
+власні list/show DTO і пагінацію. Public streamed history і його UX потребують
+нового launch.
+
+[Контракт зберігання](../04-Architecture/BACKTESTING_AND_EXECUTION.md#study-scale-02a--історія-streamed-study)
 
 #### PR08B2 — explicit FX revision reader v1
 

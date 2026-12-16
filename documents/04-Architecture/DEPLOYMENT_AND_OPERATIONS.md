@@ -58,6 +58,17 @@ Consistent backup: publication quiesce під actual owner/heavy → SQLite onli
 
 Restore тільки у **новий порожній root**, без overwrite або automatic activation/sync/task startup. A відновлює власні дані/metadata навіть без market files; input availability та exact rerun лишаються окремими unavailable/pending states. Pins/IDs не переписуються, active/latest не fallback. B окремо доводить data restore actual old/new pin facts/reference graph. External re-download не є proof original bytes. Future full-run restore також потребує code/environment/spec/run/journal artifacts; не заявляти його за data-only tests.
 
+##### STUDY-SCALE-02A · необхідні файли історії в Backup A
+
+`liqva-scoped-backup-v1` підтримує старі empty/v1-only snapshots і змішану
+історію. Для кожного committed streamed run інвентар із SQLite вимагає
+run manifest, source snapshot і всі три codec files, включно з порожнім
+completion marker. Orphans і stages поза snapshot. Create, verify і restore
+відхиляють відсутній, змінений чи linked required file. Restore у новий owner
+root зберігає обидва формати й дозволяє читати streamed pages за тим самим UUID
+без вихідних market bytes. Для exact rerun потрібні окремі qualification evidence.
+[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02A.md)
+
 Ручна filesystem копія та майбутня кнопка server→PC — різні delivery boundaries; remote transport/UI — окрема задача. Старий valid backup не прибирати до завершення й перевірки нового на фактичному destination; retention має зберігати bytes, reachable з інших snapshots. Source GC лише preview у PR06; safe backup pruning лише за explicit qualified policy. Same-disk copy не покриває втрату physical disk; actual off-device destination/retention/capacity — OD-01. Network/cloud backup/task registration не вмикаються цим рішенням.
 
 Corrupt/missing market revision → explicit unavailable без silent latest; збережені research outputs/Journal після A restore доступні незалежно від можливості rerun. Pending jobs після restart не стають succeeded; stage cleanup лише app-owned UUID paths під verified root. Research/root/source directories не cleanup targets. Preserve rollback v1 read-only root; process-kill tests не доводять power-loss durability.

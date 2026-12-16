@@ -98,6 +98,39 @@ Backup A strict optional schema/trigger allowlist включає весь commit
 closure; restore без original source читає результати/lineage, market refs не rerun proof.
 PR09C execution/jobs і PR10 UI — наступні окремі launches; PIV-05 In Progress.
 
+##### STUDY-SCALE-02A · історія streamed Study
+
+Перший streamed save створює або транзакційно розширює `study_runs` у чинній
+`control.sqlite3` із `user_version=1`. Рядки format=1 зберігають UUID, result ID,
+SHA-256, files і parent links. Format=2 має окремий artifact ID і hashes codec
+manifest/JSONL. Обидва формати мають спільний UUID key, parent FK та immutable
+UPDATE/DELETE triggers. Під час заміни таблиці лише приватне SQLite з'єднання
+тимчасово вимикає FK enforcement. Перед commit виконується перевірка всього
+FK graph, включно з `study_jobs.run_id`. Parent може належати до будь-якого
+підтримуваного формату і проходить повну перевірку.
+
+Run лежить у `research-v2/<UUID>/`. Canonical `run.json` формату
+`completed-streamed-study-history-v1` фіксує UUID, час у microseconds, parent,
+повний codec manifest із protocol/input identity і exact summaries, SHA-256
+усіх трьох codec files та provenance. `source.json` містить bounded source/lock
+snapshot. Run manifest SHA-256 і source SHA-256 зберігаються в SQLite. Підкаталог
+`artifact/` містить оригінальні `manifest.json`, `outcomes.jsonl` та
+`complete`. Повторна публікація того самого artifact ID отримує свій run UUID.
+
+Під чинним Store owner і heavy slot admission рахує обидва формати та incomplete
+і crash-orphan каталоги. Межі становлять 512 run/staging directories,
+1536 artifact files, 1 MiB для run manifest і 512 KiB для source snapshot.
+Окремо враховуються codec підкаталог, пікові bytes, SQLite/WAL reservation
+і глобальний Store disk budget. Exclusive stage на тому самому volume отримує
+chunked exact copies із SHA-256 і fsync. Після перевірки stage публікується
+directory rename, потім запис run додається одним SQLite commit. Рядки стають
+видимими після commit. Власний неопублікований stage можна прибрати, а crash
+orphans лишаються на диску та враховуються в admission.
+
+[Перевірки й межі](../07-Implementation/STUDY-SCALE-02A.md)
+
+#### Run identity і worker ownership
+
 Run identity: type Event Study/Backtest, immutable code+dependencies lock, parameters, signal/execution dataset refs, quality/spec/calendar revisions, timeframe/bar basis, engine/adapter version, execution/fee/funding/margin/conversion policies, initial account state, seed, statistical protocol, OS/numeric profile і output hashes. Created_at/job UUID — metadata, не semantic result. Re-run створює окремий record із parent/lineage, не перезаписує старий output. Run states queued/running/cancel_requested/committing/succeeded/failed/interrupted; only committed outputs є результатами, partial diagnostics позначені partial.
 
 Parent owns SQLite writes/publication та heavy reservation; child пише лише isolated staging і повертає manifest/progress. Output commit відбувається parent після перевірки та закриття child handles, не через другий незалежний writer. SDK не передає writable Store connection у engine worker.
