@@ -747,24 +747,22 @@ def test_streamed_job_mixed_backup_and_exact_pages(tmp_path, monkeypatch, direct
         service.close()
         store.close()
 
-    hidden = tmp_path / "hidden-owner"
-    hidden_market = tmp_path / "hidden-market"
+    (tmp_path / "hidden-owner").rename(own)
+    (tmp_path / "hidden-market").rename(market)
     original_body = canonical(execution["request"])
-    with sqlite3.connect(hidden / "control.sqlite3") as db:
+    with sqlite3.connect(own / "control.sqlite3") as db:
         wrong = canonical({**execution["request"], "batch": 1})
         db.execute("UPDATE study_jobs SET body_json=? WHERE id=?", (wrong, job["job_id"]))
     with pytest.raises(ValueError, match="study_stream_job_run_mismatch"):
-        backup.create(
-            hidden, hidden_market, repo, scope="application", previous=snap["snapshot_id"]
-        )
-    with sqlite3.connect(hidden / "control.sqlite3") as db:
+        backup.create(own, market, repo, scope="application", previous=snap["snapshot_id"])
+    with sqlite3.connect(own / "control.sqlite3") as db:
         db.execute("UPDATE study_jobs SET body_json=? WHERE id=?", (original_body, job["job_id"]))
-    source = hidden / history.STREAM_DIRECTORY / job["run_id"] / "source.json"
+    source = own / history.STREAM_DIRECTORY / job["run_id"] / "source.json"
     source.unlink()
     with pytest.raises((ValueError, OSError)):
         backup.create(
-            hidden,
-            tmp_path / "hidden-market",
+            own,
+            market,
             repo,
             scope="application",
             previous=snap["snapshot_id"],

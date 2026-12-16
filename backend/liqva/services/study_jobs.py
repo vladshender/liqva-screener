@@ -639,7 +639,7 @@ class StudyJobs:
         self.child = None
         committing = False
 
-        def launched(process: subprocess.Popen[bytes]) -> None:
+        def launched(process: "subprocess.Popen[bytes]") -> None:
             self.child = process
             self.progress(identifier, "worker")
 

@@ -297,7 +297,7 @@ def run_fixture(
         raise StorageError("job_busy")
     child = None
 
-    def launched(process: subprocess.Popen[bytes]) -> None:
+    def launched(process: "subprocess.Popen[bytes]") -> None:
         nonlocal child
         child = process
 
