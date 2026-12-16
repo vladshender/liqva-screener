@@ -39,6 +39,16 @@ hashes/source-lock snapshot збережені, market bytes excluded, required 
 Це synthetic persistence proof; native eligibility, historical PIT, rerun environment,
 production-volume/power-loss qualification не встановлені. Independent focused R2 pending.
 
+#### STUDY-SCALE-02A · immutable streaming history і Backup A
+
+`tests/integration/test_streamed_study_history.py` звіряє exact summary, source
+identity та SHA-256 послідовних JSONL pages після окремого процесу і після
+restore без market bytes. Regressions охоплюють фактичний v1 job FK після
+rollback та upgrade, v1 HTTP DTO, OS owner/heavy, граничний admission,
+process exits на межах stage/rename/commit і пошкоджені required backup files.
+Виміри стосуються малого синтетичного run. Статус R2 та CI наведено в delivery.
+[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02A.md)
+
 #### FX / Perpetual follow-up · 29.11.2026
 
 До відповідних qualification slices додати незалежні fixtures: dated schedule/tier chronology з невизначеним часом переходу; settlement mark coverage і intrabar-position ambiguity; Friday/NZD calendar; HistData fixed UTC−05 та порядок events. Expected values задаються незалежним oracle, не engine output. [Sources](DATA_SOURCES.md), [open decisions](../02-Decisions/OPEN_DECISIONS.md).

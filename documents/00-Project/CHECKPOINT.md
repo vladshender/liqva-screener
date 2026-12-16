@@ -1,6 +1,20 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-01B · remediation для PR #43 · 16.12.2026
+#### STUDY-SCALE-02A · candidate для independent R2 · 16.12.2026
+
+Гілка `feat/study-scale-02a` від `0e53c0c` після merge PR #43.
+Завершений синтетичний 01B artifact зберігається як immutable run і читається
+порційно за UUID після Backup A restore без original market bytes.
+PIV-04 і PIV-05 залишаються In Progress. Наступний launch після приймання
+охопить trusted parent/child staging, admission і atomic job success.
+[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02A.md)
+
+PO авторизував публікацію перевіреного candidate для цього етапу.
+Один required Windows/Linux CI стартує на відкритті PR. Стан на delivery
+HEAD фіксується в передачі PR.
+**STOP для незалежного focused R2 pre-merge review.**
+
+#### Історично · STUDY-SCALE-01B · PR #43 merged · 16.12.2026
 
 Гілка `feat/study-scale-01b` від `origin/main=4a6c012` після merge PR #42.
 Staged codec формує canonical JSONL, перевіряє exact summaries та видає
@@ -9,9 +23,7 @@ Staged codec формує canonical JSONL, перевіряє exact summaries т
 [Перевірки, ресурсна проба й межі](../07-Implementation/STUDY-SCALE-01B.md)
 
 SCALE-B-F01, SCALE-B-F02 та SCALE-B-CI01 виправлено у тому самому PR.
-**NEEDS FIX до independent focused delta review.** Delivery HEAD і одноразовий
-стан required Windows/Linux CI у PR або передачі. PIV-04 і PIV-05 залишаються
-In Progress. Наступний зріз потребує приймання і нового launch.
+PR #43 merged у `0e53c0c` і став базою окремого launch 02A.
 
 #### Історично · STUDY-SCALE-01A · PR #42 merged · 16.12.2026
 
