@@ -1,0 +1,473 @@
+"""Offline artifact identity, arithmetic, file safety and page acceptance."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from asyncio import CancelledError
+from dataclasses import replace
+from decimal import Inexact, ROUND_UP, localcontext
+from itertools import batched, chain
+
+import pytest
+from test_event_study_stream import (
+    BASE,
+    MISSING,
+    STEP,
+    UNKNOWN,
+    available,
+    make_protocol,
+    oracle,
+    synthetic,
+)
+
+from liqva import study_artifact as artifact
+from liqva.domain.event_study import study_stream
+from liqva.domain.features import iter_swings
+from liqva.domain.v2 import digest
+
+
+def encoded(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def line(value):
+    return encoded(value) + b"\n"
+
+
+def inputs(records, series, batch):
+    return (
+        batched(records(), batch),
+        iter_swings(chain.from_iterable(batched(records(), batch)), series),
+    )
+
+
+def small(stage, *, size=70, pad=0):
+    series, base_records = synthetic(size)
+    protocol = make_protocol(series, size, controls=(available(0),))
+
+    def records():
+        for record in base_records():
+            if pad:
+                bar = replace(record.value.bar, reasons="x" * pad)
+                record = replace(record, value=replace(record.value, bar=bar))
+            yield record
+
+    return artifact.write_artifact(stage, *inputs(records, series, 127), protocol)
+
+
+def reseal(stage, *, content=None, changes=None):
+    path = stage / artifact.MANIFEST
+    manifest = json.loads(path.read_bytes())
+    manifest.pop("artifact_id")
+    if content is not None:
+        (stage / artifact.OUTCOMES).write_bytes(content)
+        manifest.update(
+            byte_count=len(content),
+            row_count=len(content.splitlines()),
+            content_sha256=hashlib.sha256(content).hexdigest(),
+        )
+    manifest.update(changes or {})
+    manifest["artifact_id"] = digest(artifact.FORMAT, manifest)
+    path.write_bytes(encoded(manifest))
+    return manifest
+
+
+def test_large_deterministic_artifact_and_exact_page_concatenation(tmp_path):
+    size = 20_482
+    series, records = synthetic(size)
+    controls = (
+        available(0),
+        available(1),
+        available(12) + 1,
+        available(MISSING - 2),
+        available(UNKNOWN),
+        available(UNKNOWN + 1),
+        available(12800),
+        available(16000),
+        available(size - 1),
+    )
+    protocol = make_protocol(series, size, controls=controls, overlap="reject")
+    expected = []
+    sums = study_stream(
+        *inputs(records, series, 127),
+        protocol,
+        on_outcome=lambda row: expected.append(line(row.payload())),
+    )
+    expected_content = b"".join(expected)
+    independent = oracle(size, controls, 5)
+    assert len(expected) == len(independent) == 3240
+    assert len(expected_content) > 1024**2
+    # The prior exact oracle supplies row keys/reasons independently of the codec.
+    for raw in expected:
+        row = json.loads(raw)
+        key = tuple(
+            row[k] if k == "cohort" else int(row[k])
+            for k in ("cohort", "available_at_us", "event_time_us", "horizon_us")
+        )
+        assert row["reason"] == independent[key][3]
+    baseline = None
+    for batch in (1, 127, 4096):
+        stage = tmp_path / str(batch)
+        manifest = artifact.write_artifact(stage, *inputs(records, series, batch), protocol)
+        assert (stage / artifact.OUTCOMES).read_bytes() == expected_content
+        assert (stage / artifact.COMPLETE).read_bytes() == b""
+        assert manifest["summaries"] == [s.payload() for s in sums]
+        assert manifest["content_sha256"] == hashlib.sha256(expected_content).hexdigest()
+        assert manifest["byte_count"] == len(expected_content)
+        assert manifest["row_count"] == 3240
+        raw_manifest = (stage / artifact.MANIFEST).read_bytes()
+        assert raw_manifest == encoded(manifest)
+        if baseline is None:
+            baseline = raw_manifest
+        assert raw_manifest == baseline
+    cursor = None
+    offset = 0
+    while offset < len(expected):
+        page = artifact.read_page(stage, cursor=cursor)
+        assert page.rows and page.offset == offset and page.row_count == len(expected)
+        assert page.artifact_id == manifest["artifact_id"]
+        assert page.rows == tuple(expected[offset : offset + len(page.rows)])
+        assert len(page.rows) <= 100 and sum(map(len, page.rows)) <= artifact.MAX_PAGE_BYTES
+        offset += len(page.rows)
+        cursor = page.next_cursor
+        assert (cursor is None) == (offset == len(expected))
+
+
+def test_cursor_empty_end_wrong_artifact_and_replacement(tmp_path):
+    stage, other = tmp_path / "stage", tmp_path / "other"
+    first = small(stage)
+    other_manifest = small(other, size=40)
+    page = artifact.read_page(stage, limit=1)
+    assert page.next_cursor == artifact.PageCursor(first["artifact_id"], 1)
+    assert first["artifact_id"] != other_manifest["artifact_id"]
+    end = artifact.read_page(
+        stage, cursor=artifact.PageCursor(first["artifact_id"], first["row_count"])
+    )
+    assert not end.rows and end.offset == end.row_count > 0 and end.next_cursor is None
+    for offset in (-1, True, first["row_count"] + 1, 4097):
+        with pytest.raises(ValueError, match="cursor"):
+            artifact.read_page(stage, cursor=artifact.PageCursor(first["artifact_id"], offset))
+    with pytest.raises(ValueError, match="cursor"):
+        artifact.read_page(other, cursor=page.next_cursor)
+    with pytest.raises(ValueError, match="page_limit"):
+        artifact.read_page(stage, limit=101)
+    with pytest.raises(ValueError, match="page_limit"):
+        artifact.read_page(stage, limit=True)
+    stage.rename(tmp_path / "old")
+    other.rename(stage)
+    with pytest.raises(ValueError, match="cursor"):
+        artifact.read_page(stage, cursor=page.next_cursor)
+    empty_stage = tmp_path / "empty"
+    series, _ = synthetic(1)
+    manifest = artifact.write_artifact(empty_stage, (), (), make_protocol(series, 1))
+    assert manifest["row_count"] == manifest["byte_count"] == 0
+    assert manifest["content_sha256"] == hashlib.sha256(b"").hexdigest()
+    empty = artifact.read_page(empty_stage)
+    assert not empty.rows and empty.offset == empty.row_count == 0 and empty.next_cursor is None
+
+
+def test_page_byte_budget_keeps_contiguous_rows(tmp_path):
+    stage = tmp_path / "stage"
+    manifest = small(stage, size=99, pad=10_000)
+    expected = (stage / artifact.OUTCOMES).read_bytes().splitlines(keepends=True)
+    page = artifact.read_page(stage)
+    consumed = sum(map(len, page.rows))
+    assert 0 < len(page.rows) < manifest["row_count"] < artifact.MAX_PAGE_ROWS
+    assert page.rows == tuple(expected[: len(page.rows)])
+    assert consumed <= artifact.MAX_PAGE_BYTES < consumed + len(expected[len(page.rows)])
+    following = artifact.read_page(stage, cursor=page.next_cursor)
+    assert following.offset == len(page.rows)
+    assert following.rows == tuple(
+        expected[following.offset : following.offset + len(following.rows)]
+    )
+
+
+@pytest.mark.parametrize("failure", ["bars", "features", "cancel", "line", "flush", "verify"])
+def test_failure_leaves_no_completion_marker(tmp_path, monkeypatch, failure):
+    stage = tmp_path / "stage"
+    series, records = synthetic(70)
+    protocol = make_protocol(series, 70, controls=(available(0),))
+    bar_batches, features = inputs(records, series, 127)
+
+    def fail_after(rows, error):
+        yield from rows
+        assert (stage / artifact.OUTCOMES).stat().st_size > 0
+        assert not (stage / artifact.COMPLETE).exists()
+        raise error
+
+    def early_bars():
+        yield tuple(record for record in records() if record.event_time_us < BASE + 35 * STEP)
+        assert not (stage / artifact.COMPLETE).exists()
+
+    def late_features():
+        for feature in features:
+            if feature.event_time_us > BASE + 63 * STEP:
+                raise RuntimeError("late features")
+            yield feature
+
+    def reject(*_args, **_kwargs):
+        raise OSError(failure)
+
+    if failure == "bars":
+        bar_batches = fail_after(bar_batches, RuntimeError("late bars"))
+    elif failure == "cancel":
+        bar_batches = fail_after(bar_batches, CancelledError())
+    elif failure == "flush":
+        monkeypatch.setattr(artifact, "_flush", reject)
+    elif failure == "verify":
+        monkeypatch.setattr(artifact, "_scan_rows", reject)
+    with pytest.raises(
+        {"cancel": CancelledError, "flush": OSError, "verify": OSError, "line": ValueError}.get(
+            failure, RuntimeError
+        )
+    ):
+        if failure == "line":
+            small(stage, pad=24_000)
+        elif failure == "features":
+            artifact.write_artifact(stage, early_bars(), late_features(), protocol)
+        else:
+            artifact.write_artifact(stage, bar_batches, features, protocol)
+    assert not (stage / artifact.COMPLETE).exists()
+    with pytest.raises(FileNotFoundError):
+        artifact.read_page(stage)
+
+
+@pytest.mark.parametrize(
+    ("damage", "error"),
+    [
+        ("missing_marker", FileNotFoundError),
+        ("missing_manifest", FileNotFoundError),
+        ("extra_file", ValueError),
+        ("truncated", ValueError),
+        ("trailing_data", ValueError),
+        ("content_hash", ValueError),
+        ("noncanonical_manifest", ValueError),
+        ("recomputed_version", ValueError),
+        ("recomputed_summary", ValueError),
+        ("recomputed_input_id", ValueError),
+        ("recomputed_bad_shape", ValueError),
+        ("recomputed_bad_ref", ValueError),
+        ("recomputed_bad_return", ValueError),
+        ("recomputed_bad_null", ValueError),
+        ("recomputed_bad_horizon", ValueError),
+        ("recomputed_noncanonical_row", ValueError),
+        ("recomputed_duplicate", ValueError),
+        ("recomputed_missing_horizon", ValueError),
+    ],
+)
+def test_invalid_artifact_never_returns_even_first_page(tmp_path, damage, error):
+    stage = tmp_path / "stage"
+    manifest = small(stage)
+    content = stage / artifact.OUTCOMES
+    meta = stage / artifact.MANIFEST
+    raw = content.read_bytes()
+    if damage == "missing_marker":
+        (stage / artifact.COMPLETE).unlink()
+    elif damage == "missing_manifest":
+        meta.unlink()
+    elif damage == "extra_file":
+        (stage / "foreign.json").touch()
+    elif damage == "truncated":
+        content.write_bytes(raw[:-1])
+    elif damage == "trailing_data":
+        reseal(stage, content=raw + b"junk")
+    elif damage == "content_hash":
+        reseal(stage, changes={"content_sha256": "a" * 64})
+    elif damage == "noncanonical_manifest":
+        meta.write_bytes(meta.read_bytes() + b"\n")
+    elif damage == "recomputed_version":
+        reseal(stage, changes={"format": "foreign-v2"})
+    elif damage == "recomputed_summary":
+        summaries = manifest["summaries"]
+        summaries[0]["mean_return"] = "0.123456789012"
+        reseal(stage, changes={"summaries": summaries})
+    elif damage == "recomputed_input_id":
+        reseal(stage, changes={"input_ref_id": "study-input_" + "a" * 64})
+    else:
+        lines = raw.splitlines(keepends=True)
+        row = json.loads(lines[-1])
+        if damage == "recomputed_bad_shape":
+            row["extra"] = 1
+        elif damage == "recomputed_bad_ref":
+            row["input_refs"][0]["start_us"] = "1"
+        elif damage == "recomputed_bad_return":
+            row["return_ratio"] = "0.000000000000"
+        elif damage == "recomputed_bad_null":
+            row["reason"] = "invented_reason"
+        elif damage == "recomputed_bad_horizon":
+            row["horizon_us"] = str(9 * STEP)
+        if damage == "recomputed_noncanonical_row":
+            lines[-1] = line(row)[:-1] + b" \n"
+        elif damage == "recomputed_duplicate":
+            lines.append(lines[-1])
+            # Recompute the duplicate's full summary contribution as well.
+            h = next(
+                s
+                for s in manifest["summaries"]
+                if s["cohort"] == row["cohort"] and s["horizon_us"] == row["horizon_us"]
+            )
+            h["anchors"] += 1
+            assert row["return_ratio"] == h["mean_return"]
+            h["eligible"] += 1
+            h["mean_denominator"] += 1
+        elif damage == "recomputed_missing_horizon":
+            lines.pop()
+        else:
+            lines[-1] = line(row)
+        reseal(stage, content=b"".join(lines), changes={"summaries": manifest["summaries"]})
+    with pytest.raises(error):
+        artifact.read_page(stage, limit=1)
+
+
+def test_payload_encoding_and_resource_cap_plus_one(tmp_path, monkeypatch):
+    stage = tmp_path / "stage"
+    manifest = small(stage)
+    raw = (stage / artifact.OUTCOMES).read_bytes()
+    largest = max(len(r) for r in raw.splitlines(keepends=True))
+    monkeypatch.setattr(artifact, "MAX_LINE_BYTES", largest)
+    monkeypatch.setattr(artifact, "MAX_CONTENT_BYTES", len(raw))
+    monkeypatch.setattr(artifact, "MAX_MANIFEST_BYTES", (stage / artifact.MANIFEST).stat().st_size)
+    monkeypatch.setattr(artifact, "MAX_STREAM_RESULTS", manifest["row_count"])
+    assert artifact.verify_artifact(stage) == manifest
+    with monkeypatch.context() as limits:
+        limits.setattr(artifact, "MAX_LINE_BYTES", largest - 1)
+        with pytest.raises(ValueError, match="line_or_count"):
+            artifact.verify_artifact(stage)
+    with monkeypatch.context() as limits:
+        limits.setattr(artifact, "MAX_CONTENT_BYTES", len(raw) - 1)
+        with pytest.raises(ValueError, match="count|bytes"):
+            artifact.verify_artifact(stage)
+    with monkeypatch.context() as limits:
+        limits.setattr(artifact, "MAX_MANIFEST_BYTES", artifact.MAX_MANIFEST_BYTES - 1)
+        with pytest.raises(ValueError, match="bytes"):
+            artifact.verify_artifact(stage)
+    monkeypatch.setattr(artifact, "MAX_STREAM_RESULTS", manifest["row_count"] - 1)
+    with pytest.raises(ValueError, match="count"):
+        artifact.verify_artifact(stage)
+
+
+def test_actual_count_cap_and_oversized_file(tmp_path):
+    stage = tmp_path / "stage"
+    size = 1025
+    series, records = synthetic(size, period=2)
+    protocol = make_protocol(series, size, horizons=8)
+    manifest = artifact.write_artifact(stage, *inputs(records, series, 127), protocol)
+    assert manifest["row_count"] == artifact.MAX_STREAM_RESULTS == 4096
+    reseal(stage, changes={"row_count": 4097})
+    with pytest.raises(ValueError, match="count"):
+        artifact.read_page(stage)
+    (stage / artifact.MANIFEST).write_bytes(encoded(manifest))
+    with (stage / artifact.OUTCOMES).open("r+b") as handle:
+        handle.truncate(artifact.MAX_CONTENT_BYTES + 1)
+    with pytest.raises(ValueError, match="bytes"):
+        artifact.read_page(stage)
+
+
+def test_reader_detects_file_changed_after_scan(tmp_path, monkeypatch):
+    stage = tmp_path / "stage"
+    small(stage)
+    scan_rows = artifact._scan_rows
+
+    def change(*args):
+        page = scan_rows(*args)
+        with (stage / artifact.OUTCOMES).open("ab") as handle:
+            handle.write(b"x")
+        return page
+
+    monkeypatch.setattr(artifact, "_scan_rows", change)
+    with pytest.raises(ValueError, match="changed"):
+        artifact.read_page(stage, limit=1)
+
+
+def test_writer_refuses_to_clobber_and_reader_rejects_traversal(tmp_path):
+    stage = tmp_path / "stage"
+    manifest = small(stage)
+    original = (stage / artifact.OUTCOMES).read_bytes()
+    with pytest.raises(FileExistsError):
+        small(stage)
+    assert artifact.verify_artifact(stage) == manifest
+    assert (stage / artifact.OUTCOMES).read_bytes() == original
+    with pytest.raises(ValueError, match="stage_path"):
+        artifact.read_page(stage / ".." / stage.name)
+
+
+def test_writer_detects_replacement_between_verification_and_marker(tmp_path, monkeypatch):
+    stage = tmp_path / "stage"
+
+    def replace_file(path):
+        file = path / artifact.OUTCOMES
+        renamed = path.parent / "original"
+        file.rename(renamed)
+        file.write_bytes(renamed.read_bytes())
+
+    monkeypatch.setattr(artifact, "sync_directory", replace_file)
+    with pytest.raises(ValueError, match="changed"):
+        small(stage)
+    assert not (stage / artifact.COMPLETE).exists()
+
+
+@pytest.mark.parametrize("linked", [artifact.OUTCOMES, artifact.MANIFEST, artifact.COMPLETE])
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_physical_file_links_fail_closed(tmp_path, linked, kind):
+    stage = tmp_path / "stage"
+    small(stage)
+    file = stage / linked
+    target = tmp_path / linked
+    file.rename(target)
+    try:
+        if kind == "symlink":
+            file.symlink_to(target)
+        else:
+            os.link(target, file)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"physical {kind} unavailable: {exc}")
+    with pytest.raises(ValueError, match="file_or_link"):
+        artifact.read_page(stage)
+    assert target.exists()
+
+
+def test_physical_stage_symlink_rejected_on_read_and_create(tmp_path):
+    stage, link = tmp_path / "stage", tmp_path / "link"
+    manifest = small(stage)
+    try:
+        link.symlink_to(stage, target_is_directory=True)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"physical directory symlink unavailable: {exc}")
+    with pytest.raises(ValueError, match="link"):
+        artifact.read_page(link)
+    with pytest.raises(ValueError, match="link"):
+        small(link / "new")
+    assert artifact.verify_artifact(stage) == manifest and not (stage / "new").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="physical Windows junction")
+def test_physical_junction_refused_on_read_and_create(tmp_path):
+    stage, link = tmp_path / "stage", tmp_path / "link"
+    manifest = small(stage)
+    junction = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(stage)],
+        capture_output=True,
+        timeout=10,
+    )
+    if junction.returncode != 0:
+        pytest.skip(f"physical Windows junction unavailable: {junction.stderr!r}")
+    try:
+        assert link.is_junction()
+        with pytest.raises(ValueError, match="link"):
+            artifact.read_page(link)
+        with pytest.raises(ValueError, match="link"):
+            small(link / "new")
+        assert artifact.verify_artifact(stage) == manifest and not (stage / "new").exists()
+    finally:
+        assert link.parent == tmp_path and link.is_junction() and link.resolve() == stage.resolve()
+        link.rmdir()
+
+
+def test_exact_verification_uses_own_decimal_context(tmp_path):
+    stage = tmp_path / "stage"
+    manifest = small(stage)
+    with localcontext() as context:
+        context.prec, context.rounding, context.traps[Inexact] = 2, ROUND_UP, True
+        assert artifact.verify_artifact(stage) == manifest

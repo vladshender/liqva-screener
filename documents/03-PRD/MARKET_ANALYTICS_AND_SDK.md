@@ -83,6 +83,48 @@ worker exit, завершити файлову публікацію та заф�
 однією SQLite-транзакцією. Native source admission залишається умовою будь-якого
 реального запуску. [Перевірки й обмеження](../07-Implementation/STUDY-SCALE-01A.md)
 
+##### STUDY-SCALE-01B · staged artifact і порційне читання
+
+`liqva.study_artifact.write_artifact(stage, bar_batches, feature_results, protocol)`
+ексклюзивно створює новий ізольований каталог під наявним caller-owned parent.
+Є три фіксовані імена. `outcomes.jsonl` отримує canonical UTF-8 рядки з `Outcome.payload()`
+і одним LF після кожного рядка в порядку видачі `study_stream`. `manifest.json`
+містить canonical UTF-8 JSON без кінцевого LF. Порожній файл `complete` створюється
+ексклюзивно після вичерпання обох входів, flush/fsync/close обох файлів і повної
+перевірки. Caller володіє входами, каталогом і прибиранням власного неповного stage.
+Вхід зберігає чинні ліміти 1024 anchors, 4096 outcomes, 128 pending і 100 000
+batches/bars/features. Межі формату становлять 64 KiB на рядок включно з LF,
+32 MiB на JSONL і 1 MiB на manifest.
+
+Manifest фіксує `format=streamed-study-artifact-v1`, `algorithm`, `numeric_profile`,
+`availability`, frozen `protocol`, `protocol_id`, `input_ref_id`, exact `summaries`,
+`row_count`, `byte_count`, `content_sha256` і `artifact_id`. Лічильники рядків і
+байтів — JSON integers. Timestamps, ціни, returns і means зберігають прийняті
+exact strings. Content hash охоплює весь JSONL включно з LF. `artifact_id`
+складається з префікса `streamed-study-artifact-v1_` і SHA-256 canonical manifest
+без самого `artifact_id`. Він стабільний за batch boundaries та місцем stage.
+Канонічний v1 `result_id`, майбутні run UUID і snapshots коду/середовища мають
+власні контракти.
+
+`verify_artifact(stage)` перевіряє повний артефакт окремим читанням. Перевірка охоплює
+фіксований набір файлів, containment, regular single-link files і незмінність
+відкритих файлів, schema, canonical bytes, version, count, size, hashes, exact
+endpoint returns та всі summary cells. Один запис на anchor тримає horizon mask
+і digest спільних start/refs. Це виявляє дублікати, пропущені horizons і
+суперечливі refs. Цілісність артефакту підтверджує його структуру й арифметику.
+Походження ринкових даних, довіра до producer і відтворюваність replay
+підтверджуються окремими контрактами. Stage залишається під контролем caller.
+
+`read_page(stage, limit=100, cursor=None)` верифікує весь артефакт при кожному
+виклику і повертає contiguous canonical JSONL rows у його порядку. Сторінка
+обмежена 100 rows і 256 KiB включно з LF. Cursor містить `artifact_id` і zero-based
+`offset`. Для `offset == row_count` повертається порожній кінець, порожній
+артефакт має `row_count == 0`, а чужий cursor чи більший offset завершується
+помилкою. Вартість сторінки — один послідовний прохід по рядках та їх refs,
+із максимумом 1024 ключів, до 16 summary cells і однією сторінкою в пам'яті.
+Immutable history publication, backup/restore та server-side paged access
+потребують окремого launch. [Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-01B.md)
+
 #### PR08B2 — explicit FX revision reader v1
 
 `liqva.sdk_fx.open_fx_reader(root, store=existing_store)` або `owner_root=existing_bound_owner`
