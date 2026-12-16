@@ -16,6 +16,8 @@ from typing import Any
 from uuid import uuid4
 
 from liqva.crypto_ingest import Control, safe_directory
+from liqva import study_stream_transport as wire
+from liqva.services import study_stream as transport
 from liqva.domain.completed_bars import BarRequest, NATIVE_QUALITY, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol, _wire
@@ -25,10 +27,27 @@ from liqva.ingest import contained_open
 from liqva.observability import event
 from liqva.sdk import ResearchReader, _open_reader_owned
 from liqva.storage import Store, StorageError, canonical
-from liqva.study_history import StudyHistory, MAX_PAYLOAD, executor_provenance, _output
+from liqva.study_history import (
+    StudyHistory,
+    MAX_PAYLOAD,
+    Provenance,
+    StreamPublication,
+    admit_stream_publication,
+    executor_provenance,
+    sha,
+    verify_job_manifest,
+    _output,
+)
 from liqva.study_job_contract import (
     JOB_DDL as DDL,
     StudyRequest,
+    StreamJob,
+    checked_job,
+    streamed_links,
+    ACTIVE as ACTIVE,
+    TERMINAL as TERMINAL,
+    MAX_JOBS,
+    MAX_JOB_BODY,
     MAX_BARS,
     MAX_INPUT_BYTES,
     INPUT_VERSION,
@@ -37,12 +56,15 @@ from liqva.study_lifetime import ChildLifetime, spawn_worker
 from liqva.study_worker import stage_bars
 from liqva.source_evidence import synthetic_dataset
 
-ACTIVE = {"queued", "running", "cancel_requested", "committing"}
-TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
-MAX_JOBS = 512
 CHILD_SECONDS = 60.0
 CANCEL_GRACE = 1.0
-STAGE_FILES = {"input.json", "bars.jsonl", "output.json", "receipt.json", "cancel"}
+STAGE_FILES = transport.LEGACY_STAGE_FILES.keys()
+JOB_ROWS = (
+    "SELECT j.id,j.state,j.stage,j.created_us,j.updated_us,j.error,j.run_id,"
+    " CASE WHEN length(CAST(j.body_json AS BLOB)) <= ? THEN j.body_json END AS body_json,"
+    " r.format AS run_format,r.manifest_sha256 AS run_manifest"
+    " FROM study_jobs j LEFT JOIN study_runs r ON r.id=j.run_id"
+)
 
 
 def now() -> int:
@@ -82,8 +104,8 @@ class StudyJobs:
                 != re.sub(r"\s+", "", f"CREATE TABLE study_jobs({DDL})").casefold()
             ):
                 raise ValueError("unsupported_study_job_schema")
-            if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] > MAX_JOBS:
-                raise ValueError("study_job_limit")
+            for identifier, link in streamed_links(db).items():
+                verify_job_manifest(store.root, identifier, link)
             db.execute(
                 "UPDATE study_jobs SET state='interrupted',stage='interrupted',"
                 "error='process_interrupted',updated_us=? WHERE state IN "
@@ -103,16 +125,37 @@ class StudyJobs:
             "run_id": row["run_id"],
         }
 
-    def detail(self, identifier: str) -> dict[str, Any]:
+    def _mode(self, row: sqlite3.Row) -> StreamJob | None:
+        request = checked_job(
+            row["body_json"],
+            row["state"],
+            row["stage"],
+            row["error"],
+            row["run_id"],
+            row["run_format"],
+        )
+        if request is not None and row["run_id"] is not None:
+            verify_job_manifest(
+                self.store.root, row["run_id"], (row["id"], request, row["run_manifest"])
+            )
+        return request
+
+    def _detail(self, identifier: str, *, streamed: bool) -> dict[str, Any]:
         try:
             with self.store.db() as db:
-                row = db.execute("SELECT * FROM study_jobs WHERE id=?", (identifier,)).fetchone()
-                if row is None:
+                row = db.execute(JOB_ROWS + " WHERE j.id=?", (MAX_JOB_BODY, identifier)).fetchone()
+                if row is None or (self._mode(row) is not None) != streamed:
                     raise StorageError("not_found")
                 return self.payload(dict(row))
-        except sqlite3.Error:
+        except (sqlite3.Error, ValueError):
             self.persistence_failed = True
             raise StorageError("study_ledger_unavailable") from None
+
+    def detail(self, identifier: str) -> dict[str, Any]:
+        return self._detail(identifier, streamed=False)
+
+    def detail_streamed(self, identifier: str) -> dict[str, Any]:
+        return self._detail(identifier, streamed=True)
 
     def availability(self) -> dict[str, Any]:
         return {
@@ -192,23 +235,45 @@ class StudyJobs:
             self.store.heavy.release()
 
     def start(self, key: str, body: StudyRequest) -> dict[str, Any]:
+        raw = canonical(body.model_dump(exclude_unset=True))
+        return self._start(key, StudyRequest.model_validate_json(raw))
+
+    def start_streamed_fixture(self, key: str, *, size: int, batch: int) -> dict[str, Any]:
+        """Trusted offline entry point. Fixture and all source identities come from the server."""
+        from liqva.study_fixture import transport_inputs
+
+        if self.native_root is not None:
+            raise StorageError("study_stream_isolated_owner_required")
+        transport_inputs(size)
+        wire.batch_size(batch)
+        return self._start(key, (size, batch))
+
+    def _start(self, key: str, body: StudyRequest | tuple[int, int]) -> dict[str, Any]:
         if re.fullmatch(r"[!-~]{1,128}", key) is None:
             raise StorageError("invalid_parameters")
-        frozen = canonical(body.model_dump(exclude_unset=True))
-        body = StudyRequest.model_validate_json(frozen)
+        streamed = isinstance(body, tuple)
         with self.gate:
             try:
                 with self.store.db() as db:
                     row = db.execute(
-                        "SELECT * FROM study_jobs WHERE request_key=?", (key,)
+                        JOB_ROWS + " WHERE j.request_key=?", (MAX_JOB_BODY, key)
                     ).fetchone()
                     if row:
-                        if row["body_json"] != frozen:
+                        previous = self._mode(row)
+                        if isinstance(body, tuple):
+                            matches = (
+                                previous is not None and (previous.size, previous.batch) == body
+                            )
+                        else:
+                            matches = previous is None and row["body_json"] == canonical(
+                                body.model_dump(exclude_unset=True)
+                            )
+                        if not matches:
                             raise StorageError("idempotency_conflict")
                         return self.payload(dict(row))
                     if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
                         raise StorageError("study_job_limit")
-            except sqlite3.Error:
+            except (sqlite3.Error, ValueError):
                 self.persistence_failed = True
                 raise StorageError("study_ledger_unavailable") from None
             if self.stopping or self.persistence_failed:
@@ -218,27 +283,43 @@ class StudyJobs:
             launched = False
             try:
                 control = Control()
-                inspected = self._inspect(body, control)
-                if (
-                    not inspected["available"]
-                    or inspected.get("quality_sha256") != body.quality_sha256
-                ):
-                    raise StorageError("study_unavailable")
-                self.store.admit(MAX_INPUT_BYTES + 4 * MAX_PAYLOAD)
+                identifier = str(uuid4())
+                if isinstance(body, tuple):
+                    publication = admit_stream_publication(self.store)
+                    transport._admit(
+                        self.store, self.store.root / wire.STAGE_ROOT, control.check, publication
+                    )
+                    sources = wire.source_evidence()
+                    request = StreamJob.prepare(*body, sha(sources.source_json))
+                    frozen = canonical(request.payload())
+                    thread = Thread(
+                        target=self._run_streamed,
+                        args=(identifier, request, frozen, control, sources, publication),
+                        name="research-study",
+                        daemon=False,
+                    )
+                else:
+                    inspected = self._inspect(body, control)
+                    if (
+                        not inspected["available"]
+                        or inspected.get("quality_sha256") != body.quality_sha256
+                    ):
+                        raise StorageError("study_unavailable")
+                    self.store.admit(MAX_INPUT_BYTES + 4 * MAX_PAYLOAD)
+                    frozen = canonical(body.model_dump(exclude_unset=True))
+                    thread = Thread(
+                        target=self.run,
+                        args=(identifier, body, control),
+                        name="research-study",
+                        daemon=False,
+                    )
                 if self.thread is not None:
                     self.thread.join()
-                identifier = str(uuid4())
                 with self.store.db() as db:
                     db.execute(
                         "INSERT INTO study_jobs VALUES(?,?,?,'queued','queued',?,?,NULL,NULL)",
                         (identifier, key, frozen, now(), now()),
                     )
-                thread = Thread(
-                    target=self.run,
-                    args=(identifier, body, control),
-                    name="research-study",
-                    daemon=False,
-                )
                 self.active_id, self.control, self.thread = identifier, control, thread
                 try:
                     thread.start()
@@ -247,7 +328,7 @@ class StudyJobs:
                     self.thread = None
                     raise
                 launched = True
-                return self.detail(identifier)
+                return (self.detail_streamed if streamed else self.detail)(identifier)
             except StorageError as exc:
                 if str(exc) == "study_ledger_unavailable":
                     self.persistence_failed = True
@@ -464,13 +545,9 @@ class StudyJobs:
             self.hook("committing")
 
             def publish(db: sqlite3.Connection, run_id: str) -> None:
-                changed = db.execute(
-                    "UPDATE study_jobs SET state='succeeded',stage='succeeded',"
-                    "run_id=?,error=NULL,updated_us=? WHERE id=? AND state='committing'",
-                    (run_id, now(), identifier),
-                ).rowcount
-                if changed != 1:
-                    raise ValueError("study_job_commit_conflict")
+                self._publish_job(
+                    db, identifier, run_id, canonical(body.model_dump(exclude_unset=True))
+                )
 
             StudyHistory(self.store)._save_owned(
                 output, provenance, hook=self.hook, publish_job=publish
@@ -540,6 +617,103 @@ class StudyJobs:
                     finally:
                         self.store.heavy.release()
 
+    @staticmethod
+    def _publish_job(db: sqlite3.Connection, identifier: str, run_id: str, frozen: str) -> None:
+        changed = db.execute(
+            "UPDATE study_jobs SET state='succeeded',stage='succeeded',"
+            "run_id=?,error=NULL,updated_us=? WHERE id=? AND state='committing' AND body_json=?",
+            (run_id, now(), identifier, frozen),
+        ).rowcount
+        if changed != 1:
+            raise ValueError("study_job_commit_conflict")
+
+    def _run_streamed(
+        self,
+        identifier: str,
+        request: StreamJob,
+        frozen: str,
+        control: Control,
+        sources: Provenance,
+        publication: StreamPublication,
+    ) -> None:
+        self.child = None
+        committing = False
+
+        def launched(process: subprocess.Popen[bytes]) -> None:
+            self.child = process
+            self.progress(identifier, "worker")
+
+        def worker_hook(point: str) -> None:
+            if point == "child_exited":
+                self.progress(identifier, "validating")
+            self.hook(point)
+
+        def consume(stage: transport.VerifiedStage) -> None:
+            def begin_commit() -> None:
+                nonlocal committing
+                if wire.source_evidence() != sources:
+                    raise ValueError("study_stream_source_changed")
+                with self.gate:
+                    stage.check()
+                    with self.store.db() as db:
+                        changed = db.execute(
+                            "UPDATE study_jobs SET state='committing',stage='committing',"
+                            "updated_us=? WHERE id=? AND state='running' AND body_json=?",
+                            (now(), identifier, frozen),
+                        ).rowcount
+                        if changed != 1:
+                            raise ValueError("study_job_commit_conflict")
+                    committing = stage._committing = True
+                self.hook("committing")
+
+            def publish(db: sqlite3.Connection, run_id: str) -> None:
+                self._publish_job(db, identifier, run_id, frozen)
+
+            StudyHistory(self.store)._save_transport_owned(
+                stage, publication, identifier, request, self.hook, begin_commit, publish
+            )
+
+        try:
+            with self.gate:
+                control.check()
+                self.finish(identifier, "running")
+            self.progress(identifier, "preparing")
+            self.hook("preparing")
+            transport.run_fixture_owned(
+                self.store,
+                control,
+                consume,
+                size=request.size,
+                batch=request.batch,
+                launched=launched,
+                publication=publication,
+                expected_sources=sources,
+                hook=worker_hook,
+            )
+        except BaseException as exc:
+            cancelled = control.is_cancelled() and not committing
+            reason = (
+                "cancelled"
+                if cancelled
+                else "study_timeout"
+                if str(exc) == "study_stream_timeout"
+                else "study_child_crashed"
+                if str(exc) == "study_stream_child_failed"
+                else "study_publication_failed"
+                if committing
+                else "study_validation_failed"
+            )
+            event("study_failed", stage="worker", operation_id=identifier, error=exc, reason=reason)
+            try:
+                if self.detail_streamed(identifier)["state"] != "succeeded":
+                    self.finish(identifier, "cancelled" if cancelled else "failed", reason)
+            except BaseException as ledger_error:
+                self.persistence_failed = True
+                event("study_failed", stage="persist", operation_id=identifier, error=ledger_error)
+        finally:
+            if self.child is None or self.child.returncode is not None:
+                self.store.heavy.release()
+
     def cleanup(self, directory: Path) -> None:
         safe_directory(directory)
         if (
@@ -557,8 +731,15 @@ class StudyJobs:
         directory.rmdir()
 
     def cancel(self, identifier: str) -> dict[str, Any]:
+        return self._cancel(identifier, streamed=False)
+
+    def cancel_streamed(self, identifier: str) -> dict[str, Any]:
+        return self._cancel(identifier, streamed=True)
+
+    def _cancel(self, identifier: str, *, streamed: bool) -> dict[str, Any]:
         with self.gate:
-            job = self.detail(identifier)
+            detail = self.detail_streamed if streamed else self.detail
+            job = detail(identifier)
             if job["state"] in {"queued", "running", "cancel_requested"}:
                 try:
                     self.finish(identifier, "cancel_requested")
@@ -568,7 +749,7 @@ class StudyJobs:
                 finally:
                     if self.active_id == identifier and self.control is not None:
                         self.control.cancel()
-            return self.detail(identifier)
+            return detail(identifier)
 
     def close(self) -> None:
         with self.gate:

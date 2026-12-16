@@ -46,7 +46,7 @@ from liqva.historical_sync import load_config
 from liqva.ingest import bounded_json, contained_open
 from liqva.ownership import owner
 from liqva.storage import Limits, canonical
-from liqva.study_job_contract import JOB_DDL as STUDY_JOB_DDL
+from liqva.study_job_contract import JOB_DDL as STUDY_JOB_DDL, streamed_links
 from liqva.study_history import (
     DDL as STUDY_DDL,
     TRIGGERS as STUDY_TRIGGERS,
@@ -233,6 +233,7 @@ def schema(db: sqlite3.Connection, name: str) -> None:
         has_history(db)
         if db.execute("PRAGMA foreign_key_check").fetchall():
             raise ValueError("study_lineage_corrupt")
+        streamed_links(db)
     if "dataset_pins" in tables:
         for operation in ("UPDATE", "DELETE"):
             wanted["dataset_pins_no_" + operation.lower()] = (
@@ -538,10 +539,23 @@ def validate_materialized(base: Path, manifest: dict[str, Any], control: Control
     if (base / "owner/control.sqlite3").exists():
         with database(base, "owner/control.sqlite3") as db:
             if has_history(db):
+                links = streamed_links(db)
                 db.row_factory = sqlite3.Row
                 for row in db.execute("SELECT * FROM study_runs"):
                     control.check()
-                    verify_study(base / "owner", dict(row))
+                    value = verify_study(base / "owner", dict(row))
+                    execution = value["manifest"].get("execution")
+                    link = links.pop(row["id"], None)
+                    if (execution is None) != (link is None) or (
+                        link is not None
+                        and (
+                            execution["job_id"] != link[0]
+                            or execution["request"] != link[1].payload()
+                        )
+                    ):
+                        raise ValueError("study_stream_job_run_mismatch")
+                if links:
+                    raise ValueError("study_stream_job_run_mismatch")
     # Optional sync binding must describe the original owner until explicit restore rebinding.
     if (base / "market/sync.sqlite3").exists():
         with database(base, "market/sync.sqlite3") as db:

@@ -1,4 +1,4 @@
-"""Parent-owned streamed Study acceptance, using a fixed fixture and no job ledger."""
+"""Parent-owned transport for the fixed offline Study fixture."""
 
 from collections.abc import Callable
 from contextlib import closing
@@ -18,9 +18,17 @@ from liqva.crypto_ingest import Control
 from liqva.domain.event_study import StudyProtocol
 from liqva.storage import StorageError, Store
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_bars, transport_inputs
-from liqva.study_history import Provenance, run_id, sha
+from liqva.study_history import (
+    MAX_PAYLOAD,
+    STREAM_DIRECTORY,
+    Provenance,
+    StreamPublication,
+    run_id,
+    sha,
+)
 from liqva.study_lifetime import LEASE, ChildLifetime, reap_worker, spawn_worker
 from liqva.study_worker import BarFile, stage_bars
+from liqva.study_job_contract import MAX_INPUT_BYTES, MAX_JOBS
 
 MAX_STAGES = 4  # includes incomplete stages left by a crashed parent
 MAX_STAGE_POOL = 128 * 1024**2
@@ -31,6 +39,14 @@ CANCEL_GRACE = 1.0
 OWNER_FILES = frozenset(
     ("writer.lock", LEASE, "control.sqlite3", "control.sqlite3-wal", "control.sqlite3-shm")
 )
+LEGACY_STAGE_ROOT = "research-jobs-v1"
+LEGACY_STAGE_FILES = {
+    wire.INPUT: MAX_PAYLOAD,
+    wire.BARS: MAX_INPUT_BYTES,
+    "output.json": MAX_PAYLOAD,
+    wire.RECEIPT: 1024,
+    wire.CANCEL: 0,
+}
 T = TypeVar("T")
 
 
@@ -74,10 +90,35 @@ def _stage_files(stage: Path, *, bounded: bool = True) -> tuple[list[Path], list
     return files, artifact_files, used
 
 
-def _admit(store: Store, base: Path, check: Callable[[], None]) -> None:
+def _legacy_orphans(base: Path, check: Callable[[], None]) -> int:
+    used = 0
+    _directory_id(base)
+    with os.scandir(base) as entries:
+        for count, entry in enumerate(entries, 1):
+            check()
+            if count > MAX_JOBS:
+                raise ValueError("study_stage_limit")
+            run_id(entry.name)
+            path = Path(entry.path)
+            _directory_id(path)
+            with os.scandir(path) as stage_files:
+                for file in stage_files:
+                    used += _file_size(
+                        Path(file.path), LEGACY_STAGE_FILES.get(file.name), bounded=True
+                    )
+            used += FILE_ALLOWANCE
+    return used
+
+
+def _admit(
+    store: Store,
+    base: Path,
+    check: Callable[[], None],
+    publication: StreamPublication | None = None,
+) -> None:
     # This fixed harness uses a dedicated isolated Store. Reject any other
     # topology rather than walk an app/native Store or interpret unknown files.
-    owner_bytes = stage_bytes = 0
+    owner_bytes = stage_bytes = legacy_orphans = 0
     _directory_id(store.root)
     with os.scandir(store.root) as entries:
         for entry in entries:
@@ -93,6 +134,13 @@ def _admit(store: Store, base: Path, check: Callable[[], None]) -> None:
                         _, _, used = _stage_files(Path(orphan.path))
                         stage_bytes += used + FILE_ALLOWANCE
                 continue
+            if publication is not None:
+                if entry.name in {"research-v1", STREAM_DIRECTORY}:
+                    # Validated and counted by the shared history inventory.
+                    continue
+                if entry.name == LEGACY_STAGE_ROOT:
+                    legacy_orphans = _legacy_orphans(Path(entry.path), check)
+                    continue
             if entry.name not in OWNER_FILES:
                 raise ValueError("study_stream_isolated_owner_required")
             try:
@@ -104,14 +152,20 @@ def _admit(store: Store, base: Path, check: Callable[[], None]) -> None:
                 continue
             codec._regular(info)
             owner_bytes += info.st_size
-    total = stage_bytes + PEAK_BYTES
+    worker_pool = stage_bytes + PEAK_BYTES
+    peak = PEAK_BYTES
+    history_orphans = 0
+    if publication is not None:
+        peak += publication.peak_bytes + FILE_ALLOWANCE
+        owner_bytes += publication.history_bytes + legacy_orphans
+        history_orphans = publication.orphan_bytes
     if (
-        total > MAX_STAGE_POOL
-        or total > store.limits.spill_bytes
-        or owner_bytes + total > store.limits.cap_bytes * 95 // 100
+        worker_pool > MAX_STAGE_POOL
+        or stage_bytes + peak + legacy_orphans + history_orphans > store.limits.spill_bytes
+        or owner_bytes + stage_bytes + peak > store.limits.cap_bytes * 95 // 100
     ):
         raise StorageError("disk_capacity")
-    if shutil.disk_usage(store.root).free - PEAK_BYTES < store.limits.free_floor:
+    if shutil.disk_usage(store.root).free - peak < store.limits.free_floor:
         raise StorageError("disk_free_floor")
 
 
@@ -151,19 +205,28 @@ class VerifiedStage:
     """Borrowed by a synchronous trusted consumer under the same owner and heavy slot."""
 
     bars: BarFile
+    input_sha256: str
+    batch: int
     provenance: Provenance
     artifact_id: str
     manifest_json: bytes
     _path: Path
+    _store: Store
     _check: Callable[[], None]
     _active: bool = True
+    _committing: bool = False
+
+    def check(self) -> None:
+        if not self._active or self._store.writer.closed or not self._store.heavy.locked():
+            raise ValueError("study_stream_stage_closed")
+        if not self._committing:
+            self._check()
 
     def page(
         self, *, limit: int = codec.MAX_PAGE_ROWS, cursor: codec.PageCursor | None = None
     ) -> codec.ArtifactPage:
-        if not self._active:
-            raise ValueError("study_stream_stage_closed")
-        _, page = codec._verified_page(self._path, limit=limit, cursor=cursor, check=self._check)
+        self.check()
+        _, page = codec._verified_page(self._path, limit=limit, cursor=cursor, check=self.check)
         if page.artifact_id != self.artifact_id:
             raise ValueError("study_stream_artifact_changed")
         return page
@@ -228,10 +291,40 @@ def run_fixture(
     store: Store, control: Control, consume: Callable[[VerifiedStage], T], *, size: int, batch: int
 ) -> T:
     """Execute the built-in offline fixture under a caller-held isolated Store owner."""
-    protocol, request, quality = transport_inputs(size)
-    batch = wire.batch_size(batch)
+    transport_inputs(size)
+    wire.batch_size(batch)
     if store.writer.closed or not store.heavy.acquire(blocking=False):
         raise StorageError("job_busy")
+    child = None
+
+    def launched(process: subprocess.Popen[bytes]) -> None:
+        nonlocal child
+        child = process
+
+    try:
+        return run_fixture_owned(store, control, consume, size=size, batch=batch, launched=launched)
+    finally:
+        if child is None or child.returncode is not None:
+            store.heavy.release()
+
+
+def run_fixture_owned(
+    store: Store,
+    control: Control,
+    consume: Callable[[VerifiedStage], T],
+    *,
+    size: int,
+    batch: int,
+    launched: Callable[[subprocess.Popen[bytes]], None],
+    publication: StreamPublication | None = None,
+    expected_sources: Provenance | None = None,
+    hook: Callable[[str], None] = lambda _: None,
+) -> T:
+    """Borrow a held reservation. The caller retains it until actual reap and cleanup."""
+    protocol, request, quality = transport_inputs(size)
+    batch = wire.batch_size(batch)
+    if store.writer.closed or not store.heavy.locked():
+        raise StorageError("study_stream_owner_required")
     deadline = time.monotonic() + RUN_SECONDS
 
     def check() -> None:
@@ -240,62 +333,69 @@ def run_fixture(
             raise ValueError("study_stream_timeout")
 
     base = store.root / wire.STAGE_ROOT
+    if publication is None:
+        _admit(store, base, check)
+    check()
+    base.mkdir(exist_ok=True)
+    base_id = _directory_id(base)
+    stage = base / str(uuid4())
+    stage.mkdir()  # only a successful exclusive mkdir owns this cleanup target
+    stage_id = _directory_id(stage)
+    lifetime = None
     child = None
     try:
-        _admit(store, base, check)
-        check()
-        base.mkdir(exist_ok=True)
-        base_id = _directory_id(base)
-        stage = base / str(uuid4())
-        stage.mkdir()  # only a successful exclusive mkdir owns this cleanup target
-        stage_id = _directory_id(stage)
-        lifetime = None
-        try:
-            sources = wire.source_evidence()
-            with closing(transport_bars(size, request, quality)) as records:
-                bars = stage_bars(
-                    stage / wire.BARS,
-                    (records,),
-                    check,
-                    max_bars=MAX_TRANSPORT_BARS,
-                    max_bytes=wire.MAX_BARS_BYTES,
-                    sync=True,
-                )
-            if bars.count != size:
-                raise ValueError("study_stream_fixture_incomplete")
-            raw = wire.input_bytes(protocol, bars, batch, sources)
-            wire.write_bytes(stage, wire.INPUT, raw)
-            wire.verify_bars(stage, bars, check)
-            check()
-            lifetime = ChildLifetime(store.root)
-            child = spawn_worker(lifetime, stage, streamed_input_sha256=sha(raw))
-            _wait(child, stage, check, stage_id)
-            if _directory_id(base) != base_id or _directory_id(stage) != stage_id:
-                raise ValueError("study_stream_stage_changed")
-            _stage_files(stage)
-            artifact = _verify_completed(stage, raw, protocol, bars, sources, check)
-            verified = VerifiedStage(
-                bars,
-                sources,
-                artifact["artifact_id"],
-                codec._encoded(artifact),
-                stage / wire.ARTIFACT,
+        sources = wire.source_evidence()
+        if expected_sources is not None and sources != expected_sources:
+            raise ValueError("study_stream_source_changed")
+        with closing(transport_bars(size, request, quality)) as records:
+            bars = stage_bars(
+                stage / wire.BARS,
+                (records,),
                 check,
+                max_bars=MAX_TRANSPORT_BARS,
+                max_bytes=wire.MAX_BARS_BYTES,
+                sync=True,
             )
-            try:
-                result = consume(verified)
-                check()
-                return result
-            finally:
-                verified._active = False
+        if bars.count != size:
+            raise ValueError("study_stream_fixture_incomplete")
+        raw = wire.input_bytes(protocol, bars, batch, sources)
+        input_sha256 = sha(raw)
+        wire.write_bytes(stage, wire.INPUT, raw)
+        wire.verify_bars(stage, bars, check)
+        hook("prepared")
+        check()
+        lifetime = ChildLifetime(store.root)
+        child = spawn_worker(lifetime, stage, streamed_input_sha256=input_sha256)
+        launched(child)
+        hook("child_started")
+        _wait(child, stage, check, stage_id)
+        hook("child_exited")
+        if _directory_id(base) != base_id or _directory_id(stage) != stage_id:
+            raise ValueError("study_stream_stage_changed")
+        _stage_files(stage)
+        artifact = _verify_completed(stage, raw, protocol, bars, sources, check)
+        verified = VerifiedStage(
+            bars,
+            input_sha256,
+            batch,
+            sources,
+            artifact["artifact_id"],
+            codec._encoded(artifact),
+            stage / wire.ARTIFACT,
+            store,
+            check,
+        )
+        try:
+            result = consume(verified)
+            verified.check()
+            return result
         finally:
-            if child is not None and child.returncode is None:
-                reap_worker(child)
-            try:
-                _cleanup(base, base_id, stage, stage_id)
-            finally:
-                if lifetime is not None:
-                    lifetime.close()
+            verified._active = False
     finally:
-        if child is None or child.returncode is not None:
-            store.heavy.release()
+        if child is not None and child.returncode is None:
+            reap_worker(child)
+        try:
+            _cleanup(base, base_id, stage, stage_id)
+        finally:
+            if lifetime is not None:
+                lifetime.close()
