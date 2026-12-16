@@ -1,13 +1,20 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### NATIVE-INSPECTOR-01A · кандидат на focused independent R2 · 16.12.2026
+#### NATIVE-INSPECTOR-01B · кандидат на незалежний review і приймання PO · 16.12.2026
+
+Гілка `feat/native-inspector-01b` від `origin/main=d9f1a77` після merge
+PR #40. Data Hub відкриває точну native crypto-ревізію або pin в Inspector.
+[Перевірки, скриншоти й передача](../07-Implementation/NATIVE-INSPECTOR-01B.md).
+Точний delivery HEAD і одноразовий стан Windows/Linux CI наведено в передачі.
+Наступний крок — focused independent R2/R1 review і PO visual acceptance.
+PIV-04, загальні source/coverage та FX gates відкриті.
+
+#### Історично · NATIVE-INSPECTOR-01A · PR #40 merged
 
 Native crypto OHLC/Volume/Delta/CVD для точної ревізії. Гілка
 `feat/native-inspector-01a` від `origin/main=0e1a3f3` після merge PR #39.
 [Перевірки, обмеження й передача](../07-Implementation/NATIVE-INSPECTOR-01A.md).
-Точний HEAD і одноразовий стан Windows/Linux CI наведено під час передачі.
-Наступний крок — focused independent R2 review цього PR. PIV-04 та загальна
-source/coverage qualification відкриті. 01B очікує приймання API й окремого launch.
+GitHub підтвердив merge PR #40 у `d9f1a77` 16.12.2026.
 
 #### Історично · Завершені свічки FX · FX-BARS-F01 · PR #39 merged
 

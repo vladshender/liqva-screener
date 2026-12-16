@@ -1,6 +1,13 @@
 #### Liqva pivot — development handoff
 
-#### NATIVE-INSPECTOR-01A · передача на focused independent R2 · 16.12.2026
+#### NATIVE-INSPECTOR-01B · передача на незалежний review і приймання PO · 16.12.2026
+
+Кандидат від `origin/main=d9f1a77` після merge PR #40. Дані відкривають
+зафіксовану crypto-ревізію в Market Inspector. [Перевірки й скриншоти](07-Implementation/NATIVE-INSPECTOR-01B.md).
+Наступний крок — focused independent R2/R1 review і PO visual acceptance.
+Загальні crypto source/coverage і FX gates відкриті.
+
+#### Історично · NATIVE-INSPECTOR-01A · PR #40 merged
 
 Кандидат від `origin/main=0e1a3f3` після merge PR #39 читає native crypto
 OHLC/Volume/Delta/CVD через чинний pinned SDK.
