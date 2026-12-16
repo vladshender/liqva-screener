@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sqlite3
 import time
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 import duckdb
@@ -18,6 +18,10 @@ from liqva.domain.v2 import TimeRange
 from liqva.fx import BI5Profile, Decoder
 from liqva.observability import event, operation_id
 from liqva.storage import Store, canonical
+
+if TYPE_CHECKING:
+    from liqva.fx_calendar import Calendar
+    from liqva.sdk_fx_bars import FXBarRequest, FXCompletedBarStream
 
 COLUMNS = (*fx.SCHEMA, "object_id")
 MAX_BATCH_ROWS = 4096
@@ -260,6 +264,7 @@ class FXResearchReader:
         )
         self.closed = False
         self.stream: FXBatchStream | None = None
+        self.derived_stream: FXCompletedBarStream | None = None
         self.operation_id = operation_id.get() or str(uuid4())
         self.started = time.monotonic()
         self.reported = False
@@ -340,11 +345,30 @@ class FXResearchReader:
             raise ValueError("invalid_fx_batch_bytes")
         if not isinstance(range, TimeRange) or null_time_policy != "include-diagnostics":
             raise ValueError("invalid_fx_range_or_diagnostics")
-        if self.stream is not None:
+        if self.stream is not None or self.derived_stream is not None:
             raise ValueError("fx_one_stream_per_session")
         self.stream = FXBatchStream(self, ref, range, columns, batch_rows, batch_bytes)
         event("fx_reader_started", operation_id=self.operation_id, stage="read")
         return self.stream
+
+    def iter_bars(
+        self,
+        ref: FXDatasetRef,
+        request: "FXBarRequest",
+        *,
+        calendar: "Calendar",
+        batch_rows: int = 256,
+        input_batch_rows: int = 256,
+    ) -> "FXCompletedBarStream":
+        from liqva.sdk_fx_bars import FXCompletedBarStream
+
+        self.check()
+        if self.stream is not None or self.derived_stream is not None:
+            raise ValueError("fx_one_stream_per_session")
+        self.derived_stream = FXCompletedBarStream(
+            self, ref, request, calendar, batch_rows, input_batch_rows
+        )
+        return self.derived_stream
 
 
 @contextmanager
@@ -371,6 +395,11 @@ def open_fx_reader(
                 try:
                     yield reader
                 except BaseException as exc:
+                    if reader.derived_stream is not None and reader.derived_stream.status not in (
+                        "complete",
+                        "failed",
+                    ):
+                        reader.derived_stream.status = "failed"
                     if reader.stream is not None and reader.stream.status not in (
                         "complete",
                         "failed",
@@ -380,7 +409,9 @@ def open_fx_reader(
                     raise
                 finally:
                     try:
-                        if reader.stream is not None:
+                        if reader.derived_stream is not None:
+                            reader.derived_stream.close()
+                        elif reader.stream is not None:
                             reader.stream.close()
                     finally:
                         reader.closed = True
