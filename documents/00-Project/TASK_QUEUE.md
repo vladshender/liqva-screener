@@ -1,10 +1,18 @@
 #### Current task queue — Liqva Research
 
-#### NATIVE-INSPECTOR-01B · focused independent review і PO visual acceptance · 16.12.2026
+#### STUDY-SCALE-01A · focused independent R2 review · 16.12.2026
 
-PR #40 merged у `d9f1a77`. Поточний кандидат — native crypto-графік точної
-ревізії в Market Inspector. [Перевірки й обмеження](../07-Implementation/NATIVE-INSPECTOR-01B.md).
-Наступний крок — focused independent R2/R1 review і PO visual acceptance.
+Наступний крок — незалежна pre-merge перевірка causality, сумісності v1,
+Decimal summaries, меж стану й provisional output.
+[Кандидат, перевірки й передача](../07-Implementation/STUDY-SCALE-01A.md)
+
+PIV-04 і PIV-05 залишаються In Progress. Більші артефакти та pagination,
+staged input/admission/cancellation і UI очікують приймання та окремого launch.
+
+#### Історично · NATIVE-INSPECTOR-01B · PR #41 merged · 16.12.2026
+
+PR #41 merged у `3cdab313`. Market Inspector показує native crypto-графік
+точної ревізії. [Перевірки й обмеження](../07-Implementation/NATIVE-INSPECTOR-01B.md).
 PIV-04 і загальна crypto source/coverage qualification відкриті.
 FX-Q2 PARTIAL, реальний BI5 FX-Q4 BLOCKED.
 
