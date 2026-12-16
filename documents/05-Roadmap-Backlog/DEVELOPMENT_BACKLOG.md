@@ -231,12 +231,15 @@ AC: hand-checkable event emits лише після available_at; forward horizon
 іде окремим зрізом. PIV-04 і PIV-05 залишаються In Progress.
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02A.md)
 
-**STUDY-SCALE-02B1** · ізольований синтетичний parent/child transport від
-прийнятого 02A. Parent резервує піковий обсяг, перевіряє staged input і
-повний codec artifact після фактичного завершення child. Порційне читання
-діє під чинним owner і heavy slot. Незалежний R2 pre-merge review перед
-окремим 02B2 для atomic job/history publication.
+**STUDY-SCALE-02B1** · ізольований синтетичний parent/child transport
+прийнято й merged у PR #45. F01 і CI01 закрито незалежним R2 review.
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02B1.md)
+
+**STUDY-SCALE-02B2** · tagged job і фактичний веріфікований артефакт
+worker публікуються одним commit у чинних Study jobs/history. Порційне
+читання й змішаний Backup A restore для внутрішнього синтетичного job
+проходять незалежний R2 перед окремим launch для public API й UX.
+[Перевірки й межі](../07-Implementation/STUDY-SCALE-02B2.md)
 
 ##### PIV-06 — Strategy Library і trusted worker lifecycle
 

@@ -1,26 +1,20 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-02B1 · F01 і CI01 · NEEDS FIX до focused delta review · 16.12.2026
+#### STUDY-SCALE-02B2 · candidate для незалежного R2 · 16.12.2026
 
-PR #45 на reviewed HEAD `b1d1efb` отримав NEEDS FIX.
-На source `7296d58` child звіряє input SHA-256, переданий parent при
-spawn. У тому самому required Ubuntu job transport має 90 с, решта pytest
-отримала 240 с після виміру 217,78 с в Ubuntu WSL. [RED → GREEN і діагностика CI](../07-Implementation/STUDY-SCALE-02B1.md#remediation--f01-і-ci01)
+`feat/study-scale-02b2` від `5e7d32c`. Ізольований синтетичний
+Study job публікує перевірений артефакт реального worker. Immutable
+format-2 run і succeeded job стають видимими в одному SQLite commit.
+[Перевірки, crash boundaries і змішаний Backup A](../07-Implementation/STUDY-SCALE-02B2.md)
 
-**STOP для незалежного focused delta review.** Одноразовий статус
-required Windows/Linux CI фіксується в передачі.
+PIV-04 і PIV-05 залишаються In Progress. Стан required Windows/Linux CI
+фіксується в передачі PR. **STOP для незалежного R2 pre-merge review.**
 
-#### Початкова передача STUDY-SCALE-02B1 · 16.12.2026
+#### Історично · STUDY-SCALE-02B1 · PR #45 merged · 16.12.2026
 
-`feat/study-scale-02b1` від `42c15f4` після merge PR #44. Ізольований
-синтетичний запуск перевіряє staged bars, реальний child і повний streamed
-artifact після reap. Callback читає сторінку під чинним owner і heavy slot.
-PIV-04 і PIV-05 залишаються In Progress. Публікація атомарного job/history
-результату належить до окремого 02B2 після приймання 02B1.
-[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02B1.md)
-
-Стан required Windows/Linux CI на delivery HEAD фіксується в передачі PR.
-**STOP для незалежного R2 pre-merge review.**
+Independent R2 закрив F01 і CI01 на `6fce68e`. Required Windows/Linux
+CI пройшов, merge `5e7d32c` став базою 02B2.
+[Перевірки і remediation](../07-Implementation/STUDY-SCALE-02B1.md)
 
 #### Історично · STUDY-SCALE-02A · PR #44 merged · 16.12.2026
 
