@@ -96,6 +96,20 @@ reader. Працюють чинні session, Host і Origin checks, єдиний
 Читання використовує точну ревізію та не публікує файли, піни чи DB-зміни.
 [Перевірки та передача на review](../07-Implementation/NATIVE-INSPECTOR-01A.md).
 
+##### Клієнт NATIVE-INSPECTOR-01B
+
+Market Inspector читає цей endpoint через strict `native-bars-v1` parser.
+Клієнт перевіряє pinned series/revision, canonical instrument/series
+identity, SHA маніфесту за точними метаданими, усі повні впорядковані
+UTC-слоти, coverage/null, CVD-якір, сегменти та діапазон допуску.
+У графіку `as_of_us=to_us`. URL `view=inspector&mode=native` зберігає
+`native_series`, `native_revision`, `native_from_us`, `native_to_us` і
+`native_tf`. Після reload клієнт звіряє точні метадані ревізії. Заміна
+режиму, ревізії чи діапазону скасовує поточне читання; результати
+попереднього запиту не відображаються. Retry після 429 доступний після
+`Retry-After`.
+[Перевірки та передача 01B](../07-Implementation/NATIVE-INSPECTOR-01B.md).
+
 #### API-UI-02A — manual historical-sync v1
 
 Additive backend-only contract, 30.11.2026. Server opt-in `create_app(manual_sync_config=Path(...))` / `--manual-sync-config` реєструє один local Config, без AppSync loop/download/init output root. Default unconfigured; `enabled=false` дозволяє plan, забороняє start. Existing `--sync-config` лишається automatic opt-in. Config owner дорівнює actual Store.root; separate roots/containment/existing binding перевіряються existing guards. Browser не задає paths/URLs/SQL/config.

@@ -1,9 +1,13 @@
 import type { Bar, Metric } from '../../api/client';
 import type { UTCTimestamp } from 'lightweight-charts';
 
+export type ChartRow = Pick<Bar, 'start_us' | 'end_us' | 'open' | 'high' | 'low' | 'close' |
+  'volume_base' | 'delta_base' | 'delta_percent' | 'cvd_base' | 'segment_id' | 'partial_start'> &
+  { quality: Pick<Bar['quality'], 'coverage'> };
+
 export function seconds(us: string): UTCTimestamp {
   const n = BigInt(us);
-  if (n % 1000000n || n < 1735689600000000n || n >= 4102444800000000n) throw Error('plot_time');
+  if (n % 1000000n || n < 0n || n >= 4102444800000000n) throw Error('plot_time');
   return Number(n / 1000000n) as UTCTimestamp;
 }
 function normalized(value: string): string { return (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value).replace(/^-0$/, '0'); }
@@ -12,9 +16,9 @@ export function plotValue(value: string): number {
   if (!Number.isFinite(n) || Math.abs(n) > 1e30) throw Error('plot_range');
   return n;
 }
-export function safePlot(rows: Bar[]): boolean {
+export function safePlot(rows: ChartRow[]): boolean {
   try {
-    const fields: Metric[] = ['open', 'high', 'low', 'close', 'volume_base', 'delta_base', 'cvd_base'];
+    const fields = ['open', 'high', 'low', 'close', 'volume_base', 'delta_base', 'cvd_base'] as const satisfies readonly Metric[];
     for (const field of fields) {
       let previous: string | null = null;
       for (const bar of rows) {
@@ -36,8 +40,8 @@ export function safePlot(rows: Bar[]): boolean {
     return true;
   } catch { return false; }
 }
-export function segments(rows: Bar[]): Bar[][] {
-  const result: Bar[][] = [];
+export function segments<T extends Pick<ChartRow, 'cvd_base' | 'segment_id'>>(rows: T[]): T[][] {
+  const result: T[][] = [];
   let last: string | null = null;
   for (const bar of rows) {
     if (bar.cvd_base === null || bar.segment_id === null) { last = null; continue; }

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Market } from '../api/v2';
+import type { NativeDataset } from '../api/native';
 import { Data } from '../features/import/Data';
-import { Lab } from '../features/markets/Lab';
+import { Lab, type LegacyViewOptions } from '../features/markets/Lab';
+import { InvalidNativeInspector, NativeInspector } from '../features/markets/NativeInspector';
+import { initialNativeRange } from '../features/markets/nativeRange';
 import { Research } from '../features/research/Research';
 import { navigationSearch, readNavigation, type Navigation } from './navigation';
 import { useSession } from './session';
@@ -26,18 +29,27 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
   const [route, setRoute] = useState(() => readNavigation(location.search, datasets));
   const currentRoute = useRef(route);
   const queryExplicit = useRef(new URLSearchParams(location.search).has('from_us'));
-  const [visitedInspector, setVisitedInspector] = useState(route.view === 'inspector');
+  const [visitedInspector, setVisitedInspector] = useState(route.view === 'inspector' && !route.native);
+  const [legacyOptions, setLegacyOptions] = useState<LegacyViewOptions>({ paired: true, sync: true, kyiv: false });
+  const [nativeMetadata, setNativeMetadata] = useState<NativeDataset>();
   const update = (next: Navigation, push = false) => {
     const url = location.pathname + navigationSearch(next);
     if (url !== location.pathname + location.search) history[push ? 'pushState' : 'replaceState'](null, '', url);
     currentRoute.current = next; setRoute(next);
-    if (next.view === 'inspector') setVisitedInspector(true);
+    if (next.view === 'inspector') setVisitedInspector(!next.native);
   };
   useEffect(() => {
-    const restore = () => { const next = readNavigation(location.search, datasets); currentRoute.current = next; setRoute(next); if (next.view === 'inspector') setVisitedInspector(true); };
+    const restore = () => { const next = readNavigation(location.search, datasets); currentRoute.current = next; setRoute(next); if (next.view === 'inspector') setVisitedInspector(!next.native); };
     addEventListener('popstate', restore); return () => removeEventListener('popstate', restore);
   }, [datasets]);
-  const navigate = (view: Navigation['view']) => update({ ...route, view }, route.view !== view);
+  const navigate = (view: Navigation['view']) => update({ ...route, view, native: null }, route.view !== view || !!route.native);
+  const native = route.native;
+  const goData = () => navigate('data'), goLegacy = () => navigate('inspector');
+  const openNative = (source: NativeDataset) => {
+    const { series_id, revision_id } = source.manifest, range = initialNativeRange(source);
+    setNativeMetadata(source);
+    update({ ...route, view: 'inspector', native: range ? { kind: 'native', ref: { series_id, revision_id }, range } : { kind: 'invalid' } }, true);
+  };
   const choose = (market: Market, id: string) => {
     if (id && !datasets.some(s => s.market === market && s.series_id === id)) return;
     update({ ...route, selection: { ...route.selection, [market]: id } });
@@ -48,12 +60,16 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     {route.view === 'research' && <Research runId={route.runId} invalidRun={route.invalidRun} sessionLost={session.lock}
       select={runId => update({ ...route, runId, invalidRun: false }, runId !== route.runId || route.invalidRun)}
       href={runId => navigationSearch({ ...route, view: 'research', runId, invalidRun: false })} goData={() => navigate('data')} />}
-    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} refreshSeries={refresh} openLab={s => update({ ...route, view: 'inspector', selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
+    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;
           update({ ...current, query: !datasets.length && !queryExplicit.current ? readNavigation('', updated).query : current.query, selection: { ...current.selection, [source.market]: s.series_id } }); } }} /></div>
-    {visitedInspector && <div hidden={route.view !== 'inspector'}><Lab datasets={datasets} selection={route.selection} choose={choose} query={route.query}
+    {visitedInspector && !native && <div hidden={route.view !== 'inspector'}><Lab datasets={datasets} selection={route.selection} choose={choose} query={route.query} options={legacyOptions} setOptions={setLegacyOptions}
       setQuery={query => { queryExplicit.current = true; update({ ...route, query }); }} refresh={async () => { await refresh(); }} goData={() => navigate('data')} /></div>}
+    {native?.kind === 'invalid' && <InvalidNativeInspector goData={goData} goLegacy={goLegacy} />}
+    {native?.kind === 'native' && <NativeInspector key={`${native.ref.series_id}:${native.ref.revision_id}`} reference={native.ref} range={native.range}
+      expected={nativeMetadata?.manifest.series_id === native.ref.series_id && nativeMetadata.manifest.revision_id === native.ref.revision_id ? nativeMetadata : undefined}
+      setRange={range => update({ ...route, native: { ...native, range } }, true)} goData={goData} goLegacy={goLegacy} />}
   </Shell>;
 }
 

@@ -22,6 +22,23 @@ Market Inspector retains four panes candles/Volume/Delta/CVD лише для sup
 
 #### Основні flows
 
+##### NATIVE-INSPECTOR-01B · графік точної нативної ревізії
+
+У Даних відкрийте вибрану crypto-ревізію або розв’язаний pin і натисніть
+«Відкрити графік». Inspector показує один повноширинний графік OHLC,
+Volume, Delta і CVD. Початкове 30-хвилинне UTC-вікно починається опівночі
+першої дати з маніфесту. URL зберігає точну серію, ревізію, діапазон і TF.
+Reload, Back і Forward відновлюють це посилання. «До Даних» та
+«Legacy Inspector» доступні з кожного стану. Legacy зберігає вибрані ринки
+й парний режим читання як окремий робочий сценарій.
+
+Покриття перевіряється для вибраного вікна. Невідоме покриття, виключений
+слот і перевірений нульовий обсяг мають окремі стани. CVD починається з
+локального якоря вікна й розривається разом із сегментами SDK; джерело
+позначене latest-final. Точні значення, таблиця, копіювання JSON і
+доказ покриття доступні поруч із графіком.
+[Параметри й межі API](../04-Architecture/API_SPECIFICATION.md#native-inspector-01a--нативні-завершені-свічки-crypto).
+
 Data→select period→preflight quality/disk→job→qualified snapshot→Research/Backtest. Strategy version→requirements check→pinned inputs+execution assumptions→Run→saved immutable result→Compare→Export. Backtest comparison попереджає про різні inputs/costs/calendar/fidelity; не показує різницю як чистий strategy improvement, якщо змінились інші умови.
 
 UI research history: date/name/type/strategy version/period/instruments/status, coverage, net result summary і reproducibility state. Повторний запуск — «Run again» із preset, новий ID. Наявність latest corrected data не підмінює старий run. Cancel явно очікує worker exit; committing не cancel; reload reconnects до persisted job, а не стартує його знову. Progress indeterminate до відомого work denominator, processed partitions/rows/stage, без fake percentage.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../../api/v2';
 import { utc } from '../markets/plot';
 import { NativeData } from './NativeData';
+import type { NativeDataset } from '../../api/native';
 import { ManualSync } from './ManualSync';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
@@ -17,7 +18,7 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, selection, openLab, refreshSeries, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean }) {
+export function Data({ onImported, datasets, selection, openLab, openNative, refreshSeries, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; openNative: (source: NativeDataset) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean }) {
   const [nativeRefresh,setNativeRefresh]=useState(0);
   const syncHeading = useRef<HTMLHeadingElement>(null);
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
@@ -86,7 +87,7 @@ export function Data({ onImported, datasets, selection, openLab, refreshSeries, 
       </div>
     </header>
     <div className="data-grid">
-    <NativeData refreshToken={nativeRefresh} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
+    <NativeData refreshToken={nativeRefresh} openChart={openNative} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
       <h4 id="datasets-title">Дані для графіків · попереднє сховище</h4>
       <p className="muted">Графіки використовують окремо імпортовані серії.</p>
       {catalog.length > 0 && <details><summary>Каталог інструментів · доступність для графіків</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Імпортована серія у списку нижче' : 'Серію для графіків ще не імпортовано'}. {i.instrument.market === 'forex' ? 'Bid/Ask-котирування. Обсяг виконань, Delta та CVD недоступні.' : 'Виконані угоди. Якість перевіряється окремо.'} Модель не кваліфікована.</p>)}</details>}

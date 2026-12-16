@@ -35,7 +35,7 @@ function Copy({ label, value }: {label: string; value: string}) {
   const [message, setMessage] = useState('');
   return <div className="native-copy"><span>{label}: <code>{value}</code></span><button onClick={() => navigator.clipboard.writeText(value).then(() => setMessage('Скопійовано')).catch(() => setMessage('Не вдалося скопіювати'))} aria-label={`Копіювати ${label}`}>Копіювати</button><span role="status">{message}</span></div>;
 }
-function Details({data, selection}: {data: native.NativeDataset; selection: Selection}) {
+function Details({data, selection, openChart}: {data: native.NativeDataset; selection: Selection; openChart: () => void}) {
   const m=data.manifest, i=m.identity;
   const [open,setOpen]=useState(false), [partitionPage,setPartitionPage]=useState(0), [sourcePage,setSourcePage]=useState(0);
   const partitions = Object.entries(m.partitions), sources = Object.entries(m.sources);
@@ -54,6 +54,8 @@ function Details({data, selection}: {data: native.NativeDataset; selection: Sele
     </dl>
     <Copy label="Revision ID" value={m.revision_id}/>
     <p>{selection.kind === 'pin' ? 'Зафіксована ревізія pin' : 'Вибрана з каталогу активних ревізій'}</p>
+    <button className="primary" onClick={openChart}>Відкрити графік</button>
+    <p className="muted">Доступність метрик перевіряється для вибраного UTC-вікна.</p>
     <p className="muted">Файл маніфесту відповідає метаданим. Наявність файлів даних та їх цілісність не перевірено. Можливість повторного запуску невідома.</p>
     <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>Профілі, джерела та точні значення</summary>
       {open && <div className="native-detail-scroll">
@@ -69,7 +71,7 @@ function Details({data, selection}: {data: native.NativeDataset; selection: Sele
     </details>
   </section>;
 }
-export function NativeData({refreshToken, chartSeries}:{refreshToken:number; chartSeries:ReactNode}) {
+export function NativeData({refreshToken, chartSeries, openChart}:{refreshToken:number; chartSeries:ReactNode; openChart:(dataset:native.NativeDataset)=>void}) {
   const [status,setStatus]=useState<native.NativeStatus|null>(null), [busy,setBusy]=useState(true), [error,setError]=useState('');
   const [datasets,setDatasets]=useState<native.Page<native.NativeDataset>|null>(null), [pins,setPins]=useState<native.Page<native.NativePin>|null>(null);
   const [datasetAfter,setDatasetAfter]=useState<string|undefined>(), [pinAfter,setPinAfter]=useState<string|undefined>();
@@ -129,7 +131,7 @@ export function NativeData({refreshToken, chartSeries}:{refreshToken:number; cha
                 <small>Записів aggTrade: {records} · {days.length} дн.</small>
               </td>
               <td><strong className="catalog-check">Перевірити період</strong><small>У налаштуваннях дослідження</small></td>
-              <td><strong>Недоступно</strong><small>Потрібен читач цієї версії</small></td>
+              <td><strong className="catalog-check">Перевірити період</strong><small>У графіку вибраної версії</small></td>
             </tr>;
           })}</tbody>
         </table>}
@@ -146,7 +148,7 @@ export function NativeData({refreshToken, chartSeries}:{refreshToken:number; cha
       <h3 id="version-title">Вибрана версія</h3>
       {!selection && <p className="empty">Виберіть серію або збережену ревізію, щоб переглянути метадані.</p>}
       {detailBusy&&<p role="status">Завантаження ревізії…</p>}{detailError&&<p role="alert" className="warning">{detailError}</p>}
-      {detail&&selection&&<Details key={`${detail.manifest.series_id}:${detail.manifest.revision_id}:${selection.kind}`} data={detail} selection={selection}/>}
+      {detail&&selection&&<Details key={`${detail.manifest.series_id}:${detail.manifest.revision_id}:${selection.kind}`} data={detail} selection={selection} openChart={()=>openChart(detail)}/>}
       <details className="version-pins" hidden={!pins&&!busy}><summary>Збережені версії (pins)</summary>
         {!pins&&busy&&<p role="status">Завантаження збережених версій…</p>}
         {pins&&<>

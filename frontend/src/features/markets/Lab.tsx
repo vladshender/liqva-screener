@@ -4,6 +4,7 @@ import type { LogicalRange } from 'lightweight-charts';
 import * as api from '../../api/v2';
 import { marketName } from '../import/Data';
 import { Chart } from './Chart';
+import { BarTable } from './BarTable';
 import { localTime, utc } from './plot';
 import { Exact } from './Exact';
 import { coverageName, cursorKeyTarget, rangeCoverage } from './presentation';
@@ -19,8 +20,6 @@ const inputTime = (us: string) => utc(us).slice(0, 16);
 function MarketCard({ market, source, options, choose, state, selected, setSelected, sync, range, onRange, kyiv, goData }:
   { market: api.Market; source: api.Series | undefined; options: api.Series[]; choose: (id: string) => void; state: Panel;
     selected: string; setSelected: (t: string) => void; sync: boolean; range: LogicalRange | null; onRange: (r: LogicalRange) => void; kyiv: boolean; goData: () => void }) {
-  const [tablePage, setTablePage] = useState(0);
-  useEffect(() => setTablePage(0), [state.rows]);
   const row = state.rows.find(b => b.start_us === selected);
   const counts = rangeCoverage(state.rows);
   const hasRows = !state.loading && !state.error && state.rows.length > 0;
@@ -50,13 +49,7 @@ function MarketCard({ market, source, options, choose, state, selected, setSelec
         </div>}
         <div className="panel-details">
         <details className="exact-details"><summary>Точні значення</summary><Exact row={row} market={market} instrument={source.instrument} /></details>
-        <details className="numeric-table"><summary>Таблиця <span className="sr-only">· {state.rows.length} UTC слотів</span></summary>
-          <div className="table-scroll"><table><thead><tr><th>UTC</th><th>Якість</th><th>V · {source.instrument.base_currency}</th><th>Δ · {source.instrument.base_currency}</th><th>CVD · {source.instrument.base_currency}</th></tr></thead>
-            <tbody>{state.rows.slice(tablePage * 40, tablePage * 40 + 40).map(b => <tr key={b.start_us} aria-selected={b.start_us === selected}>
-              <td><button onClick={() => setSelected(b.start_us)}>{utc(b.start_us)}</button></td><td>{coverageName[b.quality.coverage]}</td><td>{b.volume_base ?? '—'}</td><td>{b.delta_base ?? '—'}</td><td>{b.cvd_base ?? '—'}</td></tr>)}</tbody></table></div>
-          <button disabled={tablePage === 0} onClick={() => setTablePage(p => p - 1)}>Попередня сторінка</button>
-          <button disabled={(tablePage + 1) * 40 >= state.rows.length} onClick={() => setTablePage(p => p + 1)}>Наступна сторінка</button>
-        </details>
+        <BarTable rows={state.rows} selected={selected} onSelect={setSelected} base={source.instrument.base_currency} />
         <details className="source-details"><summary>Джерело та якість</summary><p className="source-label">Імпортована legacy-серія · {source.instrument.venue} · {source.instrument.symbol} · {source.feed.toUpperCase()} · {source.source_profile}<br />Canonical precision: µs · {source.identity.time_profile} · price/qty scales {source.numeric_profile.price_scale}/{source.numeric_profile.qty_scale}.</p>
           <p className="mono break">Series {source.series_id}<br />Revision {source.revision_id}<br />Config {state.config || '—'}<br />Metadata {source.metadata_version} · normalizer {source.normalizer_version}</p>
           <p>Критерій покриття: {source.validation_methods.join(', ')}<br />Фактично імпортовано: {utc(source.observed_at_us)} · історична теоретична доступність бару — його UTC end.</p>
@@ -67,13 +60,16 @@ function MarketCard({ market, source, options, choose, state, selected, setSelec
   </article>;
 }
 
-export function Lab({ datasets, selection, choose, refresh, goData, query, setQuery }: { datasets: api.Series[]; selection: Record<api.Market, string>;
-  choose: (market: api.Market, id: string) => void; refresh: () => Promise<void>; goData: () => void; query: InspectorQuery; setQuery: (query: InspectorQuery) => void }) {
+export type LegacyViewOptions = { paired: boolean; sync: boolean; kyiv: boolean };
+export function Lab({ datasets, selection, choose, refresh, goData, query, setQuery, options, setOptions }: { datasets: api.Series[]; selection: Record<api.Market, string>;
+  choose: (market: api.Market, id: string) => void; refresh: () => Promise<void>; goData: () => void; query: InspectorQuery; setQuery: (query: InspectorQuery) => void;
+  options: LegacyViewOptions; setOptions: (options: LegacyViewOptions) => void }) {
   const spot = datasets.find(s => s.series_id === selection.spot), perp = datasets.find(s => s.series_id === selection.usd_m_perpetual);
   const [run, setRun] = useState(0);
   const [from, setFrom] = useState(inputTime(query.start)), [to, setTo] = useState(inputTime(query.end)), [tf, setTF] = useState<api.TF>(query.tf);
   const [panels, setPanels] = useState<Record<api.Market, Panel>>({ spot: blank(), usd_m_perpetual: blank() });
-  const [selected, setSelected] = useState(query.start), [sync, setSync] = useState(true), [kyiv, setKyiv] = useState(false), [paired, setPaired] = useState(true);
+  const [selected, setSelected] = useState(query.start);
+  const { paired, sync, kyiv } = options;
   const [pairResult, setPairResult] = useState<{ data: api.Pair[]; meta: api.PairMeta; key: string } | null>(null), [pairError, setPairError] = useState(''), [pairLoading, setPairLoading] = useState(false);
   const [range, setRange] = useState<{ key: string; value: LogicalRange } | null>(null), [validation, setValidation] = useState('');
   const [retryAt, setRetryAt] = useState(0);
@@ -135,9 +131,9 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
     </div>
     {validation && <p role="alert" className="error">{validation}</p>}
     {!!retryAt && <p className="warning" role="status">Очікування Retry-After перед повторним запитом.</p>}
-    <div className="view-controls"><div className="toggles"><label><input type="checkbox" checked={paired} onChange={e => setPaired(e.target.checked)} />Парне порівняння</label>
-      <label><input type="checkbox" checked={sync} onChange={e => setSync(e.target.checked)} />Зв’язати pan/zoom</label>
-      <label><input type="checkbox" checked={kyiv} onChange={e => setKyiv(e.target.checked)} />Час Києва</label></div>
+    <div className="view-controls"><div className="toggles"><label><input type="checkbox" checked={paired} onChange={e => setOptions({ ...options, paired: e.target.checked })} />Парне порівняння</label>
+      <label><input type="checkbox" checked={sync} onChange={e => setOptions({ ...options, sync: e.target.checked })} />Зв’язати pan/zoom</label>
+      <label><input type="checkbox" checked={kyiv} onChange={e => setOptions({ ...options, kyiv: e.target.checked })} />Час Києва</label></div>
     <div className="cursor-toolbar"><button aria-label="Попередній бар" disabled={selectedIndex <= 0} onClick={() => moveCursor(-1)}>‹</button>
       <div className="cursor-time">{selectedIndex >= 0 ? <><strong>Вибрана свічка</strong><time className="mono" data-testid="utc-cursor" dateTime={utc(selected)}>{utc(selected)}</time>
         {kyiv && <span>Київ · {localTime(selected)}</span>}</> : <span>Свічку не вибрано</span>}</div>
