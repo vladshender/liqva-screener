@@ -52,3 +52,31 @@ PR CI та один знімок стану. PIV-04 і PIV-05 залишають
 Цей evidence охоплює staged codec і sequential reader. Багаторічна кваліфікація,
 довіра до джерела, immutable history publication, Backup A та restore/access
 потребують окремих gates. Наступний launch очікує приймання цього зрізу.
+
+##### Remediation для PR #43 · 16.12.2026
+
+Independent review на `a5a5645aa8394cc83529fb6ec216740aa3b31b3b` встановив
+NEEDS FIX. Findings і попередній Linux CI failure зафіксовано в останньому
+записі `research/operations/ui-implementation-plan-20261128/CHECKPOINT.md`.
+
+- **SCALE-B-F01.** Eligible row потребує complete quality на всьому шляху
+  між endpoint bars. Сусідні complete spans проходять. Resealed rows з
+  intermediate unknown або excluded відхиляють і verify, і page reader.
+- **SCALE-B-F02.** Reader перевіряє єдиний overlap status для всіх horizons
+  anchor й повторно застосовує shared kernel reservation за cohort, availability
+  і event time. Тести охоплюють перший anchor, фактичне перекриття, дотик
+  вікон, незалежні cohorts і збереження резервування після censoring.
+- **SCALE-B-CI01.** Portable Win32 bit mask зберігає reparse guard.
+  Тест без platform-specific stat attribute пропускає regular file і
+  відхиляє reparse point. Linux-режим mypy більше не має `attr-defined`.
+
+`pytest -q tests/unit/test_study_artifact.py -k scale_b` на reviewed source
+дав **6 failed, 1 passed**, після зміни **7 passed**. Targeted artifact/v1/stream
+та offline example дали **86 passed, 8 skipped** у Windows sandbox.
+Окремий Windows host link run дав **4 passed, 4 skipped**. Hardlinks і
+junction відхилено, чотири symlink fixtures пропущено через Windows privilege.
+Ruff check/format та mypy для `--platform linux` і `--platform win32` пройшли.
+V1 payload, resource caps і Windows file guards збережено.
+
+**NEEDS FIX до незалежного focused delta review.** Один required Windows/Linux
+CI на новому HEAD. Точний HEAD і одноразовий CI status у PR або передачі.

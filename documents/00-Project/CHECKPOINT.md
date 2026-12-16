@@ -1,6 +1,6 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-01B · передача на незалежний R2 review · 16.12.2026
+#### STUDY-SCALE-01B · remediation для PR #43 · 16.12.2026
 
 Гілка `feat/study-scale-01b` від `origin/main=4a6c012` після merge PR #42.
 Staged codec формує canonical JSONL, перевіряє exact summaries та видає
@@ -8,9 +8,10 @@ Staged codec формує canonical JSONL, перевіряє exact summaries т
 покриває 3240 outcomes і понад 2 MiB у файлі.
 [Перевірки, ресурсна проба й межі](../07-Implementation/STUDY-SCALE-01B.md)
 
-**STOP для focused independent R2 pre-merge review.** Delivery HEAD і
-одноразовий стан required Windows/Linux CI у PR або передачі. PIV-04 і PIV-05
-залишаються In Progress. Наступний зріз потребує приймання і нового launch.
+SCALE-B-F01, SCALE-B-F02 та SCALE-B-CI01 виправлено у тому самому PR.
+**NEEDS FIX до independent focused delta review.** Delivery HEAD і одноразовий
+стан required Windows/Linux CI у PR або передачі. PIV-04 і PIV-05 залишаються
+In Progress. Наступний зріз потребує приймання і нового launch.
 
 #### Історично · STUDY-SCALE-01A · PR #42 merged · 16.12.2026
 

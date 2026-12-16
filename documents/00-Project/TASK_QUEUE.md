@@ -1,9 +1,9 @@
 #### Current task queue — Liqva Research
 
-#### STUDY-SCALE-01B · focused independent R2 review · 16.12.2026
+#### STUDY-SCALE-01B · independent focused delta review · 16.12.2026
 
-Наступний крок — незалежна pre-merge перевірка completion marker, identity,
-file safety, Decimal verification і bounded page reader.
+Наступний крок — незалежна pre-merge перевірка remediation для SCALE-B-F01,
+SCALE-B-F02 та SCALE-B-CI01 у PR #43. Статус NEEDS FIX до завершення review.
 [Кандидат, перевірки й передача](../07-Implementation/STUDY-SCALE-01B.md)
 
 PIV-04 і PIV-05 залишаються In Progress. Після приймання наступний окремий

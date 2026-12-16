@@ -30,6 +30,7 @@ from liqva.domain.event_study import (
     SummaryCounts,
     checked_endpoint_price,
     outcome_return,
+    reserve_anchor,
     scheduled_close,
     study_stream,
 )
@@ -48,6 +49,7 @@ MAX_CONTENT_BYTES = 32 * 1024**2
 MAX_MANIFEST_BYTES = 1024**2
 MAX_PAGE_ROWS = 100
 MAX_PAGE_BYTES = 256 * 1024
+WINDOWS_REPARSE_POINT = 0x400
 COHORTS: tuple[Cohort, ...] = ("event", "control")
 NO_START = frozenset(("overlap_rejected", "excess_start_delay", "missing_prefix"))
 NEEDS_START = frozenset(("gap", "excess_end_delay", "missing_end", "horizon_outside_range"))
@@ -298,6 +300,8 @@ def _row(
             or end.available_at_us != scheduled_end
         ):
             raise ValueError("study_artifact_eligible")
+        if protocol.series.bars.quality.at(start.bar_start_us, end.bar_end_us)[0] != "complete":
+            raise ValueError("study_artifact_eligible_quality")
         ratio = outcome_return(start.price, end.price)
         if row["return_ratio"] != format(ratio, "f"):
             raise ValueError("study_artifact_return")
@@ -351,7 +355,7 @@ def _regular(info: os.stat_result) -> None:
     if (
         not stat.S_ISREG(info.st_mode)
         or info.st_nlink != 1
-        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or getattr(info, "st_file_attributes", 0) & WINDOWS_REPARSE_POINT
     ):
         raise ValueError("study_artifact_file_or_link")
 
@@ -447,7 +451,7 @@ def _scan_rows(
 ) -> tuple[bytes, ...]:
     horizons = {h: 1 << index for index, h in enumerate(protocol.horizons_us)}
     full_mask = (1 << len(horizons)) - 1
-    anchors: dict[tuple[Cohort, int, int], tuple[int, bytes]] = {}
+    anchors: dict[tuple[Cohort, int, int], tuple[int, bytes, bool]] = {}
     cells = {(c, h): SummaryCounts() for c in COHORTS for h in horizons}
     numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
     hasher = hashlib.sha256()
@@ -466,15 +470,18 @@ def _scan_rows(
         row = _decode(raw[:-1])
         key, horizon, ratio, reason = _row(row, protocol)
         evidence = hashlib.sha256(_encoded([row["start"], row["input_refs"]])).digest()
-        mask, previous_evidence = anchors.get(key, (0, evidence))
+        rejected = reason == "overlap_rejected"
+        mask, previous_evidence, previous_rejection = anchors.get(key, (0, evidence, rejected))
         bit = horizons[horizon]
         if mask & bit:
             raise ValueError("study_artifact_duplicate")
         if not mask and len(anchors) >= MAX_STREAM_ANCHORS:
             raise ValueError("study_artifact_anchor_limit")
+        if previous_rejection != rejected:
+            raise ValueError("study_artifact_overlap_horizons")
         if previous_evidence != evidence:
             raise ValueError("study_artifact_anchor_evidence")
-        anchors[key] = (mask | bit, evidence)
+        anchors[key] = (mask | bit, evidence, rejected)
         cells[key[0], horizon].add(ratio, reason, numeric)
         if (
             seen == offset + len(page)
@@ -486,10 +493,18 @@ def _scan_rows(
         seen += 1
     if seen != count or size != byte_count or checksum != hasher.hexdigest():
         raise ValueError("study_artifact_integrity")
-    if any(mask != full_mask for mask, _ in anchors.values()) or sum(
+    if any(mask != full_mask for mask, _, _ in anchors.values()) or sum(
         key[0] == "control" for key in anchors
     ) != len(protocol.controls_us):
         raise ValueError("study_artifact_anchor_horizons")
+    if protocol.overlap == "reject":
+        # Outcome resolution order can differ from reservation order.
+        reserved = dict.fromkeys(COHORTS, -1)
+        for key in sorted(anchors):
+            cohort, available, _ = key
+            rejected, reserved[cohort] = reserve_anchor(protocol, available, reserved[cohort])
+            if rejected != anchors[key][2]:
+                raise ValueError("study_artifact_overlap_reservation")
     if _encoded(summaries) != _encoded(
         [value.summary(c, h).payload() for (c, h), value in cells.items()]
     ):

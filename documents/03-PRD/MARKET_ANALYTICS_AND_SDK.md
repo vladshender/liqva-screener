@@ -109,9 +109,12 @@ exact strings. Content hash охоплює весь JSONL включно з LF. 
 `verify_artifact(stage)` перевіряє повний артефакт окремим читанням. Перевірка охоплює
 фіксований набір файлів, containment, regular single-link files і незмінність
 відкритих файлів, schema, canonical bytes, version, count, size, hashes, exact
-endpoint returns та всі summary cells. Один запис на anchor тримає horizon mask
-і digest спільних start/refs. Це виявляє дублікати, пропущені horizons і
-суперечливі refs. Цілісність артефакту підтверджує його структуру й арифметику.
+endpoint returns та всі summary cells. Для eligible return frozen quality policy
+має підтвердити повний інтервал від початку start bar до кінця end bar включно
+з усіма проміжними слотами. Один запис на anchor тримає horizon mask, digest
+спільних start/refs та узгоджений overlap status. Reader відтворює half-open
+резервування окремо для кожної cohort за availability і event time. Censoring
+зберігає резервування. Цілісність артефакту підтверджує його структуру й арифметику.
 Походження ринкових даних, довіра до producer і відтворюваність replay
 підтверджуються окремими контрактами. Stage залишається під контролем caller.
 
@@ -120,8 +123,9 @@ endpoint returns та всі summary cells. Один запис на anchor тр
 обмежена 100 rows і 256 KiB включно з LF. Cursor містить `artifact_id` і zero-based
 `offset`. Для `offset == row_count` повертається порожній кінець, порожній
 артефакт має `row_count == 0`, а чужий cursor чи більший offset завершується
-помилкою. Вартість сторінки — один послідовний прохід по рядках та їх refs,
-із максимумом 1024 ключів, до 16 summary cells і однією сторінкою в пам'яті.
+помилкою. Вартість сторінки — один послідовний прохід по рядках та їх refs.
+Для `overlap=reject` reader сортує лише наявні ключі anchors. У пам'яті до
+1024 ключів, до 16 summary cells і одна сторінка.
 Immutable history publication, backup/restore та server-side paged access
 потребують окремого launch. [Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-01B.md)
 

@@ -266,6 +266,15 @@ def scheduled_close(target: int, protocol: StudyProtocol) -> int:
     return max(1, (target - bars.lag_us + bars.step - 1) // bars.step) * bars.step + bars.lag_us
 
 
+def reserve_anchor(
+    protocol: StudyProtocol, available_at_us: int, reserved_until: int
+) -> tuple[bool, int]:
+    """Return the rejection and next reservation for one anchor in cohort order."""
+    if protocol.overlap == "reject" and available_at_us < reserved_until:
+        return True, reserved_until
+    return False, available_at_us + max(protocol.horizons_us) + 2 * protocol.max_delay_us
+
+
 def checked_endpoint_price(price: object) -> Decimal:
     # Bound formatting/all arithmetic to the accepted positive DECIMAL(38,8) domain.
     if (
@@ -371,11 +380,9 @@ def _run_study(
         anchor_count += 1
         if anchor_count > anchor_limit:
             raise ValueError("study_anchor_limit")
-        rejected = protocol.overlap == "reject" and anchor.available_at_us < reserved[anchor.cohort]
-        if not rejected:
-            reserved[anchor.cohort] = (
-                anchor.available_at_us + max(protocol.horizons_us) + 2 * protocol.max_delay_us
-            )
+        rejected, reserved[anchor.cohort] = reserve_anchor(
+            protocol, anchor.available_at_us, reserved[anchor.cohort]
+        )
         scheduled = scheduled_close(anchor.available_at_us, protocol)
         for horizon in protocol.horizons_us:
             state = _Pending(anchor, horizon, scheduled)

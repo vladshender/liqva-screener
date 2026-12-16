@@ -3,14 +3,17 @@
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 from asyncio import CancelledError
 from dataclasses import replace
 from decimal import Inexact, ROUND_UP, localcontext
 from itertools import batched, chain
+from types import SimpleNamespace
 
 import pytest
+from test_event_study import fixture, protocol
 from test_event_study_stream import (
     BASE,
     MISSING,
@@ -471,3 +474,127 @@ def test_exact_verification_uses_own_decimal_context(tmp_path):
     with localcontext() as context:
         context.prec, context.rounding, context.traps[Inexact] = 2, ROUND_UP, True
         assert artifact.verify_artifact(stage) == manifest
+
+
+def assert_invalid_artifact(stage, reason):
+    for read in (artifact.verify_artifact, artifact.read_page):
+        with pytest.raises(ValueError, match=reason):
+            read(stage)
+
+
+@pytest.mark.parametrize("coverage", ["complete", "unknown", "excluded"])
+def test_scale_b_f01_eligible_return_requires_complete_intermediate_slots(tmp_path, coverage):
+    stage = tmp_path / "stage"
+    series, records = fixture(
+        (100, 110, 120, 130, 140, 150),
+        coverage=("complete", coverage, "complete", "complete", "complete", "complete"),
+    )
+    spec = protocol(series, controls=(available(0),), horizons=(2 * STEP,))
+    manifest = artifact.write_artifact(stage, (tuple(records),), (), spec)
+    row = json.loads((stage / artifact.OUTCOMES).read_bytes())
+    if coverage == "complete":
+        # Each slot is a separate adjacent complete span.
+        assert row["return_ratio"] == "0.200000000000"
+        assert artifact.verify_artifact(stage) == manifest
+        return
+    assert row["reason"] == coverage
+    row.update(
+        reason=None,
+        end={
+            "bar_start_us": str(BASE + 2 * STEP),
+            "bar_end_us": str(BASE + 3 * STEP),
+            "available_at_us": str(available(2)),
+            "price": "120",
+        },
+        return_ratio="0.200000000000",
+    )
+    summaries = manifest["summaries"]
+    summaries[1].update(
+        eligible=1,
+        censored=0,
+        excluded=0,
+        mean_return="0.200000000000",
+        mean_denominator=1,
+        censored_reasons={},
+    )
+    reseal(stage, content=line(row), changes={"summaries": summaries})
+    assert_invalid_artifact(stage, "eligible_quality")
+
+
+def test_scale_b_f02_first_anchor_cannot_be_rejected(tmp_path):
+    stage = tmp_path / "stage"
+    series, records = fixture((100, 120, 130))
+    spec = protocol(series, controls=(available(0),), overlap="reject")
+    manifest = artifact.write_artifact(stage, (tuple(records),), (), spec)
+    row = json.loads((stage / artifact.OUTCOMES).read_bytes())
+    assert row["return_ratio"] == "0.200000000000"
+    row.update(start=None, end=None, return_ratio=None, reason="overlap_rejected")
+    summaries = manifest["summaries"]
+    summaries[1].update(
+        eligible=0,
+        censored=1,
+        overlap_rejected=1,
+        mean_return=None,
+        mean_denominator=0,
+        censored_reasons={"overlap_rejected": 1},
+    )
+    reseal(stage, content=line(row), changes={"summaries": summaries})
+    assert_invalid_artifact(stage, "overlap")
+
+
+def test_scale_b_f02_reservation_survives_censoring_and_is_per_cohort(tmp_path):
+    stage = tmp_path / "stage"
+    series, records = fixture(
+        (90, 120, 100, 100, 100, 110, 120, 130),
+        coverage=("complete",) * 3 + ("unknown",) + ("complete",) * 4,
+    )
+    first, inside, touching = (str(available(i)) for i in (2, 3, 4))
+    spec = protocol(
+        series,
+        controls=tuple(map(int, (first, inside, touching))),
+        horizons=(STEP, 2 * STEP),
+        overlap="reject",
+    )
+    manifest = artifact.write_artifact(stage, (tuple(records),), iter_swings(records, series), spec)
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    assert rows[0]["available_at_us"] == inside  # Immediate rejection precedes older pending rows.
+    assert {(row["cohort"], row["available_at_us"], row["reason"]) for row in rows} == {
+        ("event", first, "unknown"),
+        ("control", first, "unknown"),
+        ("control", inside, "overlap_rejected"),
+        ("control", touching, None),
+    }
+    assert artifact.verify_artifact(stage) == manifest
+    for row in rows:
+        if row["available_at_us"] == inside:
+            row["reason"] = "missing_prefix"
+    for summary in manifest["summaries"]:
+        if summary["cohort"] == "control":
+            summary["overlap_rejected"] = 0
+            summary["censored_reasons"] = {"missing_prefix": 1, "unknown": 1}
+    reseal(stage, content=b"".join(map(line, rows)), changes={"summaries": manifest["summaries"]})
+    assert_invalid_artifact(stage, "overlap")
+
+
+def test_scale_b_f02_overlap_status_agrees_across_horizons(tmp_path):
+    stage = tmp_path / "stage"
+    series, _ = fixture()
+    spec = protocol(series, controls=(available(0),), horizons=(STEP, 2 * STEP), overlap="reject")
+    manifest = artifact.write_artifact(stage, (), (), spec)
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    assert [row["reason"] for row in rows] == ["missing_prefix", "missing_prefix"]
+    rows[1]["reason"] = "overlap_rejected"
+    summaries = manifest["summaries"]
+    summaries[-1].update(overlap_rejected=1, censored_reasons={"overlap_rejected": 1})
+    reseal(stage, content=b"".join(map(line, rows)), changes={"summaries": summaries})
+    assert_invalid_artifact(stage, "overlap")
+
+
+def test_scale_b_ci01_portable_stat_still_rejects_reparse_points(monkeypatch):
+    # Linux typeshed does not expose the Windows-only stat constant.
+    monkeypatch.setattr(artifact, "stat", SimpleNamespace(S_ISREG=stat.S_ISREG))
+    info = SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1, st_file_attributes=0)
+    artifact._regular(info)
+    info.st_file_attributes = 0x400
+    with pytest.raises(ValueError, match="file_or_link"):
+        artifact._regular(info)
