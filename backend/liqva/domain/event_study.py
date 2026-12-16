@@ -11,6 +11,7 @@ from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
 NUMERIC = "decimal100-half-even-scale12-mean-of-rounded-v1"
+AVAILABILITY = "latest-final-not-point-in-time"
 MAX_HORIZONS = 8
 MAX_ANCHORS = 256
 MAX_PENDING = 128
@@ -74,6 +75,13 @@ class StudyProtocol:
         return digest(
             "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **asdict(self)}
         )
+
+    @property
+    def input_ref_id(self) -> str:
+        return digest("study-input", asdict(self.series))
+
+    def payload(self) -> object:
+        return _wire(asdict(self))
 
 
 @dataclass(frozen=True)
@@ -143,22 +151,30 @@ class Summary:
     mean_denominator: int
     censored_reasons: tuple[tuple[str, int], ...]
 
+    def payload(self) -> dict[str, object]:
+        return {
+            **asdict(self),
+            "horizon_us": str(self.horizon_us),
+            "mean_return": _wire(self.mean_return),
+            "censored_reasons": dict(self.censored_reasons),
+        }
+
 
 @dataclass
-class _SummaryCounts:
+class SummaryCounts:
     eligible: int = 0
     total: Decimal = Decimal(0)
     reasons: Counter[str] = field(default_factory=Counter)
 
-    def add(self, outcome: Outcome, numeric: Context) -> None:
-        if outcome.return_ratio is None:
-            assert outcome.reason is not None
-            self.reasons[outcome.reason] += 1
+    def add(self, ratio: Decimal | None, reason: str | None, numeric: Context) -> None:
+        if ratio is None:
+            assert reason is not None
+            self.reasons[reason] += 1
         else:
             self.eligible += 1
             # Scale-12 returns from DECIMAL(38,8) prices need at most 50 digits.
             # Even summing the full outcome cap is exact in precision 100.
-            self.total = numeric.add(self.total, outcome.return_ratio)
+            self.total = numeric.add(self.total, ratio)
 
     def summary(self, cohort: Cohort, horizon: int) -> Summary:
         censored = self.reasons.total()
@@ -189,20 +205,12 @@ class StudyResult:
             "algorithm": ALGORITHM,
             "numeric_profile": NUMERIC,
             "protocol_id": self.protocol.protocol_id,
-            "input_ref_id": digest("study-input", asdict(self.protocol.series)),
-            "protocol": _wire(asdict(self.protocol)),
-            "availability": "latest-final-not-point-in-time",
+            "input_ref_id": self.protocol.input_ref_id,
+            "protocol": self.protocol.payload(),
+            "availability": AVAILABILITY,
             "interpretation": "descriptive price return, not trade PnL or evidence of edge",
             "outcomes": [o.payload() for o in self.outcomes],
-            "summaries": [
-                {
-                    **asdict(s),
-                    "horizon_us": str(s.horizon_us),
-                    "mean_return": _wire(s.mean_return),
-                    "censored_reasons": dict(s.censored_reasons),
-                }
-                for s in self.summaries
-            ],
+            "summaries": [s.payload() for s in self.summaries],
         }
         return {**payload, "result_id": digest("study-result", payload)}
 
@@ -253,14 +261,21 @@ class _Pending:
     start: Endpoint | None = None
 
 
-def _scheduled(target: int, protocol: StudyProtocol) -> int:
+def scheduled_close(target: int, protocol: StudyProtocol) -> int:
     bars = protocol.series.bars
     return max(1, (target - bars.lag_us + bars.step - 1) // bars.step) * bars.step + bars.lag_us
 
 
-def _endpoint(record: BarRecord) -> Endpoint:
-    bar = record.value.bar
-    price = bar.close
+def reserve_anchor(
+    protocol: StudyProtocol, available_at_us: int, reserved_until: int
+) -> tuple[bool, int]:
+    """Return the rejection and next reservation for one anchor in cohort order."""
+    if protocol.overlap == "reject" and available_at_us < reserved_until:
+        return True, reserved_until
+    return False, available_at_us + max(protocol.horizons_us) + 2 * protocol.max_delay_us
+
+
+def checked_endpoint_price(price: object) -> Decimal:
     # Bound formatting/all arithmetic to the accepted positive DECIMAL(38,8) domain.
     if (
         not isinstance(price, Decimal)
@@ -272,7 +287,12 @@ def _endpoint(record: BarRecord) -> Endpoint:
         or len(price.as_tuple().digits) > 38
     ):
         raise ValueError("invalid_study_endpoint_price")
-    return Endpoint(bar.start_us, bar.end_us, record.available_at_us, price)
+    return price
+
+
+def outcome_return(start: Decimal, end: Decimal) -> Decimal:
+    with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
+        return _rounded(end / start - 1)
 
 
 def study(
@@ -326,7 +346,7 @@ def _run_study(
     upcoming = next(anchors, None)
     pending: list[_Pending] = []
     cohorts: tuple[Cohort, ...] = ("event", "control")
-    summaries = {(c, h): _SummaryCounts() for c in cohorts for h in protocol.horizons_us}
+    summaries = {(c, h): SummaryCounts() for c in cohorts for h in protocol.horizons_us}
     numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
     reserved = {"event": -1, "control": -1}
     anchor_count = outcome_count = 0
@@ -338,8 +358,7 @@ def _run_study(
         ratio = None
         if end is not None:
             assert state.start is not None and reason is None
-            with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
-                ratio = _rounded(end.price / state.start.price - 1)
+            ratio = outcome_return(state.start.price, end.price)
         a = state.anchor
         outcome = Outcome(
             a.cohort,
@@ -352,7 +371,7 @@ def _run_study(
             reason,
             a.input_refs,
         )
-        summaries[a.cohort, state.horizon].add(outcome, numeric)
+        summaries[a.cohort, state.horizon].add(ratio, reason, numeric)
         outcome_count += 1
         emit(outcome)
 
@@ -361,12 +380,10 @@ def _run_study(
         anchor_count += 1
         if anchor_count > anchor_limit:
             raise ValueError("study_anchor_limit")
-        rejected = protocol.overlap == "reject" and anchor.available_at_us < reserved[anchor.cohort]
-        if not rejected:
-            reserved[anchor.cohort] = (
-                anchor.available_at_us + max(protocol.horizons_us) + 2 * protocol.max_delay_us
-            )
-        scheduled = _scheduled(anchor.available_at_us, protocol)
+        rejected, reserved[anchor.cohort] = reserve_anchor(
+            protocol, anchor.available_at_us, reserved[anchor.cohort]
+        )
+        scheduled = scheduled_close(anchor.available_at_us, protocol)
         for horizon in protocol.horizons_us:
             state = _Pending(anchor, horizon, scheduled)
             if rejected:
@@ -414,11 +431,13 @@ def _run_study(
                 if reason:
                     finish(state, reason)
                     continue
-                endpoint = _endpoint(record)
+                endpoint = Endpoint(
+                    bar.start_us, bar.end_us, available, checked_endpoint_price(bar.close)
+                )
                 if state.start is None:
                     state.start = endpoint
                     target = available + state.horizon
-                    if _scheduled(target, protocol) - target > protocol.max_delay_us:
+                    if scheduled_close(target, protocol) - target > protocol.max_delay_us:
                         finish(state, "excess_end_delay")
                         continue
                 elif available >= state.start.available_at_us + state.horizon:

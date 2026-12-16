@@ -1,0 +1,601 @@
+"""Internal staged Study artifacts and sequential, verified pages."""
+
+import hashlib
+import json
+import os
+import re
+import stat
+from collections.abc import Iterable, Iterator
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from decimal import Context, Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+from typing import Any, BinaryIO
+
+from liqva.crypto_ingest import safe_directory, sync_directory
+from liqva.domain.completed_bars import QualityPolicy, QualitySpan
+from liqva.domain.dataset_ref import DatasetRef
+from liqva.domain.event_study import (
+    ALGORITHM,
+    AVAILABILITY,
+    MAX_ANCHORS,
+    MAX_HORIZONS,
+    MAX_STREAM_ANCHORS,
+    MAX_STREAM_RESULTS,
+    NUMERIC,
+    Cohort,
+    Endpoint,
+    Outcome,
+    StudyProtocol,
+    SummaryCounts,
+    checked_endpoint_price,
+    outcome_return,
+    reserve_anchor,
+    scheduled_close,
+    study_stream,
+)
+from liqva.domain.features import BarRecord, BarRef, BarSeriesRef, FeatureResult, FeatureSeriesRef
+from liqva.domain.features import SwingSpec
+from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest
+from liqva.ingest import contained_open
+from liqva.storage import canonical
+
+FORMAT = "streamed-study-artifact-v1"
+OUTCOMES = "outcomes.jsonl"
+MANIFEST = "manifest.json"
+COMPLETE = "complete"
+MAX_LINE_BYTES = 64 * 1024
+MAX_CONTENT_BYTES = 32 * 1024**2
+MAX_MANIFEST_BYTES = 1024**2
+MAX_PAGE_ROWS = 100
+MAX_PAGE_BYTES = 256 * 1024
+WINDOWS_REPARSE_POINT = 0x400
+COHORTS: tuple[Cohort, ...] = ("event", "control")
+NO_START = frozenset(("overlap_rejected", "excess_start_delay", "missing_prefix"))
+NEEDS_START = frozenset(("gap", "excess_end_delay", "missing_end", "horizon_outside_range"))
+QUALITY_REASONS = frozenset(("unknown", "excluded", "empty_ohlc"))
+CENSORED_REASONS = NO_START | NEEDS_START | QUALITY_REASONS
+
+
+@dataclass(frozen=True)
+class PageCursor:
+    artifact_id: str
+    offset: int
+
+
+@dataclass(frozen=True)
+class ArtifactPage:
+    artifact_id: str
+    row_count: int
+    offset: int
+    rows: tuple[bytes, ...]
+    next_cursor: PageCursor | None
+
+
+def _encoded(value: object) -> bytes:
+    return canonical(value).encode("utf-8")
+
+
+def _decode(raw: bytes) -> dict[str, Any]:
+    try:
+        value = json.loads(raw.decode("utf-8"))
+        if isinstance(value, dict) and _encoded(value) == raw:
+            return value
+    except (ValueError, RecursionError):
+        pass
+    raise ValueError("study_artifact_noncanonical_json")
+
+
+def _uint(value: object) -> int:
+    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,18}", value):
+        raise ValueError("study_artifact_integer")
+    number = int(value)
+    if number > MAX_TIME_US:
+        raise ValueError("study_artifact_integer")
+    return number
+
+
+def _count(value: object, maximum: int) -> int:
+    if type(value) is not int or not 0 <= value <= maximum:
+        raise ValueError("study_artifact_count")
+    return value
+
+
+def _dataset_fields(dataset: DatasetRef) -> tuple[str, ...]:
+    fields = (
+        dataset.instrument_id,
+        dataset.series_id,
+        dataset.revision_id,
+        dataset.manifest_sha256,
+        dataset.identity_json,
+        dataset.provenance_json,
+    )
+    if (
+        any(not isinstance(v, str) for v in fields)
+        or not re.fullmatch(r"[0-9a-f]{64}", dataset.manifest_sha256)
+        or (dataset.pin_id is not None and not isinstance(dataset.pin_id, str))
+    ):
+        raise ValueError("study_artifact_dataset")
+    return fields if dataset.pin_id is None else (*fields, dataset.pin_id)
+
+
+def _protocol(value: Any) -> StudyProtocol:
+    # Construct the accepted typed protocol and round-trip every nested wire field.
+    try:
+        bars = value["series"]["bars"]
+        q = bars["quality"]
+        spans = q["spans"]
+        if not isinstance(spans, list) or len(spans) > 4096:
+            raise ValueError("study_artifact_quality")
+        dataset = DatasetRef(**bars["dataset"])
+        _dataset_fields(dataset)
+        bar_series = BarSeriesRef(
+            dataset,
+            _uint(bars["timeframe_s"]),
+            _uint(bars["lag_us"]),
+            bars["config_id"],
+            QualityPolicy(
+                q["profile_id"],
+                tuple(
+                    QualitySpan(
+                        TimeRange(_uint(s["range"]["start_us"]), _uint(s["range"]["end_us"])),
+                        s["coverage"],
+                        s["evidence_id"],
+                    )
+                    for s in spans
+                ),
+            ),
+            bars["algorithm"],
+        )
+        swing = value["series"]["spec"]
+        bounds = value["range"]
+        horizons, controls = value["horizons_us"], value["controls_us"]
+        if (
+            not isinstance(horizons, list)
+            or not 1 <= len(horizons) <= MAX_HORIZONS
+            or not isinstance(controls, list)
+            or len(controls) > MAX_ANCHORS
+        ):
+            raise ValueError("study_artifact_protocol")
+        protocol = StudyProtocol(
+            FeatureSeriesRef(
+                bar_series,
+                SwingSpec(
+                    _uint(swing["timeframe_s"]),
+                    _uint(swing["left"]),
+                    _uint(swing["right"]),
+                    swing["side"],
+                ),
+            ),
+            TimeRange(_uint(bounds["start_us"]), _uint(bounds["end_us"])),
+            tuple(map(_uint, horizons)),
+            _uint(value["max_delay_us"]),
+            tuple(map(_uint, controls)),
+            value["overlap"],
+            value["basis"],
+        )
+        if _encoded(protocol.payload()) != _encoded(value):
+            raise ValueError("study_artifact_protocol")
+        return protocol
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("study_artifact_protocol") from exc
+
+
+def _metadata(protocol: StudyProtocol) -> dict[str, object]:
+    return {
+        "format": FORMAT,
+        "algorithm": ALGORITHM,
+        "numeric_profile": NUMERIC,
+        "availability": AVAILABILITY,
+        "protocol": protocol.payload(),
+        "protocol_id": protocol.protocol_id,
+        "input_ref_id": protocol.input_ref_id,
+    }
+
+
+def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {
+        "bar_start_us",
+        "bar_end_us",
+        "available_at_us",
+        "price",
+    }:
+        raise ValueError("study_artifact_endpoint")
+    price = value["price"]
+    if not isinstance(price, str) or not re.fullmatch(
+        r"(0|[1-9][0-9]{0,29})(\.[0-9]{1,8})?", price
+    ):
+        raise ValueError("study_artifact_endpoint_price")
+    start = _uint(value["bar_start_us"])
+    end = _uint(value["bar_end_us"])
+    available = _uint(value["available_at_us"])
+    series = protocol.series.bars
+    if (
+        start % series.step
+        or end != start + series.step
+        or available != end + series.lag_us
+        or not protocol.range.contains(available)
+        or series.quality.at(start, end)[0] != "complete"
+    ):
+        raise ValueError("study_artifact_endpoint_time")
+    return Endpoint(start, end, available, checked_endpoint_price(Decimal(price)))
+
+
+def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> None:
+    bars, spec = protocol.series.bars, protocol.series.spec
+    if not isinstance(refs, list) or len(refs) != spec.left + spec.right + 1:
+        raise ValueError("study_artifact_refs")
+    for index, value in enumerate(refs, -spec.left):
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"start_us", "end_us", "available_at_us", "coverage", "reasons"}
+            or value["coverage"] != "complete"
+            or not isinstance(value["reasons"], str)
+        ):
+            raise ValueError("study_artifact_refs")
+        ref = BarRef(
+            bars,
+            _uint(value["start_us"]),
+            _uint(value["end_us"]),
+            _uint(value["available_at_us"]),
+            value["coverage"],
+            value["reasons"],
+        )
+        if ref.start_us != event + index * bars.step:
+            raise ValueError("study_artifact_refs")
+    if available != event + (spec.right + 1) * bars.step + bars.lag_us:
+        raise ValueError("study_artifact_confirmation")
+    if bars.quality.at(event - spec.left * bars.step, available - bars.lag_us)[0] != "complete":
+        raise ValueError("study_artifact_refs_quality")
+
+
+def _row(
+    row: dict[str, Any], protocol: StudyProtocol
+) -> tuple[tuple[Cohort, int, int], int, Decimal | None, str | None]:
+    if set(row) != {
+        "cohort",
+        "event_time_us",
+        "available_at_us",
+        "horizon_us",
+        "start",
+        "end",
+        "return_ratio",
+        "reason",
+        "input_refs",
+    }:
+        raise ValueError("study_artifact_row_shape")
+    cohort = row["cohort"]
+    event, available, horizon = map(
+        _uint, (row["event_time_us"], row["available_at_us"], row["horizon_us"])
+    )
+    if (
+        cohort not in COHORTS
+        or horizon not in protocol.horizons_us
+        or not protocol.range.contains(available)
+    ):
+        raise ValueError("study_artifact_row_key")
+    if cohort == "event":
+        _refs(row["input_refs"], protocol, event, available)
+    elif event != available or available not in protocol.controls_us or row["input_refs"] != []:
+        raise ValueError("study_artifact_control")
+
+    start, end = (_endpoint(row[k], protocol) for k in ("start", "end"))
+    scheduled = scheduled_close(available, protocol)
+    late_start = scheduled - available > protocol.max_delay_us
+    if start is not None and start.available_at_us != scheduled:
+        raise ValueError("study_artifact_start")
+    target = scheduled + horizon
+    scheduled_end = scheduled_close(target, protocol)
+    late_end = scheduled_end - target > protocol.max_delay_us
+    reason = row["reason"]
+    ratio = None
+    if reason is None:
+        if (
+            start is None
+            or end is None
+            or late_start
+            or late_end
+            or end.available_at_us != scheduled_end
+        ):
+            raise ValueError("study_artifact_eligible")
+        if protocol.series.bars.quality.at(start.bar_start_us, end.bar_end_us)[0] != "complete":
+            raise ValueError("study_artifact_eligible_quality")
+        ratio = outcome_return(start.price, end.price)
+        if row["return_ratio"] != format(ratio, "f"):
+            raise ValueError("study_artifact_return")
+    elif (
+        not isinstance(reason, str)
+        or reason not in CENSORED_REASONS
+        or end is not None
+        or row["return_ratio"] is not None
+        or (reason in NO_START and start is not None)
+        or (reason in NEEDS_START and start is None)
+        or (reason == "overlap_rejected" and protocol.overlap != "reject")
+        or (reason != "overlap_rejected" and late_start != (reason == "excess_start_delay"))
+        or (start is not None and late_end != (reason == "excess_end_delay"))
+        or (
+            reason in ("missing_end", "horizon_outside_range")
+            and (target >= protocol.range.end_us) != (reason == "horizon_outside_range")
+        )
+    ):
+        raise ValueError("study_artifact_censoring")
+    return (cohort, available, event), horizon, ratio, reason
+
+
+def _fingerprint(info: os.stat_result) -> tuple[int, ...]:
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
+def _file_id(info: os.stat_result) -> tuple[int, int]:
+    return info.st_dev, info.st_ino
+
+
+def _stage(path: Path) -> Path:
+    if ".." in path.parts or any(":" in part for part in path.parts if part != path.anchor):
+        raise ValueError("study_artifact_stage_path")
+    return safe_directory(path)
+
+
+def _owned_stage(stage: Path, identity: tuple[int, int]) -> None:
+    if _file_id(_stage(stage).lstat()) != identity:
+        raise ValueError("study_artifact_changed")
+
+
+def _regular(info: os.stat_result) -> None:
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or getattr(info, "st_file_attributes", 0) & WINDOWS_REPARSE_POINT
+    ):
+        raise ValueError("study_artifact_file_or_link")
+
+
+@contextmanager
+def _open(stage: Path, name: str, maximum: int) -> Iterator[tuple[BinaryIO, int]]:
+    path = stage / name
+    before = path.lstat()
+    _regular(before)
+    if before.st_size > maximum:
+        raise ValueError("study_artifact_bytes")
+    with contained_open(stage, name) as handle:
+        opened = os.fstat(handle.fileno())
+        _regular(opened)
+        # Windows lstat and fstat can report different ctime for the same
+        # unchanged file. Compare each view to itself after reading.
+        if _file_id(opened) != _file_id(before) or opened.st_size != before.st_size:
+            raise ValueError("study_artifact_changed")
+        yield handle, opened.st_size
+        after = path.lstat()
+        _regular(after)
+        if _fingerprint(before) != _fingerprint(after) or _fingerprint(opened) != _fingerprint(
+            os.fstat(handle.fileno())
+        ):
+            raise ValueError("study_artifact_changed")
+
+
+def _scan(
+    stage: Path, *, complete: bool, limit: int, cursor: PageCursor | None
+) -> tuple[dict[str, Any], ArtifactPage]:
+    stage = _stage(stage)
+    directory = stage.lstat()
+    if not stat.S_ISDIR(directory.st_mode):
+        raise ValueError("study_artifact_stage_path")
+    names = {OUTCOMES, MANIFEST, COMPLETE} if complete else {OUTCOMES, MANIFEST}
+    with os.scandir(stage) as entries:
+        if any(entry.name not in names for entry in entries):
+            raise ValueError("study_artifact_stage_entries")
+    with ExitStack() as handles:
+        if complete:
+            marker, _ = handles.enter_context(_open(stage, COMPLETE, 0))
+            if marker.read(1):
+                raise ValueError("study_artifact_marker")
+        meta, meta_size = handles.enter_context(_open(stage, MANIFEST, MAX_MANIFEST_BYTES))
+        raw_meta = meta.read(MAX_MANIFEST_BYTES + 1)
+        if len(raw_meta) != meta_size:
+            raise ValueError("study_artifact_manifest_bytes")
+        manifest = _decode(raw_meta)
+        artifact_id = manifest.pop("artifact_id", None)
+        if artifact_id != digest(FORMAT, manifest):
+            raise ValueError("study_artifact_identity")
+        protocol = _protocol(manifest.get("protocol"))
+        metadata = _metadata(protocol)
+        if set(manifest) != {
+            *metadata,
+            "row_count",
+            "byte_count",
+            "content_sha256",
+            "summaries",
+        } or any(manifest[k] != v for k, v in metadata.items()):
+            raise ValueError("study_artifact_manifest")
+        count = _count(manifest["row_count"], MAX_STREAM_RESULTS)
+        byte_count = _count(manifest["byte_count"], MAX_CONTENT_BYTES)
+        checksum = manifest["content_sha256"]
+        if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+            raise ValueError("study_artifact_hash")
+        offset = cursor.offset if cursor else 0
+        if cursor is not None and (cursor.artifact_id != artifact_id or offset > count):
+            raise ValueError("study_artifact_cursor")
+        content, content_size = handles.enter_context(_open(stage, OUTCOMES, MAX_CONTENT_BYTES))
+        if content_size != byte_count:
+            raise ValueError("study_artifact_content_bytes")
+        rows = _scan_rows(
+            content, protocol, count, byte_count, checksum, manifest["summaries"], offset, limit
+        )
+    if _fingerprint(_stage(stage).lstat()) != _fingerprint(directory):
+        raise ValueError("study_artifact_changed")
+    manifest["artifact_id"] = artifact_id
+    watermark = offset + len(rows)
+    next_cursor = PageCursor(artifact_id, watermark) if watermark < count and limit else None
+    return manifest, ArtifactPage(artifact_id, count, offset, rows, next_cursor)
+
+
+def _scan_rows(
+    content: BinaryIO,
+    protocol: StudyProtocol,
+    count: int,
+    byte_count: int,
+    checksum: str,
+    summaries: Any,
+    offset: int,
+    limit: int,
+) -> tuple[bytes, ...]:
+    horizons = {h: 1 << index for index, h in enumerate(protocol.horizons_us)}
+    full_mask = (1 << len(horizons)) - 1
+    anchors: dict[tuple[Cohort, int, int], tuple[int, bytes, bool]] = {}
+    cells = {(c, h): SummaryCounts() for c in COHORTS for h in horizons}
+    numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
+    hasher = hashlib.sha256()
+    page: list[bytes] = []
+    seen = size = page_size = 0
+    while raw := content.readline(MAX_LINE_BYTES + 1):
+        size += len(raw)
+        if (
+            len(raw) > MAX_LINE_BYTES
+            or size > byte_count
+            or seen >= count
+            or not raw.endswith(b"\n")
+        ):
+            raise ValueError("study_artifact_line_or_count")
+        hasher.update(raw)
+        row = _decode(raw[:-1])
+        key, horizon, ratio, reason = _row(row, protocol)
+        evidence = hashlib.sha256(_encoded([row["start"], row["input_refs"]])).digest()
+        rejected = reason == "overlap_rejected"
+        mask, previous_evidence, previous_rejection = anchors.get(key, (0, evidence, rejected))
+        bit = horizons[horizon]
+        if mask & bit:
+            raise ValueError("study_artifact_duplicate")
+        if not mask and len(anchors) >= MAX_STREAM_ANCHORS:
+            raise ValueError("study_artifact_anchor_limit")
+        if previous_rejection != rejected:
+            raise ValueError("study_artifact_overlap_horizons")
+        if previous_evidence != evidence:
+            raise ValueError("study_artifact_anchor_evidence")
+        anchors[key] = (mask | bit, evidence, rejected)
+        cells[key[0], horizon].add(ratio, reason, numeric)
+        if (
+            seen == offset + len(page)
+            and len(page) < limit
+            and page_size + len(raw) <= MAX_PAGE_BYTES
+        ):
+            page.append(raw)
+            page_size += len(raw)
+        seen += 1
+    if seen != count or size != byte_count or checksum != hasher.hexdigest():
+        raise ValueError("study_artifact_integrity")
+    if any(mask != full_mask for mask, _, _ in anchors.values()) or sum(
+        key[0] == "control" for key in anchors
+    ) != len(protocol.controls_us):
+        raise ValueError("study_artifact_anchor_horizons")
+    if protocol.overlap == "reject":
+        # Outcome resolution order can differ from reservation order.
+        reserved = dict.fromkeys(COHORTS, -1)
+        for key in sorted(anchors):
+            cohort, available, _ = key
+            rejected, reserved[cohort] = reserve_anchor(protocol, available, reserved[cohort])
+            if rejected != anchors[key][2]:
+                raise ValueError("study_artifact_overlap_reservation")
+    if _encoded(summaries) != _encoded(
+        [value.summary(c, h).payload() for (c, h), value in cells.items()]
+    ):
+        raise ValueError("study_artifact_summaries")
+    return tuple(page)
+
+
+def _flush(handle: BinaryIO) -> None:
+    handle.flush()
+    os.fsync(handle.fileno())
+
+
+def write_artifact(
+    stage: Path,
+    bar_batches: Iterable[tuple[BarRecord, ...]],
+    feature_results: Iterable[FeatureResult],
+    protocol: StudyProtocol,
+) -> dict[str, Any]:
+    """Exclusively create a fresh stage. The caller owns its lifetime and both inputs."""
+    bars = protocol.series.bars
+    if sum(map(len, (*_dataset_fields(bars.dataset), bars.config_id))) > MAX_MANIFEST_BYTES:
+        raise ValueError("study_artifact_manifest_bytes")
+    stage = _stage(stage)
+    stage.mkdir(mode=0o700)
+    directory_id = _file_id(stage.lstat())
+    hasher = hashlib.sha256()
+    count = size = 0
+    with (stage / OUTCOMES).open("xb") as content:
+
+        def sink(outcome: Outcome) -> None:
+            nonlocal count, size
+            if sum(len(ref.reasons) for ref in outcome.input_refs) > MAX_LINE_BYTES:
+                raise ValueError("study_artifact_output_bytes")
+            raw = _encoded(outcome.payload()) + b"\n"
+            if len(raw) > MAX_LINE_BYTES or size + len(raw) > MAX_CONTENT_BYTES:
+                raise ValueError("study_artifact_output_bytes")
+            content.write(raw)
+            hasher.update(raw)
+            count += 1
+            size += len(raw)
+
+        summaries = study_stream(bar_batches, feature_results, protocol, on_outcome=sink)
+        _flush(content)
+        file_id = _file_id(os.fstat(content.fileno()))
+    _owned_stage(stage, directory_id)
+    if _file_id((stage / OUTCOMES).lstat()) != file_id:
+        raise ValueError("study_artifact_changed")
+    manifest = {
+        **_metadata(protocol),
+        "row_count": count,
+        "byte_count": size,
+        "content_sha256": hasher.hexdigest(),
+        "summaries": [s.payload() for s in summaries],
+    }
+    manifest["artifact_id"] = digest(FORMAT, manifest)
+    raw = _encoded(manifest)
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise ValueError("study_artifact_manifest_bytes")
+    with (stage / MANIFEST).open("xb") as handle:
+        handle.write(raw)
+        _flush(handle)
+    files = tuple(stage / name for name in (OUTCOMES, MANIFEST))
+    before = tuple(_fingerprint(path.lstat()) for path in files)
+    verified, _ = _scan(stage, complete=False, limit=0, cursor=None)
+    if verified != manifest:
+        raise ValueError("study_artifact_changed")
+    sync_directory(stage)
+    _owned_stage(stage, directory_id)
+    if before != tuple(_fingerprint(path.lstat()) for path in files):
+        raise ValueError("study_artifact_changed")
+    # The empty file is complete at exclusive creation. Data and metadata were
+    # synced, closed and verified above. A caller may discard an incomplete stage.
+    (stage / COMPLETE).touch(mode=0o600, exist_ok=False)
+    return verified
+
+
+def verify_artifact(stage: Path) -> dict[str, Any]:
+    return _scan(stage, complete=True, limit=0, cursor=None)[0]
+
+
+def read_page(
+    stage: Path, *, limit: int = MAX_PAGE_ROWS, cursor: PageCursor | None = None
+) -> ArtifactPage:
+    if type(limit) is not int or not 1 <= limit <= MAX_PAGE_ROWS:
+        raise ValueError("study_artifact_page_limit")
+    if cursor is not None and (
+        not isinstance(cursor, PageCursor)
+        or type(cursor.offset) is not int
+        or not 0 <= cursor.offset <= MAX_STREAM_RESULTS
+        or not isinstance(cursor.artifact_id, str)
+        or not re.fullmatch(FORMAT + r"_[0-9a-f]{64}", cursor.artifact_id)
+    ):
+        raise ValueError("study_artifact_cursor")
+    return _scan(stage, complete=True, limit=limit, cursor=cursor)[1]

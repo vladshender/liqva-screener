@@ -1,13 +1,17 @@
 #### Current task queue — Liqva Research
 
-#### STUDY-SCALE-01A · focused independent R2 review · 16.12.2026
+#### STUDY-SCALE-01B · independent focused delta review · 16.12.2026
 
-Наступний крок — незалежна pre-merge перевірка causality, сумісності v1,
-Decimal summaries, меж стану й provisional output.
-[Кандидат, перевірки й передача](../07-Implementation/STUDY-SCALE-01A.md)
+Наступний крок — незалежна pre-merge перевірка remediation для SCALE-B-F01,
+SCALE-B-F02 та SCALE-B-CI01 у PR #43. Статус NEEDS FIX до завершення review.
+[Кандидат, перевірки й передача](../07-Implementation/STUDY-SCALE-01B.md)
 
-PIV-04 і PIV-05 залишаються In Progress. Більші артефакти та pagination,
-staged input/admission/cancellation і UI очікують приймання та окремого launch.
+PIV-04 і PIV-05 залишаються In Progress. Після приймання наступний окремий
+launch охопить immutable history publication, Backup A, restore та paged access.
+
+#### Історично · STUDY-SCALE-01A · PR #42 merged · 16.12.2026
+
+PR #42 merged у `4a6c012`. [Streaming core, перевірки й межі](../07-Implementation/STUDY-SCALE-01A.md)
 
 #### Історично · NATIVE-INSPECTOR-01B · PR #41 merged · 16.12.2026
 
