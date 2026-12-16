@@ -226,12 +226,17 @@ Dependencies: accepted PIV-04 crypto math/types дозволяють pure synthe
 
 AC: hand-checkable event emits лише після available_at; forward horizons/controls use declared mask, censored not0, non-overlap/block policy saved; runs pinned and repeat after restart/restore; failed/cancelled output не success. Compare same inputs/protocol and disclose differences, CSV exact+safe. Deliverables: end-to-end research increment і minimal protocol UI, не completed MVP. Tests: independent expected event indices/returns, predeclared fixed controls PR09A (seed лише для майбутнього random sampler), withheld suffix, saved artifact loss, keyboard/empty/loading/error. **PR09A** accepted/merged PR #27 bounded pure kernel+offline example ([receipt](../07-Implementation/PIV-05-PR09A.md)); **PR09B** accepted/merged PR #28 immutable completed-result persistence/provenance + A backup/restore ([receipt](../07-Implementation/PIV-05-PR09B.md)); **PR09C** accepted/merged PR #29 за direct PR10A launch, ([receipt](../07-Implementation/PIV-05-PR09C.md)), parent owns SQLite/publication/heavy до actual child exit; **PR10A** read-only Research/history/results candidate ([receipt](../07-Implementation/PIV-05-PR10A.md)), focused R1 UI/state/DTO + PO visual acceptance pending; **PR10B** setup/preflight/start/status/cancel — окремий майбутній launch. Кожний наступний slice потребує окремого launch. PIV-05 не Completed.
 
-**STUDY-SCALE-02A** · синтетичний candidate для immutable streamed history і
-Backup A після merge PR #43. Поточний gate — independent focused R2 та required
-Windows/Linux PR CI. Після приймання потрібен окремий launch для trusted
-parent/child staged execution, admission і atomic job success. Public paged
-history/UX іде окремим зрізом. PIV-04 і PIV-05 залишаються In Progress.
+**STUDY-SCALE-02A** · immutable streamed history і Backup A для
+синтетичного fixture прийнято та merged у PR #44. Public paged history/UX
+іде окремим зрізом. PIV-04 і PIV-05 залишаються In Progress.
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02A.md)
+
+**STUDY-SCALE-02B1** · ізольований синтетичний parent/child transport від
+прийнятого 02A. Parent резервує піковий обсяг, перевіряє staged input і
+повний codec artifact після фактичного завершення child. Порційне читання
+діє під чинним owner і heavy slot. Незалежний R2 pre-merge review перед
+окремим 02B2 для atomic job/history publication.
+[Перевірки й межі](../07-Implementation/STUDY-SCALE-02B1.md)
 
 ##### PIV-06 — Strategy Library і trusted worker lifecycle
 
