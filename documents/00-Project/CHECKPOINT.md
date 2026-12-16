@@ -1,16 +1,22 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-01A · передача на незалежний R2 review · 16.12.2026
+#### STUDY-SCALE-01B · передача на незалежний R2 review · 16.12.2026
 
-Гілка `feat/study-scale-01a` від `origin/main=3cdab313` після merge PR #41.
-Streaming core видає provisional outcomes через callback і повертає точні
-підсумки після вичерпання обох входів. Є synthetic exact oracle за трьох
-розмірів батчів і перевірка канонічного payload v1.
-[Перевірки, ресурсна проба й межі](../07-Implementation/STUDY-SCALE-01A.md)
+Гілка `feat/study-scale-01b` від `origin/main=4a6c012` після merge PR #42.
+Staged codec формує canonical JSONL, перевіряє exact summaries та видає
+сторінки з cursor, прив'язаним до перевіреного артефакту. Synthetic oracle
+покриває 3240 outcomes і понад 2 MiB у файлі.
+[Перевірки, ресурсна проба й межі](../07-Implementation/STUDY-SCALE-01B.md)
 
 **STOP для focused independent R2 pre-merge review.** Delivery HEAD і
 одноразовий стан required Windows/Linux CI у PR або передачі. PIV-04 і PIV-05
 залишаються In Progress. Наступний зріз потребує приймання і нового launch.
+
+#### Історично · STUDY-SCALE-01A · PR #42 merged · 16.12.2026
+
+PR #42 merged у `4a6c012`. Streaming core видає provisional outcomes через
+callback і повертає точні підсумки після вичерпання обох входів.
+[Перевірки й межі](../07-Implementation/STUDY-SCALE-01A.md)
 
 #### Історично · NATIVE-INSPECTOR-01B · PR #41 merged · 16.12.2026
 
