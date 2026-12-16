@@ -43,13 +43,15 @@ def test_shipped_portable_card_has_stable_cross_platform_acceptance_binding():
     assert card["reconciliation"]["decoded"] == 153573
 
 
-def fixture(tmp, monkeypatch):
+def fixture(tmp, monkeypatch, *, rows=None):
     market, owner = tmp / "native", tmp / "owner"
     store = Store(owner)
     store.close()
     item = source(
         tmp,
-        [
+        rows
+        if rows is not None
+        else [
             row(event_id=str(i), price=str(p), qty="1", offset=i * 60000 + 1)
             for i, p in enumerate((100, 120, 100, 110, 100, 90, 90))
         ],

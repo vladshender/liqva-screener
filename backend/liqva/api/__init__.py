@@ -37,6 +37,7 @@ from liqva.api.contracts import (
 from liqva.observability import event, owned_file, setup
 from liqva.api.security import Security
 from liqva.api.contracts import PairEnvelope
+from liqva.crypto_ingest import Control
 from liqva.domain import epoch_us
 from liqva.domain.indicators import ALGORITHM, DAY
 from liqva.ingest import Source, catalogue
@@ -163,14 +164,26 @@ def config_hash(tf: str) -> str:
     ).hexdigest()
 
 
-async def run_query(request: Request, function: Callable[..., Any], *args: Any) -> Any:
-    control = QueryControl()
+async def run_query(
+    request: Request,
+    function: Callable[..., Any],
+    *args: Any,
+    control: QueryControl | Control | None = None,
+    owned_reads: set[asyncio.Task[Any]] | None = None,
+) -> Any:
+    control = control if control is not None else QueryControl()
     task = asyncio.create_task(asyncio.to_thread(function, *args, control=control))
     task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
+    if owned_reads is not None:
+        owned_reads.add(task)
+        task.add_done_callback(owned_reads.discard)
+    disconnected = (
+        request.state.client_disconnected if owned_reads is not None else request.is_disconnected
+    )
     try:
         while not task.done():
             await asyncio.wait({task}, timeout=0.05)
-            if await request.is_disconnected():
+            if await disconnected():
                 control.cancel()
         return await asyncio.shield(task)
     finally:
@@ -213,6 +226,8 @@ def create_app(
                 sync_worker = None
                 manual_worker = None
                 research_worker = None
+                native_reads: set[asyncio.Task[Any]] = set()
+                application.state.native_reads = native_reads
 
                 async def research_io(function: Callable[[], None]) -> None:
                     # Cancellation cannot detach startup/close from the owned Store lifetime.
@@ -278,7 +293,18 @@ def create_app(
                             if sync_worker is not None:
                                 sync_worker.close()
                         finally:
-                            application.state.jobs.close()
+                            try:
+                                application.state.jobs.close()
+                            finally:
+                                # A cancelled HTTP request can leave a read cleaning up.
+                                cancelled = False
+                                while native_reads:
+                                    try:
+                                        await asyncio.wait(tuple(native_reads))
+                                    except asyncio.CancelledError:
+                                        cancelled = True
+                                if cancelled:
+                                    raise asyncio.CancelledError
                     event("app_stopped", stage="shutdown")
         except BaseException as exc:
             if not diagnosed:
@@ -342,6 +368,9 @@ def create_app(
                     raise StorageError("payload_too_large")
                 chunks.extend(chunk)
             request._body = bytes(chunks)
+            # The native read's disconnect probe uses the ASGI receive after
+            # the body is drained. BaseHTTPMiddleware wraps the inner receive.
+            request.state.client_disconnected = request.is_disconnected
             if request.url.path.startswith("/api/") and request.url.path not in (
                 "/api/v1/health",
                 "/api/v1/session/bootstrap",
