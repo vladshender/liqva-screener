@@ -7,7 +7,12 @@ const labels: Record<api.Metric, string> = { open: 'Open', high: 'High', low: 'L
   buy_base: 'Buy', sell_base: 'Sell', volume_base: 'Volume', delta_base: 'Delta', quote_volume: 'Quote volume',
   delta_percent: 'Delta', cvd_base: 'CVD' };
 
-export function Exact({ row, market, instrument }: { row: api.Bar | undefined; market: api.Market; instrument: Instrument }) {
+type ExactRow = Pick<api.Bar, api.Metric | 'start_us' | 'end_us' | 'execution_count' | 'aggregate_event_count' |
+  'unavailable_reason' | 'anchor_us' | 'segment_id'>;
+
+export function Exact<T extends ExactRow>({ row, market, instrument, copyPayload }: {
+  row: T | undefined; market: api.Market; instrument: Instrument; copyPayload?: (row: T) => object;
+}) {
   const [copyState, setCopyState] = useState('');
   const { base_currency: base, quote_currency: quote } = instrument;
   const price = `${quote}/${base}`;
@@ -16,7 +21,7 @@ export function Exact({ row, market, instrument }: { row: api.Bar | undefined; m
   const copy = async () => {
     if (!row) return;
     try {
-      await navigator.clipboard.writeText(JSON.stringify({ instrument, market, ...row }, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify(copyPayload ? copyPayload(row) : { instrument, market, ...row }, null, 2));
       setCopyState('Точні значення скопійовано');
     } catch { setCopyState('Копіювання недоступне. Виділіть точний текст нижче.'); }
   };

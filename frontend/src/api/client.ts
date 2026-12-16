@@ -72,6 +72,13 @@ function nullable<T>(value: unknown, parse: (v: unknown) => T): T | null { retur
 function list<T>(value: unknown, parse: (v: unknown) => T, max = 5000): T[] {
   if (!Array.isArray(value) || value.length > max) throw Error('invalid_response'); return value.map(parse);
 }
+export function parseMetric(key: Metric, value: unknown): string | null {
+  return nullable(value, raw => {
+    const s = text(raw); const scale = key === 'quote_volume' ? 16 : key === 'delta_percent' ? 12 : 8;
+    if (!new RegExp(`^-?[0-9]+\\.[0-9]{${scale}}$`).test(s) || s.replace(/[-.]/g, '').length > 38) throw Error('invalid_response');
+    return s;
+  });
+}
 export function parseBar(value: unknown): Bar {
   const v = object(value), q = object(v.quality), e1 = object(v.e1);
   const result = {
@@ -85,13 +92,7 @@ export function parseBar(value: unknown): Bar {
     e1: { value: null, reason: oneOf(e1.reason, ['not_enabled'] as const) },
   } as Bar;
   if (e1.value !== null || BigInt(result.start_us) >= BigInt(result.end_us)) throw Error('invalid_response');
-  for (const key of metrics) {
-    result[key] = nullable(v[key], raw => {
-      const s = text(raw); const scale = key === 'quote_volume' ? 16 : key === 'delta_percent' ? 12 : 8;
-      if (!new RegExp(`^-?[0-9]+\\.[0-9]{${scale}}$`).test(s) || s.replace(/[-.]/g, '').length > 38) throw Error('invalid_response');
-      return s;
-    });
-  }
+  for (const key of metrics) result[key] = parseMetric(key, v[key]);
   if (result.quality.coverage === 'unknown' || result.quality.coverage === 'excluded') {
     if (metrics.some(key => result[key] !== null) || result.execution_count !== null || result.aggregate_event_count !== null || result.segment_id !== null) throw Error('invalid_response');
   } else if (['buy_base', 'sell_base', 'volume_base', 'delta_base', 'quote_volume', 'cvd_base'].some(k => result[k as Metric] === null) || result.segment_id === null) throw Error('invalid_response');

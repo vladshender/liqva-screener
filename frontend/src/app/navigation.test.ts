@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Series } from '../api/v2';
 import { inspectorQuery, navigationSearch, readNavigation } from './navigation';
+import { nativeInputUs } from '../features/markets/nativeRange';
+import { seconds } from '../features/markets/plot';
 
 // Tiny typed client fixture: no product dataset or capability is manufactured here.
 const datasets = [
@@ -43,5 +45,29 @@ describe('query navigation boundary', () => {
     expect(inspectorQuery(start, end, tf)).toBeNull();
     const route = readNavigation('?' + new URLSearchParams({ from_us: start, to_us: end, tf }), datasets);
     expect(route.query).toEqual({ start: '1794873600000000', end: '1794874500000000', tf: '1m' });
+  });
+});
+
+describe('native chart history', () => {
+  const start = nativeInputUs('2018-07-21T00:00'), end = nativeInputUs('2018-07-21T00:30');
+  const ref = { series_id: 's2_' + 'a'.repeat(64), revision_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8' };
+  const params = new URLSearchParams({ view: 'inspector', mode: 'native', native_series: ref.series_id,
+    native_revision: ref.revision_id, native_from_us: start, native_to_us: end, native_tf: '1m', spot: 'spot-id', perp: '' });
+  it('roundtrips the historical epoch, exact revision and legacy selection independently', () => {
+    const route = readNavigation(params.toString(), datasets);
+    expect(route.native).toEqual({ kind: 'native', ref, range: { start, end, tf: '1m' } });
+    expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
+    expect(route.selection).toEqual({ spot: 'spot-id', usd_m_perpetual: '' });
+    expect(inspectorQuery(start, end, '1m')).toBeNull();
+    expect(seconds(start)).toBe(1532131200);
+    expect(seconds('0')).toBe(0);
+    expect(() => seconds('4102444800000000')).toThrow();
+    expect(() => nativeInputUs('2018-02-30T00:00')).toThrow();
+  });
+  it.each(['native_revision', 'native_series', 'native_from_us', 'native_tf', 'mode'])('does not fall back on missing or duplicated %s', key => {
+    const missing = new URLSearchParams(params); missing.delete(key);
+    expect(readNavigation(missing.toString(), datasets).native).toEqual({ kind: 'invalid' });
+    const duplicate = new URLSearchParams(params); duplicate.append(key, params.get(key)!);
+    expect(readNavigation(duplicate.toString(), datasets).native).toEqual({ kind: 'invalid' });
   });
 });

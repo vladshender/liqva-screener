@@ -1,7 +1,22 @@
 import type { Market, Series, TF } from '../api/v2';
+import { nativeRevisionPath, type NativeReference } from '../api/native';
+import { nativeRange, type NativeRange } from '../api/nativeBars';
 
 export type InspectorQuery = { start: string; end: string; tf: TF };
-export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery };
+export type NativeInspectorRoute = { kind: 'native'; ref: NativeReference; range: NativeRange } | { kind: 'invalid' };
+export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null };
+
+const nativeKeys = ['mode', 'native_series', 'native_revision', 'native_from_us', 'native_to_us', 'native_tf'] as const;
+function readNative(params: URLSearchParams): NativeInspectorRoute | null {
+  if (!nativeKeys.some(key => params.has(key))) return null;
+  if (params.get('mode') !== 'native' || nativeKeys.some(key => params.getAll(key).length !== 1)) return { kind: 'invalid' };
+  const ref = { series_id: params.get('native_series')!, revision_id: params.get('native_revision')! };
+  const range = nativeRange(params.get('native_from_us')!, params.get('native_to_us')!, params.get('native_tf')!);
+  try {
+    nativeRevisionPath(ref.series_id, ref.revision_id);
+    return range ? { kind: 'native', ref, range } : { kind: 'invalid' };
+  } catch { return { kind: 'invalid' }; }
+}
 
 export function inspectorQuery(start: string, end: string, tf: string): InspectorQuery | null {
   if (!['1m', '5m', '15m'].includes(tf) || !/^[0-9]{16}$/.test(start) || !/^[0-9]{16}$/.test(end)) return null;
@@ -20,14 +35,20 @@ export function readNavigation(search: string, datasets: Series[]): Navigation {
   const fallback = { start: initial, end: (BigInt(initial) + 15n * 60000000n).toString(), tf: '1m' as TF };
   const rawRun = params.get('run');
   const runId = rawRun && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawRun) && params.getAll('run').length === 1 ? rawRun : null;
-  return { view: params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data',
+  const view = params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data';
+  return { view, native: view === 'inspector' ? readNative(params) : null,
     runId, invalidRun: params.has('run') && runId === null, selection,
     query: inspectorQuery(params.get('from_us') ?? fallback.start, params.get('to_us') ?? fallback.end, params.get('tf') ?? '1m') ?? fallback };
 }
 
-// Only validated research identity belongs in history. Hashes and arbitrary query fields never do.
+// Store validated route identities and ranges only.
 export function navigationSearch(state: Navigation): string {
-  return '?' + new URLSearchParams({ view: state.view, ...(state.view === 'research' && state.runId ? { run: state.runId } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
+  const route = state.view === 'inspector' ? state.native : null;
+  const native: Record<string, string> = route?.kind === 'native' ? {
+    mode: 'native', native_series: route.ref.series_id, native_revision: route.ref.revision_id,
+    native_from_us: route.range.start, native_to_us: route.range.end, native_tf: route.range.tf,
+  } : route?.kind === 'invalid' ? { mode: 'native' } : {};
+  return '?' + new URLSearchParams({ view: state.view, ...native, ...(state.view === 'research' && state.runId ? { run: state.runId } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
     from_us: state.query.start, to_us: state.query.end, tf: state.query.tf });
 }
 

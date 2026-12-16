@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, type AutoscaleInfo, type IChartApi, type Logical, type LogicalRange, type Time } from 'lightweight-charts';
-import type { Bar } from '../../api/client';
 import type { Instrument } from '../../api/v2';
-import { plotValue, safePlot, seconds, segments, utc } from './plot';
+import { plotValue, safePlot, seconds, segments, utc, type ChartRow } from './plot';
 
 interface Props {
-  rows: Bar[]; selected: string; onSelect: (time: string) => void; sync: boolean;
-  range: LogicalRange | null; onRange: (range: LogicalRange) => void; market: string; instrument: Instrument;
+  rows: ChartRow[]; selected: string; onSelect: (time: string) => void; sync?: boolean;
+  range?: LogicalRange | null; onRange?: (range: LogicalRange) => void; market: string; instrument: Instrument;
+  retainRangeOnResize?: boolean;
 }
-export function Chart({ rows, selected, onSelect, sync, range, onRange, market, instrument }: Props) {
+export function Chart({ rows, selected, onSelect, sync = false, range, onRange, market, instrument, retainRangeOnResize = false }: Props) {
   const host = useRef<HTMLDivElement>(null), chart = useRef<IChartApi | null>(null);
   const selection = useRef(onSelect), rangeCallback = useRef(onRange), guard = useRef(false), enabled = useRef(sync);
   // Programmatic callbacks may arrive after setVisibleLogicalRange returns.
@@ -26,7 +26,7 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market, 
     const c = createChart(host.current, { autoSize: true,
       layout: { background: { type: ColorType.Solid, color: color('surface') }, textColor: color('muted'), fontFamily: css.getPropertyValue('--font-mono').trim(), fontSize: 12, attributionLogo: true,
         panes: { separatorColor: color('border'), separatorHoverColor: color('border'), enableResize: false } },
-      rightPriceScale: { minimumWidth: 80, entireTextOnly: true, borderColor: color('grid') }, timeScale: { timeVisible: true, secondsVisible: false, borderColor: color('grid'), minBarSpacing: 0.05, tickMarkFormatter: (t: Time) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(11, 16) : '' },
+      rightPriceScale: { minimumWidth: 80, entireTextOnly: true, borderColor: color('grid') }, timeScale: { timeVisible: true, secondsVisible: false, borderColor: color('grid'), minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: retainRangeOnResize, tickMarkFormatter: (t: Time) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(11, 16) : '' },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { visible: false, labelVisible: true }, horzLine: { color: color('accent'), style: LineStyle.Solid, width: 1 } },
       grid: { vertLines: { visible: false }, horzLines: { color: color('grid') } },
       localization: { locale: 'uk-UA', timeFormatter: (t: Time) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(11, 16) + ' UTC' : '' } });
@@ -62,7 +62,7 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market, 
         host.current.dataset.rangeFrom = String(logical.from);
         host.current.dataset.rangeTo = String(logical.to);
       }
-      const groups: { first: Bar; last: Bar; label: string }[] = [];
+      const groups: { first: ChartRow; last: ChartRow; label: string }[] = [];
       for (const b of rows) if (b.quality.coverage === 'unknown' || b.quality.coverage === 'excluded') {
         const last = groups.at(-1);
         if (last && last.last.end_us === b.start_us && last.label === b.quality.coverage) last.last = b;
@@ -88,12 +88,12 @@ export function Chart({ rows, selected, onSelect, sync, range, onRange, market, 
     c.subscribeCrosshairMove(p => { if (typeof p.time === 'number') selection.current((BigInt(p.time) * 1000000n).toString()); });
     c.timeScale().subscribeVisibleLogicalRangeChange(value => {
       queueDraw();
-      if (value && enabled.current && interaction.current && !guard.current) rangeCallback.current(value);
+      if (value && enabled.current && interaction.current && !guard.current) rangeCallback.current?.(value);
     });
     const observer = new ResizeObserver(queueDraw); observer.observe(host.current);
     queueDraw();
     return () => { cancelAnimationFrame(frame); observer.disconnect(); c.remove(); chart.current = null; };
-  }, [rows, allowed]);
+  }, [rows, allowed, retainRangeOnResize]);
   useEffect(() => {
     if (!chart.current || !sync || !range) return;
     const current = chart.current.timeScale().getVisibleLogicalRange();
