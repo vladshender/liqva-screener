@@ -1,18 +1,35 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-02A · candidate для independent R2 · 16.12.2026
+#### STUDY-SCALE-02B1 · F01 і CI01 · NEEDS FIX до focused delta review · 16.12.2026
+
+PR #45 на reviewed HEAD `b1d1efb` отримав NEEDS FIX.
+На source `7296d58` child звіряє input SHA-256, переданий parent при
+spawn. У тому самому required Ubuntu job transport має 90 с, решта pytest
+отримала 240 с після виміру 217,78 с в Ubuntu WSL. [RED → GREEN і діагностика CI](../07-Implementation/STUDY-SCALE-02B1.md#remediation--f01-і-ci01)
+
+**STOP для незалежного focused delta review.** Одноразовий статус
+required Windows/Linux CI фіксується в передачі.
+
+#### Початкова передача STUDY-SCALE-02B1 · 16.12.2026
+
+`feat/study-scale-02b1` від `42c15f4` після merge PR #44. Ізольований
+синтетичний запуск перевіряє staged bars, реальний child і повний streamed
+artifact після reap. Callback читає сторінку під чинним owner і heavy slot.
+PIV-04 і PIV-05 залишаються In Progress. Публікація атомарного job/history
+результату належить до окремого 02B2 після приймання 02B1.
+[Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02B1.md)
+
+Стан required Windows/Linux CI на delivery HEAD фіксується в передачі PR.
+**STOP для незалежного R2 pre-merge review.**
+
+#### Історично · STUDY-SCALE-02A · PR #44 merged · 16.12.2026
 
 Гілка `feat/study-scale-02a` від `0e53c0c` після merge PR #43.
 Завершений синтетичний 01B artifact зберігається як immutable run і читається
 порційно за UUID після Backup A restore без original market bytes.
-PIV-04 і PIV-05 залишаються In Progress. Наступний launch після приймання
-охопить trusted parent/child staging, admission і atomic job success.
+Незалежний R2 і required Windows/Linux CI пройшли. PR #44 merged у
+`42c15f4` та став базою окремого launch 02B1.
 [Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02A.md)
-
-PO авторизував публікацію перевіреного candidate для цього етапу.
-Один required Windows/Linux CI стартує на відкритті PR. Стан на delivery
-HEAD фіксується в передачі PR.
-**STOP для незалежного focused R2 pre-merge review.**
 
 #### Історично · STUDY-SCALE-01B · PR #43 merged · 16.12.2026
 

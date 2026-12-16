@@ -5,7 +5,7 @@ import json
 import os
 import re
 import stat
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from decimal import Context, Decimal, ROUND_HALF_EVEN
@@ -384,8 +384,14 @@ def _open(stage: Path, name: str, maximum: int) -> Iterator[tuple[BinaryIO, int]
 
 
 def _scan(
-    stage: Path, *, complete: bool, limit: int, cursor: PageCursor | None
+    stage: Path,
+    *,
+    complete: bool,
+    limit: int,
+    cursor: PageCursor | None,
+    check: Callable[[], None] = lambda: None,
 ) -> tuple[dict[str, Any], ArtifactPage]:
+    check()
     stage = _stage(stage)
     directory = stage.lstat()
     if not stat.S_ISDIR(directory.st_mode):
@@ -429,10 +435,19 @@ def _scan(
         if content_size != byte_count:
             raise ValueError("study_artifact_content_bytes")
         rows = _scan_rows(
-            content, protocol, count, byte_count, checksum, manifest["summaries"], offset, limit
+            content,
+            protocol,
+            count,
+            byte_count,
+            checksum,
+            manifest["summaries"],
+            offset,
+            limit,
+            check,
         )
     if _fingerprint(_stage(stage).lstat()) != _fingerprint(directory):
         raise ValueError("study_artifact_changed")
+    check()
     manifest["artifact_id"] = artifact_id
     watermark = offset + len(rows)
     next_cursor = PageCursor(artifact_id, watermark) if watermark < count and limit else None
@@ -448,6 +463,7 @@ def _scan_rows(
     summaries: Any,
     offset: int,
     limit: int,
+    check: Callable[[], None],
 ) -> tuple[bytes, ...]:
     horizons = {h: 1 << index for index, h in enumerate(protocol.horizons_us)}
     full_mask = (1 << len(horizons)) - 1
@@ -458,6 +474,7 @@ def _scan_rows(
     page: list[bytes] = []
     seen = size = page_size = 0
     while raw := content.readline(MAX_LINE_BYTES + 1):
+        check()
         size += len(raw)
         if (
             len(raw) > MAX_LINE_BYTES
@@ -522,8 +539,11 @@ def write_artifact(
     bar_batches: Iterable[tuple[BarRecord, ...]],
     feature_results: Iterable[FeatureResult],
     protocol: StudyProtocol,
+    *,
+    check: Callable[[], None] = lambda: None,
 ) -> dict[str, Any]:
     """Exclusively create a fresh stage. The caller owns its lifetime and both inputs."""
+    check()
     bars = protocol.series.bars
     if sum(map(len, (*_dataset_fields(bars.dataset), bars.config_id))) > MAX_MANIFEST_BYTES:
         raise ValueError("study_artifact_manifest_bytes")
@@ -536,6 +556,7 @@ def write_artifact(
 
         def sink(outcome: Outcome) -> None:
             nonlocal count, size
+            check()
             if sum(len(ref.reasons) for ref in outcome.input_refs) > MAX_LINE_BYTES:
                 raise ValueError("study_artifact_output_bytes")
             raw = _encoded(outcome.payload()) + b"\n"
@@ -568,7 +589,7 @@ def write_artifact(
         _flush(handle)
     files = tuple(stage / name for name in (OUTCOMES, MANIFEST))
     before = tuple(_fingerprint(path.lstat()) for path in files)
-    verified, _ = _scan(stage, complete=False, limit=0, cursor=None)
+    verified, _ = _scan(stage, complete=False, limit=0, cursor=None, check=check)
     if verified != manifest:
         raise ValueError("study_artifact_changed")
     sync_directory(stage)
@@ -577,12 +598,13 @@ def write_artifact(
         raise ValueError("study_artifact_changed")
     # The empty file is complete at exclusive creation. Data and metadata were
     # synced, closed and verified above. A caller may discard an incomplete stage.
+    check()
     (stage / COMPLETE).touch(mode=0o600, exist_ok=False)
     return verified
 
 
-def verify_artifact(stage: Path) -> dict[str, Any]:
-    return _scan(stage, complete=True, limit=0, cursor=None)[0]
+def verify_artifact(stage: Path, *, check: Callable[[], None] = lambda: None) -> dict[str, Any]:
+    return _scan(stage, complete=True, limit=0, cursor=None, check=check)[0]
 
 
 def read_page(
@@ -592,7 +614,11 @@ def read_page(
 
 
 def _verified_page(
-    stage: Path, *, limit: int, cursor: PageCursor | None
+    stage: Path,
+    *,
+    limit: int,
+    cursor: PageCursor | None,
+    check: Callable[[], None] = lambda: None,
 ) -> tuple[dict[str, Any], ArtifactPage]:
     if type(limit) is not int or not 1 <= limit <= MAX_PAGE_ROWS:
         raise ValueError("study_artifact_page_limit")
@@ -604,4 +630,4 @@ def _verified_page(
         or not re.fullmatch(FORMAT + r"_[0-9a-f]{64}", cursor.artifact_id)
     ):
         raise ValueError("study_artifact_cursor")
-    return _scan(stage, complete=True, limit=limit, cursor=cursor)
+    return _scan(stage, complete=True, limit=limit, cursor=cursor, check=check)

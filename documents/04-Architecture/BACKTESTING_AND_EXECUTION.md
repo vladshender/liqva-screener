@@ -129,6 +129,42 @@ orphans лишаються на диску та враховуються в admi
 
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02A.md)
 
+##### STUDY-SCALE-02B1 · транспорт між parent і streamed worker
+
+Внутрішній `run_fixture` приймає фіксований синтетичний набір під чинним
+Store owner та `Store.heavy`. Поточний Study HTTP job продовжує використовувати
+native evidence admission, `study-worker-input-v1` і межі 4096 bars, 8 MiB
+input та 1 MiB output. Новий запуск використовує той самий canonical writer
+для bars і той самий OS lease/actual worker bootstrap.
+
+Окремі версії `study-stream-worker-input-v1` і `study-stream-worker-receipt-v1`
+зв'язують точний protocol, immutable fixture refs, SHA-256/count/bytes bars
+та SHA-256 збереженого source/lock snapshot. Parent передає SHA-256
+оригінальних input metadata окремим аргументом actual child при spawn.
+Child звіряє digest до декодування metadata, потім читає staged bars двічі
+потоково, окремо для bars і `iter_swings`. Обидва читання звіряють фактичні
+bytes до завершення codec. Child повторно звіряє metadata перед записом
+receipt для перевіреного повного артефакту.
+
+Stage містить фіксовані файли та ексклюзивний `artifact/`. Межі
+становлять 24 576 bars, 16 KiB на bar row, 32 MiB на bars, батч до 256,
+1 MiB на metadata та 2 KiB на receipt. Codec обмежує 4096 outcomes,
+1024 anchors, 64 KiB на outcome row, 32 MiB JSONL та 1 MiB manifest.
+До створення stage parent резервує всі bytes одночасно з 128 KiB запасу
+на структуру каталогу й округлення. Загальний бюджет 128 MiB і чотири stages
+включають orphans. Admission перевіряє також чинні spill/cap/free-floor
+обмеження Store в ізольованому корені з фіксованим набором файлів.
+
+Parent дає 60 с на підготовку, виконання і перевірку з порційним читанням
+усередині довіреного callback. Скасування сигналізується окремим файлом.
+Після 1 с grace parent примусово завершує child, якщо той ще живий.
+Після reap parent звіряє оригінальні input metadata і фактичні bars,
+source/lock, receipt і повний codec artifact з protocol/input IDs,
+manifest, JSONL та complete marker. Callback отримує перевірені metadata
+й порційне читання під owner і heavy slot. Handle закривається перед
+cleanup. Запис і читання історії та job ledger ідуть чинним шляхом.
+[Перевірки й межі](../07-Implementation/STUDY-SCALE-02B1.md)
+
 #### Run identity і worker ownership
 
 Run identity: type Event Study/Backtest, immutable code+dependencies lock, parameters, signal/execution dataset refs, quality/spec/calendar revisions, timeframe/bar basis, engine/adapter version, execution/fee/funding/margin/conversion policies, initial account state, seed, statistical protocol, OS/numeric profile і output hashes. Created_at/job UUID — metadata, не semantic result. Re-run створює окремий record із parent/lineage, не перезаписує старий output. Run states queued/running/cancel_requested/committing/succeeded/failed/interrupted; only committed outputs є результатами, partial diagnostics позначені partial.

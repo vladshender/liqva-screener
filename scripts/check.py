@@ -10,15 +10,24 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+STREAM_TRANSPORT_TEST = "tests/integration/test_study_stream_transport.py"
 
 
 def command_list(portable: bool) -> list[tuple[list[str], Path]]:
+    pytest = [sys.executable, "-m", "pytest", "-q"]
+    python_tests = [(pytest, ROOT)]
+    if portable and sys.platform == "linux":
+        # The real worker scale acceptance has its own measured budget and receipt.
+        python_tests = [
+            ([*pytest, STREAM_TRANSPORT_TEST], ROOT),
+            ([*pytest, "--ignore", STREAM_TRANSPORT_TEST], ROOT),
+        ]
     commands = [
         ([sys.executable, "-m", "pip", "check"], ROOT),
         ([sys.executable, "-m", "ruff", "check", "backend", "scripts", "tests"], ROOT),
         ([sys.executable, "-m", "ruff", "format", "--check", "backend", "scripts", "tests"], ROOT),
         ([sys.executable, "-m", "mypy", "backend"], ROOT),
-        ([sys.executable, "-m", "pytest", "-q"], ROOT),
+        *python_tests,
         (["npm.cmd" if sys.platform == "win32" else "npm", "run", "build"], ROOT / "frontend"),
         (["npm.cmd" if sys.platform == "win32" else "npm", "test"], ROOT / "frontend"),
         ([sys.executable, "scripts/smoke.py", "--browser"], ROOT),
@@ -27,7 +36,16 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
 
 
 def timeout_seconds(command: list[str], platform_name: str) -> int:
-    return 600 if platform_name == "win32" and command[1:3] == ["-m", "pytest"] else 180
+    if command[1:3] == ["-m", "pytest"]:
+        if platform_name == "win32":
+            return 600
+        if platform_name == "linux":
+            if command[3:] == ["-q", STREAM_TRANSPORT_TEST]:
+                return 90
+            if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
+                # CI01 measured 218s for this partition after isolating transport.
+                return 240
+    return 180
 
 
 def output_text(value: str | bytes | None) -> str:

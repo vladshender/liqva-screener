@@ -86,11 +86,34 @@ def test_timeout_retains_partial_receipt_and_stops(tmp_path, monkeypatch, stdout
     assert timed["elapsed_seconds"] >= 0
 
 
-def test_only_windows_pytest_gets_larger_budget():
+def test_platform_pytest_budgets():
     pytest_command = [sys.executable, "-m", "pytest", "-q"]
     other = [sys.executable, "-m", "mypy", "backend"]
     assert check.timeout_seconds(pytest_command, "win32") == 600
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
     assert check.timeout_seconds(other, "linux") == 180
-    assert len(check.command_list(False)) == len(check.command_list(True)) + 1
+    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 90
+    assert (
+        check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "linux")
+        == 240
+    )
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch, platform):
+    monkeypatch.setattr(check.sys, "platform", platform)
+    full = check.command_list(False)
+    portable = check.command_list(True)
+    plain_pytest = ([sys.executable, "-m", "pytest", "-q"], check.ROOT)
+    *prefix, test, build, frontend_tests, browser = full
+    assert test == plain_pytest
+    assert browser[0][-1] == "--browser"
+    expected = [plain_pytest]
+    if platform == "linux":
+        pytest = plain_pytest[0]
+        expected = [
+            ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
+            ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
+        ]
+    assert portable == [*prefix, *expected, build, frontend_tests]

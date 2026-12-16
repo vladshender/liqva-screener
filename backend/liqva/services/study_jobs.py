@@ -10,7 +10,6 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
-import sys
 from threading import Event, Lock, Thread, Timer
 import time
 from typing import Any
@@ -32,10 +31,10 @@ from liqva.study_job_contract import (
     StudyRequest,
     MAX_BARS,
     MAX_INPUT_BYTES,
-    MAX_LINE,
     INPUT_VERSION,
 )
-from liqva.study_lifetime import ChildLifetime
+from liqva.study_lifetime import ChildLifetime, spawn_worker
+from liqva.study_worker import stage_bars
 from liqva.source_evidence import synthetic_dataset
 
 ACTIVE = {"queued", "running", "cancel_requested", "committing"}
@@ -317,19 +316,15 @@ class StudyJobs:
                 tuple(map(int, body.controls_us)),
                 body.overlap,
             )
-            count = total = 0
-            with (directory / "bars.jsonl").open("xb") as handle:
-                for batch in stream:
-                    control.check()
-                    for bar in batch:
-                        count += 1
-                        raw = canonical(_wire(asdict(bar))).encode() + b"\n"
-                        total += len(raw)
-                        if count > MAX_BARS or len(raw) > MAX_LINE or total > MAX_INPUT_BYTES:
-                            raise ValueError("study_input_limit")
-                        handle.write(raw)
-                if stream.status != "complete":
-                    raise ValueError("study_input_incomplete")
+            stage_bars(
+                directory / "bars.jsonl",
+                stream,
+                control.check,
+                max_bars=MAX_BARS,
+                max_bytes=MAX_INPUT_BYTES,
+            )
+            if stream.status != "complete":
+                raise ValueError("study_input_incomplete")
         # SDK context closes all DuckDB/stream handles here, while heavy stays held.
         with (directory / "bars.jsonl").open("rb") as handle:
             checksum = hashlib.file_digest(handle, "sha256").hexdigest()
@@ -345,48 +340,13 @@ class StudyJobs:
         return protocol
 
     def spawn(self, directory: Path) -> subprocess.Popen[bytes]:
-        backend = str(Path(__file__).resolve().parents[2])
         lifetime = ChildLifetime(self.store.root)
         self.lifetime = lifetime
-        child = None
         try:
-            environment = {**os.environ, "PYTHONPATH": backend}
-            executable = sys.executable
-            if sys.platform == "win32":
-                # Same CPython venv handoff as multiprocessing: avoid a redirector
-                # retaining inherited job/lease handles and hiding the actual worker PID.
-                base = getattr(sys, "_base_executable", None)
-                if not isinstance(base, str):
-                    raise RuntimeError("actual_worker_interpreter_required")
-                executable = base
-                environment["__PYVENV_LAUNCHER__"] = sys.executable
-            child = subprocess.Popen(
-                [
-                    executable,
-                    "-B",
-                    "-m",
-                    "liqva.study_child",
-                    str(directory),
-                    *lifetime.arguments,
-                ],
-                cwd=directory,
-                env=environment,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-                **lifetime.options,
-            )
-            lifetime.spawned()
-            return child
+            return spawn_worker(lifetime, directory)
         except BaseException:
-            try:
-                if child is not None:
-                    child.terminate()
-                    child.wait()
-            finally:
-                lifetime.close()
-                self.lifetime = None
+            lifetime.close()
+            self.lifetime = None
             raise
 
     def wait_child(self, child: subprocess.Popen[bytes], directory: Path, control: Control) -> None:
