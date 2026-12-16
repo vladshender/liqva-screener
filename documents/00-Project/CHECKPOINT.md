@@ -1,6 +1,16 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-02B1 · candidate для незалежного R2 · 16.12.2026
+#### STUDY-SCALE-02B1 · F01 і CI01 · NEEDS FIX до focused delta review · 16.12.2026
+
+PR #45 на reviewed HEAD `b1d1efb` отримав NEEDS FIX.
+На source `7296d58` child звіряє input SHA-256, переданий parent при
+spawn. У тому самому required Ubuntu job transport має 90 с, решта pytest
+отримала 240 с після виміру 217,78 с в Ubuntu WSL. [RED → GREEN і діагностика CI](../07-Implementation/STUDY-SCALE-02B1.md#remediation--f01-і-ci01)
+
+**STOP для незалежного focused delta review.** Одноразовий статус
+required Windows/Linux CI фіксується в передачі.
+
+#### Початкова передача STUDY-SCALE-02B1 · 16.12.2026
 
 `feat/study-scale-02b1` від `42c15f4` після merge PR #44. Ізольований
 синтетичний запуск перевіряє staged bars, реальний child і повний streamed

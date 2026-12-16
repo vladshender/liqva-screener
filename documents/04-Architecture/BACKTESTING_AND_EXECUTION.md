@@ -139,9 +139,12 @@ input та 1 MiB output. Новий запуск використовує той
 
 Окремі версії `study-stream-worker-input-v1` і `study-stream-worker-receipt-v1`
 зв'язують точний protocol, immutable fixture refs, SHA-256/count/bytes bars
-та SHA-256 збереженого source/lock snapshot. Child читає staged bars двічі
-потоково, окремо для bars і `iter_swings`. Обидва читання звіряють bytes
-до завершення codec. Receipt з'являється після перевірки повного артефакту.
+та SHA-256 збереженого source/lock snapshot. Parent передає SHA-256
+оригінальних input metadata окремим аргументом actual child при spawn.
+Child звіряє digest до декодування metadata, потім читає staged bars двічі
+потоково, окремо для bars і `iter_swings`. Обидва читання звіряють фактичні
+bytes до завершення codec. Child повторно звіряє metadata перед записом
+receipt для перевіреного повного артефакту.
 
 Stage містить фіксовані файли та ексклюзивний `artifact/`. Межі
 становлять 24 576 bars, 16 KiB на bar row, 32 MiB на bars, батч до 256,

@@ -60,3 +60,40 @@ fixture і не перевищують меж codec 4096 outcomes. Бюджет 
 02B2 після приймання 02B1 охоплює atomic job/history publication. PIV-04
 і PIV-05 залишаються In Progress. Цей receipt кваліфікує синтетичний
 transport в ізольованому Store.
+
+##### Remediation · F01 і CI01
+
+PR #45 отримав **NEEDS FIX** на `b1d1efbd42061d42a913097a1a7ef3ba836e0c1b`.
+Перевірений source обох правок `7296d58f13a57d899e927d1be01ccffc18e67f73`.
+
+- **F01 · RED → GREEN.** Окрема Windows-проба на reviewed HEAD повернула
+  `0.030000000000` після тимчасової підміни проти `0.000000000000` на
+  оригінальних bars. Новий actual-worker regression на reviewed коді дав
+  `DID NOT RAISE`. Після правки child відхиляє підміну до появи artifact
+  або receipt. Parent передає SHA-256 оригінальних metadata через launch
+  argv. Child перевіряє його до декодування, вичерпує обидва потоки за цим
+  binding і звіряє metadata перед receipt. Відсутній, невідомий і хибний
+  launch digest окремо перевірено через фактичний процес. У Windows
+  `pytest -q` дав 10 PASS у focused transport, 44 PASS у Study jobs і
+  parent-death, 8 PASS у check harness.
+- **CI01 · діагностика.** Початковий required CI дав Windows SUCCESS.
+  Ubuntu receipt зафіксував 180,018 с, 706 завершених tests і порожній
+  stderr. За колекцією exact HEAD наступним був великий transport-тест.
+  У прийнятій базі #44 той самий Ubuntu pytest command тривав 148,507 с.
+  Ubuntu WSL з Python 3.13.17 і `requirements.lock` на reviewed source
+  дав 43 PASS у transport і parent-death за 41,16 с. Великий transport
+  займав 15,21 с, граничний fixture 6,86 с. Решта suite дала 1073 PASS
+  і 4 SKIP за 217,78 с wall time. Її найдовший тест тривав 9,85 с. WSL
+  відтворив сумарний дефіцит бюджету 180 с навіть без transport-модуля.
+  Точні timings окремих тестів GitHub runner у receipt відсутні. [Початковий CI](https://github.com/vladshender/liqva-screener/actions/runs/49869865265)
+  [Ubuntu CI бази](https://github.com/vladshender/liqva-screener/actions/runs/49835370277)
+- **CI01 · правка.** Той самий required Ubuntu job запускає transport-модуль
+  за окремим бюджетом 90 с. Решта Ubuntu pytest має 240 с, тобто близько
+  22 с запасу відносно виміряного прогону. Harness перевіряє точний поділ
+  тестів, обидва бюджети й решту команд. На зафіксованому source Ubuntu
+  harness пройшов 32 transport-тести за 33,98 с і 8 harness-тестів.
+  Ruff check/format, mypy і `git diff --check` пройшли. Стан required CI
+  на delivery HEAD фіксується в передачі.
+
+**STOP для незалежного focused delta review.** PR #45 залишається
+**NEEDS FIX** до рішення reviewer.
