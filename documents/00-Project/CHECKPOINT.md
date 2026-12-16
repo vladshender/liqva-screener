@@ -1,12 +1,22 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### NATIVE-INSPECTOR-01B · кандидат на незалежний review і приймання PO · 16.12.2026
+#### STUDY-SCALE-01A · передача на незалежний R2 review · 16.12.2026
 
-Гілка `feat/native-inspector-01b` від `origin/main=d9f1a77` після merge
-PR #40. Data Hub відкриває точну native crypto-ревізію або pin в Inspector.
+Гілка `feat/study-scale-01a` від `origin/main=3cdab313` після merge PR #41.
+Streaming core видає provisional outcomes через callback і повертає точні
+підсумки після вичерпання обох входів. Є synthetic exact oracle за трьох
+розмірів батчів і перевірка канонічного payload v1.
+[Перевірки, ресурсна проба й межі](../07-Implementation/STUDY-SCALE-01A.md)
+
+**STOP для focused independent R2 pre-merge review.** Delivery HEAD і
+одноразовий стан required Windows/Linux CI у PR або передачі. PIV-04 і PIV-05
+залишаються In Progress. Наступний зріз потребує приймання і нового launch.
+
+#### Історично · NATIVE-INSPECTOR-01B · PR #41 merged · 16.12.2026
+
+PR #41 merged у `3cdab313`. Data Hub відкриває точну native crypto-ревізію
+або pin в Inspector.
 [Перевірки, скриншоти й передача](../07-Implementation/NATIVE-INSPECTOR-01B.md).
-Точний delivery HEAD і одноразовий стан Windows/Linux CI наведено в передачі.
-Наступний крок — focused independent R2/R1 review і PO visual acceptance.
 PIV-04, загальні source/coverage та FX gates відкриті.
 
 #### Історично · NATIVE-INSPECTOR-01A · PR #40 merged
