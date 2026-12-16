@@ -193,6 +193,58 @@ class ChildLifetime:
             self.lease.close()
 
 
+def reap_worker(child: subprocess.Popen[bytes]) -> None:
+    try:
+        if child.poll() is None:
+            child.kill()
+    finally:
+        child.wait()
+
+
+def spawn_worker(
+    lifetime: ChildLifetime, directory: Path, *, streamed: bool = False
+) -> subprocess.Popen[bytes]:
+    backend = str(Path(__file__).resolve().parents[1])
+    environment = {**os.environ, "PYTHONPATH": backend}
+    executable = sys.executable
+    if sys.platform == "win32":
+        # Bypass CPython's venv redirector so Popen tracks the actual worker.
+        base = getattr(sys, "_base_executable", None)
+        if not isinstance(base, str):
+            raise RuntimeError("actual_worker_interpreter_required")
+        executable = base
+        environment["__PYVENV_LAUNCHER__"] = sys.executable
+    # Keep the streamed imports on the retained source files in the trusted checkout.
+    # -B disables cache writes into this fresh stage and -P excludes the stage from sys.path.
+    flags = ["-P", "-s", "-X", "pycache_prefix=" + str(directory / ".pycache")] if streamed else []
+    mode = ["--streamed-v1"] if streamed else []
+    child = subprocess.Popen(
+        [
+            executable,
+            "-B",
+            *flags,
+            "-m",
+            "liqva.study_child",
+            *mode,
+            str(directory),
+            *lifetime.arguments,
+        ],
+        cwd=directory,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        **lifetime.options,
+    )
+    try:
+        lifetime.spawned()
+    except BaseException:
+        reap_worker(child)
+        raise
+    return child
+
+
 def arm_worker(arguments: list[str]) -> None:
     """Before any kernel/imported worker code. Lease remains open until OS process exit."""
     if sys.platform == "win32" and len(arguments) == 4 and arguments[0] == "win32":
