@@ -182,7 +182,7 @@ def receipt_bytes(raw: bytes, artifact: dict[str, Any]) -> bytes:
     )
 
 
-def execute_stream(directory: Path) -> None:
+def execute_stream(directory: Path, expected_input_sha256: str) -> None:
     directory = codec._stage(directory)
     if directory.parent.name != STAGE_ROOT or directory != Path.cwd():
         raise ValueError("study_stream_stage_directory")
@@ -201,8 +201,14 @@ def execute_stream(directory: Path) -> None:
             raise ValueError("cancelled")
 
     check()
-    sources = source_evidence()
     raw = read_bytes(directory, INPUT, MAX_METADATA)
+    # This digest comes from the parent's launch arguments, outside the mutable stage.
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_input_sha256)
+        or sha(raw) != expected_input_sha256
+    ):
+        raise ValueError("study_stream_prepared_input_mismatch")
+    sources = source_evidence()
     protocol, bars, batch = _prepared(codec._decode(raw), sources)
     with (
         closing(_records(directory, bars, protocol, check)) as primary,

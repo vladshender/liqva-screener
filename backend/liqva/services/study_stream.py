@@ -18,7 +18,7 @@ from liqva.crypto_ingest import Control
 from liqva.domain.event_study import StudyProtocol
 from liqva.storage import StorageError, Store
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_bars, transport_inputs
-from liqva.study_history import Provenance, run_id
+from liqva.study_history import Provenance, run_id, sha
 from liqva.study_lifetime import LEASE, ChildLifetime, reap_worker, spawn_worker
 from liqva.study_worker import BarFile, stage_bars
 
@@ -268,7 +268,7 @@ def run_fixture(
             wire.verify_bars(stage, bars, check)
             check()
             lifetime = ChildLifetime(store.root)
-            child = spawn_worker(lifetime, stage, streamed=True)
+            child = spawn_worker(lifetime, stage, streamed_input_sha256=sha(raw))
             _wait(child, stage, check, stage_id)
             if _directory_id(base) != base_id or _directory_id(stage) != stage_id:
                 raise ValueError("study_stream_stage_changed")

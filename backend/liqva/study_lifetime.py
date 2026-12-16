@@ -202,7 +202,7 @@ def reap_worker(child: subprocess.Popen[bytes]) -> None:
 
 
 def spawn_worker(
-    lifetime: ChildLifetime, directory: Path, *, streamed: bool = False
+    lifetime: ChildLifetime, directory: Path, *, streamed_input_sha256: str | None = None
 ) -> subprocess.Popen[bytes]:
     backend = str(Path(__file__).resolve().parents[1])
     environment = {**os.environ, "PYTHONPATH": backend}
@@ -216,8 +216,10 @@ def spawn_worker(
         environment["__PYVENV_LAUNCHER__"] = sys.executable
     # Keep the streamed imports on the retained source files in the trusted checkout.
     # -B disables cache writes into this fresh stage and -P excludes the stage from sys.path.
+    streamed = streamed_input_sha256 is not None
     flags = ["-P", "-s", "-X", "pycache_prefix=" + str(directory / ".pycache")] if streamed else []
     mode = ["--streamed-v1"] if streamed else []
+    binding = [streamed_input_sha256] if streamed_input_sha256 is not None else []
     child = subprocess.Popen(
         [
             executable,
@@ -227,6 +229,7 @@ def spawn_worker(
             "liqva.study_child",
             *mode,
             str(directory),
+            *binding,
             *lifetime.arguments,
         ],
         cwd=directory,

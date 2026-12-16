@@ -16,13 +16,14 @@ from pydantic import ValidationError
 import pytest
 
 from liqva import study_artifact as codec
+from liqva import study_lifetime
 from liqva import study_stream_transport as wire
 from liqva.crypto_ingest import Control
 from liqva.domain.features import BarRecord, iter_swings
 from liqva.services import study_stream as parent
 from liqva.storage import Limits, StorageError, Store, file_hash
 from liqva.study_fixture import BASE, MAX_TRANSPORT_BARS, MINUTE, transport_bars, transport_inputs
-from liqva.study_history import CODEC_FILES
+from liqva.study_history import CODEC_FILES, sha
 from liqva.study_job_contract import MAX_BARS, MAX_INPUT_BYTES, StudyRequest
 from liqva.study_lifetime import WorkerRecoveryBusy, lease
 from liqva.study_worker import MAX_LINE, BarFile, encode_bar, stage_bars
@@ -226,9 +227,7 @@ def test_actual_streamed_input_byte_cap(tmp_path):
 @pytest.mark.parametrize(
     "damage", ["version", "ref", "source", "bars", "resealed-input", "resealed-bars"]
 )
-def test_actual_child_rejects_bad_inputs_or_parent_rejects_resealed_input(
-    store, monkeypatch, damage
-):
+def test_actual_child_rejects_bad_inputs(store, monkeypatch, damage):
     spawn = parent.spawn_worker
     children = []
 
@@ -256,17 +255,96 @@ def test_actual_child_rejects_bad_inputs_or_parent_rejects_resealed_input(
             bars.write_bytes(codec._encoded(row) + b"\n" + rest)
             spec["bars"]["sha256"] = file_hash(bars)
             spec["bars"]["size"] = bars.stat().st_size
-        input_path.write_bytes(codec._encoded(spec))
+        replaced = codec._encoded(spec)
+        input_path.write_bytes(replaced)
+        if damage in {"version", "ref", "source"}:
+            # Test strict metadata checks past a valid launch binding.
+            kwargs["streamed_input_sha256"] = sha(replaced)
         child = spawn(lifetime, stage, **kwargs)
         children.append(child)
         return child
 
     monkeypatch.setattr(parent, "spawn_worker", modify)
-    resealed = damage.startswith("resealed-")
-    reason = "input_changed" if resealed else "child_failed"
-    with pytest.raises(ValueError, match=reason):
+    with pytest.raises(ValueError, match="study_stream_child_failed"):
         parent.run_fixture(store, Control(), pytest.fail, size=80, batch=1)
-    assert (children[0].returncode == 0) == resealed
+    assert children[0].returncode not in (None, 0)
+    assert_clean(store)
+
+
+@pytest.mark.parametrize("binding", [None, "unknown-binding", "0" * 64])
+def test_actual_child_requires_launch_binding(store, monkeypatch, binding):
+    popen = study_lifetime.subprocess.Popen
+
+    def tamper(arguments, **options):
+        arguments = list(arguments)
+        i = arguments.index("--streamed-v1") + 2
+        assert len(arguments[i]) == 64
+        if binding is None:
+            del arguments[i]
+        else:
+            arguments[i] = binding
+        return popen(arguments, **options)
+
+    def inspect(base, base_id, stage, stage_id):
+        assert not (stage / wire.ARTIFACT).exists()
+        assert not (stage / wire.RECEIPT).exists()
+        cleanup(base, base_id, stage, stage_id)
+
+    cleanup = parent._cleanup
+    monkeypatch.setattr(study_lifetime.subprocess, "Popen", tamper)
+    monkeypatch.setattr(parent, "_cleanup", inspect)
+    with pytest.raises(ValueError, match="study_stream_child_failed"):
+        parent.run_fixture(store, Control(), pytest.fail, size=80, batch=11)
+    assert_clean(store)
+
+
+def test_child_rejects_temporary_input_swap_after_parent_preparation(store, monkeypatch):
+    genuine = parent.run_fixture(store, Control(), lambda v: v.page(), size=80, batch=11)
+    genuine_row = json.loads(genuine.rows[0])
+    assert genuine_row["return_ratio"] == "0.000000000000"
+
+    real_spawn, real_wait = parent.spawn_worker, parent._wait
+    originals = {}
+    observed = []
+
+    def swap(lifetime, stage, **options):
+        metadata = stage / wire.INPUT
+        bars = stage / wire.BARS
+        originals[wire.INPUT], originals[wire.BARS] = metadata.read_bytes(), bars.read_bytes()
+        rows = originals[wire.BARS].splitlines(keepends=True)
+        changed = json.loads(rows[17])
+        for field in ("open", "high", "low", "close"):
+            changed["bar"][field] = "103"
+        changed["bar"]["quote_volume"] = "103.0000000000000000"
+        rows[17] = codec._encoded(changed) + b"\n"
+        bars.write_bytes(b"".join(rows))
+        spec = json.loads(originals[wire.INPUT])
+        spec["bars"] = {"count": len(rows), "size": bars.stat().st_size, "sha256": file_hash(bars)}
+        metadata.write_bytes(codec._encoded(spec))
+        return real_spawn(lifetime, stage, **options)
+
+    def restore(child, stage, check, stage_id):
+        try:
+            real_wait(child, stage, check, stage_id)
+        finally:
+            assert child.returncode is not None
+            observed.append(child.returncode)
+            for name, raw in originals.items():
+                (stage / name).write_bytes(raw)
+            if child.returncode == 0:
+                manifest = codec.verify_artifact(stage / wire.ARTIFACT)
+                (stage / wire.RECEIPT).write_bytes(
+                    wire.receipt_bytes(originals[wire.INPUT], manifest)
+                )
+            else:
+                assert not (stage / wire.ARTIFACT).exists()
+                assert not (stage / wire.RECEIPT).exists()
+
+    monkeypatch.setattr(parent, "spawn_worker", swap)
+    monkeypatch.setattr(parent, "_wait", restore)
+    with pytest.raises(ValueError, match="study_stream_child_failed"):
+        parent.run_fixture(store, Control(), lambda v: v.page(), size=80, batch=11)
+    assert len(observed) == 1 and observed[0] != 0
     assert_clean(store)
 
 
