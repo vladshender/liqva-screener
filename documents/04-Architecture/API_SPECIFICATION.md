@@ -46,6 +46,56 @@ Additive read-only namespace `/api/v2/native`, `meta.contract_version=native-met
 
 Errors у чинному sanitized envelope: invalid namespace/UUID/limit422, unknown/duplicate query422; pin_not_found404; missing revision410; physical manifest missing/mismatch410 `native_manifest_unavailable`; corrupt metadata/profile/schema/binding409 `native_metadata_corrupt`; unconfigured503 `native_store_unconfigured`; missing/inaccessible/busy store503 `native_store_unavailable`; response bound413 `native_metadata_limit`. Без paths/raw exception text. Відповідний [receipt](../07-Implementation/API-UI-01A.md) зберігає actual evidence; independent R2 focused review pending.
 
+#### NATIVE-INSPECTOR-01A — нативні завершені свічки crypto
+
+`GET /api/v2/native/datasets/{s2}/revisions/{UUID}/bars` читає явну immutable
+ревізію в наявному `native_metadata_root`. Потрібні `from_us`, `to_us`,
+`as_of_us` як канонічні цілі UTCµs у домені SDK 1970–2100 і `tf=1m|5m|15m`.
+Діапазон `[from_us,to_us)` повертає лише повністю вміщені, вирівняні від Unix
+epoch слоти з `end_us <= as_of_us`. За відсутності завершених слотів
+`bars=[]` для валідної ревізії. Зайві та повторні параметри відхиляються.
+
+Тривалість запитаного вікна обмежена 2 000 кроками TF навіть за раннього
+`as_of_us`. CVD використовує якір першого повного слота й `warmup=none`;
+для порожнього вікна в метаданих лишається округлений вниз початок.
+SDK починає CVD з локального нуля на якорі, після розриву формує новий сегмент
+з `partial_start=true`. Зміна початку вікна може змінити CVD. До відкриття
+DuckDB ліміт для всіх денних Parquet, яких торкається scan, становить
+10 000 000 задекларованих рядків і 512 MiB сумарних фактичних байтів.
+Доказ джерела додатково проходить чинні ліміти та перевірки SDK.
+
+`meta` містить `contract_version=native-bars-v1`, `request_id` та
+`truncated=false`. Поля `data` описані нижче.
+
+- `dataset` містить фактичні instrument/series/revision IDs, `manifest_sha256`,
+  повний профіль `identity` і `observed_at_us`.
+- `request` містить діапазон, cutoff, TF у секундах, якір, warmup, lag, resets і
+  політика меж SDK. `algorithm`, `availability`, `availability_semantics`
+  та `delta_percent_profile` описують алгоритм і час доступності.
+  `as_of_us` обмежує завершення свічок за latest-final ревізією.
+- `quality` містить фактичну `policy` SDK і `source_admission` з діапазоном та
+  `record_sha256` і `quality_sha256` прийнятого доказу або `null`.
+- `bars` містить послідовні SDK rows з `start_us`, `end_us`,
+  `algorithm_available_at_us`, OHLC, `buy_base`, `sell_base`, `volume_base`,
+  `delta_base`, `delta_percent`, `quote_volume`, `cvd_base` і лічильниками.
+  Час, десяткові значення та лічильники передаються рядками. `coverage`,
+  `reasons`, `unavailable_reason`, `cvd_unavailable_reason`, `anchor_us`,
+  `segment_id`, `segment_start_us` і `partial_start` зберігають стан кожного
+  слота. Метрики `unknown` або `excluded` лишаються `null` навіть за наявності
+  угод. Для agg feed `execution_count=null`; `aggregate_event_count` рахує
+  повідомлення агрегованих угод.
+
+Відповідь формується після повного успішного вичерпання потоку та закриття
+reader. Працюють чинні session, Host і Origin checks, єдиний `Store.heavy`
+та native writer lock. Disconnect і 30-секундний deadline скасовують
+читання з утриманням блокувань до завершення native close. Чинний envelope
+повертає 422 для невалідного запиту, 410 для відсутньої або
+чужої ревізії чи недоступного маніфесту, 413 `native_bar_limit`,
+429 `capacity_busy` із `Retry-After`, 409 `native_bars_read_failed` або
+`query_cancelled`, 503 для відсутнього/неналаштованого native Store.
+Читання використовує точну ревізію та не публікує файли, піни чи DB-зміни.
+[Перевірки та передача на review](../07-Implementation/NATIVE-INSPECTOR-01A.md).
+
 #### API-UI-02A — manual historical-sync v1
 
 Additive backend-only contract, 30.11.2026. Server opt-in `create_app(manual_sync_config=Path(...))` / `--manual-sync-config` реєструє один local Config, без AppSync loop/download/init output root. Default unconfigured; `enabled=false` дозволяє plan, забороняє start. Existing `--sync-config` лишається automatic opt-in. Config owner дорівнює actual Store.root; separate roots/containment/existing binding перевіряються existing guards. Browser не задає paths/URLs/SQL/config.
