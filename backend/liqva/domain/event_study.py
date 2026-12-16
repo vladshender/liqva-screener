@@ -1,7 +1,8 @@
 """Bounded descriptive labels over completed crypto bars; no execution or storage."""
 
-from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import asdict, dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Literal
 
@@ -16,6 +17,8 @@ MAX_PENDING = 128
 MAX_RESULTS = 2048
 MAX_BATCH = 4096
 MAX_INPUT = 100_000
+MAX_STREAM_ANCHORS = 1024
+MAX_STREAM_RESULTS = 4096
 QUANTUM = Decimal("0.000000000001")
 Cohort = Literal["event", "control"]
 
@@ -141,6 +144,40 @@ class Summary:
     censored_reasons: tuple[tuple[str, int], ...]
 
 
+@dataclass
+class _SummaryCounts:
+    eligible: int = 0
+    total: Decimal = Decimal(0)
+    reasons: Counter[str] = field(default_factory=Counter)
+
+    def add(self, outcome: Outcome, numeric: Context) -> None:
+        if outcome.return_ratio is None:
+            assert outcome.reason is not None
+            self.reasons[outcome.reason] += 1
+        else:
+            self.eligible += 1
+            # Scale-12 returns from DECIMAL(38,8) prices need at most 50 digits.
+            # Even summing the full outcome cap is exact in precision 100.
+            self.total = numeric.add(self.total, outcome.return_ratio)
+
+    def summary(self, cohort: Cohort, horizon: int) -> Summary:
+        censored = self.reasons.total()
+        with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
+            mean = _rounded(self.total / self.eligible) if self.eligible else None
+        return Summary(
+            cohort,
+            horizon,
+            self.eligible + censored,
+            self.eligible,
+            censored,
+            self.reasons["excluded"],
+            self.reasons["overlap_rejected"],
+            mean,
+            self.eligible,
+            tuple(sorted(self.reasons.items())),
+        )
+
+
 @dataclass(frozen=True)
 class StudyResult:
     protocol: StudyProtocol
@@ -248,17 +285,55 @@ def study(
     Detector inputs are independent of this forward label stage. One lookahead anchor,
     current input batch, <=128 pending horizon states and <=2048 outcomes retained.
     """
+    outcomes: list[Outcome] = []
+    summaries = _run_study(
+        bar_batches, feature_results, protocol, outcomes.append, MAX_ANCHORS, MAX_RESULTS
+    )
+    ordered = tuple(
+        sorted(outcomes, key=lambda o: (o.cohort, o.available_at_us, o.event_time_us, o.horizon_us))
+    )
+    return StudyResult(protocol, ordered, summaries)
+
+
+def study_stream(
+    bar_batches: Iterable[tuple[BarRecord, ...]],
+    feature_results: Iterable[FeatureResult],
+    protocol: StudyProtocol,
+    *,
+    on_outcome: Callable[[Outcome], None],
+) -> tuple[Summary, ...]:
+    """Send provisional outcomes in resolution order, then return summaries on exhaustion.
+
+    Callback and input exceptions propagate. The caller owns resources and discards
+    any staged outcomes on failure. This call does not retain emitted outcomes.
+    """
+    return _run_study(
+        bar_batches, feature_results, protocol, on_outcome, MAX_STREAM_ANCHORS, MAX_STREAM_RESULTS
+    )
+
+
+def _run_study(
+    bar_batches: Iterable[tuple[BarRecord, ...]],
+    feature_results: Iterable[FeatureResult],
+    protocol: StudyProtocol,
+    emit: Callable[[Outcome], None],
+    anchor_limit: int,
+    outcome_limit: int,
+) -> tuple[Summary, ...]:
     if not isinstance(protocol, StudyProtocol):
         raise ValueError("invalid_study_protocol")
     anchors = iter(_anchors(feature_results, protocol))
     upcoming = next(anchors, None)
     pending: list[_Pending] = []
-    outcomes: list[Outcome] = []
+    cohorts: tuple[Cohort, ...] = ("event", "control")
+    summaries = {(c, h): _SummaryCounts() for c in cohorts for h in protocol.horizons_us}
+    numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
     reserved = {"event": -1, "control": -1}
-    count = 0
+    anchor_count = outcome_count = 0
 
     def finish(state: _Pending, reason: str | None, end: Endpoint | None = None) -> None:
-        if len(outcomes) >= MAX_RESULTS:
+        nonlocal outcome_count
+        if outcome_count >= outcome_limit:
             raise ValueError("study_result_limit")
         ratio = None
         if end is not None:
@@ -266,24 +341,25 @@ def study(
             with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
                 ratio = _rounded(end.price / state.start.price - 1)
         a = state.anchor
-        outcomes.append(
-            Outcome(
-                a.cohort,
-                a.event_time_us,
-                a.available_at_us,
-                state.horizon,
-                state.start,
-                end,
-                ratio,
-                reason,
-                a.input_refs,
-            )
+        outcome = Outcome(
+            a.cohort,
+            a.event_time_us,
+            a.available_at_us,
+            state.horizon,
+            state.start,
+            end,
+            ratio,
+            reason,
+            a.input_refs,
         )
+        summaries[a.cohort, state.horizon].add(outcome, numeric)
+        outcome_count += 1
+        emit(outcome)
 
     def add(anchor: Anchor) -> None:
-        nonlocal count
-        count += 1
-        if count > MAX_ANCHORS:
+        nonlocal anchor_count
+        anchor_count += 1
+        if anchor_count > anchor_limit:
             raise ValueError("study_anchor_limit")
         rejected = protocol.overlap == "reject" and anchor.available_at_us < reserved[anchor.cohort]
         if not rejected:
@@ -366,30 +442,4 @@ def study(
             )
         )
         finish(state, reason)
-    ordered = tuple(
-        sorted(outcomes, key=lambda o: (o.cohort, o.available_at_us, o.event_time_us, o.horizon_us))
-    )
-    summaries = []
-    cohorts: tuple[Cohort, ...] = ("event", "control")
-    for cohort in cohorts:
-        for horizon in protocol.horizons_us:
-            rows = [o for o in ordered if o.cohort == cohort and o.horizon_us == horizon]
-            values = [o.return_ratio for o in rows if o.return_ratio is not None]
-            reasons = sorted({o.reason for o in rows if o.reason is not None})
-            with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
-                mean = _rounded(sum(values, Decimal(0)) / len(values)) if values else None
-            summaries.append(
-                Summary(
-                    cohort,
-                    horizon,
-                    len(rows),
-                    len(values),
-                    len(rows) - len(values),
-                    sum(o.reason == "excluded" for o in rows),
-                    sum(o.reason == "overlap_rejected" for o in rows),
-                    mean,
-                    len(values),
-                    tuple((r, sum(o.reason == r for o in rows)) for r in reasons),
-                )
-            )
-    return StudyResult(protocol, ordered, tuple(summaries))
+    return tuple(counts.summary(cohort, horizon) for (cohort, horizon), counts in summaries.items())

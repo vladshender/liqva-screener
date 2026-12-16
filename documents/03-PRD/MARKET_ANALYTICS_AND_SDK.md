@@ -1,6 +1,6 @@
 #### Market analytics & shared Python SDK
 
-#### PR09A — pure crypto Event Study v1 (candidate)
+#### PR09A — pure crypto Event Study v1
 
 `domain.event_study.study(bar_batches, feature_results, protocol)` — bounded synchronous
 label stage. Ілюстративний confirmed swing adapter використовує existing `FeatureResult`/
@@ -47,6 +47,41 @@ Streams утримують одну current batch, один feature lookahead і
 limits fail closed без partial success. Це невеликі research limits, не production resource
 qualification. PR09B persistence/history та PR10 UI потребують окремих launches;
 PIV-04 In Progress, native eligibility/FX bases/Inspector/source/rights/resources gates open.
+
+##### STUDY-SCALE-01A · внутрішній streaming-контракт
+
+`study_stream(bar_batches, feature_results, protocol, on_outcome=...)` синхронно передає
+ті самі typed outcomes через callback і повертає `tuple[Summary, ...]` після успішного
+вичерпання обох входів та всіх callback-викликів. Caller володіє входами й ресурсами.
+Помилка читання, валідації, ліміту або скасування через виняток із входу чи callback
+перериває виклик. Caller має відкинути весь попередній provisional output.
+
+Порядок видачі детермінований і однаковий для різних batch boundaries. На кожному барі
+спочатку додаються доступні anchors за availability, з events перед controls за рівного
+часу та зі зростанням event time серед events. Негайні відмови видаються під час додавання
+anchor за зростанням horizon. Далі активні labels розв'язуються в порядку додавання.
+Після вичерпання bars ядро дочитує features і цензурує решту labels у тому ж порядку.
+Цей порядок може відрізнятися від канонічного сортування v1.
+
+Для кожної пари cohort/horizon зберігаються лічильники причин і одна точна сума
+округлених scale12 returns. Decimal100 вміщує навіть суму всіх максимальних за
+допустимими цінами returns. Mean ділить цю суму лише на eligible count, округлює
+HALF_EVEN до scale12 і дає null за порожнього знаменника. Порядок підсумків
+залишається `event`, потім `control`, із горизонтом за зростанням.
+
+На виклик допускаються до 1024 anchors і до 4096 outcomes. Зберігаються межі
+8 horizons, 256 fixed controls, 128 активних pending labels, 4096 rows/batch та
+окремо 100 000 batches, bars і feature records. Ядро тримає один поточний batch,
+один lookahead anchor, bounded pending state і до 16 summary cells. Виданий outcome
+ядро не зберігає. Стан детектора й буфери sink належать відповідним callers.
+
+Чинний `study(...)` збирає outcomes того самого ядра у своєму envelope і повертає
+канонічний v1 payload із чинними identities. Streaming API не має persisted формату
+чи result ID. Майбутня публікація потребує окремого контракту для bounded staging,
+артефактів і pagination. Parent має валідувати повний staged output після actual
+worker exit, завершити файлову публікацію та зафіксувати active pointer і succeeded
+однією SQLite-транзакцією. Native source admission залишається умовою будь-якого
+реального запуску. [Перевірки й обмеження](../07-Implementation/STUDY-SCALE-01A.md)
 
 #### PR08B2 — explicit FX revision reader v1
 
