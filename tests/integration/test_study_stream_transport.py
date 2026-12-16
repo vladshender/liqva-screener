@@ -288,9 +288,13 @@ def test_actual_child_rejects_bad_inputs(store, monkeypatch, damage):
 @pytest.mark.parametrize("binding", [None, "unknown-binding", "0" * 64])
 def test_actual_child_requires_launch_binding(store, monkeypatch, binding):
     popen = study_lifetime.subprocess.Popen
+    invoked = []
 
     def tamper(arguments, **options):
+        if "--streamed-v1" not in arguments:
+            return popen(arguments, **options)
         arguments = list(arguments)
+        invoked.append(arguments)
         i = arguments.index("--streamed-v1") + 2
         assert len(arguments[i]) == 64
         if binding is None:
@@ -309,6 +313,7 @@ def test_actual_child_requires_launch_binding(store, monkeypatch, binding):
     monkeypatch.setattr(parent, "_cleanup", inspect)
     with pytest.raises(ValueError, match="study_stream_child_failed"):
         parent.run_fixture(store, Control(), pytest.fail, size=80, batch=11)
+    assert len(invoked) == 1
     assert_clean(store)
 
 
