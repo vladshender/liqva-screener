@@ -304,6 +304,10 @@ CVD від explicit anchor: `from-anchor` сканує prefix від anchor дл
 
 Outputs provisional до `status=complete` після exhaustion input/output. Input failed/incomplete, cancel/error → derived failed; early close/context exit → incomplete. No-completed-bars request завершує empty scan після exact-ref validation, без invented input facts. Consumer не публікує successful result із provisional batches. [Receipt/oracles/limits](../07-Implementation/PIV-04-PR07B.md), [offline example](../../scripts/sdk_example.py). Native HTTP/Inspector switch, frontend, FX/calendar, swings/BOS/FVG/ATR/MTF-as-of helpers, EventStudy/engine та persistent caches не входять у PR07B; PR07C current contract нижче; PR08 FX/calendar pending.
 
+HTTP для Market Inspector використовує цей самий completed-bar SDK
+з локальним CVD-якорем першого повного слота в запитаному вікні, без warmup.
+[Контракт NATIVE-INSPECTOR-01A](../04-Architecture/API_SPECIFICATION.md#native-inspector-01a--нативні-завершені-свічки-crypto).
+
 #### PR07C — typed causal features, backward as-of та strict swing baseline v1
 
 Public `liqva.sdk.DatasetRef` imports/fields unchanged; frozen class винесена у pure `domain.dataset_ref`, без native/HTTP dependency у kernels. `BarSeriesRef.from_request(dataset,request,quality)` зберігає exact DatasetRef/pin/manifest/provenance, bar algorithm, timeframe, lag, config ID та quality. Range/as_of — query bounds, не нова identity на кожному prefix; anchor/warmup/resets входять до config. `BarRecord`/`BarRef` перевіряють timeframe/alignment/close+lag та coverage проти declared quality. `FeatureSeriesRef` додає typed `SwingSpec`; foreign series/revision/pin/config/TF/quality rejects до window/lookup.

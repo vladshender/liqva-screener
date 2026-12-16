@@ -1,6 +1,14 @@
 #### Current task queue — Liqva Research
 
-#### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
+#### NATIVE-INSPECTOR-01A · focused independent R2 · 16.12.2026
+
+PR #39 merged у `0e1a3f3`. Поточний кандидат — read-only native chart API.
+[Перевірки й обмеження](../07-Implementation/NATIVE-INSPECTOR-01A.md).
+Наступний крок — focused independent R2 review. 01B очікує приймання API
+та окремого launch. PIV-04 і загальна crypto source/coverage qualification
+відкриті. FX-Q2 PARTIAL, реальний BI5 FX-Q4 BLOCKED.
+
+#### Історично · NQ-02B / PR35 — F01 remediation · 04.12.2026
 
 NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
 Actual SDK/resolver prefix/CVD/features/asof RED2FAIL→GREEN7PASS; foreign inputs і

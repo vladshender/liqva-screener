@@ -1,6 +1,13 @@
 #### Liqva pivot — development handoff
 
-#### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
+#### NATIVE-INSPECTOR-01A · передача на focused independent R2 · 16.12.2026
+
+Кандидат від `origin/main=0e1a3f3` після merge PR #39 читає native crypto
+OHLC/Volume/Delta/CVD через чинний pinned SDK.
+[Перевірки, межі й наступний крок](07-Implementation/NATIVE-INSPECTOR-01A.md).
+Загальна crypto source/coverage qualification і FX gates відкриті.
+
+#### Історично · NQ-02B / PR35 — F01 remediation · 04.12.2026
 
 NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
 Actual SDK/resolver prefix/CVD/features/asof RED2FAIL→GREEN7PASS; foreign inputs і
