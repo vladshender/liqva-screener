@@ -65,7 +65,7 @@ test('captured backend empty history and unconfigured availability; unknown stay
   await expect(page.getByRole('heading', {name: 'Дані', exact: true})).toBeVisible();
 });
 
-test('saved result, exact copy, parent lineage, reload/direct link and browser history; responsive Paper', async ({page, context, browser}) => {
+test('saved result, exact copy, parent lineage, reload/direct link and browser history; responsive Paper', {tag: '@smoke'}, async ({page, context, browser}) => {
   const requests: string[] = [], errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**' + base + '/**', async route => {
@@ -96,13 +96,29 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
   await expect(dialog.getByRole('button', {name: 'Закрити дані запуску'})).toBeFocused();
   await dialog.getByText('Точний протокол і підсумки', {exact: true}).click();
   await expect(dialog.getByRole('table')).toContainText('0.000000000000');
+  // Exercise keyboard navigation before the browser's queued close notification.
+  const closeEvent = await dialog.evaluateHandle(element => ({
+    pending: new Promise<Event>(resolve => {
+      document.addEventListener('close', event => {
+        if (event.target !== element) return;
+        event.stopImmediatePropagation();
+        resolve(event);
+      }, {capture: true, once: true});
+    }),
+  }));
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(detailsButton).toBeFocused();
 
-  await result.getByRole('tab', {name: 'Статистика'}).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(result.getByRole('tab', {name: /Спостереження/})).toBeFocused();
+  await result.getByRole('tab', {name: 'Статистика'}).press('ArrowRight');
+  await closeEvent.evaluate(async ({pending}) => {
+    const event = await pending;
+    event.target?.dispatchEvent(event);
+  });
+  await closeEvent.dispose();
+  const observationsTab = result.getByRole('tab', {name: /Спостереження/});
+  await expect(observationsTab).toBeFocused();
+  await expect(observationsTab).toHaveAttribute('aria-selected', 'true');
   await expect(result.getByTestId('study-outcome')).toHaveCount(8);
   await result.getByRole('button', {name: 'Події 4', exact: true}).click();
   await expect(result.getByTestId('study-outcome')).toHaveCount(4);
@@ -142,7 +158,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
   expect(errors).toEqual([]);
 });
 
-test('empty and fully censored samples have no zero-filled chart', async ({page}) => {
+test('empty and fully censored samples have no zero-filled chart', {tag: '@smoke'}, async ({page}) => {
   const empty = structuredClone(fixture.parent);
   empty.data.output.outcomes = [];
   for (const row of empty.data.output.summaries) {

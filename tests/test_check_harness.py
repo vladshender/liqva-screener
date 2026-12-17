@@ -96,6 +96,7 @@ def test_platform_pytest_budgets():
     )
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
+    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 480
     assert check.timeout_seconds(other, "linux") == 180
     assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 150
     assert (
@@ -133,6 +134,19 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
     assert browser[0][1:] == ["scripts/smoke.py", "--browser"]
     assert full == [*prefix, *full_tests, build, frontend_tests, browser]
     assert portable == [*prefix, *portable_tests, build, frontend_tests]
+
+
+def test_windows_pr_keeps_transport_build_and_browser_with_selected_integrations(monkeypatch):
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    pip_check, transport, integrations, build, smoke = check.command_list(False, windows_pr=True)
+    full = check.command_list(False)
+
+    assert pip_check == full[0]
+    assert transport == full[4]
+    assert integrations == ([*transport[0][:-1], *check.WINDOWS_PR_TESTS], check.ROOT)
+    assert check.STREAM_TRANSPORT_TEST not in check.WINDOWS_PR_TESTS
+    assert build == full[-3]
+    assert smoke == ([*full[-1][0], "--grep", "@smoke"], check.ROOT)
 
 
 def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(

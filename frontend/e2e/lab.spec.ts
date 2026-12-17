@@ -69,7 +69,7 @@ async function setRange(start: string, end: string, tf = '1m', allowPending = fa
   await page.getByLabel('TF', { exact: true }).selectOption(tf);
   await page.getByRole('button', { name: 'Застосувати', exact: true }).click();
 }
-test('actual import → exact API → independent screen and tri-state pair', async () => {
+test('actual import → exact API → independent screen and tri-state pair', {tag: '@smoke'}, async () => {
   await test.step('late catalog refresh preserves the imported series and its selection', async () => {
     const datasetsUrl = '**/api/v2/datasets';
     const oldCatalog = await context.request.get('/api/v2/datasets');

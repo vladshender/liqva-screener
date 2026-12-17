@@ -3,12 +3,12 @@ import type { StudyResult } from '../../api/research';
 import { Copy } from './Copy';
 import { utc } from './presentation';
 
-export function RunDetails({value, href, select, dialog, onClose}: {
+export function RunDetails({value, href, select, dialog}: {
   value: StudyResult; href: (id: string) => string; select: (id: string | null) => void;
-  dialog: Ref<HTMLDialogElement>; onClose: () => void;
+  dialog: Ref<HTMLDialogElement>;
 }) {
   const {record, output: o, manifest: m} = value, p = o.protocol, bars = p.series.bars;
-  return <dialog ref={dialog} className="research-dialog" aria-labelledby="run-details-title" onClose={onClose}>
+  return <dialog ref={dialog} className="research-dialog" aria-labelledby="run-details-title">
     <form method="dialog" className="section-heading"><h3 id="run-details-title">Дані запуску</h3><button autoFocus aria-label="Закрити дані запуску">×</button></form>
     <p className="muted">Точні значення, параметри та походження збереженого Event Study.</p>
     <Copy label="Run UUID" value={record.id} /><Copy label="Revision" value={bars.dataset.revision_id} />

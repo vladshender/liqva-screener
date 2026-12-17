@@ -87,3 +87,59 @@ python -B -m pytest -vv --durations=15 -o faulthandler_timeout=45 --ignore tests
 Звірені всі 1 124 node IDs. Групи вичерпують колекцію й не перетинаються.
 Harness 9 PASS, Ruff і Git diff check PASS. Один required PR CI, стан
 у передачі. **STOP для focused CI-delta acceptance.**
+
+##### CI-OPT-01
+
+Чинні `feat/study-scale-03a` і [PR #47](https://github.com/vladshender/liqva-screener/pull/47),
+база `ef6f5437f445e0bc4a1779909502c64088454b45`. Продуктовий focused R2 PASS
+належить попередньо перевіреному продуктовому SHA. Ця зміна очікує focused
+review CI-профілів і клавіатурного фокуса.
+
+[Windows job 154283925573](https://github.com/vladshender/liqva-screener/actions/runs/50047127844/job/154283925573)
+та [artifact 17112672936](https://github.com/vladshender/liqva-screener/actions/runs/50047127844/artifacts/17112672936)
+містять `checks.json` і `error-context.md` для `research.spec.ts:105`.
+Після Escape Chromium одразу повертав фокус на кнопку діалогу. `ArrowRight`
+активував «Спостереження» (snapshot `[selected]`), після чого відкладений
+React `onClose` повертав фокус до opener вдруге. Playwright отримав
+`inactive` при очікуванні фокуса 5 с. Локально на старому компоненті
+відтворено той самий збій, доставивши подію `close` після клавіатурного
+переходу. Після видалення повторного повернення фокуса стандартний
+`showModal()`/close відновлює opener, а натискання клавіші зберігає
+фокус і selected state вкладки.
+[HTML Standard, close the dialog](https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog).
+
+| Перевірка | До, GitHub Windows `50047127844` | Після |
+| --- | --- | --- |
+| pytest transport | 43 PASS, 76,12 с | 43 у required |
+| pytest решта | 1 081 PASS, 349,95 с | 535 у required |
+| Playwright і offline sync | 41 PASS / 1 FAIL, 91,10 с. Offline sync ще не розпочався | Локально 8 + 1 PASS, 19,29 с за команду smoke |
+| Windows job, з install і post steps | 9 хв 39 с, FAIL | Ціль 5–7 хв. GitHub час фіксується з required run цього HEAD |
+| Повний pytest | 1 124 | 1 125, включно з новою перевіркою профілю |
+| Повний Playwright | 42 + окремий offline sync | 42 + окремий offline sync |
+
+З `checks.json` найбільші measured call times: transport mixed Backup A
+20,01 с, large worker + незалежний oracle 10,95 с (setup 3,20 с),
+кількісна межа transport 5,95 с, mixed history restore 9,51 с,
+codec deterministic pages 8,38 с, storage 100k dedup 6,77 с,
+FX entry caps 6,29 і 4,50 с, isolated native HTTP 6,19 с.
+Залишено 43 transport і всі критичні Windows suites для fs/SQLite, rollback,
+crash/cancel/reap, mixed та scoped Backup A, API/loopback. Transport oracle,
+розміри corpus, межі та crash points збережено. Важкі fixtures в цих tests
+створюються окремо для перевірки snapshot/cap/rollback. Shared root між ними
+спотворив би ці сценарії.
+
+| Перенесено з Windows PR у повний Windows | Чому |
+| --- | --- |
+| 392 pytest у math/time/domain, golden/causal prefix, SDK, bars/pairs | Платформонезалежні oracle- і boundary-матриці повністю обов’язкові на Ubuntu. Windows зберігає реальні transport, native I/O та API. |
+| 69 pytest у historical planner, retry/config/HTTP і базовому ingest | Параметризовані планувальник, mocked transport та форматні сценарії обов’язкові на Ubuntu. На Windows лишаються OS process/restart/owner, scheduler CLI, crypto/FX ingest і actual manual sync. |
+| 86 pytest у native quality, source proof, artifact codec і CLI example | Знято повторні на Windows PR schema/DTO/codec/quality assertions і дворазовий запуск демонстраційного CLI. Windows зберігає native/research HTTP, exact worker bytes, CLI quality, фізичні посилання, restore та transport admission. Ubuntu проганяє всі варіанти. |
+| 34 Playwright у Lab/Inspector, Research, Study Jobs і Sync | Повний Windows зберігає додаткові DPR/viewport, resize/canvas, pagination, error/intent/retry та fixture-варіанти. PR зберігає реальні імпорт і синхронізацію, exact API/chart, pinned Inspector, фокус/clipboard/history, null vs zero і Study Setup/cancel. |
+| Ruff, mypy і Vitest із Windows PR | Ті самі lint/types та 235 frontend unit-перевірок обов’язкові на Ubuntu. Windows зберігає pip check і збірку для реального smoke. |
+
+Цілковито дубльованих assertions із доведеною еквівалентністю для видалення
+в найдорожчих групах не виявлено. Повторні subprocess у crash/owner probes
+перевіряють окремі process lifetime та commit points. Множини 43 transport
+і 535 Windows integration зібрані без перетину і входять до повної колекції.
+Локально harness 10 PASS, Vitest 235 PASS, Ruff, mypy та build PASS.
+Прямий запуск `python scripts/smoke.py --browser --grep '@smoke'` перевірив
+відремонтований сценарій і offline sync. [Політика повного Windows regression](../00-Project/DEVELOPMENT_OPERATING_POLICY.md#повний-windows-regression--ci-opt-01).

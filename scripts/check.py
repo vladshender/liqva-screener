@@ -12,9 +12,51 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 STREAM_TRANSPORT_TEST = "tests/integration/test_study_stream_transport.py"
+# Full portable coverage runs on Ubuntu. Windows PRs also exercise the real OS
+# boundaries even when those tests live alongside platform-neutral cases.
+WINDOWS_PR_TESTS = (
+    "tests/test_browser_sync_harness.py",
+    "tests/test_check_harness.py",
+    "tests/test_observability.py",
+    "tests/test_server_logging.py",
+    "tests/integration/test_api.py",
+    "tests/integration/test_api_lifecycle.py",
+    "tests/integration/test_api_v2.py",
+    "tests/integration/test_crypto_ingest.py",
+    "tests/integration/test_crypto_sigint.py",
+    "tests/integration/test_dataset_pins.py",
+    "tests/integration/test_foundation.py",
+    "tests/integration/test_fx_store.py",
+    "tests/integration/test_historical_sync.py::test_fair_order_survives_actual_new_processes",
+    "tests/integration/test_historical_sync.py::test_actual_sync_process_crash_sigint_and_restart",
+    "tests/integration/test_historical_sync.py::test_actual_app_owner_blocks_headless_and_two_headless",
+    "tests/integration/test_historical_sync.py::test_app_borrows_actual_heavy_slot_and_waits_for_native_exit",
+    "tests/integration/test_historical_sync.py::test_real_app_lifespan_runs_same_service",
+    "tests/integration/test_historical_sync.py::test_disabled_and_cli_task_preview_spaces",
+    "tests/integration/test_historical_sync.py::test_opt_in_task_apply_is_exact_and_mocked",
+    "tests/integration/test_m1_remediation.py",
+    "tests/integration/test_migration.py",
+    "tests/integration/test_native_bars_api.py",
+    "tests/integration/test_native_metadata.py",
+    "tests/integration/test_native_quality.py::test_cli_stdout_and_cancelled_entry",
+    "tests/integration/test_research_streamed_api.py",
+    "tests/integration/test_scoped_backup.py",
+    "tests/integration/test_storage.py",
+    "tests/integration/test_streamed_study_history.py",
+    "tests/integration/test_study_history.py",
+    "tests/integration/test_study_jobs.py",
+    "tests/integration/test_study_parent_death.py",
+    "tests/integration/test_study_ui_intent.py",
+    "tests/integration/test_sync_operations.py",
+    "tests/unit/test_fx.py::test_hardlink_rejected",
+    "tests/unit/test_study_artifact.py::test_physical_file_links_fail_closed",
+    "tests/unit/test_study_artifact.py::test_physical_stage_symlink_rejected_on_read_and_create",
+    "tests/unit/test_study_artifact.py::test_physical_junction_refused_on_read_and_create",
+    "tests/unit/test_study_artifact.py::test_scale_b_ci01_portable_stat_still_rejects_reparse_points",
+)
 
 
-def command_list(portable: bool) -> list[tuple[list[str], Path]]:
+def command_list(portable: bool, *, windows_pr: bool = False) -> list[tuple[list[str], Path]]:
     pytest = [sys.executable, "-m", "pytest", "-q"]
     if sys.platform == "win32":
         pytest = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=45"]
@@ -25,15 +67,27 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
             ([*pytest, STREAM_TRANSPORT_TEST], ROOT),
             ([*pytest, "--ignore", STREAM_TRANSPORT_TEST], ROOT),
         ]
+    npm = "npm.cmd" if sys.platform == "win32" else "npm"
+    pip_check = ([sys.executable, "-m", "pip", "check"], ROOT)
+    build = ([npm, "run", "build"], ROOT / "frontend")
+    smoke = [sys.executable, "scripts/smoke.py", "--browser"]
+    if windows_pr:
+        return [
+            pip_check,
+            python_tests[0],
+            ([*pytest, *WINDOWS_PR_TESTS], ROOT),
+            build,
+            ([*smoke, "--grep", "@smoke"], ROOT),
+        ]
     commands = [
-        ([sys.executable, "-m", "pip", "check"], ROOT),
+        pip_check,
         ([sys.executable, "-m", "ruff", "check", "backend", "scripts", "tests"], ROOT),
         ([sys.executable, "-m", "ruff", "format", "--check", "backend", "scripts", "tests"], ROOT),
         ([sys.executable, "-m", "mypy", "backend"], ROOT),
         *python_tests,
-        (["npm.cmd" if sys.platform == "win32" else "npm", "run", "build"], ROOT / "frontend"),
-        (["npm.cmd" if sys.platform == "win32" else "npm", "test"], ROOT / "frontend"),
-        ([sys.executable, "scripts/smoke.py", "--browser"], ROOT),
+        build,
+        ([npm, "test"], ROOT / "frontend"),
+        (smoke, ROOT),
     ]
     return commands[:-1] if portable else commands
 
@@ -41,6 +95,8 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
 def timeout_seconds(command: list[str], platform_name: str) -> int:
     if command[1:3] == ["-m", "pytest"]:
         if platform_name == "win32":
+            if command[-len(WINDOWS_PR_TESTS) :] == list(WINDOWS_PR_TESTS):
+                return 480
             if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
                 return 870
             if command[-1:] == [STREAM_TRANSPORT_TEST]:
@@ -150,11 +206,18 @@ def run_checks(commands: list[tuple[list[str], Path]], out: Path) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--receipt", default="tmp/checks.json")
-    parser.add_argument(
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument(
         "--portable", action="store_true", help="Skip platform launcher/browser smoke"
     )
+    profiles.add_argument(
+        "--windows-pr", action="store_true", help="Windows integration and browser PR checks"
+    )
     arguments = parser.parse_args()
-    return 0 if run_checks(command_list(arguments.portable), ROOT / arguments.receipt) else 1
+    if arguments.windows_pr and sys.platform != "win32":
+        parser.error("--windows-pr requires Windows")
+    commands = command_list(arguments.portable, windows_pr=arguments.windows_pr)
+    return 0 if run_checks(commands, ROOT / arguments.receipt) else 1
 
 
 if __name__ == "__main__":

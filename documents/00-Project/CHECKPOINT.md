@@ -1,5 +1,14 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### CI-OPT-01 · PR #47 · 17.12.2026
+
+База `ef6f543`, чинна гілка `feat/study-scale-03a`. Виправлено втрату фокуса
+Research після закриття діалогу. Windows PR-профіль збирає 578 pytest,
+8 Playwright і окремий real-sync. Ubuntu збирає 1 125 pytest, статичні
+перевірки, build і Vitest. [Діагностика, виміри та межі](../07-Implementation/STUDY-SCALE-03A.md#ci-opt-01).
+Один required Windows/Ubuntu run на новому HEAD. Після одноразового зчитування
+статусу **STOP для focused review CI та діалогу**. Merge потребує окремого дозволу.
+
 #### STUDY-SCALE-03A ? ???????? ??? focused R2 ? 17.12.2026
 
 `feat/study-scale-03a` ??? merge PR #46 `57c85a5`. ???????????? API ????????

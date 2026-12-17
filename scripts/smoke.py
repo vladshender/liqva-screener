@@ -1,5 +1,6 @@
 """Start only our child server, probe readiness, stop and wait in finally."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--grep", help="Filter the primary Playwright suite")
+    args = parser.parse_args()
+    if args.grep and not args.browser:
+        parser.error("--grep requires --browser")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 8765))
     scratch = tempfile.TemporaryDirectory(prefix="liqva-e2e-")
@@ -66,9 +73,12 @@ def main() -> None:
         with urlopen("http://127.0.0.1:8765/", timeout=2) as response:
             assert "Liqva Screener" in response.read().decode()
         print("PASS: actual loopback health + built UI")
-        if "--browser" in sys.argv:
+        if args.browser:
+            command = ["npm.cmd" if os.name == "nt" else "npm", "run", "e2e"]
+            if args.grep:
+                command.extend(["--", "--grep", args.grep])
             subprocess.run(
-                ["npm.cmd" if os.name == "nt" else "npm", "run", "e2e"],
+                command,
                 cwd=ROOT / "frontend",
                 check=True,
                 timeout=180,
@@ -86,7 +96,7 @@ def main() -> None:
             raise RuntimeError("owned server did not stop gracefully") from None
         scratch.cleanup()
         print("PASS: owned child stopped and reaped")
-    if "--browser" in sys.argv:
+    if args.browser:
         subprocess.run(
             [sys.executable, "tests/browser_sync.py"],
             cwd=ROOT,

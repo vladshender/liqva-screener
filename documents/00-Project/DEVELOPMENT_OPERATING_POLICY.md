@@ -4,7 +4,7 @@
 
 **Approved; застосовується відразу до нових launch/review і має пріоритет над старими receipt/prompts із дубльованими вимогами.** Нуль багів не обіцяємо; зберігаємо critical data/security/causality gates, скорочуємо повторення однакових доказів.
 
-1. **Один required CI run на candidate source:** Windows full + Linux portable у PR workflow; push workflow тільки для `main`. Назви required jobs/перелік checks/security permissions не послаблювати. Trigger/concurrency change доставляє VS Code агент окремою вузькою CI-T02 maintenance branch/PR після активного fix/closure; Work не змінює concurrent app workflow. До adoption достатньо одного завершеного applicable Windows/Linux run на candidate source; не вимагати завершення дубліката. Відомий failed run тих самих змін не ігнорувати: відрізнити superseded source від реального дефекту/flaky test.
+1. **Один required CI run на candidate source:** Windows PR-профіль + повний pytest, статичні та frontend-перевірки на Ubuntu у PR workflow; push workflow тільки для `main`. Зберігаємо назви required jobs і security permissions. CI-OPT-01 визначає набір Windows PR-профілю. Достатньо одного завершеного required run для SHA кандидата. Відомий failed run тих самих змін не ігнорувати: відрізнити superseded source від реального дефекту/flaky test.
 2. **Без активного CI очікування.** Після push/створення PR отримати status одним викликом. Якщо pending — короткий resumable checkpoint і handoff `CI pending`, завершити turn. Не запускати watch/poll loops, не читати кожні12–30секунд jobs/steps, не оновлювати PR description на кожний progress event. Наступна перевірка на resume/запит PO; final PASS лише після необхідних green checks. Немає автоматичного rerun заради green.
 3. **Artifacts не завантажувати/хешувати за замовчуванням.** Достатньо GitHub run/source identity і required job conclusions. Logs/ZIP/checks.json діставати тільки для failure, суперечності або конкретного питання; SHA256 лише якщо є питання provenance/integrity чи відповідний release/restore gate. Не зберігати full API JSON/HTML для звичайного green receipt.
 4. **Tests:** targeted regressions під час розробки; один final required CI. Локальний full runner додатково до ідентичного CI — тільки за конкретної потреби (наприклад, Windows runtime investigation), не ритуал. Docs-only delta не запускає новий pipeline вручну; чесно вказати перевірений code/source SHA, якщо CI був на попередньому docs-identical source. Workflow docs filtering — лише якщо без missing-required-check deadlock, не ускладнювати CI-T02 заради цього.
@@ -15,12 +15,36 @@ CI-T02 переносить цю approved policy до canonical app docs та wo
 
 29.11.2026 · Прийнята PO policy для наступних launches. Один bounded outcome, actual base/branch, risk, read set, acceptance, checks і delivery gate у кожному prompt. Декілька пов'язаних підзадач виконуються послідовно в одній гілці та одному PR. Новий API/schema/engine contract потребує окремого scope. Не повторювати research або full pipeline після docs-only змін без причини; фіксувати code SHA, failures і resumable checkpoint.
 
+##### Повний Windows regression · CI-OPT-01
+
+В Actions відкрийте **Tiny offline qualification → Run workflow** і виберіть ref
+кандидата. Вручну запускається повний Windows-профіль із pytest, статичними
+перевірками, Vitest, повним offline Playwright і окремим real-sync сценарієм.
+Локальний еквівалент на Windows з установленими залежностями і Chromium:
+`.venv/Scripts/python scripts/check.py`. Для звичайного PR-профілю додайте
+`--windows-pr`. GitHub відкриє ручний запуск, коли workflow буде на default branch.
+
+Зелений full Windows regression на SHA кандидата обов’язковий перед випуском
+кожної версії та до merge змін, які зачіпають:
+
+- Windows launcher, пакування, Task Scheduler, wheel/runtime або lock-оновлення
+  Python, DuckDB/SQLite, Node чи Playwright/Chromium;
+- створення, скасування, завершення, reaping або crash recovery дочірніх процесів
+  і передачу ownership/shared slot;
+- файлові операції, Windows ACL/reparse points, native close, atomic publication,
+  SQLite schema/migration/transactions, Backup A, restore або retention/pins.
+
+Нову платформозалежну регресію додайте до Windows PR-профілю за відповідним
+файлом або node ID. Перелік у [scripts/check.py](../../scripts/check.py) і
+`@smoke` у Playwright визначають поточний scope. Виміри й обґрунтування
+переходу є в [receipt CI-OPT-01](../07-Implementation/STUDY-SCALE-03A.md#ci-opt-01).
+
 ##### Model routing
 
 Default Standard: 6.1 Sol Medium — bounded docs/known fix/UI; 6.1 Terra High — layout/visual/keyboard; 6.1 Sol High — exact math, security, identity, locks, schema, engine та critical review. Astra — окреме складне нерозв'язане питання. Після двох суттєвих невдалих fix cycles або contract ambiguity передати вузьку діагностику Sol High. Це routing policy, не гарантія performance або cache.
 
 ##### Перевірки та review
 
-Relevant targeted tests під час роботи, final code fingerprint і required Windows full/Linux portable CI за workflow. Тести у isolated roots; без PO Store, market downloads чи копіювання environments. Screenshots один раз на final code, без повторення historical evidence. Timeout/failure зберігати, не приховувати skips або необмеженими retries.
+Цільові тести під час роботи, final code fingerprint і required Windows/Ubuntu CI за workflow. Тести у isolated roots; без PO Store, market downloads чи копіювання environments. Screenshots один раз на final code, без повторення historical evidence. Timeout/failure зберігати, не приховувати skips або необмеженими retries.
 
 R0 docs/layout: self-review, checks/CI та PO visual smoke. R1 routing/state/typed client/job presentation: targeted behavioral tests і focused review coherent block. R2 exactness/time/causality, publication/locks, security/session, pins/restore/deletion, money/engine: independent focused pre-merge review та relevant oracle. Risk визначає actual diff; self-tests/CI не independent review. Merge/deploy лише за відповідним PO scope; qualification gates лишаються окремими.
