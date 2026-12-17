@@ -19,15 +19,22 @@ from uuid import UUID, uuid4
 
 from liqva import study_artifact as codec
 from liqva.crypto_ingest import safe_directory, sync_directory
-from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyResult
+from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyProtocol, StudyResult
 from liqva.domain.v2 import digest
 from liqva.ingest import contained_open
 from liqva.ownership import owner
 from liqva.observability import event
 from liqva.storage import Store, canonical
-from liqva.source_evidence import synthetic_dataset
+from liqva.source_evidence import PROFILE, accepted_quality, quality_binding, synthetic_dataset
 from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
-from liqva.study_job_contract import MAX_JOB_BODY, StreamJob, checked_job, streamed_links
+from liqva.study_job_contract import (
+    MAX_JOB_BODY,
+    NativeStreamJob,
+    StreamRequest,
+    checked_job,
+    parse_stream_request,
+    streamed_links,
+)
 
 if TYPE_CHECKING:
     from liqva.services.study_stream import VerifiedStage
@@ -95,6 +102,8 @@ STREAM_SOURCE_FILES = SOURCE_FILES[1:] + (
     "backend/liqva/study_fixture.py",
     "backend/liqva/study_history.py",
 )
+NATIVE_STREAM_EXECUTOR = "built-in-native-streamed-study-executor-v1"
+NATIVE_STREAM_QUALITY = "pinned-source-only; latest-final-not-PIT"
 FIXTURE_QUALITY = "declared-input-refs; synthetic-only, not historical qualification"
 EXECUTOR_QUALITY = "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
 EXECUTOR_V1_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
@@ -285,12 +294,16 @@ def list_runs(root: Path, *, after: str | None = None, limit: int = 25) -> list[
     return _list_runs(root, 1, after, limit)
 
 
-def _list_runs(root: Path, version: int, after: str | None, limit: int) -> list[dict[str, Any]]:
+def _list_runs(
+    root: Path, version: int, after: str | None, limit: int, *, include_mode: bool = False
+) -> list[dict[str, Any]]:
     if type(limit) is not int or not 1 <= limit <= MAX_PAGE:
         raise ValueError("study_page_limit")
     if after is not None:
         run_id(after)
     with metadata(root) as db:
+        if include_mode:
+            db.execute("BEGIN")
         schema = history_schema(db)
         if not schema or version > schema:
             return []
@@ -302,8 +315,12 @@ def _list_runs(root: Path, version: int, after: str | None, limit: int) -> list[
                 (version, after or "", limit),
             )
         ]
+        links = streamed_links(db) if include_mode else {}
     for row in rows:
         artifact_paths(row)
+        if include_mode:
+            link = links.get(row["id"])
+            row["mode"] = "native" if link and isinstance(link[1], NativeStreamJob) else "synthetic"
     return rows
 
 
@@ -424,7 +441,9 @@ def prepare_streamed_fixture(directory: Path, *, size: int = 1500) -> _StreamedF
     return _StreamedFixture(directory, artifact["artifact_id"], provenance)
 
 
-def _provenance(value: Any, source: dict[str, Any], *, transported: bool = False) -> dict[str, Any]:
+def _provenance(
+    value: Any, source: dict[str, Any], *, transported: bool = False, native: bool = False
+) -> dict[str, Any]:
     expected = {
         "synthetic",
         "application_version",
@@ -443,7 +462,9 @@ def _provenance(value: Any, source: dict[str, Any], *, transported: bool = False
         expected.add("executor")
     if not isinstance(value, dict) or set(value) != expected:
         raise ValueError("study_provenance_format")
-    if transported and value["executor"] != "built-in-streamed-study-executor-v1":
+    if transported and value["executor"] != (
+        NATIVE_STREAM_EXECUTOR if native else "built-in-streamed-study-executor-v1"
+    ):
         raise ValueError("study_stream_executor_provenance")
     if _executor_source(source) and (
         value["executor"] != "built-in-study-executor-v1"
@@ -455,14 +476,20 @@ def _provenance(value: Any, source: dict[str, Any], *, transported: bool = False
         raise ValueError("study_executor_provenance")
     if (
         type(value["synthetic"]) is not bool
-        or (not _executor_source(source) and value["synthetic"] is not True)
+        or (not _executor_source(source) and value["synthetic"] is native)
         or value["kernel_version"] != ALGORITHM
         or value["application_version"]
         != tomllib.loads(source["pyproject.toml"])["project"]["version"]
         or value["source_hashes"] != {p: sha(v.encode()) for p, v in source.items()}
         or value["dependency_lock_sha256"] != sha(source["requirements.lock"].encode())
         or value["quality_spec"]
-        != (EXECUTOR_QUALITY if _executor_source(source) else FIXTURE_QUALITY)
+        != (
+            NATIVE_STREAM_QUALITY
+            if native
+            else EXECUTOR_QUALITY
+            if _executor_source(source)
+            else FIXTURE_QUALITY
+        )
         or value["calendar_cost_engine"] != "not-applicable: crypto descriptive price labels"
         or value["reproduction"]
         != "retained-built-in-source-and-lock; environment/data not bundled"
@@ -616,6 +643,45 @@ def _stream_manifest(
     }
 
 
+def _native_execution_protocol(
+    artifact: dict[str, Any], request: NativeStreamJob, source: dict[str, Any]
+) -> StudyProtocol:
+    protocol = codec._protocol(artifact["protocol"])
+    series = protocol.series.bars
+    ref = series.dataset
+    proof = json.loads(ref.provenance_json).get("source_qualification", {})
+    card_raw = source["backend/liqva/source-qualification-v1.json"]
+    card = json.loads(card_raw)
+    record_hash = sha(card_raw.encode())
+    identity = json.loads(ref.identity_json)
+    binding = card["binding"]
+    body = request.study
+    if (
+        card["version"] != "accepted-source-qualification-v1"
+        or card["rule"] != PROFILE
+        or card["witness"] != "provider-source"
+        or card["acceptance"]["decision"] != "PASS_OBJECT_ONLY"
+        or proof
+        != {"scope": "published-source-complete", "record": card, "record_sha256": record_hash}
+        or binding["identity"] != identity
+        or ref.instrument_id != digest("i2", identity["instrument"])
+        or ref.series_id != binding["series_id"]
+        or ref.series_id != body.series_id
+        or ref.revision_id != binding["revision_id"]
+        or ref.revision_id != body.revision_id
+        or ref.manifest_sha256 != binding["manifest_sha256"]
+        or ref.manifest_sha256 != body.manifest_sha256
+        or ref.pin_id is not None
+        or protocol != body.protocol(ref, series.quality)
+        or series.quality.at(protocol.range.start_us, protocol.range.end_us)[0] != "complete"
+        or series.quality != accepted_quality(card, protocol.range, record_hash)
+        or body.quality_sha256
+        != quality_binding(record_hash, ref.manifest_sha256, protocol.range, series.quality)
+    ):
+        raise ValueError("study_native_execution_proof")
+    return protocol
+
+
 def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: Provenance) -> None:
     from liqva import study_stream_transport as wire
     from liqva.study_worker import BarFile
@@ -627,8 +693,14 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
     ):
         raise ValueError("study_stream_execution_format")
     run_id(execution["job_id"])
-    request = StreamJob.parse(execution["request"])
-    protocol, _, _ = transport_inputs(request.size)
+    request = parse_stream_request(execution["request"])
+    native = isinstance(request, NativeStreamJob)
+    if isinstance(request, NativeStreamJob):
+        protocol = _native_execution_protocol(
+            artifact, request, codec._decode(provenance.source_json)
+        )
+    else:
+        protocol, _, _ = transport_inputs(request.size)
     bars = execution["bars"]
     if (
         not isinstance(bars, dict)
@@ -644,12 +716,12 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
         or artifact["input_ref_id"] != request.input_ref_id
     ):
         raise ValueError("study_stream_execution_identity")
-    prepared = wire.input_bytes(protocol, BarFile(**bars), request.batch, provenance)
+    prepared = wire.input_bytes(protocol, BarFile(**bars), request.batch, provenance, native=native)
     if execution["prepared_input_sha256"] != sha(prepared):
         raise ValueError("study_stream_execution_input")
 
 
-def verify_job_manifest(root: Path, identifier: str, link: tuple[str, StreamJob, str]) -> None:
+def verify_job_manifest(root: Path, identifier: str, link: tuple[str, StreamRequest, str]) -> None:
     job_id, request, checksum = link
     run_id(identifier)
     manifest, raw = _read(root, f"{STREAM_DIRECTORY}/{identifier}/run.json", MAX_PAYLOAD)
@@ -690,21 +762,27 @@ def _verify_stream(
     source, raw_source = _read(root, base + "/source.json", MAX_SOURCE)
     if sha(raw) != row["manifest_sha256"] or sha(raw_source) != row["source_sha256"]:
         raise ValueError("study_stream_manifest_or_source_corrupt")
+    execution = manifest.get("execution")
     transported = "execution" in manifest
+    native = False
     expected: tuple[str, ...] = STREAM_SOURCE_FILES
     if transported:
-        from liqva.study_stream_transport import SOURCE_FILES as transport_source_files
+        from liqva import study_stream_transport as wire
 
-        expected = transport_source_files
+        if not isinstance(execution, dict) or not isinstance(execution.get("request"), dict):
+            raise ValueError("study_stream_execution_format")
+        native = isinstance(parse_stream_request(execution["request"]), NativeStreamJob)
+        expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
     if set(source) != set(expected) or any(not isinstance(v, str) for v in source.values()):
         raise ValueError("study_source_format")
-    profile = _provenance(manifest.get("provenance"), source, transported=transported)
+    profile = _provenance(
+        manifest.get("provenance"), source, transported=transported, native=native
+    )
     stage = root / base / "artifact"
     if limit is None:
         artifact, page = codec.verify_artifact(stage, check=check), None
     else:
         artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
-    execution = manifest.get("execution")
     if transported:
         _transport_execution(execution, artifact, Provenance(raw_source, canonical(profile)))
     if manifest != _stream_manifest(row, artifact, profile, execution):
@@ -858,11 +936,11 @@ class StreamPublication:
         return sum(STREAM_FILES.values()) + self.sqlite_bytes
 
 
-def admit_stream_publication(store: Store) -> StreamPublication:
+def admit_stream_publication(store: Store, *, native: bool = False) -> StreamPublication:
     identifier = str(uuid4())
     with metadata(store.root) as db:
         version, sqlite_bytes = _stream_admission(db, identifier)
-        if any(
+        if not native and any(
             db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
             for table in ("series", "dataset_revisions", "import_jobs")
         ):
@@ -1102,7 +1180,7 @@ class StudyHistory:
         stage: "VerifiedStage",
         admission: StreamPublication,
         job_id: str,
-        request: StreamJob,
+        request: StreamRequest,
         hook: Callable[[str], None],
         begin_commit: Callable[[], None],
         publish_job: Callable[[sqlite3.Connection, str], None],
@@ -1223,9 +1301,14 @@ class StudyHistory:
                 _clean_stream_stage(root, stage, identity)
         return _stream_record(row)
 
-    def list_streamed(self, *, after: str | None = None, limit: int = 25) -> list[dict[str, Any]]:
+    def list_streamed(
+        self, *, after: str | None = None, limit: int = 25, include_mode: bool = False
+    ) -> list[dict[str, Any]]:
         """Catalog committed metadata in one query; show/page additionally verify all files."""
-        return [_stream_record(row) for row in _list_runs(self.store.root, 2, after, limit)]
+        return [
+            _stream_record(row)
+            for row in _list_runs(self.store.root, 2, after, limit, include_mode=include_mode)
+        ]
 
     def show_streamed(self, identifier: str) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)

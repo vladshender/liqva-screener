@@ -327,7 +327,10 @@ def create_app(
     application.include_router(sync_router)
     from liqva.api.research import router as research_router
 
+    from liqva.api.research_streamed import router as streamed_research_router
+
     application.include_router(research_router)
+    application.include_router(streamed_research_router)
     allowed_origins = {ORIGIN, "http://127.0.0.1:5173"} if dev else {ORIGIN}
 
     @application.middleware("http")

@@ -18,10 +18,9 @@ from uuid import uuid4
 from liqva.crypto_ingest import Control, safe_directory
 from liqva import study_stream_transport as wire
 from liqva.services import study_stream as transport
-from liqva.domain.completed_bars import BarRequest, NATIVE_QUALITY, QualityPolicy
+from liqva.domain.completed_bars import NATIVE_QUALITY, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol, _wire
-from liqva.domain.features import BarSeriesRef, FeatureSeriesRef, SwingSpec
 from liqva.domain.v2 import TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.observability import event
@@ -42,6 +41,10 @@ from liqva.study_job_contract import (
     JOB_DDL as DDL,
     StudyRequest,
     StreamJob,
+    NativeStreamJob,
+    StreamRequest,
+    StreamedStudyRequest,
+    MAX_NATIVE_BARS,
     checked_job,
     streamed_links,
     ACTIVE as ACTIVE,
@@ -53,7 +56,7 @@ from liqva.study_job_contract import (
     INPUT_VERSION,
 )
 from liqva.study_lifetime import ChildLifetime, spawn_worker
-from liqva.study_worker import stage_bars
+from liqva.study_worker import BarFile, stage_bars
 from liqva.source_evidence import synthetic_dataset
 
 CHILD_SECONDS = 60.0
@@ -125,7 +128,7 @@ class StudyJobs:
             "run_id": row["run_id"],
         }
 
-    def _mode(self, row: sqlite3.Row) -> StreamJob | None:
+    def _mode(self, row: sqlite3.Row) -> StreamRequest | None:
         request = checked_job(
             row["body_json"],
             row["state"],
@@ -144,12 +147,19 @@ class StudyJobs:
         try:
             with self.store.db() as db:
                 row = db.execute(JOB_ROWS + " WHERE j.id=?", (MAX_JOB_BODY, identifier)).fetchone()
-                if row is None or (self._mode(row) is not None) != streamed:
+                mode = self._mode(row) if row is not None else None
+                if row is None or (mode is not None) != streamed:
                     raise StorageError("not_found")
-                return self.payload(dict(row))
+                return self._job_payload(row, mode)
         except (sqlite3.Error, ValueError):
             self.persistence_failed = True
             raise StorageError("study_ledger_unavailable") from None
+
+    def _job_payload(self, row: sqlite3.Row, mode: StreamRequest | None) -> dict[str, Any]:
+        payload = self.payload(dict(row))
+        if mode is not None:
+            payload["mode"] = "native" if isinstance(mode, NativeStreamJob) else "synthetic"
+        return payload
 
     def detail(self, identifier: str) -> dict[str, Any]:
         return self._detail(identifier, streamed=False)
@@ -234,6 +244,55 @@ class StudyJobs:
         finally:
             self.store.heavy.release()
 
+    def _inspect_native(
+        self, body: StreamedStudyRequest, control: Control
+    ) -> tuple[dict[str, Any], StudyProtocol | None]:
+        if self.native_root is None:
+            return {"available": False, "reason": "native_store_unconfigured"}, None
+        request = body.bar_request()
+        try:
+            with self._reader(control) as reader:
+                ref = self._ref(reader, body)
+                if synthetic_dataset(asdict(ref)):
+                    return {"available": False, "reason": "native_provider_source_required"}, None
+                proof = reader.source_evidence(ref, request.range)
+                if proof is None:
+                    return {"available": False, "reason": "native_coverage_unknown"}, None
+                if synthetic_dataset(asdict(proof.effective_ref(ref))):
+                    return {"available": False, "reason": "native_provider_source_required"}, None
+                if proof.quality.at(request.range.start_us, request.range.end_us)[0] != "complete":
+                    return {"available": False, "reason": "native_coverage_unknown"}, None
+                if body.quality_sha256 is not None and body.quality_sha256 != proof.quality_sha256:
+                    return {"available": False, "reason": "native_evidence_changed"}, None
+                protocol = body.protocol(proof.effective_ref(ref), proof.quality)
+                return {
+                    "available": True,
+                    "reason": None,
+                    "quality_sha256": proof.quality_sha256,
+                    "quality_scope": "published-source-complete",
+                    "source_record_sha256": proof.record_sha256,
+                    "protocol_id": protocol.protocol_id,
+                    "input_ref_id": protocol.input_ref_id,
+                }, protocol
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            control.check()
+            reason = str(exc)
+            if reason not in {"qualified_source_row_limit", "qualified_source_byte_limit"}:
+                reason = "native_revision_unavailable"
+            return {"available": False, "reason": reason}, None
+
+    def preflight_native(self, body: StreamedStudyRequest) -> dict[str, Any]:
+        if not self.store.heavy.acquire(blocking=False):
+            raise StorageError("job_busy")
+        try:
+            result, _ = self._inspect_native(body, Control())
+            return result
+        finally:
+            self.store.heavy.release()
+
+    def start_native(self, key: str, body: StreamedStudyRequest) -> dict[str, Any]:
+        return self._start(key, body)
+
     def start(self, key: str, body: StudyRequest) -> dict[str, Any]:
         raw = canonical(body.model_dump(exclude_unset=True))
         return self._start(key, StudyRequest.model_validate_json(raw))
@@ -251,7 +310,8 @@ class StudyJobs:
     def _start(self, key: str, body: StudyRequest | tuple[int, int]) -> dict[str, Any]:
         if re.fullmatch(r"[!-~]{1,128}", key) is None:
             raise StorageError("invalid_parameters")
-        streamed = isinstance(body, tuple)
+        native = isinstance(body, StreamedStudyRequest)
+        streamed = native or isinstance(body, tuple)
         with self.gate:
             try:
                 with self.store.db() as db:
@@ -262,7 +322,13 @@ class StudyJobs:
                         previous = self._mode(row)
                         if isinstance(body, tuple):
                             matches = (
-                                previous is not None and (previous.size, previous.batch) == body
+                                isinstance(previous, StreamJob)
+                                and (previous.size, previous.batch) == body
+                            )
+                        elif native:
+                            matches = isinstance(previous, NativeStreamJob) and (
+                                previous.study.model_dump(exclude_unset=True)
+                                == body.model_dump(exclude_unset=True)
                             )
                         else:
                             matches = previous is None and row["body_json"] == canonical(
@@ -270,7 +336,7 @@ class StudyJobs:
                             )
                         if not matches:
                             raise StorageError("idempotency_conflict")
-                        return self.payload(dict(row))
+                        return self._job_payload(row, previous)
                     if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
                         raise StorageError("study_job_limit")
             except (sqlite3.Error, ValueError):
@@ -284,14 +350,39 @@ class StudyJobs:
             try:
                 control = Control()
                 identifier = str(uuid4())
-                if isinstance(body, tuple):
-                    publication = admit_stream_publication(self.store)
-                    transport._admit(
-                        self.store, self.store.root / wire.STAGE_ROOT, control.check, publication
-                    )
-                    sources = wire.source_evidence()
-                    request = StreamJob.prepare(*body, sha(sources.source_json))
+                if streamed:
+                    request: StreamRequest
+                    if isinstance(body, StreamedStudyRequest):
+                        inspected, protocol = self._inspect_native(body, control)
+                        if protocol is None or body.quality_sha256 != inspected["quality_sha256"]:
+                            raise StorageError("study_unavailable")
+                        sources = wire.source_evidence(native=True)
+                        request = NativeStreamJob(
+                            body,
+                            protocol.protocol_id,
+                            protocol.input_ref_id,
+                            sha(sources.source_json),
+                        )
+                    else:
+                        assert isinstance(body, tuple)
+                        sources = wire.source_evidence()
+                        request = StreamJob.prepare(*body, sha(sources.source_json))
+                    try:
+                        publication = admit_stream_publication(self.store, native=native)
+                        transport._admit(
+                            self.store,
+                            self.store.root / wire.STAGE_ROOT,
+                            control.check,
+                            publication,
+                            native=native,
+                        )
+                    except ValueError:
+                        if not native:
+                            raise
+                        raise StorageError("study_unavailable") from None
                     frozen = canonical(request.payload())
+                    if len(frozen.encode()) > MAX_JOB_BODY:
+                        raise StorageError("invalid_parameters")
                     thread = Thread(
                         target=self._run_streamed,
                         args=(identifier, request, frozen, control, sources, publication),
@@ -299,6 +390,7 @@ class StudyJobs:
                         daemon=False,
                     )
                 else:
+                    assert isinstance(body, StudyRequest)
                     inspected = self._inspect(body, control)
                     if (
                         not inspected["available"]
@@ -371,13 +463,11 @@ class StudyJobs:
         return path
 
     def prepare(self, body: StudyRequest, control: Control, directory: Path) -> StudyProtocol:
-        bounds = TimeRange(int(body.start_us), int(body.end_us))
-        request = BarRequest(bounds, int(body.timeframe_s), bounds.end_us, bounds.start_us, "none")
+        request = body.bar_request()
         with self._reader(control) as reader:
             ref = self._ref(reader, body)
             stream = reader.iter_bars(ref, request, quality_policy=NATIVE_QUALITY)
-            # The native stream resolves its own accepted proof. Legacy synthetic
-            # adapters retain their explicit fixture policy and original refs.
+            # Legacy synthetic adapters retain their explicit fixture policy and refs.
             quality = getattr(stream, "quality", QualityPolicy(NATIVE_QUALITY))
             effective_ref = getattr(stream, "effective_ref", ref)
             bound = getattr(stream, "source_admission", None)
@@ -385,18 +475,7 @@ class StudyJobs:
                 raise ValueError("study_evidence_changed")
             if bound and bound["range"] != {"start_us": body.start_us, "end_us": body.end_us}:
                 raise ValueError("study_evidence_changed")
-            bars = BarSeriesRef.from_request(effective_ref, request, quality)
-            protocol = StudyProtocol(
-                FeatureSeriesRef(
-                    bars,
-                    SwingSpec(int(body.timeframe_s), int(body.left), int(body.right), body.side),
-                ),
-                bounds,
-                tuple(map(int, body.horizons_us)),
-                int(body.max_delay_us),
-                tuple(map(int, body.controls_us)),
-                body.overlap,
-            )
+            protocol = body.protocol(effective_ref, quality)
             stage_bars(
                 directory / "bars.jsonl",
                 stream,
@@ -627,10 +706,42 @@ class StudyJobs:
         if changed != 1:
             raise ValueError("study_job_commit_conflict")
 
+    def _prepare_native(
+        self, request: NativeStreamJob, control: Control, path: Path, check: Callable[[], None]
+    ) -> tuple[StudyProtocol, BarFile]:
+        body = request.study
+        bar_request = body.bar_request()
+        with self._reader(control) as reader:
+            ref = self._ref(reader, body)
+            stream = reader.iter_bars(
+                ref, bar_request, quality_policy=NATIVE_QUALITY, batch_rows=request.batch
+            )
+            bound = stream.source_admission
+            protocol = body.protocol(stream.effective_ref, stream.quality)
+            if (
+                bound is None
+                or bound["quality_sha256"] != body.quality_sha256
+                or synthetic_dataset(asdict(stream.effective_ref))
+                or protocol.protocol_id != request.protocol_id
+                or protocol.input_ref_id != request.input_ref_id
+            ):
+                raise ValueError("study_evidence_changed")
+            bars = stage_bars(
+                path,
+                stream,
+                check,
+                max_bars=MAX_NATIVE_BARS,
+                max_bytes=wire.MAX_BARS_BYTES,
+                sync=True,
+            )
+            if stream.status != "complete" or bars.count != request.size:
+                raise ValueError("study_input_incomplete")
+        return protocol, bars
+
     def _run_streamed(
         self,
         identifier: str,
-        request: StreamJob,
+        request: StreamRequest,
         frozen: str,
         control: Control,
         sources: Provenance,
@@ -638,6 +749,16 @@ class StudyJobs:
     ) -> None:
         self.child = None
         committing = False
+        native = isinstance(request, NativeStreamJob)
+        timed_out = Event()
+
+        def deadline() -> None:
+            timed_out.set()
+            control.cancel()
+
+        timer = Timer(transport.RUN_SECONDS, deadline) if native else None
+        if timer is not None:
+            timer.start()
 
         def launched(process: "subprocess.Popen[bytes]") -> None:
             self.child = process
@@ -651,7 +772,12 @@ class StudyJobs:
         def consume(stage: transport.VerifiedStage) -> None:
             def begin_commit() -> None:
                 nonlocal committing
-                if wire.source_evidence() != sources:
+                if isinstance(request, NativeStreamJob):
+                    _, current = self._inspect_native(request.study, control)
+                    if current is None or current.protocol_id != request.protocol_id:
+                        raise ValueError("study_evidence_changed")
+                source_now = wire.source_evidence(native=True) if native else wire.source_evidence()
+                if source_now != sources:
                     raise ValueError("study_stream_source_changed")
                 with self.gate:
                     stage.check()
@@ -664,6 +790,8 @@ class StudyJobs:
                         if changed != 1:
                             raise ValueError("study_job_commit_conflict")
                     committing = stage._committing = True
+                    if timer is not None:
+                        timer.cancel()
                 self.hook("committing")
 
             def publish(db: sqlite3.Connection, run_id: str) -> None:
@@ -679,28 +807,47 @@ class StudyJobs:
                 self.finish(identifier, "running")
             self.progress(identifier, "preparing")
             self.hook("preparing")
-            transport.run_fixture_owned(
-                self.store,
-                control,
-                consume,
-                size=request.size,
-                batch=request.batch,
-                launched=launched,
-                publication=publication,
-                expected_sources=sources,
-                hook=worker_hook,
-            )
+            if isinstance(request, NativeStreamJob):
+                transport.run_owned(
+                    self.store,
+                    control,
+                    consume,
+                    lambda path, check: self._prepare_native(request, control, path, check),
+                    batch=request.batch,
+                    launched=launched,
+                    publication=publication,
+                    expected_sources=sources,
+                    hook=worker_hook,
+                    native=True,
+                )
+            else:
+                transport.run_fixture_owned(
+                    self.store,
+                    control,
+                    consume,
+                    size=request.size,
+                    batch=request.batch,
+                    launched=launched,
+                    publication=publication,
+                    expected_sources=sources,
+                    hook=worker_hook,
+                )
         except BaseException as exc:
-            cancelled = control.is_cancelled() and not committing
+            cancelled = control.is_cancelled() and not timed_out.is_set() and not committing
             reason = (
                 "cancelled"
                 if cancelled
                 else "study_timeout"
-                if str(exc) == "study_stream_timeout"
+                if timed_out.is_set() or str(exc) == "study_stream_timeout"
                 else "study_child_crashed"
                 if str(exc) == "study_stream_child_failed"
                 else "study_publication_failed"
                 if committing
+                else "study_evidence_changed"
+                if str(exc)
+                in {"study_evidence_changed", "study_stream_source_changed", "revision_conflict"}
+                else str(exc)
+                if str(exc) in {"study_input_limit", "study_result_limit"}
                 else "study_validation_failed"
             )
             event("study_failed", stage="worker", operation_id=identifier, error=exc, reason=reason)
@@ -711,6 +858,9 @@ class StudyJobs:
                 self.persistence_failed = True
                 event("study_failed", stage="persist", operation_id=identifier, error=ledger_error)
         finally:
+            if timer is not None:
+                timer.cancel()
+                timer.join()
             if self.child is None or self.child.returncode is not None:
                 self.store.heavy.release()
 
