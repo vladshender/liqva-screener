@@ -1,6 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### STUDY-SCALE-02B2 · candidate для незалежного R2 · 16.12.2026
+#### STUDY-SCALE-02B2 · CI01 · 17.12.2026
+
+PR #46 отримав independent R2 PASS на `b2ae2f1`. Ubuntu CI перервав
+transport після 90,037 с. Точний WSL-прогін завершив 43 тести за
+68,28 с wall time. Окремий transport timeout становить 150 с.
+[Вимірювання та межі](../07-Implementation/STUDY-SCALE-02B2.md#scale-02b2-ci01--бюджет-ubuntu-transport--17122026)
+
+Required Windows/Linux CI і focused CI delta перед PO merge.
+
+#### Початкова передача STUDY-SCALE-02B2 · 16.12.2026
 
 `feat/study-scale-02b2` від `5e7d32c`. Ізольований синтетичний
 Study job публікує перевірений артефакт реального worker. Immutable

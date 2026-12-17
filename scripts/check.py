@@ -41,7 +41,8 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
             return 600
         if platform_name == "linux":
             if command[3:] == ["-q", STREAM_TRANSPORT_TEST]:
-                return 90
+                # 02B2 adds the real worker, paged reopen and mixed Backup A restore.
+                return 150
             if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
                 # CI01 measured 218s for this partition after isolating transport.
                 return 240

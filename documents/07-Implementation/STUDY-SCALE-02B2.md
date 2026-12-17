@@ -58,3 +58,26 @@ deadline і postcommit fault зберегли committed success.
 охоплює внутрішній coordinator. Public API й paged Research UI та
 кваліфікація реальних джерел і PIT потребують окремих запусків.
 PIV-04 і PIV-05 залишаються In Progress.
+
+##### SCALE-02B2-CI01 · бюджет Ubuntu transport · 17.12.2026
+
+Independent R2 PASS для продуктового diff на `b2ae2f1` зберігається.
+У CI Windows пройшов, а Ubuntu перервав transport-модуль після 90,037 с.
+Partial receipt містить 32 завершені тести. За порядком колекції наступним
+був змішаний Backup A reopen/restore. Hosted receipt не містить тривалості
+окремих тестів. [Початковий CI](https://github.com/vladshender/liqva-screener/actions/runs/50017830767)
+
+У Ubuntu WSL на точному `b2ae2f1` із Python 3.13.17 команда
+`pytest -vv --durations=15 -o faulthandler_timeout=55 tests/integration/test_study_stream_transport.py`
+дала 43 PASS за 67,77 с pytest і 68,28 с wall time. Найдовші виклики
+зайняли 20,29 с для змішаного Backup A, 12,14 с для двох batch sizes
+з оракулом і 6,61 с для межі кількості bars. Локальний прогін завершив
+усі тести без зависання.
+
+Бюджет 150 с застосовується лише до Ubuntu transport-модуля. Це додає
+60 с після зафіксованого hosted cutoff і дає приблизно 82 с запасу
+відносно повного WSL-прогону. Бюджети решти Ubuntu pytest і Windows
+pytest становлять 240 с та 600 с. Точні partition, бюджети й набір
+команд перевірено у `test_check_harness.py` (8 PASS). Ruff check/format
+для змінених Python-файлів і `git diff --check` пройшли.
+Required Windows/Linux CI на новому HEAD визначає статус CI01.
