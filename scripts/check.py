@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryFile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,8 @@ STREAM_TRANSPORT_TEST = "tests/integration/test_study_stream_transport.py"
 
 def command_list(portable: bool) -> list[tuple[list[str], Path]]:
     pytest = [sys.executable, "-m", "pytest", "-q"]
+    if sys.platform == "win32":
+        pytest = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=45"]
     python_tests = [(pytest, ROOT)]
     if portable and sys.platform == "linux":
         # The real worker scale acceptance has its own measured budget and receipt.
@@ -55,32 +58,66 @@ def output_text(value: str | bytes | None) -> str:
     return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
 
 
+def windows_pytest(command: list[str], cwd: Path, timeout: int) -> tuple[int, str, str, bool]:
+    # Files retain partial output even if a surviving descendant inherited stdout/stderr.
+    with TemporaryFile() as stdout, TemporaryFile() as stderr:
+        try:
+            code = subprocess.run(
+                command, cwd=cwd, stdout=stdout, stderr=stderr, timeout=timeout
+            ).returncode
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            code, timed_out = 1, True
+        stdout.seek(0)
+        stderr.seek(0)
+        return code, output_text(stdout.read()), output_text(stderr.read()), timed_out
+
+
 def run_checks(commands: list[tuple[list[str], Path]], out: Path) -> bool:
     results = []
     for command, cwd in commands:
         timeout = timeout_seconds(command, sys.platform)
         print(f"Running {command} (timeout={timeout}s)", flush=True)
         started = time.monotonic()
-        try:
-            result = subprocess.run(
-                command, cwd=cwd, text=True, capture_output=True, timeout=timeout
-            )
-            exit_code, stdout, stderr, timed_out = (
-                result.returncode,
-                result.stdout,
-                result.stderr,
-                False,
-            )
-        except subprocess.TimeoutExpired as error:
-            # subprocess.run kills and waits for its direct child before raising.
-            exit_code, stdout, stderr, timed_out = (
-                1,
-                output_text(error.stdout),
-                output_text(error.stderr),
-                True,
-            )
+        diagnostic = sys.platform == "win32" and command[1:3] == ["-m", "pytest"]
+        if diagnostic:
+            exit_code, stdout, stderr, timed_out = windows_pytest(command, cwd, timeout)
+        else:
+            try:
+                result = subprocess.run(
+                    command, cwd=cwd, text=True, capture_output=True, timeout=timeout
+                )
+                exit_code, stdout, stderr, timed_out = (
+                    result.returncode,
+                    result.stdout,
+                    result.stderr,
+                    False,
+                )
+            except subprocess.TimeoutExpired as error:
+                # subprocess.run kills and waits for its direct child before raising.
+                exit_code, stdout, stderr, timed_out = (
+                    1,
+                    output_text(error.stdout),
+                    output_text(error.stderr),
+                    True,
+                )
         elapsed = time.monotonic() - started
-        print(f"{command}: {exit_code}" + (" (timeout)" if timed_out else ""), flush=True)
+        print(
+            f"{command}: {exit_code} in {elapsed:.2f}s" + (" (timeout)" if timed_out else ""),
+            flush=True,
+        )
+        if diagnostic and exit_code:
+            last_test = next(
+                (
+                    line
+                    for line in reversed(stdout.splitlines())
+                    if "::" in line and line.startswith("tests/")
+                ),
+                "(no test started)",
+            )
+            print(f"Last pytest progress: {last_test[:500]}", flush=True)
+            print(f"Pytest stdout tail:\n{stdout[-4000:]}", flush=True)
+            print(f"Pytest stderr tail:\n{stderr[-6000:]}", flush=True)
         results.append(
             {
                 "command": command,

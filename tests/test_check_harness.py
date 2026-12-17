@@ -107,9 +107,23 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
     portable = check.command_list(True)
     plain_pytest = ([sys.executable, "-m", "pytest", "-q"], check.ROOT)
     *prefix, test, build, frontend_tests, browser = full
-    assert test == plain_pytest
+    if platform == "win32":
+        assert test == (
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-vv",
+                "--durations=15",
+                "-o",
+                "faulthandler_timeout=45",
+            ],
+            check.ROOT,
+        )
+    else:
+        assert test == plain_pytest
     assert browser[0][-1] == "--browser"
-    expected = [plain_pytest]
+    expected = [test]
     if platform == "linux":
         pytest = plain_pytest[0]
         expected = [
@@ -117,3 +131,28 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
             ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
         ]
     assert portable == [*prefix, *expected, build, frontend_tests]
+
+
+def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    progress = b"tests/test_example.py::test_stalled"
+    noise = b"x" * 7000
+
+    def stopped(command, *, cwd, stdout, stderr, timeout):
+        assert timeout == 600
+        stdout.write(noise + b"\n" + progress)
+        stderr.write(noise + b"\nTimeout (0:00:45)!\n  current frame")
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(check.subprocess, "run", stopped)
+    out = tmp_path / "receipt.json"
+    command = [sys.executable, "-m", "pytest", "-vv"]
+    assert not check.run_checks([(command, check.ROOT)], out)
+    item = read_receipt(out)["results"][0]
+    assert item["timed_out"] and item["stdout"].encode() == noise + b"\n" + progress
+    assert item["stderr"].encode().startswith(noise)
+    console = capsys.readouterr().out
+    assert "Last pytest progress: " + progress.decode() in console
+    assert "current frame" in console and noise.decode() not in console
