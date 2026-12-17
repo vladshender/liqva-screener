@@ -19,7 +19,7 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
     if sys.platform == "win32":
         pytest = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=45"]
     python_tests = [(pytest, ROOT)]
-    if portable and sys.platform == "linux":
+    if sys.platform == "win32" or (portable and sys.platform == "linux"):
         # The real worker scale acceptance has its own measured budget and receipt.
         python_tests = [
             ([*pytest, STREAM_TRANSPORT_TEST], ROOT),
@@ -41,7 +41,10 @@ def command_list(portable: bool) -> list[tuple[list[str], Path]]:
 def timeout_seconds(command: list[str], platform_name: str) -> int:
     if command[1:3] == ["-m", "pytest"]:
         if platform_name == "win32":
-            return 600
+            if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
+                return 870
+            if command[-1:] == [STREAM_TRANSPORT_TEST]:
+                return 210
         if platform_name == "linux":
             if command[3:] == ["-q", STREAM_TRANSPORT_TEST]:
                 # 02B2 adds the real worker, paged reopen and mixed Backup A restore.

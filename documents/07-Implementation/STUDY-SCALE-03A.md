@@ -48,3 +48,42 @@ CI ?? delivery HEAD, ???? ? ???????? PR.
 DTO. ????????? ????????? ?????????? ??? BTCUSDT Spot ??'???. ????????
 ???????????? ??????, ????????, PIT ? FX ?? ?????????? Research UI ??????????
 ????? launch. PIV-04 ? PIV-05 ??????????? In Progress.
+
+##### SCALE-03A-CI01 · бюджет Windows pytest
+
+Продуктовий focused R2 PASS для `12dc92c9871048654fc70a908c322d2aff86d4fa`.
+У [run 50033149690](https://github.com/vladshender/liqva-screener/actions/runs/50033149690)
+Ubuntu пройшла. [Windows job](https://github.com/vladshender/liqva-screener/actions/runs/50033149690/job/154235829483)
+вичерпав 600,01 с на 66%. Останній node — `test_streamed_job_cancel_validation_and_commit_boundary[postcommit_fault]`.
+Стек у stderr відсутній. Локально цей сценарій пройшов за 1,67 с.
+
+Послідовні виміри на точному `12dc92c`, Windows, Python 3.13.17,
+локальне середовище з `tzdata==2025.2`.
+
+```powershell
+python -B -m pytest -vv --durations=15 -o faulthandler_timeout=45 tests/integration/test_study_stream_transport.py
+python -B -m pytest -vv --durations=15 -o faulthandler_timeout=45 --ignore tests/integration/test_study_stream_transport.py
+```
+
+| Група | Wall time | Результат у sandbox |
+|---|---:|---|
+| 43 transport | 128,54 с | 41 PASS, 2 відмови створення посилань |
+| 1 081 решта | 698,70 с | 1 048 PASS, 24 SKIP, 9 відмов створення посилань |
+
+Усі 11 hardlink/junction сценаріїв пройшли у вузькому повторі на Windows host.
+Два FX-тести межі каталогу пройшли за 64,67 і 98,79 с у sandbox та за
+5,76 і 8,63 с на host. Стек sandbox вказав на обхід файлів у
+`fx_store._admit`. Native HTTP integration пройшла за 10,84 с.
+Локальні часи залежать від файлового середовища. Логи в `tmp/03a-ci01/`.
+
+Ліміти 210 і 870 с дають приблизно 63% і 25% запасу до виміряного wall time.
+Підготовка й перевірки перед pytest зайняли близько 91 с у failed job.
+Кроки після pytest зайняли близько 117 с у
+[попередньому успішному Windows job](https://github.com/vladshender/liqva-screener/actions/runs/50017830767/job/154183349698),
+де pytest тривав 557 с. 1 080 с на дві групи плюс близько 208 с на інші
+кроки потребують 22 хвилин Windows job timeout. Ubuntu зберігає 15 хвилин
+і чинні бюджети тестів.
+
+Звірені всі 1 124 node IDs. Групи вичерпують колекцію й не перетинаються.
+Harness 9 PASS, Ruff і Git diff check PASS. Один required PR CI, стан
+у передачі. **STOP для focused CI-delta acceptance.**

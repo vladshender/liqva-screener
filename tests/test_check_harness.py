@@ -89,7 +89,11 @@ def test_timeout_retains_partial_receipt_and_stops(tmp_path, monkeypatch, stdout
 def test_platform_pytest_budgets():
     pytest_command = [sys.executable, "-m", "pytest", "-q"]
     other = [sys.executable, "-m", "mypy", "backend"]
-    assert check.timeout_seconds(pytest_command, "win32") == 600
+    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "win32") == 210
+    assert (
+        check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "win32")
+        == 870
+    )
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
     assert check.timeout_seconds(other, "linux") == 180
@@ -106,31 +110,29 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
     full = check.command_list(False)
     portable = check.command_list(True)
     plain_pytest = ([sys.executable, "-m", "pytest", "-q"], check.ROOT)
-    *prefix, test, build, frontend_tests, browser = full
+    pytest = plain_pytest[0]
     if platform == "win32":
-        assert test == (
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-vv",
-                "--durations=15",
-                "-o",
-                "faulthandler_timeout=45",
-            ],
-            check.ROOT,
-        )
-    else:
-        assert test == plain_pytest
-    assert browser[0][-1] == "--browser"
-    expected = [test]
-    if platform == "linux":
-        pytest = plain_pytest[0]
-        expected = [
+        pytest = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=45"]
+    full_tests = (
+        [plain_pytest]
+        if platform == "linux"
+        else [
             ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
             ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
         ]
-    assert portable == [*prefix, *expected, build, frontend_tests]
+    )
+    portable_tests = [
+        ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
+        ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
+    ]
+    prefix = full[:4]
+    build, frontend_tests, browser = full[-3:]
+    assert [cmd[0][2] for cmd in prefix] == ["pip", "ruff", "ruff", "mypy"]
+    assert build[0][1:] == ["run", "build"]
+    assert frontend_tests[0][1:] == ["test"]
+    assert browser[0][1:] == ["scripts/smoke.py", "--browser"]
+    assert full == [*prefix, *full_tests, build, frontend_tests, browser]
+    assert portable == [*prefix, *portable_tests, build, frontend_tests]
 
 
 def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
@@ -141,14 +143,14 @@ def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
     noise = b"x" * 7000
 
     def stopped(command, *, cwd, stdout, stderr, timeout):
-        assert timeout == 600
+        assert timeout == 210
         stdout.write(noise + b"\n" + progress)
         stderr.write(noise + b"\nTimeout (0:00:45)!\n  current frame")
         raise subprocess.TimeoutExpired(command, timeout)
 
     monkeypatch.setattr(check.subprocess, "run", stopped)
     out = tmp_path / "receipt.json"
-    command = [sys.executable, "-m", "pytest", "-vv"]
+    command = check.command_list(False)[4][0]
     assert not check.run_checks([(command, check.ROOT)], out)
     item = read_receipt(out)["results"][0]
     assert item["timed_out"] and item["stdout"].encode() == noise + b"\n" + progress
