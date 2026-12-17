@@ -143,3 +143,15 @@ crash/cancel/reap, mixed та scoped Backup A, API/loopback. Transport oracle,
 Локально harness 10 PASS, Vitest 235 PASS, Ruff, mypy та build PASS.
 Прямий запуск `python scripts/smoke.py --browser --grep '@smoke'` перевірив
 відремонтований сценарій і offline sync. [Політика повного Windows regression](../00-Project/DEVELOPMENT_OPERATING_POLICY.md#повний-windows-regression--ci-opt-01).
+
+Локальний Windows PR-профіль у зібраному checkout пройшов за 348,88 с
+без install/setup. Transport 43 PASS за 95,75 с, selected integrations
+233,58 с (524 PASS, 10 наявних symlink SKIP через host privilege, 1 FAIL).
+Smoke в цьому ж профілі пройшов за 17,10 с. Локальне падіння
+`test_http_correlation_without_query_cookie_or_exception_text` відтворено
+окремо: попередній build монтував статичний `/` перед тестовим `/failure`
+і повертав 404. Тепер цей тест ізолює `ASSETS` у tmp_path і зберігає
+перевірки HTTP 500, request ID та редагування секретів. Після зміни
+observability і check harness разом дали 22 PASS на Windows host;
+валідація YAML/expressions через actionlint пройшла. Повний offline smoke
+без фільтра пройшов на Windows за 65,38 с (42 Playwright + 1 offline sync).
