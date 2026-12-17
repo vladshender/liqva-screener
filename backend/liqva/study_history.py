@@ -14,7 +14,7 @@ import sqlite3
 import sys
 import time
 import tomllib
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from liqva import study_artifact as codec
@@ -26,7 +26,11 @@ from liqva.ownership import owner
 from liqva.observability import event
 from liqva.storage import Store, canonical
 from liqva.source_evidence import synthetic_dataset
-from liqva.study_fixture import check_fixture_protocol, write_fixture
+from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
+from liqva.study_job_contract import MAX_JOB_BODY, StreamJob, checked_job, streamed_links
+
+if TYPE_CHECKING:
+    from liqva.services.study_stream import VerifiedStage
 
 FORMAT = "completed-study-history-v1"
 STREAM_FORMAT = "completed-streamed-study-history-v1"
@@ -420,7 +424,7 @@ def prepare_streamed_fixture(directory: Path, *, size: int = 1500) -> _StreamedF
     return _StreamedFixture(directory, artifact["artifact_id"], provenance)
 
 
-def _provenance(value: Any, source: dict[str, Any]) -> dict[str, Any]:
+def _provenance(value: Any, source: dict[str, Any], *, transported: bool = False) -> dict[str, Any]:
     expected = {
         "synthetic",
         "application_version",
@@ -435,8 +439,12 @@ def _provenance(value: Any, source: dict[str, Any]) -> dict[str, Any]:
     }
     if _executor_source(source):
         expected |= {"executor", "prepared_input_sha256", "prepared_bars_sha256"}
+    if transported:
+        expected.add("executor")
     if not isinstance(value, dict) or set(value) != expected:
         raise ValueError("study_provenance_format")
+    if transported and value["executor"] != "built-in-streamed-study-executor-v1":
+        raise ValueError("study_stream_executor_provenance")
     if _executor_source(source) and (
         value["executor"] != "built-in-study-executor-v1"
         or any(
@@ -513,20 +521,23 @@ def _snapshot(files: tuple[str, ...], synthetic: bool) -> Provenance:
     return Provenance(raw, canonical(profile))
 
 
-def _capacity(root: Path, *, streamed: bool = False) -> None:
+def _capacity(
+    root: Path, *, streamed: bool = False, committed: set[str] | None = None
+) -> tuple[int, int]:
     """Count crash orphans too; no recursive unbounded scans or orphan deletion."""
     runs, artifacts = 1, len(STREAM_FILES if streamed else FILES)
     entries = runs + artifacts + int(streamed)
+    total = orphan_bytes = 0
 
-    def count_files(path: Path, files: dict[str, int], *, allow_codec: bool) -> None:
-        nonlocal entries, artifacts
+    def count_files(path: Path, files: dict[str, int], *, allow_codec: bool, orphan: bool) -> None:
+        nonlocal entries, artifacts, total, orphan_bytes
         with os.scandir(safe_directory(path)) as children:
             for child in children:
                 entries += 1
                 if entries > MAX_RUNS + MAX_ARTIFACTS:
                     raise ValueError("study_artifact_limit")
                 if allow_codec and child.name == "artifact":
-                    count_files(Path(child.path), CODEC_FILES, allow_codec=False)
+                    count_files(Path(child.path), CODEC_FILES, allow_codec=False, orphan=orphan)
                     continue
                 artifacts += 1
                 if child.name not in files or artifacts > MAX_ARTIFACTS:
@@ -535,6 +546,9 @@ def _capacity(root: Path, *, streamed: bool = False) -> None:
                     info = os.fstat(handle.fileno())
                     if info.st_nlink != 1 or info.st_size > files[child.name]:
                         raise ValueError("study_artifact_guard")
+                    total += info.st_size
+                    if orphan:
+                        orphan_bytes += info.st_size
 
     for directory, files in (
         ("research-v1", FILES),
@@ -555,9 +569,11 @@ def _capacity(root: Path, *, streamed: bool = False) -> None:
                 path = safe_directory(Path(child.path))
                 if not path.is_dir():
                     raise ValueError("study_directory_format")
-                count_files(path, files, allow_codec=directory == STREAM_DIRECTORY)
+                orphan = committed is not None and f"{directory}/{child.name}" not in committed
+                count_files(path, files, allow_codec=directory == STREAM_DIRECTORY, orphan=orphan)
     if artifacts > MAX_ARTIFACTS:
         raise ValueError("study_artifact_limit")
+    return total, orphan_bytes
 
 
 def _stream_record(row: dict[str, Any]) -> dict[str, Any]:
@@ -573,9 +589,13 @@ def _stream_checksums(artifact: dict[str, Any]) -> dict[str, str]:
 
 
 def _stream_manifest(
-    row: dict[str, Any], artifact: dict[str, Any], profile: dict[str, Any]
+    row: dict[str, Any],
+    artifact: dict[str, Any],
+    profile: dict[str, Any],
+    execution: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    check_fixture_protocol(artifact["protocol"])
+    if execution is None:
+        check_fixture_protocol(artifact["protocol"])
     checksums = _stream_checksums(artifact)
     if (
         artifact["artifact_id"] != row["artifact_id"]
@@ -592,7 +612,62 @@ def _stream_manifest(
         "codec_sha256": checksums,
         "source_sha256": row["source_sha256"],
         "provenance": profile,
+        **({"execution": execution} if execution is not None else {}),
     }
+
+
+def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: Provenance) -> None:
+    from liqva import study_stream_transport as wire
+    from liqva.study_worker import BarFile
+
+    if (
+        not isinstance(execution, dict)
+        or set(execution) != {"job_id", "request", "prepared_input_sha256", "bars"}
+        or not isinstance(execution["request"], dict)
+    ):
+        raise ValueError("study_stream_execution_format")
+    run_id(execution["job_id"])
+    request = StreamJob.parse(execution["request"])
+    protocol, _, _ = transport_inputs(request.size)
+    bars = execution["bars"]
+    if (
+        not isinstance(bars, dict)
+        or set(bars) != {"count", "size", "sha256"}
+        or type(bars["count"]) is not int
+        or bars["count"] != request.size
+        or type(bars["size"]) is not int
+        or not request.size <= bars["size"] <= wire.MAX_BARS_BYTES
+        or not _matches(bars["sha256"], r"[0-9a-f]{64}")
+        or request.source_sha256 != sha(provenance.source_json)
+        or artifact["protocol"] != protocol.payload()
+        or artifact["protocol_id"] != request.protocol_id
+        or artifact["input_ref_id"] != request.input_ref_id
+    ):
+        raise ValueError("study_stream_execution_identity")
+    prepared = wire.input_bytes(protocol, BarFile(**bars), request.batch, provenance)
+    if execution["prepared_input_sha256"] != sha(prepared):
+        raise ValueError("study_stream_execution_input")
+
+
+def verify_job_manifest(root: Path, identifier: str, link: tuple[str, StreamJob, str]) -> None:
+    job_id, request, checksum = link
+    run_id(identifier)
+    manifest, raw = _read(root, f"{STREAM_DIRECTORY}/{identifier}/run.json", MAX_PAYLOAD)
+    execution = manifest.get("execution")
+    artifact = manifest.get("artifact")
+    if (
+        sha(raw) != checksum
+        or manifest.get("format") != STREAM_FORMAT
+        or manifest.get("run_id") != identifier
+        or not isinstance(execution, dict)
+        or execution.get("job_id") != job_id
+        or canonical(execution.get("request")) != canonical(request.payload())
+        or manifest.get("source_sha256") != request.source_sha256
+        or not isinstance(artifact, dict)
+        or artifact.get("protocol_id") != request.protocol_id
+        or artifact.get("input_ref_id") != request.input_ref_id
+    ):
+        raise ValueError("study_stream_job_run_mismatch")
 
 
 def _verify_stream(
@@ -602,6 +677,7 @@ def _verify_stream(
     directory: str | None = None,
     limit: int | None = None,
     cursor: codec.PageCursor | None = None,
+    check: Callable[[], None] = lambda: None,
 ) -> tuple[dict[str, Any], codec.ArtifactPage | None]:
     if row["format"] != 2:
         raise ValueError("study_record_format")
@@ -614,27 +690,33 @@ def _verify_stream(
     source, raw_source = _read(root, base + "/source.json", MAX_SOURCE)
     if sha(raw) != row["manifest_sha256"] or sha(raw_source) != row["source_sha256"]:
         raise ValueError("study_stream_manifest_or_source_corrupt")
-    if set(source) != set(STREAM_SOURCE_FILES) or any(
-        not isinstance(v, str) for v in source.values()
-    ):
+    transported = "execution" in manifest
+    expected: tuple[str, ...] = STREAM_SOURCE_FILES
+    if transported:
+        from liqva.study_stream_transport import SOURCE_FILES as transport_source_files
+
+        expected = transport_source_files
+    if set(source) != set(expected) or any(not isinstance(v, str) for v in source.values()):
         raise ValueError("study_source_format")
-    profile = _provenance(manifest.get("provenance"), source)
+    profile = _provenance(manifest.get("provenance"), source, transported=transported)
     stage = root / base / "artifact"
     if limit is None:
-        artifact, page = codec.verify_artifact(stage), None
+        artifact, page = codec.verify_artifact(stage, check=check), None
     else:
-        artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor)
-    if manifest != _stream_manifest(row, artifact, profile):
+        artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
+    execution = manifest.get("execution")
+    if transported:
+        _transport_execution(execution, artifact, Provenance(raw_source, canonical(profile)))
+    if manifest != _stream_manifest(row, artifact, profile, execution):
         raise ValueError("study_stream_manifest_mismatch")
     return {"record": _stream_record(row), "manifest": manifest}, page
 
 
-def verify_record(root: Path, row: dict[str, Any]) -> None:
+def verify_record(root: Path, row: dict[str, Any]) -> dict[str, Any]:
     """Verify one record from an already schema-checked history inventory."""
     if row["format"] == 1:
-        _verify(root, {name: row[name] for name in LEGACY_COLUMNS.split(",")})
-    else:
-        _verify_stream(root, row)
+        return _verify(root, {name: row[name] for name in LEGACY_COLUMNS.split(",")})
+    return _verify_stream(root, row)[0]
 
 
 def _check_save(db: sqlite3.Connection, identifier: str) -> int:
@@ -675,7 +757,11 @@ def _stream_admission(db: sqlite3.Connection, identifier: str) -> tuple[int, int
 
 
 def _insert_stream(
-    store: Store, row: dict[str, Any], version: int, hook: Callable[[str], None]
+    store: Store,
+    row: dict[str, Any],
+    version: int,
+    hook: Callable[[str], None],
+    publish_job: Callable[[sqlite3.Connection, str], None] | None = None,
 ) -> None:
     with store.db() as db:
         if version == 1:
@@ -706,13 +792,25 @@ def _insert_stream(
             f"INSERT INTO study_runs({STREAM_COLUMNS}) VALUES ({','.join('?' for _ in columns)})",
             tuple(row[k] for k in columns),
         )
+        if publish_job is not None:
+            publish_job(db, row["id"])
+            link = streamed_links(db).get(row["id"])
+            if link is None:
+                raise ValueError("study_stream_job_run_mismatch")
+            verify_job_manifest(store.root, row["id"], link)
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("study_lineage_corrupt")
         hook("before_commit")
     hook("committed")
 
 
-def _copy_codec(source: Path, target: Path, sizes: dict[str, int], hashes: dict[str, str]) -> None:
+def _copy_codec(
+    source: Path,
+    target: Path,
+    sizes: dict[str, int],
+    hashes: dict[str, str],
+    check: Callable[[], None] = lambda: None,
+) -> None:
     for name, size in sizes.items():
         with (
             codec._open(source, name, size) as (incoming, actual),
@@ -722,6 +820,7 @@ def _copy_codec(source: Path, target: Path, sizes: dict[str, int], hashes: dict[
                 raise ValueError("study_artifact_changed")
             hasher, copied = hashlib.sha256(), 0
             while chunk := incoming.read(1024**2):
+                check()
                 copied += len(chunk)
                 if copied > size:
                     raise ValueError("study_artifact_changed")
@@ -744,6 +843,37 @@ def _clean_stream_stage(root: Path, stage: Path, identity: tuple[int, int]) -> N
     if (stage / "artifact").exists():
         (stage / "artifact").rmdir()
     stage.rmdir()
+
+
+@dataclass(frozen=True)
+class StreamPublication:
+    identifier: str
+    schema: int
+    sqlite_bytes: int
+    history_bytes: int
+    orphan_bytes: int
+
+    @property
+    def peak_bytes(self) -> int:
+        return sum(STREAM_FILES.values()) + self.sqlite_bytes
+
+
+def admit_stream_publication(store: Store) -> StreamPublication:
+    identifier = str(uuid4())
+    with metadata(store.root) as db:
+        version, sqlite_bytes = _stream_admission(db, identifier)
+        if any(
+            db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+            for table in ("series", "dataset_revisions", "import_jobs")
+        ):
+            raise ValueError("study_stream_isolated_owner_required")
+        committed = {
+            ("research-v1" if fmt == 1 else STREAM_DIRECTORY) + "/" + run_id(rid)
+            for rid, fmt in db.execute("SELECT id,format FROM study_runs")
+        }
+    _check_publication_path(store.root, identifier)
+    history_bytes, orphan_bytes = _capacity(store.root, streamed=True, committed=committed)
+    return StreamPublication(identifier, version, sqlite_bytes, history_bytes, orphan_bytes)
 
 
 class StudyHistory:
@@ -956,7 +1086,79 @@ class StudyHistory:
         artifact = codec.verify_artifact(source)
         if artifact["artifact_id"] != fixture.artifact_id:
             raise ValueError("study_fixture_artifact_changed")
-        provenance = fixture.provenance
+        return self._publish_stream(
+            source,
+            artifact,
+            fixture.provenance,
+            identifier,
+            version,
+            parent,
+            hook,
+            sqlite_bytes=sqlite_bytes,
+        )
+
+    def _save_transport_owned(
+        self,
+        stage: "VerifiedStage",
+        admission: StreamPublication,
+        job_id: str,
+        request: StreamJob,
+        hook: Callable[[str], None],
+        begin_commit: Callable[[], None],
+        publish_job: Callable[[sqlite3.Connection, str], None],
+    ) -> dict[str, Any]:
+        from dataclasses import asdict
+        from liqva.services.study_stream import VerifiedStage
+        from liqva.study_stream_transport import STAGE_ROOT, ARTIFACT
+
+        if not isinstance(stage, VerifiedStage) or stage._store is not self.store:
+            raise ValueError("study_stream_owned_stage_required")
+        stage.check()
+        source = codec._stage(stage._path)
+        if source.parent.parent != self.store.root / STAGE_ROOT or source.name != ARTIFACT:
+            raise ValueError("study_stream_owned_stage_required")
+        artifact = codec._decode(stage.manifest_json)
+        if artifact["artifact_id"] != stage.artifact_id or stage.batch != request.batch:
+            raise ValueError("study_stream_owned_stage_identity")
+        execution = {
+            "job_id": job_id,
+            "request": request.payload(),
+            "prepared_input_sha256": stage.input_sha256,
+            "bars": asdict(stage.bars),
+        }
+        _transport_execution(execution, artifact, stage.provenance)
+        return self._publish_stream(
+            source,
+            artifact,
+            stage.provenance,
+            admission.identifier,
+            admission.schema,
+            None,
+            hook,
+            sqlite_bytes=admission.sqlite_bytes,
+            execution=execution,
+            check=stage.check,
+            begin_commit=begin_commit,
+            publish_job=publish_job,
+        )
+
+    def _publish_stream(
+        self,
+        source: Path,
+        artifact: dict[str, Any],
+        provenance: Provenance,
+        identifier: str,
+        version: int,
+        parent: str | None,
+        hook: Callable[[str], None],
+        *,
+        sqlite_bytes: int,
+        execution: dict[str, Any] | None = None,
+        check: Callable[[], None] = lambda: None,
+        begin_commit: Callable[[], None] = lambda: None,
+        publish_job: Callable[[sqlite3.Connection, str], None] | None = None,
+    ) -> dict[str, Any]:
+        root = self.store.root
         hashes = _stream_checksums(artifact)
         sizes = {
             codec.MANIFEST: len(canonical(artifact).encode()),
@@ -975,13 +1177,15 @@ class StudyHistory:
             "artifact_content_sha256": hashes[codec.OUTCOMES],
             "source_sha256": sha(provenance.source_json),
         }
-        manifest = _stream_manifest(row, artifact, json.loads(provenance.profile_json))
+        manifest = _stream_manifest(row, artifact, json.loads(provenance.profile_json), execution)
         blobs = {"run.json": canonical(manifest).encode(), "source.json": provenance.source_json}
         row["manifest_sha256"] = sha(blobs["run.json"])
-        if len(blobs["run.json"]) > MAX_PAYLOAD:
+        if len(blobs["run.json"]) > MAX_PAYLOAD or len(blobs["source.json"]) > MAX_SOURCE:
             raise ValueError("study_artifact_byte_limit")
-        _capacity(root, streamed=True)
-        self.store.admit(sum(sizes.values()) + sum(map(len, blobs.values())) + sqlite_bytes)
+        if execution is None:
+            _capacity(root, streamed=True)
+            self.store.admit(sum(sizes.values()) + sum(map(len, blobs.values())) + sqlite_bytes)
+        check()
         hook("admitted")
         _check_publication_path(root, identifier)
         base = safe_directory(root / STREAM_DIRECTORY)
@@ -994,15 +1198,16 @@ class StudyHistory:
         try:
             codec_dir = stage / "artifact"
             codec_dir.mkdir(mode=0o700)
-            _copy_codec(source, codec_dir, sizes, hashes)
+            _copy_codec(source, codec_dir, sizes, hashes, check)
             for name, raw in blobs.items():
                 with (stage / name).open("xb") as out:
                     out.write(raw)
                     codec._flush(out)
-            _verify_stream(root, row, directory=f"{STREAM_DIRECTORY}/{stage.name}")
+            _verify_stream(root, row, directory=f"{STREAM_DIRECTORY}/{stage.name}", check=check)
             sync_directory(codec_dir)
             sync_directory(stage)
             hook("staged")
+            check()
             codec._owned_stage(stage, identity)
             _check_publication_path(root, identifier)
             stage.rename(published)
@@ -1010,8 +1215,9 @@ class StudyHistory:
             sync_directory(base)
             sync_directory(root)
             hook("published")
-            _verify_stream(root, row)
-            _insert_stream(self.store, row, version, hook)
+            _verify_stream(root, row, check=check)
+            begin_commit()
+            _insert_stream(self.store, row, version, hook, publish_job)
         finally:
             if not renamed:
                 _clean_stream_stage(root, stage, identity)
@@ -1023,7 +1229,29 @@ class StudyHistory:
 
     def show_streamed(self, identifier: str) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)
-        return _verify_stream(self.store.root, row)[0]
+        result, _ = _verify_stream(self.store.root, row)
+        self._check_streamed_link(identifier, result["manifest"])
+        return result
+
+    def _check_streamed_link(self, identifier: str, manifest: dict[str, Any]) -> None:
+        execution = manifest.get("execution")
+        if execution is None:
+            return
+        with metadata(self.store.root) as db:
+            if not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_jobs'"
+            ).fetchone():
+                raise ValueError("study_stream_job_run_mismatch")
+            row = db.execute(
+                "SELECT CASE WHEN length(CAST(body_json AS BLOB)) <= ? THEN body_json END,"
+                " state,stage,error,run_id FROM study_jobs WHERE id=?",
+                (MAX_JOB_BODY, execution["job_id"]),
+            ).fetchone()
+            if row is None or row[1] != "succeeded" or row[4] != identifier:
+                raise ValueError("study_stream_job_run_mismatch")
+            request = checked_job(row[0], row[1], row[2], row[3], row[4], 2)
+            if request is None or request.payload() != execution["request"]:
+                raise ValueError("study_stream_job_run_mismatch")
 
     def verify_streamed(self, identifier: str) -> dict[str, str]:
         self.show_streamed(identifier)
@@ -1037,7 +1265,8 @@ class StudyHistory:
         cursor: codec.PageCursor | None = None,
     ) -> codec.ArtifactPage:
         row = _load_run(self.store.root, identifier, version=2)
-        _, page = _verify_stream(self.store.root, row, limit=limit, cursor=cursor)
+        result, page = _verify_stream(self.store.root, row, limit=limit, cursor=cursor)
+        self._check_streamed_link(identifier, result["manifest"])
         assert page is not None
         return page
 

@@ -7,6 +7,8 @@ from fractions import Fraction
 from itertools import batched
 import json
 import os
+import sqlite3
+from pathlib import Path
 import subprocess
 import sys
 from time import perf_counter
@@ -16,18 +18,22 @@ from pydantic import ValidationError
 import pytest
 
 from liqva import study_artifact as codec
-from liqva import study_lifetime
+from liqva import backup, study_history as history, study_lifetime
 from liqva import study_stream_transport as wire
 from liqva.crypto_ingest import Control
 from liqva.domain.features import BarRecord, iter_swings
 from liqva.services import study_stream as parent
-from liqva.storage import Limits, StorageError, Store, file_hash
+from liqva.services.study_jobs import StudyJobs
+from liqva.storage import Limits, StorageError, Store, canonical, file_hash
 from liqva.study_fixture import BASE, MAX_TRANSPORT_BARS, MINUTE, transport_bars, transport_inputs
 from liqva.study_history import CODEC_FILES, sha
-from liqva.study_job_contract import MAX_BARS, MAX_INPUT_BYTES, StudyRequest
+from liqva.study_job_contract import MAX_BARS, MAX_INPUT_BYTES, StreamJob, StudyRequest
 from liqva.study_lifetime import WorkerRecoveryBusy, lease
 from liqva.study_worker import MAX_LINE, BarFile, encode_bar, stage_bars
-from tests.integration.test_study_jobs import body
+from scripts.event_study_example import example_result
+from tests.integration.test_scoped_backup import seed
+from tests.integration.test_streamed_study_history import child, concatenate
+from tests.integration.test_study_jobs import body, client_at, fixture_reader, login, post
 
 SIZE = 20480
 SCALE = 10**12
@@ -66,16 +72,24 @@ def oracle():
             yield (BASE + i * MINUTE, BASE + (i + 2) * MINUTE + 7, h * MINUTE), (start, end, tick)
 
 
-def test_large_worker_matches_direct_bytes_and_independent_oracle(store, tmp_path, monkeypatch):
+@pytest.fixture(scope="module")
+def direct_transport(tmp_path_factory):
     protocol, request, quality = transport_inputs(SIZE)
 
     def records():
         return (BarRecord(protocol.series.bars, b) for b in transport_bars(SIZE, request, quality))
 
-    direct = tmp_path / "direct"
+    direct = tmp_path_factory.mktemp("direct-transport") / "artifact"
     expected = codec.write_artifact(
         direct, batched(records(), 113), iter_swings(records(), protocol.series), protocol
     )
+    return direct, expected
+
+
+def test_large_worker_matches_direct_bytes_and_independent_oracle(
+    store, direct_transport, monkeypatch
+):
+    direct, expected = direct_transport
     want = dict(oracle())
     counts = Counter()
     totals = Counter()
@@ -274,9 +288,13 @@ def test_actual_child_rejects_bad_inputs(store, monkeypatch, damage):
 @pytest.mark.parametrize("binding", [None, "unknown-binding", "0" * 64])
 def test_actual_child_requires_launch_binding(store, monkeypatch, binding):
     popen = study_lifetime.subprocess.Popen
+    invoked = []
 
     def tamper(arguments, **options):
+        if "--streamed-v1" not in arguments:
+            return popen(arguments, **options)
         arguments = list(arguments)
+        invoked.append(arguments)
         i = arguments.index("--streamed-v1") + 2
         assert len(arguments[i]) == 64
         if binding is None:
@@ -295,6 +313,7 @@ def test_actual_child_requires_launch_binding(store, monkeypatch, binding):
     monkeypatch.setattr(parent, "_cleanup", inspect)
     with pytest.raises(ValueError, match="study_stream_child_failed"):
         parent.run_fixture(store, Control(), pytest.fail, size=80, batch=11)
+    assert len(invoked) == 1
     assert_clean(store)
 
 
@@ -488,9 +507,17 @@ def test_orphan_and_cleanup_refuse_physical_links(store, monkeypatch, tmp_path, 
         with pytest.raises(ValueError, match="file_or_link|output_link"):
             parent.run_fixture(store, Control(), pytest.fail, size=80, batch=11)
         assert len(introduced) == 1 and target.read_bytes() == b"preserve"
-        # Next admission checks the orphan without following the link.
+        # Both acceptance and the job admission refuse the orphan before a new stage or row.
         with pytest.raises(ValueError, match="file_or_link|output_link"):
             parent.run_fixture(store, Control(), pytest.fail, size=80, batch=11)
+        service = StudyJobs(store, None)
+        try:
+            with pytest.raises(ValueError, match="file_or_link|output_link"):
+                service.start_streamed_fixture("unsafe-orphan", size=80, batch=11)
+            with store.db() as db:
+                assert db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] == 0
+        finally:
+            service.close()
     finally:
         for path in introduced:
             if damage == "directory_link" and sys.platform == "win32":
@@ -594,3 +621,366 @@ def test_cancel_in_parent_phases_preserves_lifecycle(store, monkeypatch, phase):
     with pytest.raises(ValueError, match="ingest_cancelled"):
         parent.run_fixture(store, control, consumer, size=80, batch=2)
     assert_clean(store)
+
+
+# 02B2 uses the same required CI transport partition as the real-worker 02B1 tests.
+
+
+def terminal(service, queued, *, streamed=True):
+    assert service.thread is not None
+    service.thread.join(timeout=75)
+    assert not service.thread.is_alive()
+    detail = service.detail_streamed if streamed else service.detail
+    return detail(queued["job_id"])
+
+
+def typed_job(size=80, batch=11):
+    return StreamJob.prepare(size, batch, sha(wire.source_evidence().source_json))
+
+
+def test_streamed_job_mixed_backup_and_exact_pages(tmp_path, monkeypatch, direct_transport):
+    own, market, _, _ = seed(tmp_path)
+    repo = tmp_path / "backup"
+    _, expected = direct_transport
+    fixture_reader(monkeypatch)
+    fixture = history.prepare_streamed_fixture(tmp_path / "old-producer", size=24)
+    store = Store(own)
+    service = StudyJobs(store, market)
+    runs = history.StudyHistory(store)
+    measured = {}
+    try:
+        legacy = terminal(service, service.start("legacy", StudyRequest(**body())), streamed=False)
+        assert legacy["state"] == "succeeded"
+        legacy_manifest = runs.show(legacy["run_id"])
+        old = runs.save_streamed_fixture(fixture)
+        old_manifest = runs.show_streamed(old["id"])
+        service.native_root = None
+        admission = history.admit_stream_publication(store)
+        measured["reserve"] = parent.PEAK_BYTES + admission.peak_bytes + parent.FILE_ALLOWANCE
+        measured["sqlite_reserve"] = admission.sqlite_bytes
+
+        def trace(point):
+            assert store.heavy.locked() and not store.writer.closed
+            if point == "staged":
+                [worker_stage] = list((own / wire.STAGE_ROOT).iterdir())
+                [publication_stage] = (own / history.STREAM_DIRECTORY).glob(".stage-*")
+                for tag, path in (
+                    ("worker_bytes", worker_stage),
+                    ("copy_bytes", publication_stage),
+                ):
+                    measured[tag] = sum(
+                        file.stat().st_size for file in path.rglob("*") if file.is_file()
+                    )
+            elif point == "before_commit":
+                assert service.child.returncode == 0
+                assert len(runs.list_streamed()) == 1
+                measured["sqlite_and_wal"] = sum(
+                    p.stat().st_size for p in own.glob("control.sqlite3*")
+                )
+
+        service.hook = trace
+        started = perf_counter()
+        job = terminal(service, service.start_streamed_fixture("transport", size=SIZE, batch=127))
+        measured["publish_seconds"] = round(perf_counter() - started, 3)
+        assert job["state"] == "succeeded"
+        assert job["run_id"] != job["job_id"]
+        assert measured["worker_bytes"] + measured["copy_bytes"] < measured["reserve"]
+        manifest = runs.show_streamed(job["run_id"])
+        assert manifest["manifest"]["artifact"] == expected
+        execution = manifest["manifest"]["execution"]
+        assert execution["job_id"] == job["job_id"]
+        assert execution["request"] == typed_job(SIZE, 127).payload()
+        assert execution["bars"]["count"] == SIZE and execution["bars"]["size"] > 8 * 1024**2
+        with store.db() as db:
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+            assert db.execute("SELECT count(*) FROM study_runs WHERE format=2").fetchone()[0] == 2
+            db.execute(
+                "INSERT INTO study_jobs VALUES(?,?,?,'running','worker',1,1,NULL,NULL)",
+                (str(uuid4()), "restore-active", canonical(typed_job().payload())),
+            )
+        assert not list((own / wire.STAGE_ROOT).iterdir())
+        orphan = own / wire.STAGE_ROOT / str(uuid4())
+        orphan.mkdir()
+        (orphan / wire.INPUT).write_bytes(b"partial")
+        started = perf_counter()
+        with store.heavy:
+            snap = backup.create_owned(own, market, repo, scope="application")
+        measured["backup_seconds"] = round(perf_counter() - started, 3)
+        assert not any(wire.STAGE_ROOT in name for name in snap["files"])
+    finally:
+        service.close()
+        store.close()
+
+    store = Store(own)
+    service = StudyJobs(store, None)
+    try:
+        assert service.detail_streamed(job["job_id"]) == job
+        assert service.start_streamed_fixture("transport", size=SIZE, batch=127) == job
+        assert service.thread is None
+        assert concatenate(history.StudyHistory(store), job["run_id"]) == (
+            32,
+            expected["content_sha256"],
+        )
+    finally:
+        service.close()
+        store.close()
+
+    own.rename(tmp_path / "hidden-owner")
+    market.rename(tmp_path / "hidden-market")
+    restored = tmp_path / "restored"
+    started = perf_counter()
+    backup.restore(repo, snap["snapshot_id"], restored)
+    measured["restore_seconds"] = round(perf_counter() - started, 3)
+    store = Store(restored / "owner")
+    service = StudyJobs(store, None)
+    try:
+        runs = history.StudyHistory(store)
+        assert runs.show(legacy["run_id"]) == legacy_manifest
+        assert service.detail(legacy["job_id"]) == legacy
+        assert runs.show_streamed(old["id"]) == old_manifest
+        assert runs.show_streamed(job["run_id"]) == manifest
+        for file, checksum in manifest["manifest"]["provenance"]["source_hashes"].items():
+            assert file_hash(Path(__file__).resolve().parents[2] / file) == checksum
+        assert service.detail_streamed(job["job_id"]) == job
+        active = service.start_streamed_fixture("restore-active", size=80, batch=11)
+        assert (active["state"], active["error_code"]) == ("interrupted", "restored_interrupted")
+        assert service.thread is None
+        assert concatenate(runs, job["run_id"]) == (32, expected["content_sha256"])
+        assert not (store.root / wire.STAGE_ROOT).exists()
+        print(measured)
+    finally:
+        service.close()
+        store.close()
+
+    (tmp_path / "hidden-owner").rename(own)
+    (tmp_path / "hidden-market").rename(market)
+    original_body = canonical(execution["request"])
+    with sqlite3.connect(own / "control.sqlite3") as db:
+        wrong = canonical({**execution["request"], "batch": 1})
+        db.execute("UPDATE study_jobs SET body_json=? WHERE id=?", (wrong, job["job_id"]))
+    with pytest.raises(ValueError, match="study_stream_job_run_mismatch"):
+        backup.create(own, market, repo, scope="application", previous=snap["snapshot_id"])
+    with sqlite3.connect(own / "control.sqlite3") as db:
+        db.execute("UPDATE study_jobs SET body_json=? WHERE id=?", (original_body, job["job_id"]))
+    source = own / history.STREAM_DIRECTORY / job["run_id"] / "source.json"
+    source.unlink()
+    with pytest.raises((ValueError, OSError)):
+        backup.create(
+            own,
+            market,
+            repo,
+            scope="application",
+            previous=snap["snapshot_id"],
+        )
+    assert backup.verify_snapshot(repo, snap["snapshot_id"])["status"] == "backup_verified"
+
+
+def test_streamed_ledger_cross_mode_http_and_corrupt_version(tmp_path, monkeypatch):
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        # This fixture creates an unavailable v1 reader. The internal path needs its own root topology.
+        service.native_root = None
+        headers = login(client)
+        job = terminal(service, service.start_streamed_fixture("same", size=80, batch=11))
+        assert job["state"] == "succeeded"
+        prefix = "/api/v2/research"
+        assert client.get(f"{prefix}/jobs/{job['job_id']}", headers=headers).status_code == 404
+        assert (
+            client.post(
+                f"{prefix}/jobs/{job['job_id']}/cancel", headers=headers, json={}
+            ).status_code
+            == 404
+        )
+        assert client.get(f"{prefix}/history/{job['run_id']}", headers=headers).status_code == 404
+        assert post(client, headers, key="same").status_code == 409
+        with pytest.raises(StorageError, match="idempotency_conflict"):
+            service.start_streamed_fixture("same", size=81, batch=11)
+        with service.store.db() as db:
+            db.execute(
+                "INSERT INTO study_jobs VALUES(?,?,?,'interrupted','interrupted',1,1,?,NULL)",
+                (str(uuid4()), "legacy", canonical(body()), "process_interrupted"),
+            )
+        with pytest.raises(StorageError, match="idempotency_conflict"):
+            service.start_streamed_fixture("legacy", size=80, batch=11)
+        with service.store.db() as db:
+            db.execute(
+                "UPDATE study_jobs SET body_json=? WHERE id=?", (canonical(body()), job["job_id"])
+            )
+        with pytest.raises(StorageError, match="study_ledger_unavailable"):
+            service.detail(job["job_id"])
+        with service.store.db() as db:
+            bogus = {**typed_job().payload(), "version": "unknown"}
+            db.execute(
+                "UPDATE study_jobs SET body_json=? WHERE id=?", (canonical(bogus), job["job_id"])
+            )
+        with pytest.raises(ValueError, match="job_version_or_refs"):
+            StudyJobs(service.store, None)
+        del bogus["version"]
+        with service.store.db() as db:
+            db.execute(
+                "UPDATE study_jobs SET body_json=? WHERE id=?", (canonical(bogus), job["job_id"])
+            )
+        with pytest.raises(ValueError, match="job_version_or_refs"):
+            StudyJobs(service.store, None)
+
+
+def test_streamed_job_combined_peak_admission_counts_orphans(store):
+    service = StudyJobs(store, None)
+    fixture = history.prepare_streamed_fixture(store.root.parent / "outside", size=24)
+    runs = history.StudyHistory(store)
+    runs.save_streamed_fixture(fixture)
+    history_orphan = store.root / history.STREAM_DIRECTORY / (".stage-" + str(uuid4()))
+    history_orphan.mkdir()
+    (history_orphan / "source.json").write_bytes(b"partial-history")
+    worker_orphan = store.root / wire.STAGE_ROOT / str(uuid4())
+    worker_orphan.mkdir(parents=True)
+    (worker_orphan / wire.INPUT).write_bytes(b"partial-worker")
+    try:
+        reservation = history.admit_stream_publication(store)
+        peak = (
+            parent.PEAK_BYTES
+            + reservation.peak_bytes
+            + 2 * parent.FILE_ALLOWANCE
+            + len(b"partial-worker")
+            + len(b"partial-history")
+        )
+        store.limits = Limits(spill_bytes=peak - 1)
+        with pytest.raises(StorageError, match="disk_capacity"):
+            service.start_streamed_fixture("admission", size=80, batch=11)
+        with store.db() as db:
+            assert db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] == 0
+        assert list(worker_orphan.parent.iterdir()) == [worker_orphan]
+        store.limits = Limits(spill_bytes=peak)
+        job = terminal(service, service.start_streamed_fixture("admission", size=80, batch=11))
+        assert job["state"] == "succeeded"
+        assert (worker_orphan / wire.INPUT).read_bytes() == b"partial-worker"
+        assert (history_orphan / "source.json").read_bytes() == b"partial-history"
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize(
+    "fault", ["cancel_before", "late", "postcommit_fault", "input_binding", "source"]
+)
+def test_streamed_job_cancel_validation_and_commit_boundary(store, monkeypatch, fault):
+    service = StudyJobs(store, None)
+    calls = []
+    real_source = wire.source_evidence
+
+    def drift():
+        actual = real_source()
+        calls.append(actual)
+        if len(calls) == 2:
+            return replace(actual, source_json=b"{}")
+        return actual
+
+    class Deadline:
+        expired = False
+
+        def monotonic(self):
+            return parent.RUN_SECONDS + 1 if self.expired else 0
+
+    clock = Deadline()
+
+    def hook(point):
+        assert store.heavy.locked() and not store.writer.closed
+        if point == "prepared" and fault == "input_binding":
+            [stage] = list((store.root / wire.STAGE_ROOT).iterdir())
+            path = stage / wire.INPUT
+            contents = json.loads(path.read_bytes())
+            path.write_bytes(codec._encoded({**contents, "batch": 2}))
+        if point == "staged" and fault == "cancel_before":
+            assert service.child.returncode == 0
+            assert service.cancel_streamed(service.active_id)["state"] == "cancel_requested"
+        if point == "committing" and fault == "late":
+            assert service.cancel_streamed(service.active_id)["state"] == "committing"
+            service.control.cancel()  # e.g. owning app shutdown after entering committing
+            clock.expired = True
+        if point == "committed" and fault == "postcommit_fault":
+            raise OSError("post-commit error")
+
+    if fault == "source":
+        monkeypatch.setattr(wire, "source_evidence", drift)
+    if fault == "late":
+        monkeypatch.setattr(parent, "time", clock)
+    service.hook = hook
+    try:
+        job = terminal(service, service.start_streamed_fixture(fault, size=80, batch=11))
+        expected = {
+            "cancel_before": "cancelled",
+            "late": "succeeded",
+            "postcommit_fault": "succeeded",
+            "input_binding": "failed",
+            "source": "failed",
+        }
+        assert job["state"] == expected[fault]
+        assert service.start_streamed_fixture(fault, size=80, batch=11) == job
+        assert len(history.StudyHistory(store).list_streamed()) == int(
+            fault in {"late", "postcommit_fault"}
+        )
+        assert not list((store.root / wire.STAGE_ROOT).iterdir())
+        assert not store.heavy.locked()
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("point", ["published", "before_commit", "committed"])
+def test_streamed_job_actual_process_exit_exposes_neither_or_both(tmp_path, point):
+    root = tmp_path / "owner"
+    store = Store(root)
+    try:
+        service = StudyJobs(store, None)
+        legacy = history.StudyHistory(store).save(example_result(), history.example_provenance())
+        legacy_job_id = str(uuid4())
+        with store.db() as db:
+            db.execute(
+                "INSERT INTO study_jobs VALUES(?,?,?,'succeeded','succeeded',1,1,NULL,?)",
+                (legacy_job_id, "existing-legacy", canonical(body()), legacy["id"]),
+            )
+        service.close()
+    finally:
+        store.close()
+    crash = child(
+        """
+import os, sys
+from pathlib import Path
+from liqva.storage import Store
+from liqva.services.study_jobs import StudyJobs
+store = Store(Path(sys.argv[1]))
+service = StudyJobs(store, None)
+def hook(point):
+    if point == sys.argv[2]:
+        assert service.child.returncode == 0
+        assert store.heavy.locked() and not store.writer.closed
+        os._exit(74)
+service.hook = hook
+service.start_streamed_fixture("crash", size=80, batch=11)
+service.thread.join()
+""",
+        root,
+        point,
+    )
+    assert crash.returncode == 74, crash.stderr.decode()
+    committed = point == "committed"
+    store = Store(root)
+    service = StudyJobs(store, None)
+    try:
+        job = service.start_streamed_fixture("crash", size=80, batch=11)
+        assert job["state"] == ("succeeded" if committed else "interrupted")
+        assert service.thread is None
+        assert service.detail(legacy_job_id)["run_id"] == legacy["id"]
+        runs = history.StudyHistory(store).list_streamed()
+        assert len(runs) == int(committed)
+        [published] = (root / history.STREAM_DIRECTORY).iterdir()
+        [worker_orphan] = (root / wire.STAGE_ROOT).iterdir()
+        assert (worker_orphan / wire.RECEIPT).is_file()
+        with store.db() as db:
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+            assert history.history_schema(db) == (2 if committed else 1)
+        if committed:
+            assert job["run_id"] == published.name == runs[0]["id"]
+            assert history.StudyHistory(store).page_streamed(job["run_id"]).rows
+        else:
+            assert job["run_id"] is None
+    finally:
+        service.close()
+        store.close()

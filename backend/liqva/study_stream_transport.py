@@ -48,6 +48,9 @@ SOURCE_FILES = STREAM_SOURCE_FILES + (
     "backend/liqva/study_worker.py",
     "backend/liqva/study_stream_transport.py",
     "backend/liqva/services/study_stream.py",
+    "backend/liqva/services/study_jobs.py",
+    "backend/liqva/study_job_contract.py",
+    "backend/liqva/backup.py",
 )
 DECIMAL_TEXT = re.compile(r"-?[0-9]{1,40}(?:\.[0-9]{1,38})?")
 

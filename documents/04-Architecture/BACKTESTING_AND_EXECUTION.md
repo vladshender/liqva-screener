@@ -165,6 +165,35 @@ manifest, JSONL та complete marker. Callback отримує перевірен
 cleanup. Запис і читання історії та job ledger ідуть чинним шляхом.
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02B1.md)
 
+##### STUDY-SCALE-02B2 · атомарна публікація streamed job і history
+
+`StudyJobs.start_streamed_fixture` створює фіксований синтетичний job
+в ізольованому Store. Тег `streamed-study-job-v1` у canonical `body_json`
+задає fixture, size, batch, protocol/input refs і SHA-256 source snapshot.
+Нетеговані v1 bodies та чинна DDL використовують той самий ledger, UUID,
+idempotency key, FK і глобальний ліміт 512 jobs. HTTP v1 читання й cancel
+доступні для v1 jobs. Колізія idempotency key між режимами дає conflict.
+
+Parent резервує worker stage, копію codec files, run manifest, source
+snapshot і SQLite/WAL scratch перед записом queued job. Bounded inventory
+рахує файли чинних history та orphans під загальними межами Store.
+OS owner і shared heavy slot охоплюють підготовку, actual child reap,
+перевірку, публікацію і cleanup. Transport передає чинний verified stage
+всередині його lifetime. Parent копіює фактичні bytes і перевіряє їх після
+rename. Перехід у committing визначає момент, з якого cancel і deadline
+мають advisory значення.
+
+Format-2 run manifest додає execution evidence для transported fixture.
+Вона зв'язує job UUID, canonical request, prepared input SHA-256,
+фактичні bars SHA-256/count/bytes і retained source/lock. Той самий SQLite
+commit додає immutable run і умовно переводить відповідний committing job
+у succeeded з FK на новий UUID. Active rows після restart або restore
+стають interrupted. Файлова публікація до транзакції може залишити
+невидимий orphan, який далі займає місце в admission. Fixed fixture можна
+відтворити з retained source для відповідного середовища.
+
+[Verification, Backup A і межі](../07-Implementation/STUDY-SCALE-02B2.md)
+
 #### Run identity і worker ownership
 
 Run identity: type Event Study/Backtest, immutable code+dependencies lock, parameters, signal/execution dataset refs, quality/spec/calendar revisions, timeframe/bar basis, engine/adapter version, execution/fee/funding/margin/conversion policies, initial account state, seed, statistical protocol, OS/numeric profile і output hashes. Created_at/job UUID — metadata, не semantic result. Re-run створює окремий record із parent/lineage, не перезаписує старий output. Run states queued/running/cancel_requested/committing/succeeded/failed/interrupted; only committed outputs є результатами, partial diagnostics позначені partial.

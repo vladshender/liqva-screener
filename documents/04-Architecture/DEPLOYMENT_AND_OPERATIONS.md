@@ -69,6 +69,13 @@ root зберігає обидва формати й дозволяє читат
 без вихідних market bytes. Для exact rerun потрібні окремі qualification evidence.
 [Перевірки й вимірювання](../07-Implementation/STUDY-SCALE-02A.md)
 
+Для 02B2 Backup A перевіряє точну відповідність tagged succeeded job
+і format-2 run за UUID, request та retained evidence. Restore в новий owner
+читає змішані v1, 02A і worker-run artifacts. Snapshot охоплює committed
+history і job ledger. Stages та файлові orphans обліковуються в admission
+вихідного Store. Active jobs у відновленому ledger переходять в interrupted.
+[Перевірки змішаного restore](../07-Implementation/STUDY-SCALE-02B2.md)
+
 Ручна filesystem копія та майбутня кнопка server→PC — різні delivery boundaries; remote transport/UI — окрема задача. Старий valid backup не прибирати до завершення й перевірки нового на фактичному destination; retention має зберігати bytes, reachable з інших snapshots. Source GC лише preview у PR06; safe backup pruning лише за explicit qualified policy. Same-disk copy не покриває втрату physical disk; actual off-device destination/retention/capacity — OD-01. Network/cloud backup/task registration не вмикаються цим рішенням.
 
 Corrupt/missing market revision → explicit unavailable без silent latest; збережені research outputs/Journal після A restore доступні незалежно від можливості rerun. Pending jobs після restart не стають succeeded; stage cleanup лише app-owned UUID paths під verified root. Research/root/source directories не cleanup targets. Preserve rollback v1 read-only root; process-kill tests не доводять power-loss durability.
