@@ -1,5 +1,20 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### SCALE-03B-CI01 · PR #48 · 19.12.2026
+
+Виправлено два збої Windows browser smoke на `5c78605`.
+[Причини й цільова перевірка](../07-Implementation/STUDY-SCALE-03B.md#scale-03b-ci01--windows-browser-smoke).
+Один required CI для нового HEAD, стан у передачі PR.
+**STOP для focused review виправлення та PO acceptance.**
+
+#### STUDY-SCALE-03B · Research UI · 19.12.2026
+
+`feat/study-scale-03b-research-ui` від merge PR #47 `2c88c4a`.
+Реальний BTCUSDT Spot pilot через Research і streamed API збігся з еталоном
+за 12 спостереженнями та 4 підсумками. [Перевірки й скриншоти](../07-Implementation/STUDY-SCALE-03B.md).
+Delivery HEAD і стан одного required CI зафіксовані в передачі PR.
+**STOP для focused review та PO acceptance.** PIV-04 і PIV-05 In Progress.
+
 #### CI-OPT-01 · PR #47 · 17.12.2026
 
 База `ef6f543`, чинна гілка `feat/study-scale-03a`. Виправлено втрату фокуса

@@ -57,9 +57,10 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
   return <Shell status={status} view={route.view} navigate={navigate} selectedResult={route.view === 'research' && !!route.runId}>
     {route.view === 'research' && !route.runId && <div className="page-heading"><p className="eyebrow">RESEARCH / SAVED RESULTS</p><h2>Дослідження</h2>
       <p className="muted">Налаштування нового запуску або перегляд збереженого результату.</p></div>}
-    {route.view === 'research' && <Research runId={route.runId} invalidRun={route.invalidRun} sessionLost={session.lock}
-      select={runId => update({ ...route, runId, invalidRun: false }, runId !== route.runId || route.invalidRun)}
-      href={runId => navigationSearch({ ...route, view: 'research', runId, invalidRun: false })} goData={() => navigate('data')} />}
+    {route.view === 'research' && <Research runId={route.runId} runFormat={route.runFormat} invalidRun={route.invalidRun} sessionLost={session.lock}
+      select={(runId, runFormat = 'legacy') => update({ ...route, runId, runFormat, invalidRun: false },
+        runId !== route.runId || runFormat !== route.runFormat || route.invalidRun)}
+      href={(runId, runFormat = 'legacy') => navigationSearch({ ...route, view: 'research', runId, runFormat, invalidRun: false })} goData={() => navigate('data')} />}
     <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;

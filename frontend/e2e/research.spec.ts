@@ -14,7 +14,7 @@ const sync = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8
 async function mockShell(page: Page) {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
-    const payload = path === base + '/history' ? fixture.emptyHistory : path === base + '/availability' ? fixture.availability :
+    const payload = path === base + '/streamed/history' ? {data: {runs: [], next_after: null}, meta: fixture.emptyHistory.meta} : path === base + '/history' ? fixture.emptyHistory : path === base + '/availability' ? fixture.availability :
       path === '/api/v1/health' ? {status: 'ok'} : path === '/api/v1/session' ? {data: {csrf_token: 'x'.repeat(32), mode: 'historical_research'}} :
       path === '/api/v2/datasets' ? {data: [], meta: {request_id: native.status.meta.request_id, contract_version: 'v2', truncated: false, availability: 'unavailable', reason: 'no_imported_datasets'}} :
       path === '/api/v2/instruments' ? catalog : path === '/api/v1/source-files' ? {data: []} :
@@ -75,6 +75,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
     await route.fulfill({json: payload});
   });
   await login(page); await researchButton(page).click();
+  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
   await expect(page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})).toBeVisible();
   const historyRow = page.getByRole('row').filter({has: page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})});
   await expect(historyRow.locator('small')).toHaveText(`${child.slice(0, 8)}…${child.slice(-4)}`);
@@ -305,6 +306,7 @@ test('bounded keyset pages, refresh and local outcome pagination', async ({page}
     return route.fulfill({json: url.pathname.endsWith('/availability') ? fixture.availability : scaled});
   });
   await login(page); await researchButton(page).click();
+  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
   await expect(page.locator('.research-table').first().locator('tbody tr')).toHaveCount(25);
   await page.getByRole('button', {name: 'Наступна історія'}).click();
   await expect(page.locator('.research-table').first().locator('tbody tr')).toHaveCount(1);
@@ -346,6 +348,7 @@ test('invalid run, selected loading, late response, missing/corrupt/invalid resu
   });
   await login(page); await page.goto('/?view=research&run=../../private');
   await expect(page.getByRole('alert')).toContainText('Некоректний UUID'); expect(detailRequests).toBe(0);
+  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
   await page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true}).click(); await oldRequested;
   await expect(page.getByText('Завантаження вибраного результату…', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: '← До історії'}).click();

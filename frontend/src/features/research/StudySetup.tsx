@@ -2,21 +2,27 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ApiError,errorLabel} from '../../api/client';
 import {nativeDatasets,nativePin,uuid,type NativeDataset} from '../../api/native';
 import * as api from '../../api/studyJobs';
-import {readIntent,saveIntent,STUDY_INTENT,type StudyIntent} from './studyIntent';
+import * as streamed from '../../api/streamedStudy';
+import {clearIntent,readIntent,saveIntent,studyFormat,type StudyFormat,type StudyIntent} from './studyIntent';
 
 const jobLabels: Record<string, string> = {
   queued:'Очікує запуску', running:'Дослідження триває', committing:'Збереження результату', cancel_requested:'Скасування запитано',
   succeeded:'Результат збережено', failed:'Помилка дослідження', cancelled:'Дослідження скасовано', interrupted:'Дослідження перервано',
 };
 
-export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(id:string|null)=>void;historyPanel:ReactNode}) {
+type NativeIntent = Extract<StudyIntent, {version: 'study-intent-streamed-v1'}>;
+export type JobResult = {id: string; format: StudyFormat; expected?: NativeIntent};
+type Job = api.StudyJob & {mode?: 'native' | 'synthetic'};
+
+export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyPanel:ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
-  const [job,setJob]=useState<api.StudyJob|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
+  const [job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
   const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',side:'high',horizons:'1,2',controls:'',delay:'0',overlap:'allow'});
-  const [permit,setPermit]=useState<{body:string;available:boolean;reason:string|null;quality_sha256:string|null}|null>(null);
+  const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
+  const [checking,setChecking]=useState(false);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
-  const [knownId,setKnownId]=useState<string|null>(null);
+  const [knownJob,setKnownJob]=useState<{id:string;format:StudyFormat}|null>(null);
   // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
   // After reload the user may explicitly recheck that original body/key.
   const [rejection,setRejection]=useState(false);
@@ -25,54 +31,90 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   useEffect(()=>{alive.current=true;try{
     const saved=readIntent(sessionStorage);setIntent(saved);
     const params=new URLSearchParams(location.search),raw=params.get('job');
-    if(raw!==null){uuid(raw);if(params.getAll('job').length!==1||saved&&saved.job_id!==raw)throw Error('job_context_conflict');setKnownId(raw);setOpen(true);}
+    const format=params.has('job_format')?'streamed':'legacy';
+    if(params.has('job_format')&&(raw===null||params.getAll('job_format').length!==1||params.get('job_format')!=='streamed'))throw Error('job_context_conflict');
+    if(raw!==null){uuid(raw);if(params.getAll('job').length!==1||saved&&(saved.job_id!==raw||studyFormat(saved)!==format))throw Error('job_context_conflict');setKnownJob({id:raw,format});setOpen(true);}
   }catch{setStorageError('Пошкоджений browser intent або некоректний/конфліктний job link. Автоматичного POST немає; збережіть запис вкладки для recovery.');}
     return()=>{alive.current=false;gate.current?.abort();preflight.current?.abort();};},[]);
   useEffect(()=>{if(!open)return;const c=new AbortController();nativeDatasets({limit:5,after},c.signal).then(p=>{if(!c.signal.aborted){setDatasets(p.items);setNext(p.next_after);}}).catch(e=>{if(!c.signal.aborted)fail(e);});return()=>c.abort();},[open,after]);
   let body:api.StudyBody|null=null;
-  try{if(input)body=api.studyBody({series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256,
+  try{if(input)body=streamed.streamedBody({series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256,
     start_us:api.utcInput(fields.start),end_us:api.utcInput(fields.end),timeframe_s:fields.tf,left:fields.left,right:fields.right,side:fields.side,
     horizons_us:fields.horizons.split(',').map(x=>api.minutes(x.trim())),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap});}catch{/* invalid form is never a request */}
-  const canonical=body?JSON.stringify(body):'',id=intent?.job_id??knownId;
-  const change=(key:keyof typeof fields,value:string)=>{generation.current++;preflight.current?.abort();setPermit(null);setFields(f=>({...f,[key]:value}));};
-  const choose=(d:NativeDataset|null)=>{generation.current++;preflight.current?.abort();setPermit(null);setInput(d);};
-  const accept=(value:api.StudyJob)=>{setJob(value);if(value.state==='succeeded'&&value.run_id&&notified.current!==value.run_id){notified.current=value.run_id;callback.current(value.run_id);}};
+  const canonical=body?JSON.stringify(body):'',id=intent?.job_id??knownJob?.id;
+  const format=intent?studyFormat(intent):knownJob?.format??'streamed';
+  const invalidate=()=>{generation.current++;preflight.current?.abort();setPermit(null);setChecking(false);};
+  const change=(key:keyof typeof fields,value:string)=>{invalidate();setFields(f=>({...f,[key]:value}));};
+  const choose=(d:NativeDataset|null)=>{invalidate();setInput(d);};
+  const result=(runId:string,attempt:StudyIntent|null):JobResult=>({
+    id:runId,format:attempt?studyFormat(attempt):format,
+    expected:attempt?.version==='study-intent-streamed-v1'?attempt:undefined,
+  });
+  const accept=(value:Job,attempt=intent)=>{
+    if(attempt?.version==='study-intent-streamed-v1'&&value.mode!=='native')throw Error('invalid_response');
+    setJob(value);
+    if(value.run_id&&notified.current!==value.run_id){
+      notified.current=value.run_id;callback.current(result(value.run_id,attempt));
+    }
+  };
   useEffect(()=>{if(!id||storageError)return;const c=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
     const poll=async()=>{if(c.signal.aborted)return;if(gate.current){timer=setTimeout(poll,1000);return;}
       gate.current=c;setBusy(true);let done=false;
-      try{const value=await api.studyStatus(id,c.signal);if(!c.signal.aborted){accept(value);done=api.terminal(value);setError('');}}
+      try{const status=format==='streamed'?streamed.streamedStatus:api.studyStatus;
+        const value=await status(id,c.signal);if(!c.signal.aborted){accept(value);done=api.terminal(value);setError('');}}
       catch(e){if(!c.signal.aborted){fail(e);if(e instanceof ApiError&&[401,404,410].includes(e.status))done=true;}}finally{if(gate.current===c)gate.current=null;if(!c.signal.aborted){setBusy(false);if(!done)timer=setTimeout(poll,2000);}}};
     void poll();return()=>{c.abort();clearTimeout(timer);if(gate.current===c)gate.current=null;};
-  },[id,reconnect,storageError]);
+  },[id,format,reconnect,storageError]);
   const check=async()=>{if(!body||gate.current||storageError)return;preflight.current?.abort();const c=new AbortController();preflight.current=c;const gen=++generation.current,b=body;setPermit(null);setError('');
-    try{const p=await api.studyPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),available:p.available,reason:p.reason,quality_sha256:p.quality_sha256});}catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}};
-  const start=async(retry=false)=>{if(gate.current||storageError||knownId)return;const selected=retry?intent?.body:body;
-    if(!selected||(!retry&&(intent!==null||!permit?.available||permit.body!==JSON.stringify(selected)))||retry&&(!intent||intent.job_id))return;
-    const frozen=retry?selected:api.studyBody({...selected,...(permit?.quality_sha256?{quality_sha256:permit.quality_sha256}:{})});
+    setChecking(true);
+    try{const proof=await streamed.streamedPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),proof});}
+    catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}
+    finally{if(!c.signal.aborted&&gen===generation.current)setChecking(false);}};
+  const start=async(retry=false)=>{
+    if(gate.current||storageError||knownJob)return;
+    let attempt:StudyIntent;
+    if(retry){
+      if(!intent||intent.job_id)return;
+      attempt=intent;
+    }else{
+      if(intent||!body||!permit?.proof.available||permit.body!==canonical)return;
+      const {quality_sha256,protocol_id,input_ref_id,source_record_sha256}=permit.proof;
+      attempt={version:'study-intent-streamed-v1',body:{...body,quality_sha256},
+        proof:{protocol_id,input_ref_id,source_record_sha256},key:crypto.randomUUID(),job_id:null};
+    }
     const c=new AbortController();gate.current=c;setBusy(true);setError('');setRejection(false);
-    try{const attempt=retry?intent!:{version:'study-intent-v1' as const,body:frozen,key:crypto.randomUUID(),job_id:null};persist(attempt);callback.current(null);
-      const value=await api.studyStart(attempt.body,attempt.key,c.signal);if(c.signal.aborted||!alive.current)return;
-      persist({...attempt,job_id:value.job_id});accept(value);setPermit(null);
+    try{persist(attempt);
+      const post=studyFormat(attempt)==='streamed'?streamed.streamedStart:api.studyStart;
+      const value=await post(attempt.body,attempt.key,c.signal);if(c.signal.aborted||!alive.current)return;
+      const accepted={...attempt,job_id:value.job_id};
+      persist(accepted);accept(value,accepted);setPermit(null);
     }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e);}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
-  const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownId)return;
-    try{if(JSON.stringify(readIntent(sessionStorage))!==JSON.stringify(intent))throw Error('intent_changed');
-      sessionStorage.removeItem(STUDY_INTENT);if(sessionStorage.getItem(STUDY_INTENT)!==null)throw Error('intent_not_removed');
-      generation.current++;preflight.current?.abort();setIntent(null);setRejection(false);setPermit(null);setInput(null);setError('');setOpen(true);
+  const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownJob)return;
+    try{clearIntent(sessionStorage,intent);
+      invalidate();setIntent(null);setRejection(false);setInput(null);setError('');setOpen(true);
     }catch{setStorageError('Не вдалося очистити rejected intent. Новий POST заблоковано; frozen body/key збережено в поточному контексті.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
-    try{const value=await api.studyCancel(id,c.signal);if(!c.signal.aborted)accept(value);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
+    try{const cancelJob=format==='streamed'?streamed.streamedCancel:api.studyCancel;
+      const value=await cancelJob(id,c.signal);if(!c.signal.aborted)accept(value);}
+    catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
   return <section className="study-setup" aria-label="Створення та історія">
     <div className="study-messages">
     {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<p role="alert" className="error">{error} Збережений intent не означає, що серверне завдання зупинено.</p>}
     {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
       {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
     {id&&<article className="research-message" aria-label="Study job"><h3>{job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
-      <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id})}>Посилання на стан запуску</a>
-        {job&&<p>{job.state} · {job.stage} · {job.error_code??'без коду помилки'}</p>}</details>
+      <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id,...(format==='streamed'?{job_format:'streamed'}:{})})}>Посилання на стан запуску</a>
+        {job&&<p>{format==='legacy'?'Legacy':job.mode==='native'?'Native · Streamed':'Внутрішні синтетичні · Streamed'} · {job.state} · {job.stage}</p>}</details>
       {job&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
-        {job.run_id&&<button onClick={()=>callback.current(job.run_id!)}>Відкрити результат</button>}
+        {job.error_code&&<p className="mono">{job.error_code}</p>}
+        {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),true)}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
-        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={()=>{try{sessionStorage.removeItem(STUDY_INTENT);if(sessionStorage.getItem(STUDY_INTENT)!==null)throw Error();const url=new URL(location.href);url.searchParams.delete('job');history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownId(null);setJob(null);setPermit(null);setOpen(true);}catch{setStorageError('Не вдалося очистити terminal intent.');}}}>Нова спроба з новим ключем</button>}
+        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={()=>{try{
+          clearIntent(sessionStorage,intent);const url=new URL(location.href);
+          url.searchParams.delete('job');url.searchParams.delete('job_format');
+          history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownJob(null);setJob(null);
+          notified.current='';invalidate();setError('');setOpen(true);
+        }catch{setStorageError('Не вдалося очистити terminal intent.');}}}>Нова спроба з новим ключем</button>}
       </>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
     {intent&&<details><summary>Збережені параметри та ключ запиту</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
     </div>
@@ -80,7 +122,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
       <section className="research-panel study-form" aria-label="Нове дослідження">
         <div className="section-heading"><h3>Нове дослідження</h3><button className={open?'':'primary'} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Згорнути налаштування':'Налаштувати дослідження'}</button></div>
         {!open&&<p className="muted">Налаштуйте дослідження локальних максимумів або мінімумів на історичних даних.</p>}
-        {open&&<fieldset disabled={!!intent||!!knownId||busy}>
+        {open&&<fieldset disabled={!!intent||!!knownJob||busy||!!storageError}>
         <legend className="sr-only">Дані та параметри</legend>
         <h4>Тип і правило</h4><div className="study-rule">Event Study · дослідження подій</div>
         <div className="study-fields">
@@ -89,8 +131,10 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
         {(['left','right'] as const).map(k=><label key={k}>{k==='left'?'Свічок до події':'Свічок після події'}<input value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
         </div>
         <h4>Історичні дані</h4>
-        <label>Інструмент і версія даних <select aria-label="Інструмент і версія даних" value={datasets.some(d=>d===input)?input?.manifest.revision_id:''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть збережену версію</option>{datasets.map(d=><option key={d.manifest.revision_id} value={d.manifest.revision_id}>{d.manifest.identity.instrument.symbol} · {d.manifest.identity.instrument.venue} · {d.manifest.identity.instrument.market==='spot'?'Spot':'USD-M Perpetual'} · {d.manifest.revision_id.slice(0,8)}…</option>)}</select></label>
-        <button disabled={after===undefined} onClick={()=>setAfter(undefined)}>Перші версії</button><button disabled={!next} onClick={()=>setAfter(next!)}>Наступні версії</button>
+        <label>Інструмент і версія даних <select aria-label="Інструмент і версія даних" value={input?.manifest.revision_id??''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть збережену версію</option>
+          {input&&!datasets.some(d=>d.manifest.revision_id===input.manifest.revision_id)&&<option value={input.manifest.revision_id}>{input.manifest.identity.instrument.symbol} · {input.manifest.revision_id.slice(0,8)}… (pin)</option>}
+          {datasets.map(d=><option key={d.manifest.revision_id} value={d.manifest.revision_id}>{d.manifest.identity.instrument.symbol} · {d.manifest.identity.instrument.venue} · {d.manifest.identity.instrument.market==='spot'?'Spot':'USD-M Perpetual'} · {d.manifest.revision_id.slice(0,8)}…</option>)}</select></label>
+        <button disabled={after===undefined} onClick={()=>{choose(null);setAfter(undefined);}}>Перші версії</button><button disabled={!next} onClick={()=>{choose(null);setAfter(next!);}}>Наступні версії</button>
         <details><summary>Відкрити закріплену версію</summary>
         <label>UUID закріплення <input value={pin} onChange={e=>setPin(e.target.value)}/></label><button onClick={async()=>{const c=new AbortController();if(gate.current)return;gate.current=c;setBusy(true);try{const p=await nativePin(pin,c.signal);if(!c.signal.aborted)choose(p.dataset);}catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}}}>Знайти за ID</button></details>
         {input&&<details><summary>Вибрана версія · {input.manifest.revision_id.slice(0,8)}…</summary><p className="study-frozen">{input.manifest.identity.instrument.symbol} / {input.manifest.identity.instrument.market}<br/>Версія  {input.manifest.revision_id}<br/>SHA256: {input.manifest_sha256}<br/>Вибір зафіксовано до наступної зміни.</p></details>}
@@ -108,16 +152,16 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
       </fieldset>}
       </section>
       <div className="study-side">
-      {open&&<section className="research-panel study-preflight"><h3>Перевірка перед запуском</h3><p>До 4 096 свічок, 8 інтервалів оцінки і 256 заданих точок.</p>
+      {open&&<section className="research-panel study-preflight"><h3>Перевірка перед запуском</h3><p>До 20 480 свічок, 8 інтервалів оцінки і 256 заданих точок.</p>
         {!body&&<p>Виберіть версію й коректні межі UTC, вирівняні за таймфреймом.</p>}
-        {permit&&permit.body===canonical&&<div role="status" className={permit.available?'study-checked':'research-warning'}>
-          <strong>{permit.available?'Перевірку пройдено':'Запуск недоступний'}</strong>
-          <p>{permit.available?'Лише для вибраної версії й періоду.':permit.reason==='native_coverage_unknown'?'Повноту вибраних даних не підтверджено.':permit.reason==='native_store_unconfigured'?'Сховище історичних даних не налаштовано.':'Сервер не дозволив запуск для вибраних даних.'}</p>
-          {!permit.available&&<details><summary>Код причини</summary><code>{permit.reason}</code></details>}</div>}
-        {permit?.available&&permit.quality_sha256&&<p>Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».</p>}
+        {checking&&<p role="status">Перевірка вибраного діапазону…</p>}
+        {permit&&permit.body===canonical&&<div role="status" className={permit.proof.available?'study-checked':'research-warning'}>
+          <strong>{permit.proof.available?'Перевірку пройдено':'Запуск недоступний'}</strong>
+          <p>{permit.proof.available?'Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».':permit.proof.reason==='native_coverage_unknown'?'Повноту вибраних даних не підтверджено.':permit.proof.reason==='native_store_unconfigured'?'Сховище історичних даних не налаштовано.':'Сервер не дозволив запуск для вибраних даних.'}</p>
+          {!permit.proof.available&&<details><summary>Код причини</summary><code>{permit.proof.reason}</code></details>}</div>}
         <div className="study-actions">
-          <button disabled={!body||busy||!!intent||!!knownId||!!storageError} onClick={check}>Перевірити дані</button>
-          <button className="primary" disabled={!body||!permit?.available||permit.body!==canonical||busy||!!intent||!!knownId||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
+          <button disabled={!body||busy||checking||!!intent||!!knownJob||!!storageError} onClick={check}>Перевірити дані</button>
+          <button className="primary" disabled={!body||!permit?.proof.available||permit.body!==canonical||busy||!!intent||!!knownJob||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
         </div>
       </section>}
       {historyPanel}

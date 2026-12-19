@@ -37,10 +37,10 @@ const dataset = shape({instrument_id: prefixed('i2'), series_id: prefixed('s2'),
   revision_id: (v: unknown) => v === 'synthetic-revision-v1' ? v : uuid(v), manifest_sha256: hash,
   identity_json: text, provenance_json: (v: unknown) => typeof v === 'string' && v.length <= 1024 * 1024 ? v : fail(), pin_id: nullable(uuid)});
 const tf = one('60', '300', '900');
-const protocol = (v: unknown) => {
+export const parseStudyProtocol = <T>(parseDataset: (v: unknown) => T, v: unknown) => {
   const p = shape({basis: one('completed-close'), controls_us: array(time, 256), horizons_us: array(positiveTime, 8),
     max_delay_us: time, overlap: one('allow', 'reject'), range,
-    series: shape({bars: shape({algorithm: one('completed-agg-bars-v1'), config_id: prefixed('bar-config2'), dataset,
+    series: shape({bars: shape({algorithm: one('completed-agg-bars-v1'), config_id: prefixed('bar-config2'), dataset: parseDataset,
       lag_us: time, timeframe_s: tf, quality: shape({profile_id: version,
         spans: array(shape({range, coverage: one('complete', 'unknown', 'excluded'), evidence_id: version}), 4096)})}),
     spec: shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'), left: bounded(128n, 1n), right: bounded(128n, 1n),
@@ -48,6 +48,10 @@ const protocol = (v: unknown) => {
   if (!p.horizons_us.length || p.series.bars.timeframe_s !== p.series.spec.timeframe_s) fail();
   ordered(p.horizons_us); ordered(p.controls_us);
   if (p.controls_us.some(t => BigInt(t) < BigInt(p.range.start_us) || BigInt(t) >= BigInt(p.range.end_us))) fail();
+  return p;
+};
+const protocol = (v: unknown) => {
+  const p = parseStudyProtocol(dataset, v);
   let input;
   try { input = identity(JSON.parse(p.series.bars.dataset.identity_json)); object(JSON.parse(p.series.bars.dataset.provenance_json)); }
   catch { return fail(); }
@@ -62,7 +66,7 @@ const endpoint = (v: unknown) => {
   const e = shape({bar_start_us: time, bar_end_us: time, available_at_us: time, price})(v);
   if (BigInt(e.bar_start_us) >= BigInt(e.bar_end_us) || BigInt(e.available_at_us) < BigInt(e.bar_end_us)) fail(); return e;
 };
-const outcome = (v: unknown) => {
+export const parseStudyOutcome = (v: unknown) => {
   const o = shape({cohort, event_time_us: time, available_at_us: time, horizon_us: positiveTime,
     start: nullable(endpoint), end: nullable(endpoint), return_ratio: nullable(ratio), reason: nullable(reason),
     input_refs: array(shape({start_us: time, end_us: time, available_at_us: time, coverage: one('complete', 'unknown', 'excluded'), reasons: text}), 257)})(v);
@@ -70,13 +74,14 @@ const outcome = (v: unknown) => {
     (o.return_ratio === null ? o.reason === null || o.end !== null : o.reason !== null || !o.start || !o.end)) fail();
   return o;
 };
-const reasonCounts = (v: unknown) => {
+const reasonCounts = (v: unknown, parseCount: typeof count) => {
   const entries = Object.entries(object(v)); if (entries.length > 11) fail();
-  return Object.fromEntries(entries.map(([k, n]) => [reason(k), count(n)]));
+  return Object.fromEntries(entries.map(([k, n]) => [reason(k), parseCount(n)]));
 };
-const summary = (v: unknown) => {
+export const parseStudySummary = (v: unknown, parseCount = count) => {
+  const count = parseCount;
   const s = shape({cohort, horizon_us: positiveTime, anchors: count, eligible: count, censored: count, excluded: count,
-    overlap_rejected: count, mean_denominator: count, mean_return: nullable(ratio), censored_reasons: reasonCounts})(v);
+    overlap_rejected: count, mean_denominator: count, mean_return: nullable(ratio), censored_reasons: x => reasonCounts(x, count)})(v);
   if (BigInt(s.eligible) + BigInt(s.censored) !== BigInt(s.anchors) || s.mean_denominator !== s.eligible ||
     (s.mean_return === null) !== (s.eligible === '0') || BigInt(s.excluded) + BigInt(s.overlap_rejected) > BigInt(s.censored)) fail();
   return s;
@@ -85,7 +90,7 @@ const algorithm = one('completed-close-event-study-v1'), numeric = one('decimal1
 const availability = one('latest-final-not-point-in-time');
 const output = shape({algorithm, numeric_profile: numeric, protocol_id: prefixed('study-protocol'), input_ref_id: prefixed('study-input'),
   protocol, availability, interpretation: one('descriptive price return, not trade PnL or evidence of edge'),
-  outcomes: array(outcome, 2048), summaries: array(summary, 16), result_id: prefixed('study-result')});
+  outcomes: array(parseStudyOutcome, 2048), summaries: array(v => parseStudySummary(v), 16), result_id: prefixed('study-result')});
 const sourceHashes = (v: unknown) => {
   const entries = Object.entries(object(v)); if (!entries.length || entries.length > 32) fail();
   return Object.fromEntries(entries.map(([k, h]) => [pattern(/^(backend\/liqva\/[a-z0-9_/]+\.py|backend\/liqva\/source-qualification-v1\.json|scripts\/event_study_example\.py|pyproject\.toml|requirements\.lock)$/)(k), hash(h)]));

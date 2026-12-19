@@ -23,7 +23,6 @@ export function Observations({rows, quote, withDate, openDetails}: {
   const filtered = filter === 'all' ? [...events, ...controls] : filter === 'event' ? events : controls;
   const shown = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const active = shown[selected];
-  const at = (time: string) => displayTime(time, withDate);
   function changePage(index: number) { setPage(index); setSelected(0); }
 
   return <div className="research-observation-grid">
@@ -39,7 +38,22 @@ export function Observations({rows, quote, withDate, openDetails}: {
         </div>
         <p className="muted">{filtered.filter(row => row.return_ratio !== null).length} з {filtered.length} оцінено</p>
       </div>
-      {shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
+      <ObservationRows shown={shown} quote={quote} withDate={withDate} selected={selected} setSelected={setSelected} />
+      <div className="native-pages"><button disabled={page === 0} onClick={() => changePage(page-1)}>Попередні спостереження</button>
+        <span aria-live="polite">{shown.length ? `${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + shown.length} з ${filtered.length}` : '0 записів'}</span>
+        <button disabled={(page+1)*PAGE_SIZE >= filtered.length} onClick={() => changePage(page+1)}>Наступні спостереження</button></div>
+      <p className="muted">Недоступний результат не дорівнює нулю.</p>
+    </section>
+    {active && <ObservationDetails key={`${filter}:${page}:${selected}`} row={active} quote={quote} withDate={withDate} openDetails={openDetails} />}
+  </div>;
+}
+
+export function ObservationRows({shown, quote, withDate, selected, setSelected}: {
+  shown: Outcome[]; quote: string; withDate: boolean; selected: number; setSelected: (index: number) => void;
+}) {
+  const at = (time: string) => displayTime(time, withDate);
+  return (
+      shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
         <table className="research-table observation-table">
           <thead><tr><th scope="col">Час точки (UTC)</th><th scope="col">Відомо з (UTC)</th><th scope="col">Через</th>
             <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th><th scope="col">Стан</th></tr></thead>
@@ -57,21 +71,15 @@ export function Observations({rows, quote, withDate, openDetails}: {
             <td>{reasonLabel(row.reason)}</td>
           </tr></Fragment>)}</tbody>
         </table>
-      </div> : <p className="research-message">У цій вибірці немає спостережень.</p>}
-      <div className="native-pages"><button disabled={page === 0} onClick={() => changePage(page-1)}>Попередні спостереження</button>
-        <span aria-live="polite">{shown.length ? `${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + shown.length} з ${filtered.length}` : '0 записів'}</span>
-        <button disabled={(page+1)*PAGE_SIZE >= filtered.length} onClick={() => changePage(page+1)}>Наступні спостереження</button></div>
-      <p className="muted">Недоступний результат не дорівнює нулю.</p>
-    </section>
-    {active && <ObservationDetails key={`${filter}:${page}:${selected}`} row={active} quote={quote} withDate={withDate} openDetails={openDetails} />}
-  </div>;
+      </div> : <p className="research-message">У цій вибірці немає спостережень.</p>
+  );
 }
 
 function returnTone(value: string | null) {
   return value === null || !/[1-9]/.test(value) ? '' : value.startsWith('-') ? 'loss' : 'gain';
 }
 
-function ObservationDetails({row, quote, withDate, openDetails}: {row: Outcome; quote: string; withDate: boolean; openDetails: () => void}) {
+export function ObservationDetails({row, quote, withDate, openDetails}: {row: Outcome; quote: string; withDate: boolean; openDetails: () => void}) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const at = (time: string) => displayTime(time, withDate);

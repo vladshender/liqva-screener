@@ -7,13 +7,14 @@ import { resolve } from 'node:path';
 const fixture = JSON.parse(readFileSync(resolve('src/api/research.fixture.json'), 'utf8'));
 const parent = fixture.parent.data.record.id, child = fixture.child.data.record.id;
 const base = '/api/v2/research';
+const stream = base + '/streamed';
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
 const native = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const sync = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
 async function mockShell(page: Page) {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
-    const payload = path === base + '/history' ? fixture.emptyHistory : path === base + '/availability' ? fixture.availability :
+    const payload = path === stream + '/history' ? wire({runs: [], next_after: null}) : path === base + '/history' ? fixture.emptyHistory : path === base + '/availability' ? fixture.availability :
       path === '/api/v1/health' ? {status: 'ok'} : path === '/api/v1/session' ? {data: {csrf_token: 'x'.repeat(32), mode: 'historical_research'}} :
       path === '/api/v2/datasets' ? {data: [], meta: {request_id: native.status.meta.request_id, contract_version: 'v2', truncated: false, availability: 'unavailable', reason: 'no_imported_datasets'}} :
       path === '/api/v2/instruments' ? catalog : path === '/api/v1/source-files' ? {data: []} :
@@ -25,43 +26,74 @@ async function mockShell(page: Page) {
 const jobId='00000000-0000-4000-8000-000000000001';
 const stages=JSON.parse(readFileSync(resolve('src/api/studyStages.fixture.json'),'utf8'));
 
-test('qualified resolver response freezes proof through UI reload/retry and renders actual synthetic result', {tag: '@smoke'},async({page})=>{
+const wire = (data: unknown) => ({data, meta: fixture.availability.meta});
+const hash = 'a'.repeat(64);
+const artifact = 'streamed-study-artifact-v1_' + hash;
+const proof = {protocol_id: 'study-protocol_' + hash, input_ref_id: 'study-input_' + hash, source_record_sha256: hash};
+const admitted = (available = true) => wire({
+  mode: 'native', max_bars: 20480, availability: 'latest-final-not-point-in-time',
+  available, reason: available ? null : 'native_coverage_unknown', quality_scope: available ? 'published-source-complete' : null,
+  quality_sha256: available ? hash : null,
+  ...Object.fromEntries(Object.entries(proof).map(([k, v]) => [k, available ? v : null])),
+});
+function resultFor(body: any, id = child) {
+  const {protocol, algorithm, numeric_profile} = structuredClone(fixture.child.data.output);
+  const {bars, spec} = protocol.series;
+  const {instrument} = JSON.parse(bars.dataset.identity_json);
+  const {identity_json, provenance_json, ...dataset} = bars.dataset;
+  bars.dataset = {...dataset, instrument: {symbol: instrument.symbol, venue: instrument.venue, market: instrument.market},
+    series_id: body.series_id, revision_id: body.revision_id, manifest_sha256: body.manifest_sha256};
+  bars.quality.profile_id = 'published-source-complete-v1';
+  bars.lag_us = '0';
+  bars.quality.spans = [{coverage: 'complete', range: {start_us: body.start_us, end_us: body.end_us}, evidence_id: hash}];
+  spec.left = body.left; spec.right = body.right;
+  const summaries = protocol.horizons_us.flatMap((horizon_us: string) => ['event', 'control'].map(cohort =>
+    ({horizon_us, cohort, anchors: 0, eligible: 0, censored: 0, excluded: 0, overlap_rejected: 0,
+      mean_denominator: 0, mean_return: null, censored_reasons: {}})));
+  return {record: {id, parent_id: null, mode: 'native', artifact_id: artifact, created_us: fixture.child.data.record.created_us,
+      artifact_manifest_sha256: hash, artifact_content_sha256: hash},
+    ...proof, algorithm, numeric_profile, interpretation: 'descriptive-price-return', availability: 'latest-final-not-point-in-time',
+    executor: 'built-in-native-streamed-study-executor-v1', quality_scope: 'published-source-complete', prepared_bars_sha256: hash,
+    protocol: {...protocol, controls_us: body.controls_us, range: {start_us: body.start_us, end_us: body.end_us}}, outcome_count: 0, summaries};
+}
+
+test('unresolved legacy intent retries only its original API and opens the original result', {tag: '@smoke'}, async ({page}) => {
   const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
   await mockShell(page);
-  await page.route('**'+base+'/availability',route=>route.fulfill({json:{...fixture.availability,
-    data:{...fixture.availability.data,reason:'native_coverage_unknown'}}}));
-  const selected={...native.datasets.data.items[0],manifest:qualified.native_manifest,
-    manifest_sha256:qualified.body.manifest_sha256,instrument_id:qualified.result.data.output.protocol.series.bars.dataset.instrument_id};
-  await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:[selected],next_after:null}}}));
-  await page.route('**'+base+'/preflight',route=>route.fulfill({json:qualified.preflight}));
-  const posts:any[]=[];
-  await page.route('**'+base+'/jobs',route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});return posts.length===1?route.abort('failed'):route.fulfill({status:202,json:qualified.accepted_job});});
-  await page.route('**'+base+'/jobs/'+qualified.terminal_job.data.job_id,route=>route.fulfill({json:qualified.terminal_job}));
-  await page.route('**'+base+'/history/'+qualified.result.data.record.id,route=>route.fulfill({json:qualified.result}));
-  await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
-  await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(qualified.body.revision_id);
-  await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(qualified.body.controls_us.join(','));
-  await page.getByRole('button',{name:'Перевірити дані'}).click();
-  await expect(page.getByText('Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».')).toBeVisible();
-  await expect(page.getByText('Загальне покриття даних не підтверджено.', {exact:false})).toBeVisible();
-  await expect(page.getByText('Лише перегляд', {exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Запустити дослідження',exact:true}).click();
+  const saved = {version: 'study-intent-v1', body: qualified.frozen_body, key: jobId, job_id: null};
+  const posts: any[] = [];
+  await page.route('**'+stream+'/jobs', route => {posts.push('unexpected streamed POST'); return route.abort();});
+  await page.route('**'+base+'/jobs', route => {
+    posts.push({body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key']});
+    return route.fulfill({status: 202, json: qualified.accepted_job});
+  });
+  await page.route('**'+base+'/jobs/'+qualified.terminal_job.data.job_id, route => route.fulfill({json: qualified.terminal_job}));
+  await page.route('**'+base+'/history/'+qualified.result.data.record.id, route => route.fulfill({json: qualified.result}));
+  await page.goto('/?view=research');
+  await page.evaluate(value => sessionStorage.setItem('liqva.study-intent.v1', JSON.stringify(value)), saved);
+  await page.reload();
   await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeVisible();
-  expect(posts[0].body).toEqual(qualified.frozen_body);
-  await page.reload();await page.getByRole('button',{name:'Повторити той самий запит'}).click();
+  expect(posts).toEqual([]);
+  await page.getByRole('button',{name:'Повторити той самий запит'}).click();
   await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', qualified.result.data.record.id);
-  expect(posts[1]).toEqual(posts[0]);
+  expect(posts).toEqual([{body: saved.body, key: saved.key}]);
+  expect(new URL(page.url()).searchParams.has('run_format')).toBe(false);
 });
+
 test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt', {tag: '@smoke'},async({page})=>{
   await mockShell(page);
   let eligible=false,state='running',posts:any[]=[],preflights=0;
-  const job=()=>({... (state==='cancel_requested'?stages.cancel_response.data:stages.running_response.data),job_id:jobId,state,stage:state,error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
+  const job=()=>({... (state==='cancel_requested'?stages.cancel_response.data:stages.running_response.data),job_id:jobId,mode:'native',state,stage:state,error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
-  await page.route('**'+base+'/preflight',route=>{preflights++;const body=route.request().postDataJSON();return route.fulfill({json:{meta:fixture.availability.meta,data:{available:eligible,reason:eligible?null:'native_coverage_unknown',native_research_ready:false,revision_id:body.revision_id,manifest_sha256:body.manifest_sha256,executor:null}}});});
-  await page.route('**'+base+'/jobs',async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});if(posts.length===1)return route.abort('failed');await route.fulfill({status:202,json:{meta:fixture.availability.meta,data:job()}});});
-  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill({json:{meta:fixture.availability.meta,data:job()}}));
-  await page.route('**'+base+'/jobs/'+jobId+'/cancel',route=>{state='cancel_requested';return route.fulfill({json:{meta:fixture.availability.meta,data:job()}});});
-  await page.route('**'+base+'/history/'+fixture.child.data.record.id,route=>route.fulfill({json:fixture.child}));
+  await page.route('**'+stream+'/preflight',route=>{preflights++;return route.fulfill({json:admitted(eligible)});});
+  await page.route('**'+stream+'/jobs',async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});if(posts.length===1)return route.abort('failed');await route.fulfill({status:202,json:{meta:fixture.availability.meta,data:job()}});});
+  await page.route('**'+stream+'/jobs/'+jobId,route=>route.fulfill({json:{meta:fixture.availability.meta,data:job()}}));
+  await page.route('**'+stream+'/jobs/'+jobId+'/cancel',route=>{state='cancel_requested';return route.fulfill({json:{meta:fixture.availability.meta,data:job()}});});
+  await page.route('**'+stream+'/history/'+fixture.child.data.record.id,route=>route.fulfill({json:wire(resultFor(posts[0].body))}));
+  let pageRequests=0;
+  await page.route('**'+stream+'/history/'+child+'/outcomes?**',route=>++pageRequests===1
+    ?route.fulfill({status:410,json:{error:{code:'study_unavailable'}}})
+    :route.fulfill({json:wire({artifact_id:artifact,outcome_count:0,offset:0,rows:[],next_cursor:null,content_bytes:0})}));
   await page.goto('/?view=research');
   await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
@@ -76,13 +108,21 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.getByRole('button',{name:'Запустити дослідження',exact:true}).dblclick();
   await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeVisible();expect(posts).toHaveLength(1);
   await page.reload();expect(posts).toHaveLength(1);await page.getByRole('button',{name:'Повторити той самий запит'}).click();
-  await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження триває');expect(posts[1]).toEqual(posts[0]);
+  await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження триває');expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
   await page.getByRole('navigation').getByRole('button',{name:'Дані',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Дослідження',exact:true}).click();
   await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeEnabled();
   if(evidence)await page.screenshot({path:resolve(evidence,'job-active.png'),fullPage:true});
   await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('Скасування запитано');
   state='committing';await expect(page.getByRole('button',{name:'Оновити стан'})).toBeEnabled();await page.getByRole('button',{name:'Оновити стан'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('Збереження результату');
+  await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeDisabled();
   state='succeeded';await expect(page.getByRole('button',{name:'Оновити стан'})).toBeEnabled();await page.getByRole('button',{name:'Оновити стан'}).click();await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', fixture.child.data.record.id);
+  await expect(page.getByRole('table')).toContainText('Недоступно');
+  expect(pageRequests).toBe(0);
+  await page.getByRole('tab',{name:/Спостереження/}).click();
+  await expect(page.getByRole('alert')).toContainText('недоступний чи пошкоджений');
+  await page.getByRole('button',{name:'Повторити запит'}).click();
+  await expect(page.getByText('0 записів')).toBeVisible();
+  expect(pageRequests).toBe(2);
   if(evidence)await page.screenshot({path:resolve(evidence,'job-result.png'),fullPage:true});
   expect(posts).toHaveLength(2);expect(preflights).toBe(3);
   await page.getByRole('button',{name:'← До історії'}).click();
@@ -97,8 +137,8 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
 async function rejectedSetup(page:Page,reply:(route:import('@playwright/test').Route)=>Promise<void>){
   await mockShell(page);
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,2),next_after:null}}}));
-  await page.route('**'+base+'/preflight',route=>{const b=route.request().postDataJSON();return route.fulfill({json:{meta:fixture.availability.meta,data:{available:true,reason:null,native_research_ready:false,revision_id:b.revision_id,manifest_sha256:b.manifest_sha256,executor:null}}});});
-  await page.route('**'+base+'/jobs',reply);
+  await page.route('**'+stream+'/preflight',route=>route.fulfill({json:admitted()}));
+  await page.route('**'+stream+'/jobs',reply);
   await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
@@ -109,7 +149,7 @@ for(const code of ['study_unavailable','revision_conflict'])test(`definitive ${c
   await rejectedSetup(page,async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});await route.fulfill({status:409,json:{error:{code}}});});
   const back=page.getByRole('button',{name:'Повернутися до форми',exact:true});
   await expect(back).toBeEnabled();await page.reload();await expect(back).toHaveCount(0);expect(posts).toHaveLength(1);
-  await page.getByRole('button',{name:'Повторити той самий запит'}).click();await expect(back).toBeEnabled();expect(posts[1]).toEqual(posts[0]);
+  await page.getByRole('button',{name:'Повторити той самий запит'}).click();await expect(back).toBeEnabled();expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
   await back.click();await expect(page.getByLabel('Інструмент і версія даних',{exact:true})).toBeEnabled();
   expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
   await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();
@@ -129,7 +169,7 @@ for(const mode of ['network','idempotency_conflict','study_ledger_unavailable','
   });
   const back=page.getByRole('button',{name:'Повернутися до форми',exact:true});await expect(back).toBeEnabled();
   await page.getByRole('button',{name:'Повторити той самий запит'}).click();await expect(back).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeEnabled();expect(posts[1]).toEqual(posts[0]);
+  await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeEnabled();expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
   await page.reload();await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeVisible();expect(posts).toHaveLength(2);await expect(back).toHaveCount(0);
   const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.study-intent.v1')!));expect(saved.key).toBe(posts[0].key);expect(saved.body).toEqual(posts[0].body);
 });
@@ -146,8 +186,8 @@ test('definitive rejection discard storage failure remains visible and blocks ne
 test('late preflight cannot authorize changed form; storage failure and corrupt intent block POST',async({page})=>{
   await mockShell(page);let release!:()=>void,requested!:()=>void;const gate=new Promise<void>(r=>release=r),request=new Promise<void>(r=>requested=r);let posts=0;
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
-  await page.route('**'+base+'/preflight',async route=>{const b=route.request().postDataJSON();requested();await gate;await route.fulfill({json:{meta:fixture.availability.meta,data:{available:true,reason:null,native_research_ready:false,revision_id:b.revision_id,manifest_sha256:b.manifest_sha256,executor:null}}});});
-  await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
+  await page.route('**'+stream+'/preflight',async route=>{requested();await gate;await route.fulfill({json:admitted()});});
+  await page.route('**'+stream+'/jobs',route=>{posts++;return route.abort();});
   await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити дані'}).click();await request;await page.getByLabel('Свічок до події',{exact:true}).fill('3');release();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
@@ -164,4 +204,53 @@ test('known job deep link interrupted/missing/session and corrupt storage never 
   mode='session_required';await page.reload();await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
   await page.evaluate(()=>sessionStorage.setItem('liqva.study-intent.v1','{broken'));
   await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);
+});
+
+test('streamed history distinguishes fixtures and discards a late page after changing run', {tag: '@smoke'}, async ({page}) => {
+  await mockShell(page);
+  const qualified = JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'), 'utf8'));
+  const body = {...qualified.frozen_body, controls_us: []};
+  const first = resultFor(body);
+  const second = resultFor(body, parent);
+  const fixtureArtifact = artifact.replace(/a$/, 'b');
+  Object.assign(second.record, {mode: 'synthetic', artifact_id: fixtureArtifact});
+  Object.assign(second, {availability: 'synthetic', quality_scope: 'synthetic-fixture', source_record_sha256: null,
+    executor: null, prepared_bars_sha256: null});
+  second.protocol.series.bars.dataset.revision_id = 'streamed-study-fixture-v1';
+  second.protocol.series.bars.quality.profile_id = 'streamed-study-fixture-v1';
+  await page.route('**'+stream+'/history?**', route => route.fulfill({json: wire({
+    runs: [first.record, second.record].sort((a, b) => a.id.localeCompare(b.id)), next_after: null,
+  })}));
+  await page.route('**'+stream+'/history/'+child, route => route.fulfill({json: wire(first)}));
+  await page.route('**'+stream+'/history/'+parent, route => route.fulfill({json: wire(second)}));
+  let requested!: () => void, release!: () => void, completed!: () => void;
+  const requestedPage = new Promise<void>(resolve => {requested = resolve;});
+  const responseGate = new Promise<void>(resolve => {release = resolve;});
+  const completedPage = new Promise<void>(resolve => {completed = resolve;});
+  await page.route('**'+stream+'/history/'+child+'/outcomes?**', async route => {
+    requested();
+    await responseGate;
+    try { await route.fulfill({status: 410, json: {error: {code: 'study_unavailable'}}}); }
+    finally { completed(); }
+  });
+  await page.route('**'+stream+'/history/'+parent+'/outcomes?**', route => {
+    expect(new URL(route.request().url()).searchParams.has('cursor')).toBe(false);
+    return route.fulfill({json: wire({artifact_id: fixtureArtifact, outcome_count: 0, offset: 0, rows: [], next_cursor: null, content_bytes: 0})});
+  });
+  await page.goto('/?view=research');
+  await expect(page.getByText('Внутрішні синтетичні дані', {exact: true})).toBeVisible();
+  await page.getByRole('link', {name: 'Відкрити результат запуску '+child}).click();
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await requestedPage;
+  try {
+    await expect(page.getByText('Завантаження спостережень…')).toBeVisible();
+    await page.getByRole('button', {name: '← До історії'}).click();
+    await page.getByRole('link', {name: 'Відкрити результат запуску '+parent}).click();
+    await page.getByRole('tab', {name: /Спостереження/}).click();
+    await expect(page.getByText('0 записів')).toBeVisible();
+  } finally { release(); }
+  await completedPage;
+  await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', parent);
+  await expect(page.getByText('0 записів')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

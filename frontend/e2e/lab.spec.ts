@@ -27,7 +27,16 @@ test.beforeAll(async ({ browser }) => {
   page.on('pageerror', error => uiErrors.push(error.message));
   const failures: string[] = [];
   page.on('pageerror', error => failures.push(error.message));
-  await page.goto('/bootstrap#token=' + process.env.LIQVA_E2E_TOKEN);
+  // The workspace renders after bootstrap and both initial catalog reads.
+  const [bootstrap, instruments, datasets] = await Promise.all([
+    page.waitForResponse('**/api/v1/session/bootstrap'),
+    page.waitForResponse('**/api/v2/instruments'),
+    page.waitForResponse('**/api/v2/datasets'),
+    page.goto('/bootstrap#token=' + process.env.LIQVA_E2E_TOKEN),
+  ]);
+  for (const response of [bootstrap, instruments, datasets]) {
+    expect(response.ok(), new URL(response.url()).pathname).toBe(true);
+  }
   await expect(page.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
   expect(page.url()).not.toContain('#');
   await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeVisible();
