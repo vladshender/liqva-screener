@@ -1,10 +1,11 @@
 import type { Market, Series, TF } from '../api/v2';
 import { nativeRevisionPath, type NativeReference } from '../api/native';
 import { nativeRange, type NativeRange } from '../api/nativeBars';
+import type { StudyFormat } from '../features/research/studyIntent';
 
 export type InspectorQuery = { start: string; end: string; tf: TF };
 export type NativeInspectorRoute = { kind: 'native'; ref: NativeReference; range: NativeRange } | { kind: 'invalid' };
-export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null };
+export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; runFormat: StudyFormat; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null };
 
 const nativeKeys = ['mode', 'native_series', 'native_revision', 'native_from_us', 'native_to_us', 'native_tf'] as const;
 function readNative(params: URLSearchParams): NativeInspectorRoute | null {
@@ -34,10 +35,13 @@ export function readNavigation(search: string, datasets: Series[]): Navigation {
   const initial = datasets.find(s => s.series_id === selection.spot)?.from_us ?? datasets.find(s => s.series_id === selection.usd_m_perpetual)?.from_us ?? '1735689600000000';
   const fallback = { start: initial, end: (BigInt(initial) + 15n * 60000000n).toString(), tf: '1m' as TF };
   const rawRun = params.get('run');
-  const runId = rawRun && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawRun) && params.getAll('run').length === 1 ? rawRun : null;
+  const format = params.getAll('run_format');
+  const runId = rawRun && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawRun) && params.getAll('run').length === 1 &&
+    (format.length === 0 || (format.length === 1 && format[0] === 'streamed')) ? rawRun : null;
   const view = params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data';
   return { view, native: view === 'inspector' ? readNative(params) : null,
-    runId, invalidRun: params.has('run') && runId === null, selection,
+    runId, runFormat: format[0] === 'streamed' ? 'streamed' : 'legacy',
+    invalidRun: (params.has('run') || params.has('run_format')) && runId === null, selection,
     query: inspectorQuery(params.get('from_us') ?? fallback.start, params.get('to_us') ?? fallback.end, params.get('tf') ?? '1m') ?? fallback };
 }
 
@@ -48,7 +52,8 @@ export function navigationSearch(state: Navigation): string {
     mode: 'native', native_series: route.ref.series_id, native_revision: route.ref.revision_id,
     native_from_us: route.range.start, native_to_us: route.range.end, native_tf: route.range.tf,
   } : route?.kind === 'invalid' ? { mode: 'native' } : {};
-  return '?' + new URLSearchParams({ view: state.view, ...native, ...(state.view === 'research' && state.runId ? { run: state.runId } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
+  return '?' + new URLSearchParams({ view: state.view, ...native, ...(state.view === 'research' && state.runId ?
+    { run: state.runId, ...(state.runFormat === 'streamed' ? {run_format: 'streamed'} : {}) } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
     from_us: state.query.start, to_us: state.query.end, tf: state.query.tf });
 }
 
