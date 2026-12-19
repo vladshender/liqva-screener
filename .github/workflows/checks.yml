@@ -1,20 +1,21 @@
 name: Tiny offline qualification
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   checks:
-    timeout-minutes: 15
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 22 || 15 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -45,7 +46,13 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python; else PY=.venv/bin/python; fi
-          if [ "$RUNNER_OS" = "Windows" ]; then "$PY" scripts/check.py; else "$PY" scripts/check.py --portable; fi
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            "$PY" scripts/check.py --portable
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            "$PY" scripts/check.py
+          else
+            "$PY" scripts/check.py --windows-pr
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

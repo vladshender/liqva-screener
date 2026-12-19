@@ -4,10 +4,14 @@ from dataclasses import asdict, dataclass
 import json
 import re
 import sqlite3
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from liqva.domain.completed_bars import BarRequest, QualityPolicy
+from liqva.domain.dataset_ref import DatasetRef
+from liqva.domain.event_study import StudyProtocol
+from liqva.domain.features import BarSeriesRef, FeatureSeriesRef, SwingSpec
 from liqva.domain.v2 import TimeRange
 
 JOB_DDL = (
@@ -19,6 +23,7 @@ JOB_DDL = (
 )
 
 MAX_BARS = 4096
+MAX_NATIVE_BARS = 20_480
 MAX_INPUT_BYTES = 8 * 1024**2
 MAX_LINE = 16384
 INPUT_VERSION = "study-worker-input-v1"
@@ -28,6 +33,7 @@ IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 
 class StudyRequest(BaseModel):
+    max_bars: ClassVar[int] = MAX_BARS
     model_config = ConfigDict(extra="forbid", strict=True)
     series_id: Annotated[str, Field(pattern=r"^s2_[0-9a-f]{64}$")]
     revision_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
@@ -55,7 +61,7 @@ class StudyRequest(BaseModel):
         if (
             bounds.start_us % step
             or bounds.end_us % step
-            or (bounds.end_us - bounds.start_us) // step > MAX_BARS
+            or (bounds.end_us - bounds.start_us) // step > self.max_bars
             or not 1 <= int(self.left) <= 128
             or not 1 <= int(self.right) <= 128
         ):
@@ -72,7 +78,30 @@ class StudyRequest(BaseModel):
             raise ValueError("study_protocol_bounds")
         return self
 
+    def bar_request(self) -> BarRequest:
+        bounds = TimeRange(int(self.start_us), int(self.end_us))
+        return BarRequest(bounds, int(self.timeframe_s), bounds.end_us, bounds.start_us, "none")
 
+    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
+        request = self.bar_request()
+        return StudyProtocol(
+            FeatureSeriesRef(
+                BarSeriesRef.from_request(ref, request, quality),
+                SwingSpec(request.timeframe_s, int(self.left), int(self.right), self.side),
+            ),
+            request.range,
+            tuple(map(int, self.horizons_us)),
+            int(self.max_delay_us),
+            tuple(map(int, self.controls_us)),
+            self.overlap,
+        )
+
+
+class StreamedStudyRequest(StudyRequest):
+    max_bars: ClassVar[int] = MAX_NATIVE_BARS
+
+
+NATIVE_STREAM_JOB = "native-streamed-study-job-v1"
 STREAM_JOB = "streamed-study-job-v1"
 MAX_JOBS = 512
 MAX_JOB_BODY = 16 * 1024
@@ -117,7 +146,55 @@ class StreamJob:
         return job
 
 
-def persisted_request(raw: object) -> StreamJob | None:
+@dataclass(frozen=True)
+class NativeStreamJob:
+    study: StreamedStudyRequest
+    protocol_id: str
+    input_ref_id: str
+    source_sha256: str
+    batch: ClassVar[int] = 256
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "version": NATIVE_STREAM_JOB,
+            "study": self.study.model_dump(exclude_unset=True),
+            "protocol_id": self.protocol_id,
+            "input_ref_id": self.input_ref_id,
+            "source_sha256": self.source_sha256,
+        }
+
+    @classmethod
+    def parse(cls, value: dict[str, Any]) -> "NativeStreamJob":
+        if set(value) != {"version", "study", "protocol_id", "input_ref_id", "source_sha256"}:
+            raise ValueError("study_native_job_format")
+        study = StreamedStudyRequest.model_validate(value["study"])
+        if study.quality_sha256 is None or any(
+            not isinstance(value[k], str) or re.fullmatch(pattern, value[k]) is None
+            for k, pattern in (
+                ("protocol_id", r"study-protocol_[0-9a-f]{64}"),
+                ("input_ref_id", r"study-input_[0-9a-f]{64}"),
+                ("source_sha256", r"[0-9a-f]{64}"),
+            )
+        ):
+            raise ValueError("study_native_job_refs")
+        return cls(study, value["protocol_id"], value["input_ref_id"], value["source_sha256"])
+
+    @property
+    def size(self) -> int:
+        request = self.study.bar_request()
+        return (request.range.end_us - request.range.start_us) // (request.timeframe_s * 1_000_000)
+
+
+StreamRequest = StreamJob | NativeStreamJob
+
+
+def parse_stream_request(value: dict[str, Any]) -> StreamRequest:
+    if value.get("version") == NATIVE_STREAM_JOB:
+        return NativeStreamJob.parse(value)
+    return StreamJob.parse(value)
+
+
+def persisted_request(raw: object) -> StreamRequest | None:
     from liqva.storage import canonical
 
     if not isinstance(raw, str) or len(raw) > MAX_JOB_BODY:
@@ -128,6 +205,7 @@ def persisted_request(raw: object) -> StreamJob | None:
     if not set(value) & {
         "version",
         "fixture",
+        "study",
         "size",
         "batch",
         "protocol_id",
@@ -138,12 +216,12 @@ def persisted_request(raw: object) -> StreamJob | None:
         return None
     if canonical(value) != raw:
         raise ValueError("study_stream_job_body")
-    return StreamJob.parse(value)
+    return parse_stream_request(value)
 
 
 def checked_job(
     raw: object, state: str, stage: str, error: str | None, run_id: str | None, fmt: int | None
-) -> StreamJob | None:
+) -> StreamRequest | None:
     request = persisted_request(raw)
     if state not in ACTIVE | TERMINAL or (state == "succeeded") != (run_id is not None):
         raise ValueError("study_job_state")
@@ -158,9 +236,9 @@ def checked_job(
     return request
 
 
-def streamed_links(db: sqlite3.Connection) -> dict[str, tuple[str, StreamJob, str]]:
+def streamed_links(db: sqlite3.Connection) -> dict[str, tuple[str, StreamRequest, str]]:
     """Validate the bounded ledger and return one expected streamed link per run."""
-    links: dict[str, tuple[str, StreamJob, str]] = {}
+    links: dict[str, tuple[str, StreamRequest, str]] = {}
     if not db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_jobs'"
     ).fetchone():

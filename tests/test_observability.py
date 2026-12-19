@@ -14,6 +14,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
+from liqva import api
 from liqva import observability as obs
 from liqva import fx_store as fx
 from liqva.api import create_app
@@ -211,7 +212,9 @@ def test_fx_success_failure_cancel_and_cli_json(tmp_path, capsys):
     capsys.readouterr()
 
 
-def test_http_correlation_without_query_cookie_or_exception_text(tmp_path, capsys):
+def test_http_correlation_without_query_cookie_or_exception_text(tmp_path, capsys, monkeypatch):
+    # A previously built frontend would mount "/" before this test's synthetic route.
+    monkeypatch.setattr(api, "ASSETS", tmp_path / "unbuilt-frontend")
     with TestClient(
         create_app(tmp_path / "app", startup_token="test"), base_url="http://127.0.0.1:8765"
     ) as client:

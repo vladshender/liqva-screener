@@ -17,15 +17,20 @@ from liqva.domain.features import BarRecord, iter_swings
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_inputs
 from liqva.study_history import (
     FIXTURE_QUALITY,
+    NATIVE_STREAM_QUALITY,
+    NATIVE_STREAM_EXECUTOR,
+    QUALIFIED_EXECUTOR_FILES,
     STREAM_SOURCE_FILES,
     Provenance,
     _snapshot,
     run_id,
     sha,
 )
+from liqva.study_job_contract import MAX_NATIVE_BARS
 from liqva.study_worker import BAR_DECIMALS, BarFile, MAX_LINE, decode_bar, encode_bar
 
 INPUT_VERSION = "study-stream-worker-input-v1"
+NATIVE_INPUT_VERSION = "native-study-stream-worker-input-v1"
 RECEIPT_VERSION = "study-stream-worker-receipt-v1"
 STAGE_ROOT = "research-worker-stream-v1"
 ARTIFACT = "artifact"
@@ -37,6 +42,8 @@ MAX_BARS_BYTES = 32 * 1024**2
 MAX_METADATA = 1024**2
 MAX_RECEIPT = 2048
 MAX_BATCH = 256
+OUTPUT_LIMIT_EXIT = 75
+OUTPUT_LIMIT_ERRORS = {"study_anchor_limit", "study_result_limit", "study_artifact_output_bytes"}
 STAGE_FILES = {INPUT: MAX_METADATA, BARS: MAX_BARS_BYTES, RECEIPT: MAX_RECEIPT, CANCEL: 0}
 ARTIFACT_FILES = {
     codec.OUTCOMES: codec.MAX_CONTENT_BYTES,
@@ -52,20 +59,26 @@ SOURCE_FILES = STREAM_SOURCE_FILES + (
     "backend/liqva/study_job_contract.py",
     "backend/liqva/backup.py",
 )
+NATIVE_SOURCE_FILES = tuple(dict.fromkeys((*SOURCE_FILES, *QUALIFIED_EXECUTOR_FILES)))
 DECIMAL_TEXT = re.compile(r"-?[0-9]{1,40}(?:\.[0-9]{1,38})?")
 
 
-def source_evidence() -> Provenance:
-    snapshot = _snapshot(SOURCE_FILES, True)
+def source_evidence(*, native: bool = False) -> Provenance:
+    snapshot = _snapshot(NATIVE_SOURCE_FILES if native else SOURCE_FILES, not native)
     profile = json.loads(snapshot.profile_json)
-    profile.update(executor="built-in-streamed-study-executor-v1", quality_spec=FIXTURE_QUALITY)
+    profile.update(
+        executor=NATIVE_STREAM_EXECUTOR if native else "built-in-streamed-study-executor-v1",
+        quality_spec=NATIVE_STREAM_QUALITY if native else FIXTURE_QUALITY,
+    )
     return replace(snapshot, profile_json=codec._encoded(profile).decode("ascii"))
 
 
-def input_bytes(protocol: StudyProtocol, bars: BarFile, batch: int, sources: Provenance) -> bytes:
+def input_bytes(
+    protocol: StudyProtocol, bars: BarFile, batch: int, sources: Provenance, *, native: bool = False
+) -> bytes:
     raw = codec._encoded(
         {
-            "version": INPUT_VERSION,
+            "version": NATIVE_INPUT_VERSION if native else INPUT_VERSION,
             "protocol": protocol.payload(),
             "bars": asdict(bars),
             "batch": batch,
@@ -144,10 +157,10 @@ def batch_size(value: object) -> int:
 
 
 def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol, BarFile, int]:
-    if (
-        set(value) != {"version", "protocol", "bars", "batch", "source_sha256"}
-        or value["version"] != INPUT_VERSION
-    ):
+    native = value.get("version") == NATIVE_INPUT_VERSION
+    if set(value) != {"version", "protocol", "bars", "batch", "source_sha256"} or value[
+        "version"
+    ] not in (INPUT_VERSION, NATIVE_INPUT_VERSION):
         raise ValueError("study_stream_input_version")
     if value["source_sha256"] != sha(sources.source_json):
         raise ValueError("study_stream_source_changed")
@@ -157,16 +170,21 @@ def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol
     count, size, digest = fields["count"], fields["size"], fields["sha256"]
     if (
         type(count) is not int
-        or not 8 <= count <= MAX_TRANSPORT_BARS
+        or not ((1 <= count <= MAX_NATIVE_BARS) if native else (8 <= count <= MAX_TRANSPORT_BARS))
         or type(size) is not int
         or not count <= size <= MAX_BARS_BYTES
         or not isinstance(digest, str)
         or not re.fullmatch(r"[0-9a-f]{64}", digest)
     ):
         raise ValueError("study_stream_bars_identity")
-    protocol, _, _ = transport_inputs(count)
-    if value["protocol"] != protocol.payload():
-        raise ValueError("study_stream_fixture_protocol")
+    if native:
+        protocol = codec._protocol(value["protocol"])
+        if count != (protocol.range.end_us - protocol.range.start_us) // protocol.series.bars.step:
+            raise ValueError("study_native_bars_count")
+    else:
+        protocol, _, _ = transport_inputs(count)
+        if value["protocol"] != protocol.payload():
+            raise ValueError("study_stream_fixture_protocol")
     return protocol, BarFile(count, size, digest), batch_size(value["batch"])
 
 
@@ -211,21 +229,29 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
         or sha(raw) != expected_input_sha256
     ):
         raise ValueError("study_stream_prepared_input_mismatch")
-    sources = source_evidence()
-    protocol, bars, batch = _prepared(codec._decode(raw), sources)
-    with (
-        closing(_records(directory, bars, protocol, check)) as primary,
-        closing(_records(directory, bars, protocol, check)) as features,
-    ):
-        codec.write_artifact(
-            directory / ARTIFACT,
-            batched(primary, batch),
-            iter_swings(features, protocol.series, check=check),
-            protocol,
-            check=check,
-        )
+    value = codec._decode(raw)
+    native = value.get("version") == NATIVE_INPUT_VERSION
+    sources = source_evidence(native=True) if native else source_evidence()
+    protocol, bars, batch = _prepared(value, sources)
+    try:
+        with (
+            closing(_records(directory, bars, protocol, check)) as primary,
+            closing(_records(directory, bars, protocol, check)) as features,
+        ):
+            codec.write_artifact(
+                directory / ARTIFACT,
+                batched(primary, batch),
+                iter_swings(features, protocol.series, check=check),
+                protocol,
+                check=check,
+            )
+    except ValueError as exc:
+        if native and str(exc) in OUTPUT_LIMIT_ERRORS:
+            raise SystemExit(OUTPUT_LIMIT_EXIT) from None
+        raise
     artifact = codec.verify_artifact(directory / ARTIFACT, check=check)
-    if source_evidence() != sources or read_bytes(directory, INPUT, MAX_METADATA) != raw:
+    current = source_evidence(native=True) if native else source_evidence()
+    if current != sources or read_bytes(directory, INPUT, MAX_METADATA) != raw:
         raise ValueError("study_stream_inputs_changed")
     check()
     write_bytes(directory, RECEIPT, receipt_bytes(raw, artifact))

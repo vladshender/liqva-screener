@@ -71,7 +71,7 @@ async function fits(page: Page) {
   expect(chart!.x + chart!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test('1440 · old pin, exact native data, mouse/keyboard and URL history', async ({ page, context }) => {
+test('1440 · old pin, exact native data, mouse/keyboard and URL history', {tag: '@smoke'}, async ({ page, context }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const reads = await setup(page);

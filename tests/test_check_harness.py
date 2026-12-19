@@ -89,9 +89,14 @@ def test_timeout_retains_partial_receipt_and_stops(tmp_path, monkeypatch, stdout
 def test_platform_pytest_budgets():
     pytest_command = [sys.executable, "-m", "pytest", "-q"]
     other = [sys.executable, "-m", "mypy", "backend"]
-    assert check.timeout_seconds(pytest_command, "win32") == 600
+    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "win32") == 210
+    assert (
+        check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "win32")
+        == 870
+    )
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
+    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 480
     assert check.timeout_seconds(other, "linux") == 180
     assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 150
     assert (
@@ -106,14 +111,64 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
     full = check.command_list(False)
     portable = check.command_list(True)
     plain_pytest = ([sys.executable, "-m", "pytest", "-q"], check.ROOT)
-    *prefix, test, build, frontend_tests, browser = full
-    assert test == plain_pytest
-    assert browser[0][-1] == "--browser"
-    expected = [plain_pytest]
-    if platform == "linux":
-        pytest = plain_pytest[0]
-        expected = [
+    pytest = plain_pytest[0]
+    if platform == "win32":
+        pytest = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=45"]
+    full_tests = (
+        [plain_pytest]
+        if platform == "linux"
+        else [
             ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
             ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
         ]
-    assert portable == [*prefix, *expected, build, frontend_tests]
+    )
+    portable_tests = [
+        ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
+        ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
+    ]
+    prefix = full[:4]
+    build, frontend_tests, browser = full[-3:]
+    assert [cmd[0][2] for cmd in prefix] == ["pip", "ruff", "ruff", "mypy"]
+    assert build[0][1:] == ["run", "build"]
+    assert frontend_tests[0][1:] == ["test"]
+    assert browser[0][1:] == ["scripts/smoke.py", "--browser"]
+    assert full == [*prefix, *full_tests, build, frontend_tests, browser]
+    assert portable == [*prefix, *portable_tests, build, frontend_tests]
+
+
+def test_windows_pr_keeps_transport_build_and_browser_with_selected_integrations(monkeypatch):
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    pip_check, transport, integrations, build, smoke = check.command_list(False, windows_pr=True)
+    full = check.command_list(False)
+
+    assert pip_check == full[0]
+    assert transport == full[4]
+    assert integrations == ([*transport[0][:-1], *check.WINDOWS_PR_TESTS], check.ROOT)
+    assert check.STREAM_TRANSPORT_TEST not in check.WINDOWS_PR_TESTS
+    assert build == full[-3]
+    assert smoke == ([*full[-1][0], "--grep", "@smoke"], check.ROOT)
+
+
+def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    progress = b"tests/test_example.py::test_stalled"
+    noise = b"x" * 7000
+
+    def stopped(command, *, cwd, stdout, stderr, timeout):
+        assert timeout == 210
+        stdout.write(noise + b"\n" + progress)
+        stderr.write(noise + b"\nTimeout (0:00:45)!\n  current frame")
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(check.subprocess, "run", stopped)
+    out = tmp_path / "receipt.json"
+    command = check.command_list(False)[4][0]
+    assert not check.run_checks([(command, check.ROOT)], out)
+    item = read_receipt(out)["results"][0]
+    assert item["timed_out"] and item["stdout"].encode() == noise + b"\n" + progress
+    assert item["stderr"].encode().startswith(noise)
+    console = capsys.readouterr().out
+    assert "Last pytest progress: " + progress.decode() in console
+    assert "current frame" in console and noise.decode() not in console

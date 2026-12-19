@@ -25,7 +25,7 @@ async function mockShell(page: Page) {
 const jobId='00000000-0000-4000-8000-000000000001';
 const stages=JSON.parse(readFileSync(resolve('src/api/studyStages.fixture.json'),'utf8'));
 
-test('qualified resolver response freezes proof through UI reload/retry and renders actual synthetic result',async({page})=>{
+test('qualified resolver response freezes proof through UI reload/retry and renders actual synthetic result', {tag: '@smoke'},async({page})=>{
   const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
   await mockShell(page);
   await page.route('**'+base+'/availability',route=>route.fulfill({json:{...fixture.availability,
@@ -52,7 +52,7 @@ test('qualified resolver response freezes proof through UI reload/retry and rend
   await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', qualified.result.data.record.id);
   expect(posts[1]).toEqual(posts[0]);
 });
-test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt',async({page})=>{
+test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt', {tag: '@smoke'},async({page})=>{
   await mockShell(page);
   let eligible=false,state='running',posts:any[]=[],preflights=0;
   const job=()=>({... (state==='cancel_requested'?stages.cancel_response.data:stages.running_response.data),job_id:jobId,state,stage:state,error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});

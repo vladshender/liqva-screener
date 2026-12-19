@@ -115,9 +115,10 @@ def _admit(
     base: Path,
     check: Callable[[], None],
     publication: StreamPublication | None = None,
+    *,
+    native: bool = False,
 ) -> None:
-    # This fixed harness uses a dedicated isolated Store. Reject any other
-    # topology rather than walk an app/native Store or interpret unknown files.
+    # Fixtures require an isolated owner. Native jobs use the ordinary Store budget.
     owner_bytes = stage_bytes = legacy_orphans = 0
     _directory_id(store.root)
     with os.scandir(store.root) as entries:
@@ -142,6 +143,8 @@ def _admit(
                     legacy_orphans = _legacy_orphans(Path(entry.path), check)
                     continue
             if entry.name not in OWNER_FILES:
+                if native:
+                    continue
                 raise ValueError("study_stream_isolated_owner_required")
             try:
                 info = Path(entry.path).lstat()
@@ -162,10 +165,12 @@ def _admit(
     if (
         worker_pool > MAX_STAGE_POOL
         or stage_bytes + peak + legacy_orphans + history_orphans > store.limits.spill_bytes
-        or owner_bytes + stage_bytes + peak > store.limits.cap_bytes * 95 // 100
+        or (not native and owner_bytes + stage_bytes + peak > store.limits.cap_bytes * 95 // 100)
     ):
         raise StorageError("disk_capacity")
-    if shutil.disk_usage(store.root).free - peak < store.limits.free_floor:
+    if native:
+        store.admit(peak)
+    elif shutil.disk_usage(store.root).free - peak < store.limits.free_floor:
         raise StorageError("disk_free_floor")
 
 
@@ -239,6 +244,8 @@ def _verify_completed(
     bars: BarFile,
     sources: Provenance,
     check: Callable[[], None],
+    *,
+    native: bool = False,
 ) -> dict[str, Any]:
     receipt = wire.read_bytes(stage, wire.RECEIPT, wire.MAX_RECEIPT)
     if wire.read_bytes(stage, wire.INPUT, wire.MAX_METADATA) != raw:
@@ -253,7 +260,8 @@ def _verify_completed(
         raise ValueError("study_stream_artifact_ref")
     if receipt != wire.receipt_bytes(raw, artifact):
         raise ValueError("study_stream_receipt_mismatch")
-    if wire.source_evidence() != sources:
+    current = wire.source_evidence(native=True) if native else wire.source_evidence()
+    if current != sources:
         raise ValueError("study_stream_source_changed")
     check()
     return artifact
@@ -280,7 +288,10 @@ def _wait(
                 reap_worker(child)
             raise
         try:
-            if child.wait(timeout=0.05) != 0:
+            code = child.wait(timeout=0.05)
+            if code == wire.OUTPUT_LIMIT_EXIT:
+                raise ValueError("study_result_limit")
+            if code != 0:
                 raise ValueError("study_stream_child_failed")
             return
         except subprocess.TimeoutExpired:
@@ -322,6 +333,47 @@ def run_fixture_owned(
 ) -> T:
     """Borrow a held reservation. The caller retains it until actual reap and cleanup."""
     protocol, request, quality = transport_inputs(size)
+
+    def prepare(path: Path, check: Callable[[], None]) -> tuple[StudyProtocol, BarFile]:
+        with closing(transport_bars(size, request, quality)) as records:
+            bars = stage_bars(
+                path,
+                (records,),
+                check,
+                max_bars=MAX_TRANSPORT_BARS,
+                max_bytes=wire.MAX_BARS_BYTES,
+                sync=True,
+            )
+        if bars.count != size:
+            raise ValueError("study_stream_fixture_incomplete")
+        return protocol, bars
+
+    return run_owned(
+        store,
+        control,
+        consume,
+        prepare,
+        batch=batch,
+        launched=launched,
+        publication=publication,
+        expected_sources=expected_sources,
+        hook=hook,
+    )
+
+
+def run_owned(
+    store: Store,
+    control: Control,
+    consume: Callable[[VerifiedStage], T],
+    prepare: Callable[[Path, Callable[[], None]], tuple[StudyProtocol, BarFile]],
+    *,
+    batch: int,
+    launched: Callable[[subprocess.Popen[bytes]], None],
+    publication: StreamPublication | None = None,
+    expected_sources: Provenance | None = None,
+    hook: Callable[[str], None] = lambda _: None,
+    native: bool = False,
+) -> T:
     batch = wire.batch_size(batch)
     if store.writer.closed or not store.heavy.locked():
         raise StorageError("study_stream_owner_required")
@@ -344,21 +396,11 @@ def run_fixture_owned(
     lifetime = None
     child = None
     try:
-        sources = wire.source_evidence()
+        sources = wire.source_evidence(native=True) if native else wire.source_evidence()
         if expected_sources is not None and sources != expected_sources:
             raise ValueError("study_stream_source_changed")
-        with closing(transport_bars(size, request, quality)) as records:
-            bars = stage_bars(
-                stage / wire.BARS,
-                (records,),
-                check,
-                max_bars=MAX_TRANSPORT_BARS,
-                max_bytes=wire.MAX_BARS_BYTES,
-                sync=True,
-            )
-        if bars.count != size:
-            raise ValueError("study_stream_fixture_incomplete")
-        raw = wire.input_bytes(protocol, bars, batch, sources)
+        protocol, bars = prepare(stage / wire.BARS, check)
+        raw = wire.input_bytes(protocol, bars, batch, sources, native=native)
         input_sha256 = sha(raw)
         wire.write_bytes(stage, wire.INPUT, raw)
         wire.verify_bars(stage, bars, check)
@@ -373,7 +415,7 @@ def run_fixture_owned(
         if _directory_id(base) != base_id or _directory_id(stage) != stage_id:
             raise ValueError("study_stream_stage_changed")
         _stage_files(stage)
-        artifact = _verify_completed(stage, raw, protocol, bars, sources, check)
+        artifact = _verify_completed(stage, raw, protocol, bars, sources, check, native=native)
         verified = VerifiedStage(
             bars,
             input_sha256,

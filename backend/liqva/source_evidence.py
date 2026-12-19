@@ -52,6 +52,36 @@ class BoundEvidence:
         }
 
 
+def accepted_quality(card: dict[str, Any], bounds: TimeRange, record_hash: str) -> QualityPolicy:
+    span = TimeRange(int(card["span"]["start_us"]), int(card["span"]["end_us"]))
+    if not span.start_us <= bounds.start_us < bounds.end_us <= span.end_us:
+        raise ValueError("source_evidence_range")
+    spans = [QualitySpan(span, "complete", record_hash)]
+    for value in card["overrides"]:
+        interval = TimeRange(int(value["start_us"]), int(value["end_us"]))
+        if value["coverage"] not in ("unknown", "excluded") or not (
+            span.start_us <= interval.start_us < interval.end_us <= span.end_us
+        ):
+            raise ValueError("source_evidence_override")
+        spans.append(QualitySpan(interval, value["coverage"], record_hash))
+    return QualityPolicy(PROFILE, tuple(spans))
+
+
+def quality_binding(
+    record_hash: str, manifest_hash: str, bounds: TimeRange, quality: QualityPolicy
+) -> str:
+    return hashlib.sha256(
+        canonical(
+            {
+                "record_sha256": record_hash,
+                "manifest_sha256": manifest_hash,
+                "range": asdict(bounds),
+                "quality": quality.payload(),
+            }
+        ).encode()
+    ).hexdigest()
+
+
 def resolve(
     root: Path,
     manifest: dict[str, Any],
@@ -85,18 +115,7 @@ def resolve(
             )
         ):
             return None
-        span = TimeRange(int(card["span"]["start_us"]), int(card["span"]["end_us"]))
-        if not span.start_us <= bounds.start_us < bounds.end_us <= span.end_us:
-            return None
-        spans = [QualitySpan(span, "complete", _CARD_SHA256)]
-        for value in card["overrides"]:
-            interval = TimeRange(int(value["start_us"]), int(value["end_us"]))
-            if value["coverage"] not in ("unknown", "excluded") or not (
-                span.start_us <= interval.start_us < interval.end_us <= span.end_us
-            ):
-                return None
-            spans.append(QualitySpan(interval, value["coverage"], _CARD_SHA256))
-        quality = QualityPolicy(PROFILE, tuple(spans))
+        quality = accepted_quality(card, bounds, _CARD_SHA256)
         # The exact binding includes all declared partition quality/reasons. An
         # unsupported declared exclusion/unknown cannot be overwritten by a card.
         if any(
@@ -117,16 +136,7 @@ def resolve(
         if total > MAX_BYTES:
             raise ValueError("qualified_source_byte_limit")
         verify_artifact(root, part, native, control)
-    identity = hashlib.sha256(
-        canonical(
-            {
-                "record_sha256": _CARD_SHA256,
-                "manifest_sha256": binding["manifest_sha256"],
-                "range": asdict(bounds),
-                "quality": quality.payload(),
-            }
-        ).encode()
-    ).hexdigest()
+    identity = quality_binding(_CARD_SHA256, binding["manifest_sha256"], bounds, quality)
     return BoundEvidence(quality, canonical(card), _CARD_SHA256, identity, bounds)
 
 

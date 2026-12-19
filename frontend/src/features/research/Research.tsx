@@ -90,11 +90,9 @@ function ResultDetails({value, href, select}: {
   const withDate = utc(start).slice(0,10) !== utc((BigInt(end)-1n).toString()).slice(0,10);
   const title = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<(typeof views)[number]>('statistics');
   useEffect(() => { title.current?.focus(); }, []);
   function openDetails() {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.current?.showModal();
   }
   function activate(tab: (typeof views)[number]) {
@@ -135,6 +133,6 @@ function ResultDetails({value, href, select}: {
       {view === 'observations' && <Observations rows={output.outcomes} quote={instrument.quote_currency} withDate={withDate} openDetails={openDetails} />}
     </div>
     <ResultLimits value={value} />
-    <RunDetails value={value} href={href} select={select} dialog={dialog} onClose={() => opener.current?.focus()} />
+    <RunDetails value={value} href={href} select={select} dialog={dialog} />
   </>;
 }

@@ -60,7 +60,7 @@ async function screenshots(page:Page,name:string) {
     await page.screenshot({path:resolve(evidence,`${name}-${width}.png`),fullPage:true});
   }
 }
-test('configuration states, bounded manual pages, stale plan and fresh consent',async({page})=>{
+test('configuration states, bounded manual pages, stale plan and fresh consent', {tag: '@smoke'},async({page})=>{
   const {state,panel}=await setup(page,{state:'unconfigured'});
   await expect(panel.getByText('Ручне оновлення не налаштовано.',{exact:false})).toBeVisible();expect(state.posts).toHaveLength(0);
   await page.getByRole('button',{name:'Оновити історію',exact:true}).click();
