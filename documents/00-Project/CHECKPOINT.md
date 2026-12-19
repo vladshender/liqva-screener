@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### SCALE-03B-CI01 · PR #48 · 19.12.2026
+
+Виправлено два збої Windows browser smoke на `5c78605`.
+[Причини й цільова перевірка](../07-Implementation/STUDY-SCALE-03B.md#scale-03b-ci01--windows-browser-smoke).
+Один required CI для нового HEAD, стан у передачі PR.
+**STOP для focused review виправлення та PO acceptance.**
+
 #### STUDY-SCALE-03B · Research UI · 19.12.2026
 
 `feat/study-scale-03b-research-ui` від merge PR #47 `2c88c4a`.

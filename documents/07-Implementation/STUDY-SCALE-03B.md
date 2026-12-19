@@ -33,3 +33,23 @@ Setup фіксує ревізію й manifest, вимагає актуальни
 **STOP для незалежного focused review та PO visual acceptance.** R2 охоплює
 ідентичність джерела, зафіксований намір та прив’язку результату. R1 охоплює
 поведінку UI. PIV-04 і PIV-05 залишаються In Progress.
+
+##### SCALE-03B-CI01 · Windows browser smoke
+
+У [Windows job 155764368420](https://github.com/vladshender/liqva-screener/actions/runs/50481502548/job/155764368420)
+на `5c78605` пройшли обидві групи pytest і збірка. Browser smoke завершився
+з кодом 1 за 39,98 с. [Артефакт](https://github.com/vladshender/liqva-screener/actions/runs/50481502548/artifacts/17307875688)
+містить `checks.json` і два Playwright `error-context.md`.
+
+- Foundation під час відкриття сесії знаходив два елементи `role=status`.
+  Перевірка очікує статус сервера всередині `banner`.
+- Lab починав 5-секундне очікування заголовка, поки ще відкривалася сесія.
+  Тест чекає успішних відповідей bootstrap, instruments і datasets, а потім
+  перевіряє той самий заголовок та імпорт.
+
+На звичайному Windows smoke-стенді з реальним loopback і штатними fixtures
+керована затримка стартових відповідей відтворила обидва збої (**2 FAIL → 2 PASS**).
+`python -B scripts/smoke.py --browser --grep '@smoke'` — **9 PASS + 1 offline sync PASS**.
+Локальні логи до й після у `tmp/scale-03b-ci01/` цього worktree.
+Focused R2/R1 PASS за продуктовим кодом `5c78605` збережено.
+**STOP для focused review цього виправлення та PO visual acceptance.**
