@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { streamedDetail, streamedOutcomes, streamedStatistics, type StreamedDetail, type StreamedStatistics } from '../../api/streamedStudy';
+import { FVG_RULE } from '../../api/research';
+import { matchesStudyRule, streamedDetail, streamedOutcomes, streamedStatistics, type StreamedDetail, type StreamedStatistics } from '../../api/streamedStudy';
+import { nativeInspectorSearch } from '../../app/navigation';
 import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
 import { ObservationDetails, ObservationRows } from './Observations';
 import { ResultTabs } from './ResultTabs';
+import { RunRuleDetails } from './RunDetails';
 import { horizon, percentage, readableUtc, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import type { JobResult } from './StudySetup';
@@ -18,6 +21,7 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
   const detail = result.data;
   const dataset = detail?.protocol.series.bars.dataset;
   const mismatched = detail && dataset && expected && (detail.record.mode !== 'native' ||
+    !matchesStudyRule(expected.body, detail.protocol.series.spec) ||
     detail.protocol_id !== expected.proof.protocol_id || detail.input_ref_id !== expected.proof.input_ref_id ||
     detail.source_record_sha256 !== expected.proof.source_record_sha256 || dataset.series_id !== expected.body.series_id ||
     dataset.revision_id !== expected.body.revision_id || dataset.manifest_sha256 !== expected.body.manifest_sha256);
@@ -53,7 +57,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
         <span>Свічки {horizon(String(BigInt(bars.timeframe_s) * 1_000_000n))}</span>
       </div>
-      <h2 ref={title} tabIndex={-1}>{studyRule(spec.side)} · {instrument.symbol}</h2>
+      <h2 ref={title} tabIndex={-1}>{studyRule(spec.algorithm === FVG_RULE ? spec.direction : spec.side)} · {instrument.symbol}</h2>
     </header>
     <ResultTabs count={detail.outcome_count} openDetails={openDetails}
       statistics={() => <StreamedStatisticsPanel detail={detail} read={statistics} />}
@@ -70,7 +74,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
       {record.mode === 'native' && <p className="muted">Повнота опублікованого джерела в межах вибірки. Використано останню виправлену історію.</p>}
       <details className="research-exact"><summary>Точний протокол і якість</summary>
         <p>{detail.algorithm} · {detail.numeric_profile}</p>
-        <p>{spec.algorithm} · {spec.side} · {spec.timeframe_s} с · вікно {spec.left} / {spec.right}</p>
+        <p><RunRuleDetails spec={spec} /></p>
         <p>{protocol.basis} · overlap {protocol.overlap} · delay {protocol.max_delay_us} μs · lag {bars.lag_us} μs</p>
         <Copy label="Range start μs" value={start} /><Copy label="Range end μs (exclusive)" value={end} />
         <Copy label="Horizons μs" value={protocol.horizons_us.join(', ')} />
@@ -106,7 +110,9 @@ function StreamedStatisticsPanel({detail, read}: {
   const {data, error, retry} = read;
   return <section className="research-panel">
     <h3>Описові зміни ціни</h3>
-    <p className="muted">Зміна між цінами закриття. P25 і P75 окреслюють центральні 50% оцінених змін.</p>
+    <p className="muted">{detail.protocol.series.spec.algorithm === FVG_RULE
+      ? 'Для подій початкова ціна закриття береться з моменту підтвердження FVG або пізніше.'
+      : 'Зміна між цінами закриття.'} P25 і P75 окреслюють центральні 50% оцінених змін.</p>
     {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
       {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
       <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
@@ -142,6 +148,7 @@ function StreamedStatisticsPanel({detail, read}: {
 }
 
 const PAGE_SIZE = 10;
+const inspectorTimeframes = {'60': '1m', '300': '5m', '900': '15m'} as const;
 function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   detail: StreamedDetail; withDate: boolean; openDetails: () => void; sessionLost: (error: unknown) => void;
 }) {
@@ -153,12 +160,18 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   const data = page.data;
   const active = data?.rows[selected];
   const next = data?.next_cursor;
+  const {bars, spec} = detail.protocol.series;
+  const fvg = spec.algorithm === FVG_RULE;
+  // The streamed page decoder has already verified the three contiguous references.
+  const chartHref = fvg && active?.cohort === 'event' ? nativeInspectorSearch(bars.dataset, {
+    start: active.input_refs[0].start_us, end: active.input_refs[2].end_us, tf: inspectorTimeframes[spec.timeframe_s],
+  }) : undefined;
   return <div className="research-observation-grid">
     <section className="research-panel">
       <h3>Спостереження</h3>
       <p className="muted">Окремий рядок для кожної точки й інтервалу оцінки. Ціни закриття в USDT.</p>
       {page.error ? <LoadFailure error={page.error} retry={page.retry} /> : data ?
-        <ObservationRows shown={data.rows} quote="USDT" withDate={withDate} selected={selected} setSelected={setSelected} /> :
+        <ObservationRows shown={data.rows} quote="USDT" withDate={withDate} selected={selected} setSelected={setSelected} fvg={fvg} /> :
         <p role="status" className="research-message">Завантаження спостережень…</p>}
       <div className="native-pages">
         <button disabled={cursors.length === 1} onClick={() => {setSelected(0);setCursors(c => c.slice(0, -1));}}>Попередні спостереження</button>
@@ -166,6 +179,7 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
         <button disabled={!next} onClick={() => {if(next){setSelected(0);setCursors(c => [...c, next]);}}}>Наступні спостереження</button>
       </div>
     </section>
-    {active && <ObservationDetails key={`${cursor}:${selected}`} row={active} quote="USDT" withDate={withDate} openDetails={openDetails} />}
+    {active && <ObservationDetails key={`${cursor}:${selected}`} row={active} quote="USDT" withDate={withDate}
+      openDetails={openDetails} chartHref={chartHref} />}
   </div>;
 }

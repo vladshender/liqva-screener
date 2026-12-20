@@ -1,0 +1,1617 @@
+{
+  "source": "Synthetic rows from fvg_scenario in tests/integration/test_research_streamed_api.py, captured at the local HTTP API. The temporary trust anchor is for the fixture only.",
+  "datasets": {
+    "data": {
+      "items": [
+        {
+          "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+          "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+          "manifest": {
+            "version": "crypto-snapshot-v2",
+            "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+            "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+            "identity": {
+              "identity_version": "series-v2",
+              "instrument": {
+                "identity_version": "instrument-v2",
+                "provider": "binance",
+                "venue": "binance",
+                "asset_class": "crypto",
+                "market": "spot",
+                "symbol": "BTCUSDT",
+                "base_currency": "BTC",
+                "quote_currency": "USDT",
+                "settlement_currency": null
+              },
+              "event_kind": "agg_trade",
+              "feed": "agg",
+              "source_profile": "vision_archive",
+              "source_profile_version": "binance-agg-archive-v1",
+              "time_profile": "binance-spot-date-unit-v1",
+              "numeric_profile": {
+                "id": "decimal38-8-8-v1",
+                "price_scale": "8",
+                "qty_scale": "8",
+                "precision": "38"
+              },
+              "instrument_spec_version": "unqualified-spec-v1",
+              "normalizer_version": "v2",
+              "schema_version": "v2"
+            },
+            "writer": {
+              "id": "crypto-agg-zstd-v1",
+              "schema": {
+                "buyer_is_maker": "BOOLEAN",
+                "first_trade_id": "DECIMAL(38,0)",
+                "last_trade_id": "DECIMAL(38,0)",
+                "original_precision": "VARCHAR",
+                "original_timestamp": "BIGINT",
+                "price": "DECIMAL(38,8)",
+                "qty_base": "DECIMAL(38,8)",
+                "source_event_id": "DECIMAL(38,0)",
+                "source_hash": "VARCHAR",
+                "source_ordinal": "BIGINT",
+                "trade_time_us": "BIGINT"
+              },
+              "compression": "ZSTD",
+              "level": "3",
+              "row_group_size": "122880",
+              "ordering": [
+                "trade_time_us",
+                "source_event_id"
+              ]
+            },
+            "partitions": {
+              "2025-01-01": {
+                "path": "revision-6995438d-d1af-49d6-a4a7-2b8d1627082d/2025-01-01.parquet",
+                "sha256": "778e31f970c16af54232570cf3f8118276ef34ff1b4768cc4c9463ba58831afa",
+                "semantic_sha256": "2d1bf9a102bd6165185e8b8e4650fa1542abb539a3e05eaaac46dd356bb0f911",
+                "rows": "1041",
+                "coverage": "unknown",
+                "reasons": [
+                  "observations-do-not-prove-completeness"
+                ]
+              }
+            },
+            "sources": {
+              "d8f810d9687e481891cca9af0b8d4ace19e54e0302bc97691ca7e790dd17641a": {
+                "sha256": "6d906c596309536b1bef3d72d220f85e3981a1eeb329ce69143ca7e1a4b8e9a2",
+                "profile": "binance-agg-archive-v1",
+                "variant": "no-header",
+                "period": "2025-01-01",
+                "range_start_us": "1735689600000000",
+                "range_end_us": "1735776000000000",
+                "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+                "qualification": "synthetic-tested-real-source-pending"
+              }
+            },
+            "coverage": "unknown",
+            "unobserved_days": "unknown-not-zero",
+            "availability": "latest-final-not-point-in-time",
+            "observed_at_us": "1797773957853911"
+          },
+          "availability": {
+            "metadata": "readable",
+            "manifest_file": "matches_metadata",
+            "artifacts": "not_checked",
+            "integrity": "not_checked",
+            "rerun": "unknown"
+          },
+          "capabilities": []
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "6ac0a368-7923-4ca4-9c12-46c1dd7c11b3",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "bullish": {
+    "body": {
+      "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+      "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+      "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+      "start_us": "1735689600000000",
+      "end_us": "1735690260000000",
+      "timeframe_s": "60",
+      "horizons_us": [
+        "60000000"
+      ],
+      "max_delay_us": "0",
+      "controls_us": [
+        "1735689660000000"
+      ],
+      "overlap": "allow",
+      "rule": "strict-three-candle-fvg-v1",
+      "direction": "bullish"
+    },
+    "preflight": {
+      "data": {
+        "available": true,
+        "reason": null,
+        "quality_sha256": "e02f54478a3870cc8ee54cdfa909c84937281d5cc7c43088553c60b0eea2f948",
+        "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+        "protocol_id": "study-protocol_f40a24d73fc360e5882bd0e3acaaf4be7c506a34e8488fc203103d711e702fd6",
+        "input_ref_id": "study-input_866957a7d94c83f4585ded3cc06d607f856e8f610af818ca18e89600d598aef4",
+        "mode": "native",
+        "quality_scope": "published-source-complete",
+        "availability": "latest-final-not-point-in-time",
+        "max_bars": 20480
+      },
+      "meta": {
+        "request_id": "5b8815c1-3d33-4539-a9ab-b9b7f5f5a39b",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "job": {
+      "data": {
+        "job_id": "d09fdf28-0efb-45d7-8403-1ba5ce110a6b",
+        "state": "queued",
+        "stage": "queued",
+        "created_us": "1797773959820365",
+        "updated_us": "1797773959820366",
+        "error_code": null,
+        "run_id": null,
+        "mode": "native"
+      },
+      "meta": {
+        "request_id": "87b157a9-6ef4-4357-9a8b-28ab4b9bf91f",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "terminal": {
+      "data": {
+        "job_id": "d09fdf28-0efb-45d7-8403-1ba5ce110a6b",
+        "state": "succeeded",
+        "stage": "succeeded",
+        "created_us": "1797773959820365",
+        "updated_us": "1797773963003746",
+        "error_code": null,
+        "run_id": "337c1567-7b06-4827-9c32-d09b79281be0",
+        "mode": "native"
+      },
+      "meta": {
+        "request_id": "3483db07-a283-496c-9b08-b036aeabc9bc",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "detail": {
+      "data": {
+        "record": {
+          "id": "337c1567-7b06-4827-9c32-d09b79281be0",
+          "created_us": "1797773962727974",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
+          "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+        },
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689660000000"
+          ],
+          "horizons_us": [
+            "60000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690260000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_06213292972832ebd7e7922990353e2956769658bdf9e54059a75114153a28e1",
+              "dataset": {
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+                "pin_id": null,
+                "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+                "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+                "instrument": {
+                  "symbol": "BTCUSDT",
+                  "venue": "binance",
+                  "market": "spot"
+                }
+              },
+              "lag_us": "0",
+              "quality": {
+                "profile_id": "published-source-complete-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+                    "range": {
+                      "end_us": "1735752600000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-three-candle-fvg-v1",
+              "direction": "bullish",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_f40a24d73fc360e5882bd0e3acaaf4be7c506a34e8488fc203103d711e702fd6",
+        "input_ref_id": "study-input_866957a7d94c83f4585ded3cc06d607f856e8f610af818ca18e89600d598aef4",
+        "outcome_count": 6,
+        "summaries": [
+          {
+            "anchors": 5,
+            "censored": 1,
+            "censored_reasons": {
+              "horizon_outside_range": 1
+            },
+            "cohort": "event",
+            "eligible": 4,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 4,
+            "mean_return": "-0.006278107006",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 1,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "control",
+            "eligible": 1,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 1,
+            "mean_return": "0.010000000000",
+            "overlap_rejected": 0
+          }
+        ],
+        "algorithm": "completed-close-event-study-v1",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "availability": "latest-final-not-point-in-time",
+        "interpretation": "descriptive-price-return",
+        "executor": "built-in-native-streamed-study-executor-v1",
+        "quality_scope": "published-source-complete",
+        "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b"
+      },
+      "meta": {
+        "request_id": "4594caf8-4bfc-4538-a1df-8ae7b896db15",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "outcomes": {
+      "data": {
+        "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
+        "outcome_count": 6,
+        "offset": 0,
+        "rows": [
+          {
+            "available_at_us": "1735689660000000",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689720000000",
+              "bar_end_us": "1735689720000000",
+              "bar_start_us": "1735689660000000",
+              "price": "101.00000000"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "0.010000000000",
+            "start": {
+              "available_at_us": "1735689660000000",
+              "bar_end_us": "1735689660000000",
+              "bar_start_us": "1735689600000000",
+              "price": "100.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735689780000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689840000000",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110.00000000"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689660000000",
+                "coverage": "complete",
+                "end_us": "1735689660000000",
+                "reasons": "",
+                "start_us": "1735689600000000"
+              },
+              {
+                "available_at_us": "1735689720000000",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000000",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.067961165049",
+            "start": {
+              "available_at_us": "1735689780000000",
+              "bar_end_us": "1735689780000000",
+              "bar_start_us": "1735689720000000",
+              "price": "103.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735689840000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689900000000",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "105.00000000"
+            },
+            "event_time_us": "1735689720000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689720000000",
+                "coverage": "complete",
+                "end_us": "1735689720000000",
+                "reasons": "",
+                "start_us": "1735689660000000"
+              },
+              {
+                "available_at_us": "1735689780000000",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000000",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.045454545455",
+            "start": {
+              "available_at_us": "1735689840000000",
+              "bar_end_us": "1735689840000000",
+              "bar_start_us": "1735689780000000",
+              "price": "110.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735689900000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735689960000000",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "100.00000000"
+            },
+            "event_time_us": "1735689780000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689780000000",
+                "coverage": "complete",
+                "end_us": "1735689780000000",
+                "reasons": "",
+                "start_us": "1735689720000000"
+              },
+              {
+                "available_at_us": "1735689840000000",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000000",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.047619047619",
+            "start": {
+              "available_at_us": "1735689900000000",
+              "bar_end_us": "1735689900000000",
+              "bar_start_us": "1735689840000000",
+              "price": "105.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735690140000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690200000000",
+              "bar_end_us": "1735690200000000",
+              "bar_start_us": "1735690140000000",
+              "price": "96.00000000"
+            },
+            "event_time_us": "1735690020000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735690020000000",
+                "coverage": "complete",
+                "end_us": "1735690020000000",
+                "reasons": "",
+                "start_us": "1735689960000000"
+              },
+              {
+                "available_at_us": "1735690080000000",
+                "coverage": "complete",
+                "end_us": "1735690080000000",
+                "reasons": "",
+                "start_us": "1735690020000000"
+              },
+              {
+                "available_at_us": "1735690140000000",
+                "coverage": "complete",
+                "end_us": "1735690140000000",
+                "reasons": "",
+                "start_us": "1735690080000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.000000000000",
+            "start": {
+              "available_at_us": "1735690140000000",
+              "bar_end_us": "1735690140000000",
+              "bar_start_us": "1735690080000000",
+              "price": "96.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735690200000000",
+            "cohort": "event",
+            "end": null,
+            "event_time_us": "1735690080000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735690080000000",
+                "coverage": "complete",
+                "end_us": "1735690080000000",
+                "reasons": "",
+                "start_us": "1735690020000000"
+              },
+              {
+                "available_at_us": "1735690140000000",
+                "coverage": "complete",
+                "end_us": "1735690140000000",
+                "reasons": "",
+                "start_us": "1735690080000000"
+              },
+              {
+                "available_at_us": "1735690200000000",
+                "coverage": "complete",
+                "end_us": "1735690200000000",
+                "reasons": "",
+                "start_us": "1735690140000000"
+              }
+            ],
+            "reason": "horizon_outside_range",
+            "return_ratio": null,
+            "start": {
+              "available_at_us": "1735690200000000",
+              "bar_end_us": "1735690200000000",
+              "bar_start_us": "1735690140000000",
+              "price": "96.00000000"
+            }
+          }
+        ],
+        "next_cursor": null,
+        "content_bytes": 4542
+      },
+      "meta": {
+        "request_id": "b89e00c0-5dc3-4f60-a247-8afb5eb98871",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "statistics": {
+      "data": {
+        "record": {
+          "id": "337c1567-7b06-4827-9c32-d09b79281be0",
+          "created_us": "1797773962727974",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
+          "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+        },
+        "profile": "streamed-study-descriptive-v1",
+        "outcome_count": 6,
+        "cells": [
+          {
+            "cohort": "event",
+            "horizon_us": "60000000",
+            "anchors": 5,
+            "eligible": 4,
+            "censored": 1,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 1,
+              "share": "0.250000000000"
+            },
+            "negative": {
+              "count": 2,
+              "share": "0.500000000000"
+            },
+            "zero": {
+              "count": 1,
+              "share": "0.250000000000"
+            },
+            "mean_return": "-0.006278107006",
+            "minimum_return": "-0.047619047619",
+            "p25_return": "-0.045995670996",
+            "median_return": "-0.022727272728",
+            "p75_return": "0.016990291262",
+            "maximum_return": "0.067961165049"
+          },
+          {
+            "cohort": "control",
+            "horizon_us": "60000000",
+            "anchors": 1,
+            "eligible": 1,
+            "censored": 0,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 1,
+              "share": "1.000000000000"
+            },
+            "negative": {
+              "count": 0,
+              "share": "0.000000000000"
+            },
+            "zero": {
+              "count": 0,
+              "share": "0.000000000000"
+            },
+            "mean_return": "0.010000000000",
+            "minimum_return": "0.010000000000",
+            "p25_return": "0.010000000000",
+            "median_return": "0.010000000000",
+            "p75_return": "0.010000000000",
+            "maximum_return": "0.010000000000"
+          }
+        ],
+        "comparisons": [
+          {
+            "horizon_us": "60000000",
+            "event_eligible": 4,
+            "control_eligible": 1,
+            "mean_difference": "-0.016278107006"
+          }
+        ]
+      },
+      "meta": {
+        "request_id": "ab210687-8541-4a10-8c2b-a712834cfd4c",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    }
+  },
+  "bearish": {
+    "body": {
+      "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+      "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+      "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+      "start_us": "1735689600000000",
+      "end_us": "1735690260000000",
+      "timeframe_s": "60",
+      "horizons_us": [
+        "60000000"
+      ],
+      "max_delay_us": "0",
+      "controls_us": [
+        "1735689660000000"
+      ],
+      "overlap": "allow",
+      "rule": "strict-three-candle-fvg-v1",
+      "direction": "bearish"
+    },
+    "preflight": {
+      "data": {
+        "available": true,
+        "reason": null,
+        "quality_sha256": "e02f54478a3870cc8ee54cdfa909c84937281d5cc7c43088553c60b0eea2f948",
+        "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+        "protocol_id": "study-protocol_8b7804932b75944a4df8bcd51591b6212a21d4b5f70f45f69090d3720f438a86",
+        "input_ref_id": "study-input_3bb4e8cd42afbf69b89e471c57f6cd7ee893598183a00866080cdac52b1f0e3c",
+        "mode": "native",
+        "quality_scope": "published-source-complete",
+        "availability": "latest-final-not-point-in-time",
+        "max_bars": 20480
+      },
+      "meta": {
+        "request_id": "56d72973-c0ad-4fe3-b06e-5809b6ff3947",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "detail": {
+      "data": {
+        "record": {
+          "id": "049d6bfb-4607-4e5f-8c19-63203ae92f9e",
+          "created_us": "1797773965314303",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
+          "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+        },
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [
+            "1735689660000000"
+          ],
+          "horizons_us": [
+            "60000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735690260000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_06213292972832ebd7e7922990353e2956769658bdf9e54059a75114153a28e1",
+              "dataset": {
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+                "pin_id": null,
+                "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+                "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+                "instrument": {
+                  "symbol": "BTCUSDT",
+                  "venue": "binance",
+                  "market": "spot"
+                }
+              },
+              "lag_us": "0",
+              "quality": {
+                "profile_id": "published-source-complete-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+                    "range": {
+                      "end_us": "1735752600000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-three-candle-fvg-v1",
+              "direction": "bearish",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_8b7804932b75944a4df8bcd51591b6212a21d4b5f70f45f69090d3720f438a86",
+        "input_ref_id": "study-input_3bb4e8cd42afbf69b89e471c57f6cd7ee893598183a00866080cdac52b1f0e3c",
+        "outcome_count": 4,
+        "summaries": [
+          {
+            "anchors": 3,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 3,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 3,
+            "mean_return": "-0.011433172303",
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 1,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "control",
+            "eligible": 1,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 1,
+            "mean_return": "0.010000000000",
+            "overlap_rejected": 0
+          }
+        ],
+        "algorithm": "completed-close-event-study-v1",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "availability": "latest-final-not-point-in-time",
+        "interpretation": "descriptive-price-return",
+        "executor": "built-in-native-streamed-study-executor-v1",
+        "quality_scope": "published-source-complete",
+        "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b"
+      },
+      "meta": {
+        "request_id": "33a07335-a8e5-43e7-baa0-d4297057d83c",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "outcomes": {
+      "data": {
+        "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
+        "outcome_count": 4,
+        "offset": 0,
+        "rows": [
+          {
+            "available_at_us": "1735689660000000",
+            "cohort": "control",
+            "end": {
+              "available_at_us": "1735689720000000",
+              "bar_end_us": "1735689720000000",
+              "bar_start_us": "1735689660000000",
+              "price": "101.00000000"
+            },
+            "event_time_us": "1735689660000000",
+            "horizon_us": "60000000",
+            "input_refs": [],
+            "reason": null,
+            "return_ratio": "0.010000000000",
+            "start": {
+              "available_at_us": "1735689660000000",
+              "bar_end_us": "1735689660000000",
+              "bar_start_us": "1735689600000000",
+              "price": "100.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735689960000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690020000000",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90.00000000"
+            },
+            "event_time_us": "1735689840000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689840000000",
+                "coverage": "complete",
+                "end_us": "1735689840000000",
+                "reasons": "",
+                "start_us": "1735689780000000"
+              },
+              {
+                "available_at_us": "1735689900000000",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              },
+              {
+                "available_at_us": "1735689960000000",
+                "coverage": "complete",
+                "end_us": "1735689960000000",
+                "reasons": "",
+                "start_us": "1735689900000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "-0.100000000000",
+            "start": {
+              "available_at_us": "1735689960000000",
+              "bar_end_us": "1735689960000000",
+              "bar_start_us": "1735689900000000",
+              "price": "100.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735690020000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690080000000",
+              "bar_end_us": "1735690080000000",
+              "bar_start_us": "1735690020000000",
+              "price": "92.00000000"
+            },
+            "event_time_us": "1735689900000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689900000000",
+                "coverage": "complete",
+                "end_us": "1735689900000000",
+                "reasons": "",
+                "start_us": "1735689840000000"
+              },
+              {
+                "available_at_us": "1735689960000000",
+                "coverage": "complete",
+                "end_us": "1735689960000000",
+                "reasons": "",
+                "start_us": "1735689900000000"
+              },
+              {
+                "available_at_us": "1735690020000000",
+                "coverage": "complete",
+                "end_us": "1735690020000000",
+                "reasons": "",
+                "start_us": "1735689960000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.022222222222",
+            "start": {
+              "available_at_us": "1735690020000000",
+              "bar_end_us": "1735690020000000",
+              "bar_start_us": "1735689960000000",
+              "price": "90.00000000"
+            }
+          },
+          {
+            "available_at_us": "1735690080000000",
+            "cohort": "event",
+            "end": {
+              "available_at_us": "1735690140000000",
+              "bar_end_us": "1735690140000000",
+              "bar_start_us": "1735690080000000",
+              "price": "96.00000000"
+            },
+            "event_time_us": "1735689960000000",
+            "horizon_us": "60000000",
+            "input_refs": [
+              {
+                "available_at_us": "1735689960000000",
+                "coverage": "complete",
+                "end_us": "1735689960000000",
+                "reasons": "",
+                "start_us": "1735689900000000"
+              },
+              {
+                "available_at_us": "1735690020000000",
+                "coverage": "complete",
+                "end_us": "1735690020000000",
+                "reasons": "",
+                "start_us": "1735689960000000"
+              },
+              {
+                "available_at_us": "1735690080000000",
+                "coverage": "complete",
+                "end_us": "1735690080000000",
+                "reasons": "",
+                "start_us": "1735690020000000"
+              }
+            ],
+            "reason": null,
+            "return_ratio": "0.043478260870",
+            "start": {
+              "available_at_us": "1735690080000000",
+              "bar_end_us": "1735690080000000",
+              "bar_start_us": "1735690020000000",
+              "price": "92.00000000"
+            }
+          }
+        ],
+        "next_cursor": null,
+        "content_bytes": 2971
+      },
+      "meta": {
+        "request_id": "d25e0d3e-9166-48d5-80a9-60288fc8231c",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "statistics": {
+      "data": {
+        "record": {
+          "id": "049d6bfb-4607-4e5f-8c19-63203ae92f9e",
+          "created_us": "1797773965314303",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
+          "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+        },
+        "profile": "streamed-study-descriptive-v1",
+        "outcome_count": 4,
+        "cells": [
+          {
+            "cohort": "event",
+            "horizon_us": "60000000",
+            "anchors": 3,
+            "eligible": 3,
+            "censored": 0,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 2,
+              "share": "0.666666666667"
+            },
+            "negative": {
+              "count": 1,
+              "share": "0.333333333333"
+            },
+            "zero": {
+              "count": 0,
+              "share": "0.000000000000"
+            },
+            "mean_return": "-0.011433172303",
+            "minimum_return": "-0.100000000000",
+            "p25_return": "-0.038888888889",
+            "median_return": "0.022222222222",
+            "p75_return": "0.032850241546",
+            "maximum_return": "0.043478260870"
+          },
+          {
+            "cohort": "control",
+            "horizon_us": "60000000",
+            "anchors": 1,
+            "eligible": 1,
+            "censored": 0,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 1,
+              "share": "1.000000000000"
+            },
+            "negative": {
+              "count": 0,
+              "share": "0.000000000000"
+            },
+            "zero": {
+              "count": 0,
+              "share": "0.000000000000"
+            },
+            "mean_return": "0.010000000000",
+            "minimum_return": "0.010000000000",
+            "p25_return": "0.010000000000",
+            "median_return": "0.010000000000",
+            "p75_return": "0.010000000000",
+            "maximum_return": "0.010000000000"
+          }
+        ],
+        "comparisons": [
+          {
+            "horizon_us": "60000000",
+            "event_eligible": 3,
+            "control_eligible": 1,
+            "mean_difference": "-0.021433172303"
+          }
+        ]
+      },
+      "meta": {
+        "request_id": "9ca8880a-25fa-4dfc-b7c1-1fa5f23b3aa1",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    }
+  },
+  "empty": {
+    "body": {
+      "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+      "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+      "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+      "start_us": "1735689600000000",
+      "end_us": "1735689840000000",
+      "timeframe_s": "60",
+      "horizons_us": [
+        "60000000"
+      ],
+      "max_delay_us": "0",
+      "controls_us": [],
+      "overlap": "allow",
+      "rule": "strict-three-candle-fvg-v1",
+      "direction": "bearish"
+    },
+    "detail": {
+      "data": {
+        "record": {
+          "id": "4614d24c-3212-4c9e-a941-b41ebf131b90",
+          "created_us": "1797773967778488",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
+          "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "protocol": {
+          "basis": "completed-close",
+          "controls_us": [],
+          "horizons_us": [
+            "60000000"
+          ],
+          "max_delay_us": "0",
+          "overlap": "allow",
+          "range": {
+            "end_us": "1735689840000000",
+            "start_us": "1735689600000000"
+          },
+          "series": {
+            "bars": {
+              "algorithm": "completed-agg-bars-v1",
+              "config_id": "bar-config2_06213292972832ebd7e7922990353e2956769658bdf9e54059a75114153a28e1",
+              "dataset": {
+                "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+                "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+                "pin_id": null,
+                "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+                "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+                "instrument": {
+                  "symbol": "BTCUSDT",
+                  "venue": "binance",
+                  "market": "spot"
+                }
+              },
+              "lag_us": "0",
+              "quality": {
+                "profile_id": "published-source-complete-v1",
+                "spans": [
+                  {
+                    "coverage": "complete",
+                    "evidence_id": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+                    "range": {
+                      "end_us": "1735752600000000",
+                      "start_us": "1735689600000000"
+                    }
+                  }
+                ]
+              },
+              "timeframe_s": "60"
+            },
+            "spec": {
+              "algorithm": "strict-three-candle-fvg-v1",
+              "direction": "bearish",
+              "timeframe_s": "60"
+            }
+          }
+        },
+        "protocol_id": "study-protocol_5ff7eb5a15c28289c4ff5a49e4d6cce5a17c4ed2d9db2bd2fec4a127e83e464b",
+        "input_ref_id": "study-input_3bb4e8cd42afbf69b89e471c57f6cd7ee893598183a00866080cdac52b1f0e3c",
+        "outcome_count": 0,
+        "summaries": [
+          {
+            "anchors": 0,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "event",
+            "eligible": 0,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 0,
+            "mean_return": null,
+            "overlap_rejected": 0
+          },
+          {
+            "anchors": 0,
+            "censored": 0,
+            "censored_reasons": {},
+            "cohort": "control",
+            "eligible": 0,
+            "excluded": 0,
+            "horizon_us": "60000000",
+            "mean_denominator": 0,
+            "mean_return": null,
+            "overlap_rejected": 0
+          }
+        ],
+        "algorithm": "completed-close-event-study-v1",
+        "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+        "availability": "latest-final-not-point-in-time",
+        "interpretation": "descriptive-price-return",
+        "executor": "built-in-native-streamed-study-executor-v1",
+        "quality_scope": "published-source-complete",
+        "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+        "prepared_bars_sha256": "8ca873a9e71d2b4aa2cde1488c99bd3b14ce9b5038fa9ea0053038a357a21542"
+      },
+      "meta": {
+        "request_id": "1647eac0-cca6-4f1f-ba5f-84dd647c755b",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "outcomes": {
+      "data": {
+        "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
+        "outcome_count": 0,
+        "offset": 0,
+        "rows": [],
+        "next_cursor": null,
+        "content_bytes": 0
+      },
+      "meta": {
+        "request_id": "4eccac42-084e-48d3-94ec-05633939a05b",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    },
+    "statistics": {
+      "data": {
+        "record": {
+          "id": "4614d24c-3212-4c9e-a941-b41ebf131b90",
+          "created_us": "1797773967778488",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
+          "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "profile": "streamed-study-descriptive-v1",
+        "outcome_count": 0,
+        "cells": [
+          {
+            "cohort": "event",
+            "horizon_us": "60000000",
+            "anchors": 0,
+            "eligible": 0,
+            "censored": 0,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 0,
+              "share": null
+            },
+            "negative": {
+              "count": 0,
+              "share": null
+            },
+            "zero": {
+              "count": 0,
+              "share": null
+            },
+            "mean_return": null,
+            "minimum_return": null,
+            "p25_return": null,
+            "median_return": null,
+            "p75_return": null,
+            "maximum_return": null
+          },
+          {
+            "cohort": "control",
+            "horizon_us": "60000000",
+            "anchors": 0,
+            "eligible": 0,
+            "censored": 0,
+            "excluded": 0,
+            "overlap_rejected": 0,
+            "positive": {
+              "count": 0,
+              "share": null
+            },
+            "negative": {
+              "count": 0,
+              "share": null
+            },
+            "zero": {
+              "count": 0,
+              "share": null
+            },
+            "mean_return": null,
+            "minimum_return": null,
+            "p25_return": null,
+            "median_return": null,
+            "p75_return": null,
+            "maximum_return": null
+          }
+        ],
+        "comparisons": []
+      },
+      "meta": {
+        "request_id": "dcad579e-2d9d-48d4-afea-69fa6d735605",
+        "series_id": null,
+        "revision_id": null,
+        "config_hash": null,
+        "next_cursor": null,
+        "truncated": false,
+        "quality_summary": null
+      }
+    }
+  },
+  "revision": {
+    "data": {
+      "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+      "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+      "manifest": {
+        "version": "crypto-snapshot-v2",
+        "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+        "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+        "identity": {
+          "identity_version": "series-v2",
+          "instrument": {
+            "identity_version": "instrument-v2",
+            "provider": "binance",
+            "venue": "binance",
+            "asset_class": "crypto",
+            "market": "spot",
+            "symbol": "BTCUSDT",
+            "base_currency": "BTC",
+            "quote_currency": "USDT",
+            "settlement_currency": null
+          },
+          "event_kind": "agg_trade",
+          "feed": "agg",
+          "source_profile": "vision_archive",
+          "source_profile_version": "binance-agg-archive-v1",
+          "time_profile": "binance-spot-date-unit-v1",
+          "numeric_profile": {
+            "id": "decimal38-8-8-v1",
+            "price_scale": "8",
+            "qty_scale": "8",
+            "precision": "38"
+          },
+          "instrument_spec_version": "unqualified-spec-v1",
+          "normalizer_version": "v2",
+          "schema_version": "v2"
+        },
+        "writer": {
+          "id": "crypto-agg-zstd-v1",
+          "schema": {
+            "buyer_is_maker": "BOOLEAN",
+            "first_trade_id": "DECIMAL(38,0)",
+            "last_trade_id": "DECIMAL(38,0)",
+            "original_precision": "VARCHAR",
+            "original_timestamp": "BIGINT",
+            "price": "DECIMAL(38,8)",
+            "qty_base": "DECIMAL(38,8)",
+            "source_event_id": "DECIMAL(38,0)",
+            "source_hash": "VARCHAR",
+            "source_ordinal": "BIGINT",
+            "trade_time_us": "BIGINT"
+          },
+          "compression": "ZSTD",
+          "level": "3",
+          "row_group_size": "122880",
+          "ordering": [
+            "trade_time_us",
+            "source_event_id"
+          ]
+        },
+        "partitions": {
+          "2025-01-01": {
+            "path": "revision-6995438d-d1af-49d6-a4a7-2b8d1627082d/2025-01-01.parquet",
+            "sha256": "778e31f970c16af54232570cf3f8118276ef34ff1b4768cc4c9463ba58831afa",
+            "semantic_sha256": "2d1bf9a102bd6165185e8b8e4650fa1542abb539a3e05eaaac46dd356bb0f911",
+            "rows": "1041",
+            "coverage": "unknown",
+            "reasons": [
+              "observations-do-not-prove-completeness"
+            ]
+          }
+        },
+        "sources": {
+          "d8f810d9687e481891cca9af0b8d4ace19e54e0302bc97691ca7e790dd17641a": {
+            "sha256": "6d906c596309536b1bef3d72d220f85e3981a1eeb329ce69143ca7e1a4b8e9a2",
+            "profile": "binance-agg-archive-v1",
+            "variant": "no-header",
+            "period": "2025-01-01",
+            "range_start_us": "1735689600000000",
+            "range_end_us": "1735776000000000",
+            "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+            "qualification": "synthetic-tested-real-source-pending"
+          }
+        },
+        "coverage": "unknown",
+        "unobserved_days": "unknown-not-zero",
+        "availability": "latest-final-not-point-in-time",
+        "observed_at_us": "1797773957853911"
+      },
+      "availability": {
+        "metadata": "readable",
+        "manifest_file": "matches_metadata",
+        "artifacts": "not_checked",
+        "integrity": "not_checked",
+        "rerun": "unknown"
+      },
+      "capabilities": []
+    },
+    "meta": {
+      "request_id": "52bcfab2-4719-4665-8099-cc0948b23d29",
+      "truncated": false,
+      "contract_version": "native-metadata-v1"
+    }
+  },
+  "bars": {
+    "data": {
+      "dataset": {
+        "instrument_id": "i2_63b597b6c54443d89627e9be8d01cad20283f6b3401ad981683ebd279c121980",
+        "series_id": "s2_42842480c73c5978d6a0254ef2e569c177fe28d6fb4fbc4fe4b7b1f059de3480",
+        "revision_id": "6995438d-d1af-49d6-a4a7-2b8d1627082d",
+        "manifest_sha256": "7ed4a778289bd94d8ca42c37886d0df0f2ec9082a06a420878fc4e2eb9c6a6e5",
+        "identity": {
+          "identity_version": "series-v2",
+          "instrument": {
+            "identity_version": "instrument-v2",
+            "provider": "binance",
+            "venue": "binance",
+            "asset_class": "crypto",
+            "market": "spot",
+            "symbol": "BTCUSDT",
+            "base_currency": "BTC",
+            "quote_currency": "USDT",
+            "settlement_currency": null
+          },
+          "event_kind": "agg_trade",
+          "feed": "agg",
+          "source_profile": "vision_archive",
+          "source_profile_version": "binance-agg-archive-v1",
+          "time_profile": "binance-spot-date-unit-v1",
+          "numeric_profile": {
+            "id": "decimal38-8-8-v1",
+            "price_scale": "8",
+            "qty_scale": "8",
+            "precision": "38"
+          },
+          "instrument_spec_version": "unqualified-spec-v1",
+          "normalizer_version": "v2",
+          "schema_version": "v2"
+        },
+        "observed_at_us": "1797773957853911"
+      },
+      "request": {
+        "range_start_us": "1735689600000000",
+        "range_end_us": "1735689780000000",
+        "as_of_us": "1735689780000000",
+        "timeframe_s": "60",
+        "anchor_us": "1735689600000000",
+        "warmup": "none",
+        "lag_us": "0",
+        "resets_us": [],
+        "boundary_policy": "whole-contained-epoch-aligned-bars-only"
+      },
+      "algorithm": "completed-agg-bars-v1",
+      "availability": "latest-final-not-point-in-time",
+      "availability_semantics": "algorithm-close-plus-lag-only",
+      "delta_percent_profile": "decimal100-half-even-scale12-v1",
+      "quality": {
+        "policy": "published-source-complete-v1",
+        "source_admission": {
+          "record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
+          "quality_sha256": "1514525992c4aa11fed8c644fde1a5be7542b985e70111f5d6ee036ec18ee954",
+          "range": {
+            "start_us": "1735689600000000",
+            "end_us": "1735689780000000"
+          }
+        }
+      },
+      "bars": [
+        {
+          "start_us": "1735689600000000",
+          "end_us": "1735689660000000",
+          "open": "100.00000000",
+          "high": "100.00000000",
+          "low": "100.00000000",
+          "close": "100.00000000",
+          "buy_base": "1.00000000",
+          "sell_base": "0.00000000",
+          "volume_base": "1.00000000",
+          "delta_base": "1.00000000",
+          "quote_volume": "100.0000000000000000",
+          "delta_percent": "100.000000000000",
+          "cvd_base": "1.00000000",
+          "execution_count": null,
+          "aggregate_event_count": "1",
+          "coverage": "complete",
+          "reasons": "",
+          "unavailable_reason": null,
+          "cvd_unavailable_reason": null,
+          "segment_id": "segment2_233a150dfe2db851a5e280de9b15a79932acf5bd4cdb00ac04038b504fd7f806",
+          "segment_start_us": "1735689600000000",
+          "anchor_us": "1735689600000000",
+          "partial_start": false,
+          "algorithm_available_at_us": "1735689660000000"
+        },
+        {
+          "start_us": "1735689660000000",
+          "end_us": "1735689720000000",
+          "open": "101.00000000",
+          "high": "101.00000000",
+          "low": "101.00000000",
+          "close": "101.00000000",
+          "buy_base": "1.00000000",
+          "sell_base": "0.00000000",
+          "volume_base": "1.00000000",
+          "delta_base": "1.00000000",
+          "quote_volume": "101.0000000000000000",
+          "delta_percent": "100.000000000000",
+          "cvd_base": "2.00000000",
+          "execution_count": null,
+          "aggregate_event_count": "1",
+          "coverage": "complete",
+          "reasons": "",
+          "unavailable_reason": null,
+          "cvd_unavailable_reason": null,
+          "segment_id": "segment2_233a150dfe2db851a5e280de9b15a79932acf5bd4cdb00ac04038b504fd7f806",
+          "segment_start_us": "1735689600000000",
+          "anchor_us": "1735689600000000",
+          "partial_start": false,
+          "algorithm_available_at_us": "1735689720000000"
+        },
+        {
+          "start_us": "1735689720000000",
+          "end_us": "1735689780000000",
+          "open": "103.00000000",
+          "high": "103.00000000",
+          "low": "103.00000000",
+          "close": "103.00000000",
+          "buy_base": "1.00000000",
+          "sell_base": "0.00000000",
+          "volume_base": "1.00000000",
+          "delta_base": "1.00000000",
+          "quote_volume": "103.0000000000000000",
+          "delta_percent": "100.000000000000",
+          "cvd_base": "3.00000000",
+          "execution_count": null,
+          "aggregate_event_count": "1",
+          "coverage": "complete",
+          "reasons": "",
+          "unavailable_reason": null,
+          "cvd_unavailable_reason": null,
+          "segment_id": "segment2_233a150dfe2db851a5e280de9b15a79932acf5bd4cdb00ac04038b504fd7f806",
+          "segment_start_us": "1735689600000000",
+          "anchor_us": "1735689600000000",
+          "partial_start": false,
+          "algorithm_available_at_us": "1735689780000000"
+        }
+      ]
+    },
+    "meta": {
+      "request_id": "e3648bd7-ff83-4075-8fe0-f64630b5394d",
+      "truncated": false,
+      "contract_version": "native-bars-v1"
+    }
+  },
+  "history": {
+    "data": {
+      "runs": [
+        {
+          "id": "049d6bfb-4607-4e5f-8c19-63203ae92f9e",
+          "created_us": "1797773965314303",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
+          "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+        },
+        {
+          "id": "337c1567-7b06-4827-9c32-d09b79281be0",
+          "created_us": "1797773962727974",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
+          "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+        },
+        {
+          "id": "4614d24c-3212-4c9e-a941-b41ebf131b90",
+          "created_us": "1797773967778488",
+          "parent_id": null,
+          "mode": "native",
+          "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
+          "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "next_after": null
+    },
+    "meta": {
+      "request_id": "201594bd-b22f-4336-80e7-ceb8b8ab2084",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "unavailable": {
+    "data": {
+      "available": false,
+      "reason": "native_coverage_unknown",
+      "quality_sha256": null,
+      "source_record_sha256": null,
+      "protocol_id": null,
+      "input_ref_id": null,
+      "mode": "native",
+      "quality_scope": null,
+      "availability": "latest-final-not-point-in-time",
+      "max_bars": 20480
+    },
+    "meta": {
+      "request_id": "87990ac7-aadb-4e7c-8d0e-960175673541",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "missingStore": {
+    "error": {
+      "code": "native_store_unconfigured",
+      "message": "native store unconfigured",
+      "details": [],
+      "request_id": "32445485-31fb-46ac-abb2-474e9b9d78c9"
+    }
+  }
+}

@@ -1,5 +1,37 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E1-D · інтегрована кваліфікація · 20.12.2026
+
+Гілка `feat/e1-price-action-research`, база `374a7a4`. Реальний запуск із UI
+й незалежний оракул дали 1 bullish і 5 bearish. Windows PR rehearsal
+пройшов. Повний pytest та повтор браузерного сегмента після виправлення
+Legacy mock пройшли. [Receipt із SHA, тестами й матеріалами](../07-Implementation/E1-PRICE-ACTION.md#e1-d--інтегрована-кваліфікація--20122026).
+**STOP для незалежного focused R2/R1.** Required CI і дані кандидата в PR.
+
+#### E1-C · Research UI для FVG · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від E1-B `30302d1`.
+Код `bdec78e`: форма FVG, повтор frozen intent, збережені спостереження
+та перехід у Inspector до трьох свічок точної ревізії. Локально 246 Vitest,
+9 цільових браузерних сценаріїв, build і повторне читання історії E1-B пройшли.
+[Receipt із SHA, тестами й межами](../07-Implementation/E1-PRICE-ACTION.md#e1-c--research-ui--20122026).
+**STOP після E1-C.** E1-D очікує окремого launch у цьому worktree.
+
+#### E1-B · native streamed FVG Event Study · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від E1-A `9c19bb3`.
+Native API, воркер та історія підтримують обидва напрями FVG. На копії
+кваліфікованої BTCUSDT Spot ревізії перевірено 1 bullish і 5 bearish outcomes.
+[Receipt із SHA, тестами й межами](../07-Implementation/E1-PRICE-ACTION.md#e1-b--native-streamed-execution-api-та-історія--20122026).
+**STOP після E1-B.** E1-C очікує окремого launch у цьому worktree.
+
+#### E1-A · доменний детектор FVG · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від merge PR #50 `374a7a4`.
+Готовий точний детектор bullish/bearish за трьома завершеними свічками.
+[Receipt із SHA, перевірками та залежностями E1-B](../07-Implementation/E1-PRICE-ACTION.md).
+**STOP після E1-A.** Стан E1-B — очікує окремого launch у цьому worktree.
+
 #### ANALYTICS-CI01 · PR #50 · 20.12.2026
 
 На `dd00b2a` локально відтворено відсутню statistics fixture у Windows

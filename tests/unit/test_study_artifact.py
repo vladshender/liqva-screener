@@ -25,10 +25,13 @@ from test_event_study_stream import (
     synthetic,
 )
 
-from liqva import study_artifact as artifact
+from liqva import study_artifact as artifact, study_stream_transport as wire
 from liqva.domain.event_study import study_stream
 from liqva.domain.features import iter_swings
+from liqva.domain.fvg import FvgSeriesRef, FvgSpec, iter_fvgs
 from liqva.domain.v2 import digest
+from liqva.study_history import Provenance
+from liqva.study_worker import BarFile
 
 
 def encoded(value):
@@ -136,6 +139,79 @@ def test_large_deterministic_artifact_and_exact_page_concatenation(tmp_path):
         offset += len(page.rows)
         cursor = page.next_cursor
         assert (cursor is None) == (offset == len(expected))
+
+
+def test_fvg_artifact_bytes_and_witnesses_are_batch_independent(tmp_path):
+    swing, records = fixture((100, 101, 103, 110, 105, 100, 90, 92, 96, 96, 97))
+    series = FvgSeriesRef(swing.bars, FvgSpec(60, "bullish"))
+    step = series.bars.step
+    start = records[0].event_time_us
+    study_protocol = protocol(series, horizons=(step,), end=start + 11 * step)
+    expected = [
+        (1, "0.067961165049"),
+        (2, "-0.045454545455"),
+        (3, "-0.047619047619"),
+        (7, "0.000000000000"),
+        (8, None),
+    ]
+    previous = None
+    for batch in (1, 2, 7):
+        stage = tmp_path / str(batch)
+        manifest = artifact.write_artifact(
+            stage,
+            batched(records, batch),
+            iter_fvgs(chain.from_iterable(batched(records, batch)), series),
+            study_protocol,
+        )
+        assert artifact.verify_artifact(stage) == manifest
+        page = artifact.read_page(stage)
+        rows = [json.loads(r) for r in page.rows]
+        assert page.next_cursor is None
+        assert [(int(r["event_time_us"]), r["return_ratio"]) for r in rows] == [
+            (start + i * step, value) for i, value in expected
+        ]
+        assert [r["reason"] for r in rows] == [None] * 4 + ["horizon_outside_range"]
+        assert all(len(r["input_refs"]) == 3 for r in rows)
+        assert manifest["protocol_id"] == study_protocol.protocol_id
+        result = (manifest, page)
+        if previous is not None:
+            assert result == previous
+        previous = result
+
+    rejecting = replace(study_protocol, horizons_us=(2 * step,), overlap="reject")
+    stage = tmp_path / "overlap"
+    artifact.write_artifact(stage, batched(records, 2), iter_fvgs(records, series), rejecting)
+    rows = [json.loads(r) for r in artifact.read_page(stage).rows]
+    assert sorted((int(r["event_time_us"]), r["reason"]) for r in rows) == [
+        (start + step, None),
+        (start + 2 * step, "overlap_rejected"),
+        (start + 3 * step, None),
+        (start + 7 * step, "horizon_outside_range"),
+        (start + 8 * step, "overlap_rejected"),
+    ]
+
+
+def test_fvg_worker_input_is_native_and_rule_version_bound():
+    swing, records = fixture()
+    step = swing.bars.step
+    end = records[0].event_time_us + len(records) * step
+    sources = Provenance(b"{}", "{}")
+    bars = BarFile(len(records), 700, "0" * 64)
+    legacy = protocol(swing, horizons=(step,), end=end)
+    fvg = replace(legacy, series=FvgSeriesRef(swing.bars, FvgSpec(60, "bearish")))
+    assert len({legacy.protocol_id, fvg.protocol_id, legacy.input_ref_id, fvg.input_ref_id}) == 4
+    for model, expected_version in (
+        (legacy, wire.NATIVE_INPUT_VERSION),
+        (fvg, wire.NATIVE_FVG_INPUT_VERSION),
+    ):
+        staged = json.loads(wire.input_bytes(model, bars, 3, sources, native=True))
+        assert staged["version"] == expected_version
+        assert wire._prepared(staged, sources) == (model, bars, 3)
+        foreign = wire.NATIVE_FVG_INPUT_VERSION if model is legacy else wire.NATIVE_INPUT_VERSION
+        with pytest.raises(ValueError, match="study_native_rule_version"):
+            wire._prepared({**staged, "version": foreign}, sources)
+    with pytest.raises(ValueError, match="study_stream_fvg_requires_native"):
+        wire.input_bytes(fvg, bars, 3, sources)
 
 
 def test_cursor_empty_end_wrong_artifact_and_replacement(tmp_path):

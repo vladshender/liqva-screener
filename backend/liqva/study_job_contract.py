@@ -12,6 +12,7 @@ from liqva.domain.completed_bars import BarRequest, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
 from liqva.domain.features import BarSeriesRef, FeatureSeriesRef, SwingSpec
+from liqva.domain.fvg import FvgDirection, FvgSeriesRef, FvgSpec
 from liqva.domain.v2 import TimeRange
 
 JOB_DDL = (
@@ -32,7 +33,7 @@ INPUT_VERSION = "study-worker-input-v1"
 IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 
-class StudyRequest(BaseModel):
+class StudyParameters(BaseModel):
     max_bars: ClassVar[int] = MAX_BARS
     model_config = ConfigDict(extra="forbid", strict=True)
     series_id: Annotated[str, Field(pattern=r"^s2_[0-9a-f]{64}$")]
@@ -41,9 +42,6 @@ class StudyRequest(BaseModel):
     start_us: IntegerText
     end_us: IntegerText
     timeframe_s: Literal["60", "300", "900"]
-    left: Annotated[IntegerText, Field(max_length=3)]
-    right: Annotated[IntegerText, Field(max_length=3)]
-    side: Literal["high", "low"]
     horizons_us: Annotated[list[IntegerText], Field(min_length=1, max_length=8)]
     max_delay_us: IntegerText
     controls_us: Annotated[list[IntegerText], Field(max_length=256)]
@@ -62,8 +60,6 @@ class StudyRequest(BaseModel):
             bounds.start_us % step
             or bounds.end_us % step
             or (bounds.end_us - bounds.start_us) // step > self.max_bars
-            or not 1 <= int(self.left) <= 128
-            or not 1 <= int(self.right) <= 128
         ):
             raise ValueError("study_bounds")
         horizons = tuple(map(int, self.horizons_us))
@@ -82,14 +78,12 @@ class StudyRequest(BaseModel):
         bounds = TimeRange(int(self.start_us), int(self.end_us))
         return BarRequest(bounds, int(self.timeframe_s), bounds.end_us, bounds.start_us, "none")
 
-    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
-        request = self.bar_request()
+    def _protocol(
+        self, series: FeatureSeriesRef | FvgSeriesRef, bounds: TimeRange
+    ) -> StudyProtocol:
         return StudyProtocol(
-            FeatureSeriesRef(
-                BarSeriesRef.from_request(ref, request, quality),
-                SwingSpec(request.timeframe_s, int(self.left), int(self.right), self.side),
-            ),
-            request.range,
+            series,
+            bounds,
             tuple(map(int, self.horizons_us)),
             int(self.max_delay_us),
             tuple(map(int, self.controls_us)),
@@ -97,11 +91,51 @@ class StudyRequest(BaseModel):
         )
 
 
+class StudyRequest(StudyParameters):
+    left: Annotated[IntegerText, Field(max_length=3)]
+    right: Annotated[IntegerText, Field(max_length=3)]
+    side: Literal["high", "low"]
+
+    @model_validator(mode="after")
+    def swing_window(self) -> Self:
+        if not 1 <= int(self.left) <= 128 or not 1 <= int(self.right) <= 128:
+            raise ValueError("study_bounds")
+        return self
+
+    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
+        request = self.bar_request()
+        return self._protocol(
+            FeatureSeriesRef(
+                BarSeriesRef.from_request(ref, request, quality),
+                SwingSpec(request.timeframe_s, int(self.left), int(self.right), self.side),
+            ),
+            request.range,
+        )
+
+
 class StreamedStudyRequest(StudyRequest):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
 
 
+class FvgStudyRequest(StudyParameters):
+    max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    rule: Literal["strict-three-candle-fvg-v1"]
+    direction: FvgDirection
+
+    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
+        request = self.bar_request()
+        return self._protocol(
+            FvgSeriesRef(
+                BarSeriesRef.from_request(ref, request, quality),
+                FvgSpec(request.timeframe_s, self.direction, self.rule),
+            ),
+            request.range,
+        )
+
+
+NativeStudyRequest = StreamedStudyRequest | FvgStudyRequest
 NATIVE_STREAM_JOB = "native-streamed-study-job-v1"
+NATIVE_FVG_STREAM_JOB = "native-fvg-streamed-study-job-v1"
 STREAM_JOB = "streamed-study-job-v1"
 MAX_JOBS = 512
 MAX_JOB_BODY = 16 * 1024
@@ -148,7 +182,7 @@ class StreamJob:
 
 @dataclass(frozen=True)
 class NativeStreamJob:
-    study: StreamedStudyRequest
+    study: NativeStudyRequest
     protocol_id: str
     input_ref_id: str
     source_sha256: str
@@ -156,7 +190,9 @@ class NativeStreamJob:
 
     def payload(self) -> dict[str, object]:
         return {
-            "version": NATIVE_STREAM_JOB,
+            "version": NATIVE_FVG_STREAM_JOB
+            if isinstance(self.study, FvgStudyRequest)
+            else NATIVE_STREAM_JOB,
             "study": self.study.model_dump(exclude_unset=True),
             "protocol_id": self.protocol_id,
             "input_ref_id": self.input_ref_id,
@@ -167,7 +203,12 @@ class NativeStreamJob:
     def parse(cls, value: dict[str, Any]) -> "NativeStreamJob":
         if set(value) != {"version", "study", "protocol_id", "input_ref_id", "source_sha256"}:
             raise ValueError("study_native_job_format")
-        study = StreamedStudyRequest.model_validate(value["study"])
+        if value["version"] == NATIVE_FVG_STREAM_JOB:
+            study: NativeStudyRequest = FvgStudyRequest.model_validate(value["study"])
+        elif value["version"] == NATIVE_STREAM_JOB:
+            study = StreamedStudyRequest.model_validate(value["study"])
+        else:
+            raise ValueError("study_native_job_format")
         if study.quality_sha256 is None or any(
             not isinstance(value[k], str) or re.fullmatch(pattern, value[k]) is None
             for k, pattern in (
@@ -189,7 +230,7 @@ StreamRequest = StreamJob | NativeStreamJob
 
 
 def parse_stream_request(value: dict[str, Any]) -> StreamRequest:
-    if value.get("version") == NATIVE_STREAM_JOB:
+    if value.get("version") in (NATIVE_STREAM_JOB, NATIVE_FVG_STREAM_JOB):
         return NativeStreamJob.parse(value)
     return StreamJob.parse(value)
 

@@ -8,6 +8,7 @@ const fixture = JSON.parse(readFileSync(resolve('src/api/research.fixture.json')
 const perp = JSON.parse(readFileSync(resolve('src/api/researchPerp.fixture.json'), 'utf8'));
 const parent = fixture.parent.data.record.id, child = fixture.child.data.record.id;
 const base = '/api/v2/research';
+const legacyHistory = (url: URL) => url.pathname === base + '/history' || url.pathname.startsWith(base + '/history/');
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
 const native = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const sync = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
@@ -68,9 +69,9 @@ test('captured backend empty history and unconfigured availability; unknown stay
 test('saved result, exact copy, parent lineage, reload/direct link and browser history; responsive Paper', {tag: '@smoke'}, async ({page, context, browser}) => {
   const requests: string[] = [], errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('**' + base + '/**', async route => {
+  await page.route(legacyHistory, async route => {
     const url = new URL(route.request().url()); requests.push(url.pathname);
-    const payload = url.pathname === base + '/availability' ? fixture.availability : url.pathname === base + '/history' ? fixture.history :
+    const payload = url.pathname === base + '/history' ? fixture.history :
       url.pathname.endsWith('/' + child) ? fixture.child : fixture.parent;
     await route.fulfill({json: payload});
   });
@@ -152,7 +153,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
   try {
     const second = await dpr2.newPage();
     await mockShell(second);
-    await second.route('**' + base + '/**', route => route.fulfill({json: route.request().url().includes('/availability') ? fixture.availability : route.request().url().includes('/history?') ? fixture.history : fixture.child}));
+    await second.route('**' + base + '/history/' + child, route => route.fulfill({json: fixture.child}));
     await second.goto(direct); await expect(second.getByText('Синтетичні дані · Описові результати', {exact: true})).toBeVisible();
     await screenshot(second, 'research-result-1280-dpr2');
   } finally { await dpr2.close(); }
@@ -297,13 +298,13 @@ test('bounded keyset pages, refresh and local outcome pagination', async ({page}
   const row = scaled.data.output.outcomes.find((o: any) => o.cohort === 'event');
   row.input_refs = Array.from({length: 257}, () => row.input_refs[0]);
   scaled.data.output.outcomes = Array.from({length: 41}, () => row);
-  await page.route('**' + base + '/**', route => {
+  await page.route(legacyHistory, route => {
     const url = new URL(route.request().url());
     if (url.pathname === base + '/history') {
       const after = url.searchParams.get('after'); cursors.push(after); expect(url.searchParams.get('limit')).toBe('25');
       return route.fulfill({json: {...fixture.history, data: all.filter(r => r.id > (after ?? '')).slice(0, 25)}});
     }
-    return route.fulfill({json: url.pathname.endsWith('/availability') ? fixture.availability : scaled});
+    return route.fulfill({json: scaled});
   });
   await login(page); await researchButton(page).click();
   await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
@@ -336,9 +337,8 @@ test('invalid run, selected loading, late response, missing/corrupt/invalid resu
   const oldCompleted = new Promise<void>(resolve => {completed = resolve;});
   let holdChild = true, fault = '';
   let detailRequests = 0;
-  await page.route('**' + base + '/**', async route => {
+  await page.route(legacyHistory, async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === base + '/availability') return route.fulfill({json: fixture.availability});
     if (path === base + '/history') return route.fulfill({json: fixture.history});
     detailRequests++;
     if (path.endsWith('/' + child) && holdChild) {requested(); await gate; await route.fulfill({json: fixture.child}); completed(); return;}

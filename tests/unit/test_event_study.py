@@ -68,6 +68,16 @@ def test_confirmed_pivot_availability_and_literal_returns_and_denominators():
     series, records = fixture()
     spec = protocol(series, controls=(B + 4 * M + 7, B + 6 * M + 7), horizons=(M, 2 * M))
     result = run(records, spec, features=iter_swings(records, series))
+    # Frozen from the pre-E1 merge base and paired with the literal outcomes below.
+    assert spec.protocol_id == (
+        "study-protocol_be06963ecf88e02d35a4c5dfa11c7397bb1c96361d7b0bd27f59f2ce84a5b544"
+    )
+    assert spec.input_ref_id == (
+        "study-input_b6d7482eea4aad1bfff454b68c8c555e69a1d7e72f51375b231d5c9d656fd687"
+    )
+    assert result.payload()["result_id"] == (
+        "study-result_514b4c2e411ea0f7e5d5ed401deebe335995fafdf720d720f6118bdb1a4ca8a1"
+    )
     events = [r for r in result.outcomes if r.cohort == "event"]
     # Pivot index1 is known only at close index2: start100, then110 and100.
     assert [(r.event_time_us, r.available_at_us) for r in events[:2]] == [

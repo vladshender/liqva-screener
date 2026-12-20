@@ -7,6 +7,7 @@ from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Literal
 
 from liqva.domain.features import BarRecord, BarRef, FeatureResult, FeatureSeriesRef
+from liqva.domain.fvg import FvgResult, FvgSeriesRef, FvgZone
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
@@ -22,6 +23,7 @@ MAX_STREAM_ANCHORS = 1024
 MAX_STREAM_RESULTS = 4096
 QUANTUM = Decimal("0.000000000001")
 Cohort = Literal["event", "control"]
+StudyFeature = FeatureResult | FvgResult
 
 
 def _wire(value: object) -> object:
@@ -43,7 +45,7 @@ def _rounded(value: Decimal) -> Decimal:
 
 @dataclass(frozen=True)
 class StudyProtocol:
-    series: FeatureSeriesRef
+    series: FeatureSeriesRef | FvgSeriesRef
     range: TimeRange
     horizons_us: tuple[int, ...]
     max_delay_us: int
@@ -53,7 +55,7 @@ class StudyProtocol:
 
     def __post_init__(self) -> None:
         if (
-            not isinstance(self.series, FeatureSeriesRef)
+            not isinstance(self.series, (FeatureSeriesRef, FvgSeriesRef))
             or not isinstance(self.range, TimeRange)
             or not isinstance(self.horizons_us, tuple)
             or not 1 <= len(self.horizons_us) <= MAX_HORIZONS
@@ -215,20 +217,21 @@ class StudyResult:
         return {**payload, "result_id": digest("study-result", payload)}
 
 
-def _events(features: Iterable[FeatureResult], protocol: StudyProtocol) -> Iterator[Anchor]:
+def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
     previous = (-1, -1)
     tail_event, tail_count = -1, 0
+    fvg = isinstance(protocol.series, FvgSeriesRef)
+    right = protocol.series.spec.right if isinstance(protocol.series, FeatureSeriesRef) else 1
+    feature_type = FvgResult if fvg else FeatureResult
     for count, feature in enumerate(features, 1):
         if count > MAX_INPUT:
             raise ValueError("study_feature_limit")
-        if not isinstance(feature, FeatureResult) or feature.series != protocol.series:
+        if not isinstance(feature, feature_type) or feature.series != protocol.series:
             raise ValueError("study_feature_ref_mismatch")
         available = feature.available_at_us
         if available is None:
             tail_count += 1
-            if tail_count > protocol.series.spec.right or feature.event_time_us <= max(
-                tail_event, previous[1]
-            ):
+            if tail_count > right or feature.event_time_us <= max(tail_event, previous[1]):
                 raise ValueError("study_feature_tail_order")
             tail_event = feature.event_time_us
             continue
@@ -236,11 +239,12 @@ def _events(features: Iterable[FeatureResult], protocol: StudyProtocol) -> Itera
         if tail_count or key <= previous:
             raise ValueError("study_feature_order")
         previous = key
-        if isinstance(feature.value, Decimal) and protocol.range.contains(available):
+        detected = isinstance(feature.value, FvgZone if fvg else Decimal)
+        if detected and protocol.range.contains(available):
             yield Anchor("event", feature.event_time_us, available, feature.input_refs)
 
 
-def _anchors(features: Iterable[FeatureResult], protocol: StudyProtocol) -> Iterator[Anchor]:
+def _anchors(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
     events = iter(_events(features, protocol))
     event = next(events, None)
     for time in protocol.controls_us:
@@ -297,7 +301,7 @@ def outcome_return(start: Decimal, end: Decimal) -> Decimal:
 
 def study(
     bar_batches: Iterable[tuple[BarRecord, ...]],
-    feature_results: Iterable[FeatureResult],
+    feature_results: Iterable[StudyFeature],
     protocol: StudyProtocol,
 ) -> StudyResult:
     """Return only after both caller-owned inputs exhaust; failures return no result.
@@ -317,7 +321,7 @@ def study(
 
 def study_stream(
     bar_batches: Iterable[tuple[BarRecord, ...]],
-    feature_results: Iterable[FeatureResult],
+    feature_results: Iterable[StudyFeature],
     protocol: StudyProtocol,
     *,
     on_outcome: Callable[[Outcome], None],
@@ -334,7 +338,7 @@ def study_stream(
 
 def _run_study(
     bar_batches: Iterable[tuple[BarRecord, ...]],
-    feature_results: Iterable[FeatureResult],
+    feature_results: Iterable[StudyFeature],
     protocol: StudyProtocol,
     emit: Callable[[Outcome], None],
     anchor_limit: int,

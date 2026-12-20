@@ -18,6 +18,7 @@ export function parseIntent(value: unknown) {
   return intent;
 }
 export type StudyIntent = ReturnType<typeof parseIntent>;
+export type NativeStudyIntent = Extract<StudyIntent, {version: 'study-intent-streamed-v1'}>;
 export function studyFormat(intent: StudyIntent): StudyFormat {
   return intent.version === 'study-intent-v1' ? 'legacy' : 'streamed';
 }

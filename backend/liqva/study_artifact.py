@@ -26,6 +26,7 @@ from liqva.domain.event_study import (
     Cohort,
     Endpoint,
     Outcome,
+    StudyFeature,
     StudyProtocol,
     SummaryCounts,
     checked_endpoint_price,
@@ -34,8 +35,15 @@ from liqva.domain.event_study import (
     scheduled_close,
     study_stream,
 )
-from liqva.domain.features import BarRecord, BarRef, BarSeriesRef, FeatureResult, FeatureSeriesRef
-from liqva.domain.features import SwingSpec
+from liqva.domain.features import (
+    SWING_ALGORITHM,
+    BarRecord,
+    BarRef,
+    BarSeriesRef,
+    FeatureSeriesRef,
+    SwingSpec,
+)
+from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgSeriesRef, FvgSpec
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.storage import canonical
@@ -148,7 +156,7 @@ def _protocol(value: Any) -> StudyProtocol:
             ),
             bars["algorithm"],
         )
-        swing = value["series"]["spec"]
+        spec = value["series"]["spec"]
         bounds = value["range"]
         horizons, controls = value["horizons_us"], value["controls_us"]
         if (
@@ -158,16 +166,25 @@ def _protocol(value: Any) -> StudyProtocol:
             or len(controls) > MAX_ANCHORS
         ):
             raise ValueError("study_artifact_protocol")
-        protocol = StudyProtocol(
-            FeatureSeriesRef(
+        series: FeatureSeriesRef | FvgSeriesRef
+        if spec["algorithm"] == FVG_ALGORITHM:
+            series = FvgSeriesRef(
+                bar_series, FvgSpec(_uint(spec["timeframe_s"]), spec["direction"])
+            )
+        elif spec["algorithm"] == SWING_ALGORITHM:
+            series = FeatureSeriesRef(
                 bar_series,
                 SwingSpec(
-                    _uint(swing["timeframe_s"]),
-                    _uint(swing["left"]),
-                    _uint(swing["right"]),
-                    swing["side"],
+                    _uint(spec["timeframe_s"]),
+                    _uint(spec["left"]),
+                    _uint(spec["right"]),
+                    spec["side"],
                 ),
-            ),
+            )
+        else:
+            raise ValueError("study_artifact_protocol")
+        protocol = StudyProtocol(
+            series,
             TimeRange(_uint(bounds["start_us"]), _uint(bounds["end_us"])),
             tuple(map(_uint, horizons)),
             _uint(value["max_delay_us"]),
@@ -225,10 +242,14 @@ def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
 
 
 def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> None:
-    bars, spec = protocol.series.bars, protocol.series.spec
-    if not isinstance(refs, list) or len(refs) != spec.left + spec.right + 1:
+    series = protocol.series
+    bars = series.bars
+    left, right = (
+        (series.spec.left, series.spec.right) if isinstance(series, FeatureSeriesRef) else (1, 1)
+    )
+    if not isinstance(refs, list) or len(refs) != left + right + 1:
         raise ValueError("study_artifact_refs")
-    for index, value in enumerate(refs, -spec.left):
+    for index, value in enumerate(refs, -left):
         if (
             not isinstance(value, dict)
             or set(value) != {"start_us", "end_us", "available_at_us", "coverage", "reasons"}
@@ -246,9 +267,9 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
         )
         if ref.start_us != event + index * bars.step:
             raise ValueError("study_artifact_refs")
-    if available != event + (spec.right + 1) * bars.step + bars.lag_us:
+    if available != event + (right + 1) * bars.step + bars.lag_us:
         raise ValueError("study_artifact_confirmation")
-    if bars.quality.at(event - spec.left * bars.step, available - bars.lag_us)[0] != "complete":
+    if bars.quality.at(event - left * bars.step, available - bars.lag_us)[0] != "complete":
         raise ValueError("study_artifact_refs_quality")
 
 
@@ -544,7 +565,7 @@ def _flush(handle: BinaryIO) -> None:
 def write_artifact(
     stage: Path,
     bar_batches: Iterable[tuple[BarRecord, ...]],
-    feature_results: Iterable[FeatureResult],
+    feature_results: Iterable[StudyFeature],
     protocol: StudyProtocol,
     *,
     check: Callable[[], None] = lambda: None,

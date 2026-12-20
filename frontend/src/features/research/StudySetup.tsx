@@ -1,24 +1,24 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ApiError,errorLabel} from '../../api/client';
 import {nativeDatasets,nativePin,uuid,type NativeDataset} from '../../api/native';
+import {FVG_RULE} from '../../api/research';
 import * as api from '../../api/studyJobs';
 import * as streamed from '../../api/streamedStudy';
-import {clearIntent,readIntent,saveIntent,studyFormat,type StudyFormat,type StudyIntent} from './studyIntent';
+import {clearIntent,readIntent,saveIntent,studyFormat,type NativeStudyIntent,type StudyFormat,type StudyIntent} from './studyIntent';
 
 const jobLabels: Record<string, string> = {
   queued:'Очікує запуску', running:'Дослідження триває', committing:'Збереження результату', cancel_requested:'Скасування запитано',
   succeeded:'Результат збережено', failed:'Помилка дослідження', cancelled:'Дослідження скасовано', interrupted:'Дослідження перервано',
 };
 
-type NativeIntent = Extract<StudyIntent, {version: 'study-intent-streamed-v1'}>;
-export type JobResult = {id: string; format: StudyFormat; expected?: NativeIntent};
+export type JobResult = {id: string; format: StudyFormat; expected?: NativeStudyIntent};
 type Job = api.StudyJob & {mode?: 'native' | 'synthetic'};
 
 export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyPanel:ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
-  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',side:'high',horizons:'1,2',controls:'',delay:'0',overlap:'allow'});
+  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'allow'});
   const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
   const [checking,setChecking]=useState(false);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
@@ -37,9 +37,13 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   }catch{setStorageError('Пошкоджений browser intent або некоректний/конфліктний job link. Автоматичного POST немає; збережіть запис вкладки для recovery.');}
     return()=>{alive.current=false;gate.current?.abort();preflight.current?.abort();};},[]);
   useEffect(()=>{if(!open)return;const c=new AbortController();nativeDatasets({limit:5,after},c.signal).then(p=>{if(!c.signal.aborted){setDatasets(p.items);setNext(p.next_after);}}).catch(e=>{if(!c.signal.aborted)fail(e);});return()=>c.abort();},[open,after]);
-  let body:api.StudyBody|null=null;
+  const frozen=intent?.body;
+  const selectedRule=frozen?('direction' in frozen?frozen.direction:frozen.side):fields.rule;
+  const fvg=selectedRule==='bullish'||selectedRule==='bearish';
+  let body:streamed.StreamedBody|null=null;
   try{if(input)body=streamed.streamedBody({series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256,
-    start_us:api.utcInput(fields.start),end_us:api.utcInput(fields.end),timeframe_s:fields.tf,left:fields.left,right:fields.right,side:fields.side,
+    start_us:api.utcInput(fields.start),end_us:api.utcInput(fields.end),timeframe_s:fields.tf,
+    ...(fvg?{rule:FVG_RULE,direction:selectedRule}:{left:fields.left,right:fields.right,side:selectedRule}),
     horizons_us:fields.horizons.split(',').map(x=>api.minutes(x.trim())),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap});}catch{/* invalid form is never a request */}
   const canonical=body?JSON.stringify(body):'',id=intent?.job_id??knownJob?.id;
   const format=intent?studyFormat(intent):knownJob?.format??'streamed';
@@ -84,8 +88,10 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     }
     const c=new AbortController();gate.current=c;setBusy(true);setError('');setRejection(false);
     try{persist(attempt);
-      const post=studyFormat(attempt)==='streamed'?streamed.streamedStart:api.studyStart;
-      const value=await post(attempt.body,attempt.key,c.signal);if(c.signal.aborted||!alive.current)return;
+      const value=attempt.version==='study-intent-streamed-v1'
+        ? await streamed.streamedStart(attempt.body,attempt.key,c.signal)
+        : await api.studyStart(attempt.body,attempt.key,c.signal);
+      if(c.signal.aborted||!alive.current)return;
       const accepted={...attempt,job_id:value.job_id};
       persist(accepted);accept(value,accepted);setPermit(null);
     }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e);}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
@@ -121,14 +127,21 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     <div className="study-layout">
       <section className="research-panel study-form" aria-label="Нове дослідження">
         <div className="section-heading"><h3>Нове дослідження</h3><button className={open?'':'primary'} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Згорнути налаштування':'Налаштувати дослідження'}</button></div>
-        {!open&&<p className="muted">Налаштуйте дослідження локальних максимумів або мінімумів на історичних даних.</p>}
+        {!open&&<p className="muted">Досліджуйте локальні максимуми, мінімуми або формування FVG на історичних даних.</p>}
         {open&&<fieldset disabled={!!intent||!!knownJob||busy||!!storageError}>
         <legend className="sr-only">Дані та параметри</legend>
         <h4>Тип і правило</h4><div className="study-rule">Event Study · дослідження подій</div>
         <div className="study-fields">
-        <label>Вбудоване правило <select value={fields.side} onChange={e=>change('side',e.target.value)}><option value="high">Swing High (локальна вершина)</option><option value="low">Swing Low (локальна западина)</option></select></label>
-        <label>Версія правила<input readOnly value="strict-window-swing-v1" className="mono" /></label>
-        {(['left','right'] as const).map(k=><label key={k}>{k==='left'?'Свічок до події':'Свічок після події'}<input value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
+        <label>Вбудоване правило <select value={selectedRule} onChange={e=>change('rule',e.target.value)}>
+          <option value="high">Swing High (локальна вершина)</option>
+          <option value="low">Swing Low (локальна западина)</option>
+          <option value="bullish">FVG Bullish (формування)</option>
+          <option value="bearish">FVG Bearish (формування)</option>
+        </select></label>
+        <label>Версія правила<input readOnly value={fvg?FVG_RULE:'strict-window-swing-v1'} className="mono" /></label>
+        {fvg ? <p className="muted">Три суміжні завершені свічки. Маркер — початок C2, підтвердження — після закриття C3.</p>
+          : (['left','right'] as const).map(k=><label key={k}>{k==='left'?'Свічок до події':'Свічок після події'}
+            <input value={frozen&&'side' in frozen?frozen[k]:fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
         </div>
         <h4>Історичні дані</h4>
         <label>Інструмент і версія даних <select aria-label="Інструмент і версія даних" value={input?.manifest.revision_id??''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть збережену версію</option>

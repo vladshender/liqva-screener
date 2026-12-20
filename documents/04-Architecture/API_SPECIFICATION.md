@@ -167,6 +167,26 @@ API ????? ?????????? summary, counts ? hashes, ?????????? ???????? ?????
 `/api/v1` endpoints ?????????? ???? ??????.
 [????????? ? ????????](../07-Implementation/STUDY-SCALE-03A.md).
 
+##### E1-B · FVG formation у native streamed Event Study
+
+`POST /api/v2/research/streamed/preflight` і `POST /api/v2/research/streamed/jobs`
+приймають FVG із `rule: "strict-three-candle-fvg-v1"` та `direction: "bullish"`
+або `"bearish"`. FVG має фіксоване вікно з трьох свічок. Змішані запити з
+`left`, `right` чи `side` ідентифікуються як помилкові та отримують 422.
+Чинна форма Swing без `rule` використовує `left`, `right` і `side`.
+Спільні поля і правила допуску native-ревізії, `quality_sha256` та
+`Idempotency-Key` описано вище.
+
+У FVG-історії `protocol.series.spec` містить `algorithm`, `timeframe_s` і
+`direction`. Форма outcome, cursor та описова статистика спільні для
+обох правил. `input_refs` FVG містить рівно три посилання на початкові
+свічки. Маркер — початок C2, `available_at_us` — закриття C3 плюс lag.
+Точні межі можна відтворити за цими посиланнями з доступної кваліфікованої
+ревізії. Сам артефакт і Backup A зберігають посилання та результати.
+Підтверджене дослідження без подій може успішно повернути нуль рядків.
+Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
+[Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
+
 #### STUDY-ANALYTICS-01 · Описова статистика Streamed Event Study
 
 `GET /api/v2/research/streamed/history/{run_id}/statistics` читає завершений

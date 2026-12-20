@@ -36,22 +36,28 @@ const identity = shape({identity_version: one('series-v2'), instrument: parseIns
 const dataset = shape({instrument_id: prefixed('i2'), series_id: prefixed('s2'),
   revision_id: (v: unknown) => v === 'synthetic-revision-v1' ? v : uuid(v), manifest_sha256: hash,
   identity_json: text, provenance_json: (v: unknown) => typeof v === 'string' && v.length <= 1024 * 1024 ? v : fail(), pin_id: nullable(uuid)});
-const tf = one('60', '300', '900');
-export const parseStudyProtocol = <T>(parseDataset: (v: unknown) => T, v: unknown) => {
+export const studyTimeframe = one('60', '300', '900');
+export const FVG_RULE = 'strict-three-candle-fvg-v1';
+export const fvgDirection = one('bullish', 'bearish');
+export const parseSwingSpec = shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'),
+  left: bounded(128n, 1n), right: bounded(128n, 1n), side: one('high', 'low'), tie_policy: one('strict'), timeframe_s: studyTimeframe});
+export const parseFvgSpec = shape({algorithm: one(FVG_RULE), timeframe_s: studyTimeframe, direction: fvgDirection});
+export const parseStudyProtocol = <T, S extends {timeframe_s: string}>(
+  parseDataset: (v: unknown) => T, parseSpec: (v: unknown) => S, v: unknown,
+) => {
   const p = shape({basis: one('completed-close'), controls_us: array(time, 256), horizons_us: array(positiveTime, 8),
     max_delay_us: time, overlap: one('allow', 'reject'), range,
     series: shape({bars: shape({algorithm: one('completed-agg-bars-v1'), config_id: prefixed('bar-config2'), dataset: parseDataset,
-      lag_us: time, timeframe_s: tf, quality: shape({profile_id: version,
+      lag_us: time, timeframe_s: studyTimeframe, quality: shape({profile_id: version,
         spans: array(shape({range, coverage: one('complete', 'unknown', 'excluded'), evidence_id: version}), 4096)})}),
-    spec: shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'), left: bounded(128n, 1n), right: bounded(128n, 1n),
-      side: one('high', 'low'), tie_policy: one('strict'), timeframe_s: tf})})})(v);
+    spec: parseSpec})})(v);
   if (!p.horizons_us.length || p.series.bars.timeframe_s !== p.series.spec.timeframe_s) fail();
   ordered(p.horizons_us); ordered(p.controls_us);
   if (p.controls_us.some(t => BigInt(t) < BigInt(p.range.start_us) || BigInt(t) >= BigInt(p.range.end_us))) fail();
   return p;
 };
 const protocol = (v: unknown) => {
-  const p = parseStudyProtocol(dataset, v);
+  const p = parseStudyProtocol(dataset, parseSwingSpec, v);
   let input;
   try { input = identity(JSON.parse(p.series.bars.dataset.identity_json)); object(JSON.parse(p.series.bars.dataset.provenance_json)); }
   catch { return fail(); }

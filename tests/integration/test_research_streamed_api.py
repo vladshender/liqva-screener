@@ -14,7 +14,7 @@ from threading import Event
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
-from liqva import source_evidence, study_artifact
+from liqva import backup, source_evidence, study_artifact
 from liqva.api import ORIGIN, create_app
 from liqva.storage import canonical
 from liqva.study_history import StudyHistory, example_provenance, prepare_streamed_fixture
@@ -30,6 +30,14 @@ LEGACY = "/api/v2/research"
 
 
 def test_native_streamed_http_in_isolated_checkout(tmp_path):
+    isolated_native_checkout(tmp_path, "swing")
+
+
+def test_fvg_native_streamed_http_in_isolated_checkout(tmp_path):
+    isolated_native_checkout(tmp_path, "fvg")
+
+
+def isolated_native_checkout(tmp_path, rule):
     # Both processes must read the same proof card and source bundle. Give this
     # test its own package tree rather than altering the actual shipped trust anchor.
     root = Path(__file__).resolve().parents[2]
@@ -45,7 +53,7 @@ def test_native_streamed_http_in_isolated_checkout(tmp_path):
     )
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (checkout / "backend", root)))}
     result = subprocess.run(
-        [sys.executable, "-B", "-P", __file__, str(tmp_path)],
+        [sys.executable, "-B", "-P", __file__, str(tmp_path), rule],
         cwd=checkout,
         env=env,
         capture_output=True,
@@ -331,6 +339,221 @@ def scenario(tmp, patch):
         assert "study_unavailable" in mismatch.text and "data" not in mismatch.json()
 
 
+def fvg_scenario(tmp, patch):
+    prices = (100, 101, 103, 110, 105, 100, 90, 92, 96, 96, 97)
+    owner, market, swing, card, _, _ = fixture(
+        tmp,
+        patch,
+        rows=[
+            row(event_id=str(slot), price=str(price), qty="1", offset=slot * 60000 + 1)
+            for slot, price in (
+                *enumerate(prices),
+                *((i, 200 + i) for i in range(20, 1050)),
+            )
+        ],
+    )
+    card["span"]["end_us"] = str(START + 1050 * MINUTE)
+    card["witness"] = "provider-source"
+    # Both worker processes use the same disposable trust anchor for these synthetic rows.
+    card_path = Path(source_evidence.__file__).with_name("source-qualification-v1.json")
+    resolver = card_path.with_name("source_evidence.py")
+    raw = canonical(card).encode()
+    trusted, new = (
+        hashlib.sha256(card_path.read_bytes()).hexdigest(),
+        hashlib.sha256(raw).hexdigest(),
+    )
+    resolver.write_text(resolver.read_text().replace(trusted, new))
+    card_path.write_bytes(raw)
+    patch.setattr(source_evidence, "_CARD", card_path)
+    patch.setattr(source_evidence, "_CARD_SHA256", new)
+
+    swing.update(
+        end_us=str(START + 11 * MINUTE),
+        horizons_us=[str(MINUTE)],
+        controls_us=[str(START + MINUTE)],
+    )
+    formation = {k: v for k, v in swing.items() if k not in {"left", "right", "side"}}
+    formation.update(rule="strict-three-candle-fvg-v1")
+    preflight, job_url = BASE + "/preflight", BASE + "/jobs"
+    saved = []
+
+    with client(owner, market) as (http, jobs, headers):
+
+        def key(name):
+            return {**headers, "Idempotency-Key": name}
+
+        def inspect(body):
+            response = http.post(preflight, json=body, headers=headers)
+            assert response.status_code == 200, response.text
+            proof = response.json()["data"]
+            assert proof["available"], proof
+            return proof
+
+        def start(body, name, state="succeeded"):
+            response = http.post(job_url, json=body, headers=key(name))
+            assert response.status_code == 202, response.text
+            return finish(jobs, http, response.json()["data"]["job_id"], state)
+
+        bull, bear = (formation | {"direction": direction} for direction in ("bullish", "bearish"))
+        swing_proof, bull_proof, bear_proof = map(inspect, (swing, bull, bear))
+        for field in ("protocol_id", "input_ref_id"):
+            assert len({proof[field] for proof in (swing_proof, bull_proof, bear_proof)}) == 3
+        quality = bull_proof["quality_sha256"]
+        assert quality == bear_proof["quality_sha256"] == swing_proof["quality_sha256"]
+        for bad in (
+            formation,
+            bull | {"rule": "unknown"},
+            bull | {"direction": "high"},
+            bull | {"left": "1"},
+            bull | {"side": "high"},
+            swing | {"direction": "bullish"},
+            bull | {"end_us": 42},
+            bull | {"end_us": str(START + (MAX_NATIVE_BARS + 1) * MINUTE)},
+        ):
+            assert http.post(preflight, json=bad, headers=headers).status_code == 422
+            assert http.post(job_url, json=bad, headers=key("bad")).status_code == 422
+        for bad in (bull | {"quality_sha256": "0" * 64}, bull | {"manifest_sha256": "0" * 64}):
+            assert http.post(job_url, json=bad, headers=key("bad")).status_code == 409
+        assert http.post(job_url, json=bull, headers=key("bad")).status_code == 409
+
+        def lock(body, proof=None):
+            return body | {"quality_sha256": (proof or inspect(body))["quality_sha256"]}
+
+        def snapshot(terminal):
+            path = BASE + "/history/" + terminal["run_id"]
+            result = tuple(read(http, path + suffix) for suffix in ("", "/outcomes", "/statistics"))
+            saved.append((path, result))
+            return result
+
+        # This slice uses the existing native runner even when no formation is observed.
+        sparse = bear | {"end_us": str(START + 4 * MINUTE), "controls_us": []}
+        zero, page, stats = snapshot(start(lock(sparse), "empty"))
+        assert zero["outcome_count"] == stats["outcome_count"] == 0
+        assert not page["rows"] and page["next_cursor"] is None
+        assert all(cell["mean_return"] is None for cell in stats["cells"])
+
+        snapshot(start(lock(swing, swing_proof), "swing"))
+        expected = {
+            "bullish": [(1, 103, 110), (2, 110, 105), (3, 105, 100), (7, 96, 96), (8, 96, None)],
+            "bearish": [(4, 100, 90), (5, 90, 92), (6, 92, 96)],
+        }
+        for body, proof in ((bull, bull_proof), (bear, bear_proof)):
+            direction = body["direction"]
+            posted = lock(body, proof)
+            terminal = start(posted, direction)
+            detail, page, stats = snapshot(terminal)
+            spec = detail["protocol"]["series"]["spec"]
+            assert spec == {"timeframe_s": "60", "direction": direction, "algorithm": body["rule"]}
+            assert detail["protocol_id"] == proof["protocol_id"]
+            assert detail["input_ref_id"] == proof["input_ref_id"]
+            assert stats["record"] == detail["record"]
+            assert detail["outcome_count"] == stats["outcome_count"] == len(expected[direction]) + 1
+            assert page["content_bytes"] == sum(
+                len(canonical(r).encode()) + 1 for r in page["rows"]
+            )
+            control = next(r for r in page["rows"] if r["cohort"] == "control")
+            assert control["return_ratio"] == "0.010000000000" and not control["input_refs"]
+            events = [r for r in page["rows"] if r["cohort"] == "event"]
+            rounded = []
+            for event, (index, start_price, end_price) in zip(
+                events, expected[direction], strict=True
+            ):
+                marker = START + index * MINUTE
+                confirm = marker + 2 * MINUTE
+                assert event["event_time_us"] == str(marker)
+                assert event["available_at_us"] == event["start"]["available_at_us"] == str(confirm)
+                assert Fraction(event["start"]["price"]) == start_price
+                if end_price is None:
+                    assert event["reason"] == "horizon_outside_range"
+                    assert event["end"] is event["return_ratio"] is None
+                else:
+                    units = round(Fraction(end_price - start_price, start_price) * 10**12)
+                    rounded.append(units)
+                    assert event["reason"] is None
+                    assert event["end"]["available_at_us"] == str(confirm + MINUTE)
+                    assert Fraction(event["end"]["price"]) == end_price
+                    assert Fraction(event["return_ratio"]) == Fraction(units, 10**12)
+                assert [r["start_us"] for r in event["input_refs"]] == [
+                    str(marker - MINUTE),
+                    str(marker),
+                    str(marker + MINUTE),
+                ]
+            cell = next(c for c in stats["cells"] if c["cohort"] == "event")
+            assert cell["anchors"] == len(events)
+            assert cell["eligible"] == len(rounded)
+            assert cell["censored"] == len(events) - len(rounded)
+            assert Fraction(cell["mean_return"]) == Fraction(
+                round(Fraction(sum(rounded), len(rounded))), 10**12
+            )
+            assert sum(cell[sign]["count"] for sign in ("positive", "negative", "zero")) == len(
+                rounded
+            )
+            assert (
+                http.post(job_url, json=posted, headers=key(direction)).json()["data"] == terminal
+            )
+            opposite = "bearish" if direction == "bullish" else "bullish"
+            assert (
+                http.post(
+                    job_url, json=posted | {"direction": opposite}, headers=key(direction)
+                ).status_code
+                == 409
+            )
+            assert http.post(job_url, json=posted, headers=key("swing")).status_code == 409
+
+        ready, release = Event(), Event()
+
+        def pause(point):
+            if point == "child_started":
+                ready.set()
+                assert release.wait(10)
+
+        jobs.hook = pause
+        response = http.post(job_url, json=lock(bull, bull_proof), headers=key("cancel-fvg"))
+        assert response.status_code == 202, response.text
+        identifier = response.json()["data"]["job_id"]
+        try:
+            assert ready.wait(10)
+            assert (
+                http.post(job_url + "/" + identifier + "/cancel", json={}, headers=headers).json()[
+                    "data"
+                ]["state"]
+                == "cancel_requested"
+            )
+        finally:
+            release.set()
+        assert finish(jobs, http, identifier, "cancelled")["run_id"] is None
+        jobs.hook = lambda _: None
+
+        dense = bull | {
+            "start_us": str(START + 20 * MINUTE),
+            "end_us": str(START + 1050 * MINUTE),
+            "controls_us": [],
+        }
+        failed = start(lock(dense), "fvg-limit", "failed")
+        assert failed["run_id"] is None and failed["error_code"] == "study_result_limit"
+        assert len(read(http, BASE + "/history")["runs"]) == len(saved)
+        repo = tmp / "fvg-backup"
+        with jobs.store.heavy:
+            backup_id = backup.create_owned(owner, market, repo, scope="application")["snapshot_id"]
+
+    restored = tmp / "restored"
+    backup.restore(repo, backup_id, restored)
+    for retained in (owner, restored / "owner"):
+        with client(retained, None) as (http, _, headers):
+            for path, result in saved:
+                assert (
+                    tuple(read(http, path + suffix) for suffix in ("", "/outcomes", "/statistics"))
+                    == result
+                )
+            assert (
+                http.post(
+                    job_url, json=posted, headers={**headers, "Idempotency-Key": direction}
+                ).json()["data"]
+                == terminal
+            )
+
+
 if __name__ == "__main__":
     with MonkeyPatch.context() as patch:
-        scenario(Path(sys.argv[1]), patch)
+        runner = fvg_scenario if sys.argv[2] == "fvg" else scenario
+        runner(Path(sys.argv[1]), patch)

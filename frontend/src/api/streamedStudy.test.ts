@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './research.fixture.json';
 import qualified from './qualifiedStudy.fixture.json';
-import { parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
-import { parseIntent, studyFormat } from '../features/research/studyIntent';
+import fvg from './fvgStudy.fixture.json';
+import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
+import { parseIntent, readIntent, saveIntent, STUDY_INTENT, studyFormat } from '../features/research/studyIntent';
 
 const hash = 'a'.repeat(64);
 const artifact = 'streamed-study-artifact-v1_' + hash;
@@ -28,6 +29,70 @@ function syntheticDetail() {
 }
 
 describe('streamed Research DTOs', () => {
+  it('decodes both native body shapes and preserves the frozen Swing JSON', () => {
+    const swing = qualified.frozen_body;
+    expect(Object.keys(streamedBody(swing))).toEqual(['series_id', 'revision_id', 'manifest_sha256', 'start_us', 'end_us',
+      'timeframe_s', 'left', 'right', 'side', 'horizons_us', 'max_delay_us', 'controls_us', 'overlap', 'quality_sha256']);
+    expect(streamedBody(swing)).toEqual(swing);
+    expect(streamedBody(fvg.bullish.body)).toEqual(fvg.bullish.body);
+    expect(streamedBody(fvg.bearish.body)).toEqual(fvg.bearish.body);
+    for (const invalid of [
+      {...fvg.bullish.body, left: '1'}, {...fvg.bullish.body, right: '1'}, {...fvg.bullish.body, side: 'high'},
+      {...fvg.bullish.body, direction: 'high'}, {...fvg.bullish.body, rule: 'future-rule'},
+      {...fvg.bullish.body, direction: undefined}, {...swing, rule: undefined}, {...swing, direction: 'bearish'},
+    ]) expect(() => streamedBody(invalid)).toThrow('invalid_response');
+  });
+
+  it('reads a frozen FVG intent after reload and rejects mixed, incomplete and legacy envelopes', () => {
+    const {quality_sha256, protocol_id, input_ref_id, source_record_sha256} = fvg.bullish.preflight.data;
+    const frozen = {version: 'study-intent-streamed-v1', body: {...fvg.bullish.body, quality_sha256},
+      proof: {protocol_id, input_ref_id, source_record_sha256}, key: id, job_id: null};
+    let raw: string | null = null;
+    const storage = {
+      getItem: (key: string) => key === STUDY_INTENT ? raw : null,
+      setItem: (key: string, value: string) => { if (key === STUDY_INTENT) raw = value; },
+    } as Storage;
+    saveIntent(storage, parseIntent(frozen));
+    expect(readIntent(storage)).toEqual(frozen);
+    expect(() => parseIntent({...frozen, body: {...frozen.body, side: 'high'}})).toThrow();
+    expect(() => parseIntent({...frozen, body: fvg.bullish.body})).toThrow();
+    expect(() => parseIntent({...frozen, version: 'study-intent-v1'})).toThrow();
+  });
+
+  it.each(['bullish', 'bearish', 'empty'] as const)('reads the captured %s FVG detail, page and statistics', name => {
+    const run = fvg[name];
+    const detail = parseStreamedDetail(run.detail, run.detail.data.record.id);
+    expect(matchesStudyRule(streamedBody(run.body), detail.protocol.series.spec)).toBe(true);
+    expect(matchesStudyRule(streamedBody(qualified.frozen_body), detail.protocol.series.spec)).toBe(false);
+    if (name === 'bullish') expect(matchesStudyRule(streamedBody(fvg.bearish.body), detail.protocol.series.spec)).toBe(false);
+    expect(parseOutcomePage(run.outcomes, detail, null, 10).rows).toEqual(run.outcomes.data.rows);
+    const cell = parseStreamedStatistics(run.statistics, detail).cells.find(cell => cell.cohort === 'event');
+    expect([cell?.anchors, cell?.eligible, cell?.censored, cell?.mean_return]).toEqual({
+      bullish: [5, 4, 1, '-0.006278107006'],
+      bearish: [3, 3, 0, '-0.011433172303'],
+      empty: [0, 0, 0, null],
+    }[name]);
+  });
+
+  it('rejects mixed specs and corrupt FVG reference/confirmation times', () => {
+    const {detail, outcomes} = fvg.bullish;
+    const id = detail.data.record.id;
+    const mixed = structuredClone(detail);
+    Object.assign(mixed.data.protocol.series.spec, {left: '1'});
+    expect(() => parseStreamedDetail(mixed, id)).toThrow('invalid_response');
+    const parsed = parseStreamedDetail(detail, id);
+    for (const mutate of [
+      (row: typeof outcomes.data.rows[number]) => row.input_refs.reverse(),
+      (row: typeof outcomes.data.rows[number]) => row.input_refs.pop(),
+      (row: typeof outcomes.data.rows[number]) => { row.available_at_us = row.event_time_us; },
+      (row: typeof outcomes.data.rows[number]) => { row.input_refs[2].coverage = 'unknown'; },
+    ]) {
+      const invalid = structuredClone(outcomes);
+      mutate(invalid.data.rows.find(row => row.cohort === 'event')!);
+      invalid.data.content_bytes = invalid.data.rows.reduce((n, row) => n + JSON.stringify(row).length + 1, 0);
+      expect(() => parseOutcomePage(invalid, parsed, null, 10)).toThrow('invalid_response');
+    }
+  });
   it('keeps unavailable states separate and requires complete native proof for admission', () => {
     const base = {mode: 'native', availability: 'latest-final-not-point-in-time', max_bars: 20480,
       available: false, reason: 'native_store_unconfigured', quality_scope: null, quality_sha256: null,

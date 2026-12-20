@@ -1,7 +1,13 @@
 import type { Ref } from 'react';
-import type { StudyResult } from '../../api/research';
+import { FVG_RULE, type StudyResult } from '../../api/research';
+import type { StreamedDetail } from '../../api/streamedStudy';
 import { Copy } from './Copy';
 import { utc } from './presentation';
+
+export function RunRuleDetails({spec}: {spec: StreamedDetail['protocol']['series']['spec']}) {
+  return <>{spec.algorithm} · {spec.timeframe_s} с · {spec.algorithm === FVG_RULE
+    ? `${spec.direction} · 3 свічки` : `${spec.side} · вікно ${spec.left} / ${spec.right}`}</>;
+}
 
 export function RunDetails({value, href, select, dialog}: {
   value: StudyResult; href: (id: string) => string; select: (id: string | null) => void;
@@ -16,7 +22,7 @@ export function RunDetails({value, href, select, dialog}: {
     <details className="research-exact">
       <summary>Точний протокол і підсумки</summary>
     <div className="research-protocol"><div><h4>Протокол</h4><dl>
-      <dt>TF / swing</dt><dd className="mono">{bars.timeframe_s}s · {p.series.spec.side} · left {p.series.spec.left} / right {p.series.spec.right}</dd>
+      <dt>Правило і таймфрейм</dt><dd className="mono"><RunRuleDetails spec={p.series.spec} /></dd>
       <dt>Діапазон / UTC</dt><dd className="mono">{utc(p.range.start_us)} → {utc(p.range.end_us)} (exclusive)</dd>
       <dt>Горизонти / μs</dt><dd className="mono">{p.horizons_us.join(' / ')}</dd>
       <dt>Basis / overlap</dt><dd>{p.basis} / {p.overlap}</dd><dt>Max delay / lag / μs</dt><dd className="mono">{p.max_delay_us} / {bars.lag_us}</dd>
