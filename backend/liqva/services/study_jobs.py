@@ -20,7 +20,7 @@ from liqva import study_stream_transport as wire
 from liqva.services import study_stream as transport
 from liqva.domain.completed_bars import NATIVE_QUALITY, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.event_study import StudyProtocol, _wire
+from liqva.domain.event_study import StudyProtocol
 from liqva.domain.v2 import TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.observability import event
@@ -518,7 +518,7 @@ class StudyJobs:
             checksum = hashlib.file_digest(handle, "sha256").hexdigest()
         metadata = {
             "version": INPUT_VERSION,
-            "protocol": _wire(asdict(protocol)),
+            "protocol": protocol.payload(),
             "bars_sha256": checksum,
         }
         raw = canonical(metadata).encode()
@@ -581,7 +581,7 @@ class StudyJobs:
             raise ValueError("study_child_hash")
         _output(output)
         if (
-            output["protocol"] != _wire(asdict(protocol))
+            output["protocol"] != protocol.payload()
             or output["protocol_id"] != protocol.protocol_id
             or output["input_ref_id"] != digest("study-input", asdict(protocol.series))
         ):

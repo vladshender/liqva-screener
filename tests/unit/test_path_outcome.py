@@ -120,3 +120,89 @@ def test_invalid_inputs_rejected():
             path_outcome(price, B, M, [])
     with pytest.raises(ValueError, match="invalid_path_window"):
         path_outcome(Decimal(1), B, 0, [])
+
+
+# --- Study wiring (E3-pre A2) ---------------------------------------------------------
+
+from dataclasses import replace as _replace  # noqa: E402
+
+from test_event_study import fixture, protocol, run  # noqa: E402
+
+from liqva import study_artifact  # noqa: E402
+from liqva.domain.features import iter_swings  # noqa: E402
+
+PRICES = (100, 120, 100, 110, 100, 90, 95, 104, 101, 99, 100, 100)
+
+
+def pathed_study(barriers=Barriers(500, 800), lag=7):
+    series, records = fixture(PRICES, lag=lag)
+    spec = _replace(
+        protocol(series, controls=(B + M + lag,), horizons=(M, 4 * M), end=B + 12 * M),
+        path_barriers=barriers,
+    )
+    return spec, records, run(records, spec, features=iter_swings(records, series))
+
+
+def test_study_path_equals_window_path_and_legacy_protocol_is_untouched():
+    spec, records, result = pathed_study()
+    legacy = _replace(spec, path_barriers=None)
+    assert "path_barriers" not in legacy.payload()
+    assert legacy.protocol_id != spec.protocol_id
+    assert spec.payload()["path_barriers"] == {"upper_bps": "500", "lower_bps": "800"}
+    plain = run(records, legacy, features=iter_swings(records, spec.series))
+    assert [o.path for o in plain.outcomes] == [None] * len(plain.outcomes)
+    assert [_replace(o, path=None) for o in result.outcomes] == list(plain.outcomes)
+    touches = set()
+    for outcome in result.outcomes:
+        if outcome.reason is not None:
+            assert outcome.path.reason == "outcome_unavailable" and outcome.path.mfe_ratio is None
+            continue
+        start, end = outcome.start, outcome.end
+        window = [r.value.bar for r in records if start.bar_end_us <= r.value.bar.start_us]
+        expected = path_outcome(
+            start.price,
+            start.bar_end_us,
+            end.bar_end_us - start.bar_end_us,
+            window,
+            spec.path_barriers,
+        )
+        lag = start.available_at_us - start.bar_end_us
+        if expected.touch_available_at_us is not None:
+            expected = _replace(
+                expected, touch_available_at_us=expected.touch_available_at_us + lag
+            )
+        assert outcome.path == expected
+        assert outcome.path.mfe_ratio >= outcome.return_ratio >= outcome.path.mae_ratio
+        touches.add(outcome.path.touch)
+    assert {"upper", "lower", "none"} <= touches
+
+
+def test_artifact_rows_verify_path_shape_and_invariants():
+    spec, _, result = pathed_study()
+    assert study_artifact._protocol(spec.payload()) == spec
+    rows = [o.payload() for o in result.outcomes]
+    for row in rows:
+        study_artifact._row(row, spec)
+    eligible = next(r for r in rows if r["reason"] is None and r["path"]["touch"] == "upper")
+    censored = next(r for r in rows if r["reason"] is not None)
+    bad = [
+        (eligible, {"mfe_ratio": "-0.100000000000"}),
+        (eligible, {"mae_ratio": "0.100000000000"}),
+        (eligible, {"mfe_ratio": "0.1"}),
+        (eligible, {"touch": "none"}),
+        (eligible, {"touch": "sideways"}),
+        (eligible, {"touch_available_at_us": eligible["start"]["available_at_us"]}),
+        (eligible, {"reason": "outcome_unavailable"}),
+        (censored, {"reason": None}),
+    ]
+    for row, change in bad:
+        with pytest.raises(ValueError, match="study_artifact_path"):
+            study_artifact._row({**row, "path": {**row["path"], **change}}, spec)
+    with pytest.raises(ValueError, match="study_artifact_row_shape"):
+        study_artifact._row({k: v for k, v in eligible.items() if k != "path"}, spec)
+    legacy = _replace(spec, path_barriers=None)
+    with pytest.raises(ValueError, match="study_artifact_row_shape"):
+        study_artifact._row(eligible, legacy)
+    no_barrier = _replace(spec, path_barriers=Barriers())
+    assert no_barrier.payload()["path_barriers"] == {"upper_bps": None, "lower_bps": None}
+    assert study_artifact._protocol(no_barrier.payload()) == no_barrier

@@ -81,9 +81,10 @@ TRIGGERS = {
 }
 FVG_SOURCE = "backend/liqva/domain/fvg.py"
 EVENT_SOURCE = "backend/liqva/domain/event_source.py"
+PATH_SOURCE = "backend/liqva/domain/path_outcome.py"
 # Files added to the retained source closure, oldest first. A run written before one
 # existed lacks it and every later file; no other subset is accepted.
-SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE)
+SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE, PATH_SOURCE)
 SOURCE_FILES = (
     "scripts/event_study_example.py",
     "backend/liqva/__init__.py",
@@ -95,6 +96,7 @@ SOURCE_FILES = (
     "backend/liqva/domain/features.py",
     FVG_SOURCE,
     EVENT_SOURCE,
+    PATH_SOURCE,
     "backend/liqva/domain/event_study.py",
     "pyproject.toml",
     "requirements.lock",

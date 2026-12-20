@@ -102,7 +102,8 @@ class PathTracker:
         self.touch: Touch | None = None
         self.touch_at: int | None = None
 
-    def add(self, bar: Bar) -> None:
+    def add(self, bar: Bar, available_at_us: int | None = None) -> None:
+        """`available_at_us` defaults to the bar end; Study passes the series lag-aware time."""
         if not bar.eligible:
             raise ValueError("path_bar_not_eligible")
         if bar.aggregate_event_count == 0:
@@ -118,7 +119,7 @@ class PathTracker:
             down = self.lower is not None and bar.low <= self.lower
             if up or down:
                 self.touch = "ambiguous" if up and down else "upper" if up else "lower"
-                self.touch_at = bar.end_us
+                self.touch_at = bar.end_us if available_at_us is None else available_at_us
 
     def result(self) -> PathOutcome:
         touch = self.touch if self.touch is not None else "none" if self.barriers.any else None

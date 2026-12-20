@@ -500,6 +500,47 @@ def fvg_scenario(tmp, patch):
             )
             assert http.post(job_url, json=posted, headers=key("swing")).status_code == 409
 
+        # E3-pre: opt-in path outcomes change the protocol, never the legacy rows.
+        for bad in ({"upper_bps": "0"}, {"lower_bps": "10000"}, {"upper_bps": 5}, {"x": "1"}):
+            assert (
+                http.post(preflight, json=bull | {"path": bad}, headers=headers).status_code == 422
+            )
+        pathed = bull | {"path": {"upper_bps": "500", "lower_bps": "300"}}
+        path_proof = inspect(pathed)
+        assert path_proof["protocol_id"] != bull_proof["protocol_id"]
+        detail, page, _ = snapshot(start(lock(pathed, path_proof), "bull-path"))
+        assert detail["protocol"]["path_barriers"] == {"upper_bps": "500", "lower_bps": "300"}
+        for event in (r for r in page["rows"] if r["cohort"] == "event"):
+            path = event["path"]
+            if event["reason"] is not None:
+                assert path == {
+                    "mfe_ratio": None,
+                    "mae_ratio": None,
+                    "touch": None,
+                    "touch_available_at_us": None,
+                    "reason": "outcome_unavailable",
+                }
+                continue
+            begin, end = Fraction(event["start"]["price"]), Fraction(event["end"]["price"])
+            # One-minute horizon: the path is the end bar, a single trade at the close.
+            assert Fraction(path["mfe_ratio"]) == Fraction(
+                round(max(end / begin - 1, 0) * 10**12), 10**12
+            )
+            assert Fraction(path["mae_ratio"]) == Fraction(
+                round(min(end / begin - 1, 0) * 10**12), 10**12
+            )
+            touch = (
+                "upper"
+                if end >= begin * Fraction(105, 100)
+                else "lower"
+                if end <= begin * Fraction(97, 100)
+                else "none"
+            )
+            assert path["touch"] == touch and path["reason"] is None
+            at = event["end"]["available_at_us"] if touch != "none" else None
+            assert path["touch_available_at_us"] == at
+        assert {r["path"]["touch"] for r in page["rows"] if r["reason"] is None} >= {"upper"}
+
         ready, release = Event(), Event()
 
         def pause(point):

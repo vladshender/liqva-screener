@@ -13,6 +13,7 @@ from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
 from liqva.domain.features import SWING_ALGORITHM, BarSeriesRef, FeatureSeriesRef, SwingSpec
 from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgDirection, FvgSeriesRef, FvgSpec
+from liqva.domain.path_outcome import Barriers
 from liqva.domain.v2 import BASE_TIMEFRAMES, NATIVE_TIMEFRAMES, TimeRange
 
 JOB_DDL = (
@@ -33,8 +34,23 @@ INPUT_VERSION = "study-worker-input-v1"
 IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 
+class PathParameters(BaseModel):
+    """E3-pre: opt-in path outcomes; barriers in basis points of the start price."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    upper_bps: Annotated[IntegerText, Field(max_length=6)] | None = None
+    lower_bps: Annotated[IntegerText, Field(max_length=6)] | None = None
+
+    def barriers(self) -> Barriers:
+        return Barriers(
+            None if self.upper_bps is None else int(self.upper_bps),
+            None if self.lower_bps is None else int(self.lower_bps),
+        )
+
+
 class StudyParameters(BaseModel):
     max_bars: ClassVar[int] = MAX_BARS
+    path_outcomes: ClassVar[bool] = False
     # Synthetic/legacy bars stay on base widths; native crypto requests widen this.
     timeframes: ClassVar[tuple[int, ...]] = BASE_TIMEFRAMES
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -49,6 +65,7 @@ class StudyParameters(BaseModel):
     controls_us: Annotated[list[IntegerText], Field(max_length=256)]
     overlap: Literal["allow", "reject"]
     quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    path: PathParameters | None = None
 
     @model_validator(mode="after")
     def bounded(self) -> Self:
@@ -59,6 +76,10 @@ class StudyParameters(BaseModel):
         bounds = TimeRange(int(self.start_us), int(self.end_us))
         if int(self.timeframe_s) not in self.timeframes:
             raise ValueError("study_timeframe")
+        if self.path is not None:
+            if not self.path_outcomes:
+                raise ValueError("study_path_unsupported")
+            self.path.barriers()  # invalid_barrier_bps
         step = int(self.timeframe_s) * 1_000_000
         if (
             bounds.start_us % step
@@ -92,6 +113,7 @@ class StudyParameters(BaseModel):
             int(self.max_delay_us),
             tuple(map(int, self.controls_us)),
             self.overlap,
+            path_barriers=self.path.barriers() if self.path is not None else None,
         )
 
 
@@ -119,11 +141,13 @@ class StudyRequest(StudyParameters):
 
 class StreamedStudyRequest(StudyRequest):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    path_outcomes: ClassVar[bool] = True
     timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
 
 
 class FvgStudyRequest(StudyParameters):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    path_outcomes: ClassVar[bool] = True
     timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
     rule: Literal["strict-three-candle-fvg-v1"]
     direction: FvgDirection

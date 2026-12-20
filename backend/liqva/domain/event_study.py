@@ -467,7 +467,7 @@ def _run_study(
                         continue
                 else:
                     if state.tracker is not None:
-                        state.tracker.add(bar)
+                        state.tracker.add(bar, available)
                     if available >= state.start.available_at_us + state.horizon:
                         finish(state, None, endpoint)
                         continue

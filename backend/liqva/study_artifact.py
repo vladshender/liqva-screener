@@ -15,7 +15,7 @@ from typing import Any, BinaryIO
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.completed_bars import QualityPolicy, QualitySpan
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.path_outcome import outcome_return
+from liqva.domain.path_outcome import TOUCHES, Barriers, outcome_return
 from liqva.domain.event_study import (
     ALGORITHM,
     AVAILABILITY,
@@ -169,12 +169,60 @@ def _protocol(value: Any) -> StudyProtocol:
             tuple(map(_uint, controls)),
             value["overlap"],
             value["basis"],
+            _barriers(value["path_barriers"]) if "path_barriers" in value else None,
         )
         if _encoded(protocol.payload()) != _encoded(value):
             raise ValueError("study_artifact_protocol")
         return protocol
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise ValueError("study_artifact_protocol") from exc
+
+
+def _barriers(value: Any) -> Barriers:
+    if not isinstance(value, dict) or set(value) != {"upper_bps", "lower_bps"}:
+        raise ValueError("study_artifact_protocol")
+    return Barriers(
+        *(None if value[k] is None else _uint(value[k]) for k in ("upper_bps", "lower_bps"))
+    )
+
+
+def _path(
+    value: Any,
+    protocol: StudyProtocol,
+    ratio: Decimal | None,
+    start: Endpoint | None,
+    end: Endpoint | None,
+) -> None:
+    """Shape and invariants; values need the bars and are recomputed on rerun."""
+    barriers = protocol.path_barriers
+    assert barriers is not None
+    keys = {"mfe_ratio", "mae_ratio", "touch", "touch_available_at_us", "reason"}
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError("study_artifact_path")
+    if ratio is None:
+        if value != {**dict.fromkeys(keys), "reason": "outcome_unavailable"}:
+            raise ValueError("study_artifact_path")
+        return
+    assert start is not None and end is not None
+    try:
+        mfe, mae = Decimal(value["mfe_ratio"]), Decimal(value["mae_ratio"])
+    except (TypeError, ArithmeticError):
+        raise ValueError("study_artifact_path") from None
+    touch, at = value["touch"], value["touch_available_at_us"]
+    if (
+        value["reason"] is not None
+        or format(mfe, "f") != value["mfe_ratio"]
+        or format(mae, "f") != value["mae_ratio"]
+        or mfe.as_tuple().exponent != -12
+        or mae.as_tuple().exponent != -12
+        or not mfe >= ratio >= mae
+        or mfe < 0
+        or mae > 0
+        or touch not in ((*TOUCHES,) if barriers.any else (None,))
+        or (at is None) != (touch in ("none", None))
+        or (at is not None and not start.available_at_us < _uint(at) <= end.available_at_us)
+    ):
+        raise ValueError("study_artifact_path")
 
 
 def _metadata(protocol: StudyProtocol) -> dict[str, object]:
@@ -262,7 +310,7 @@ def _row(
         "return_ratio",
         "reason",
         "input_refs",
-    }:
+    } | ({"path"} if protocol.path_barriers is not None else set()):
         raise ValueError("study_artifact_row_shape")
     cohort = row["cohort"]
     event, available, horizon = map(
@@ -319,6 +367,8 @@ def _row(
         )
     ):
         raise ValueError("study_artifact_censoring")
+    if protocol.path_barriers is not None:
+        _path(row["path"], protocol, ratio, start, end)
     return (cohort, available, event), horizon, ratio, reason
 
 
