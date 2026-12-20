@@ -56,3 +56,66 @@ ledger, а `trial_rank` починається з 1. [Контракт API](../0
 
 Локальний кандидат B1 для незалежного R2 review Claude. Виміри виконано на
 офлайн fixtures. Віддалений CI і наступний етап B2 очікують окремого запуску.
+
+#### E3-pre B2 · систематична baseline-когорта · 20.12.2026
+
+##### Реалізація та межі
+
+Гілка `feat/e3-pre-b` продовжена від `a67c34a`. Виправлення B1-R2-01 —
+`22255a4`. Інтервал, округлений до нуля, тепер має канонічне написання
+`0.000000000000`. Код, тести й специфікація B2 — `9f74ffa`. Сумісність
+виклику декодера рядків відновлено в `6384c49`.
+
+Native Swing і FVG приймають `baseline: true`. Слоти обчислюються по всьому
+допустимому діапазону з фазою lag. Decoder звіряє повний набір слотів і
+горизонтів. Research показує систематичні точки у статистиці та спостереженнях.
+Запуск з опцією доступний через native API. Для `event − baseline`
+використано joint bootstrap B1. [Контракт API](../04-Architecture/API_SPECIFICATION.md#e3-pre-b2--систематична-baseline-когорта).
+
+- Повний native `source.json` зі штатною карткою — **511 751 / 524 288 B**.
+  Приріст від B1 — 2 982 B. Залишок — 12 537 B. Навантажувальний приклад
+  на `9f74ffa` з ізольованою proof-карткою зберіг closure розміром 509 768 B.
+  Попереднє покоління відхиляється
+  для opt-in під час публікації та верифікації.
+- Один і той самий native opt-out Swing у B1 і B2 дав однакові байти
+  persisted request та всіх файлів артефакту. Source SHA і prepared-input SHA
+  нового запуску змінилися. Backup A, створений до B2, відновлено в нові
+  корені. Перевірено сім старих runs, серед них native Swing, FVG, FVG із
+  path, synthetic і legacy. Збережені файли та попередні відповіді збіглися.
+- Повний B2 запуск із 8 горизонтами зберіг 4096 eligible рядків, 24 клітинки
+  і 16 порівнянь. Додавання одного якоря, що дало б 4104 рядки, завершило
+  job із `study_result_limit`. Сценарій із переповненням активних станів
+  повернув `study_pending_limit`. Обидва jobs завершилися без нового run.
+  Межі JSONL і manifest збережено.
+- ASGI `GET …/statistics` на тих самих 4096 рядках після завершення pytest —
+  **3,94–4,22 с**, медіана **3,98 с** за три читання з повною верифікацією.
+  При одночасному pytest медіана була 5,82 с. Ціль **< 1 с** лишається відкритою.
+  Логи — `tmp/e3-pre-b2-bench.log` і `tmp/e3-pre-b2-timing.log`.
+
+##### Перевірки
+
+- `ruff check backend scripts tests`, `ruff format --check backend scripts tests`,
+  `mypy backend` і `git diff --check` пройшли.
+- `npm test` — **259 passed**. `npm run build` пройшов із чинним попередженням
+  про розмір JS chunk. `scripts/smoke.py --browser` зі штатним Chromium із
+  кешу app — **46 passed, 1 skipped** у головному наборі та **1 passed** у
+  реальному offline sync. Пройшов новий сценарій із baseline у результаті.
+- B2 native HTTP-тест перевірив Swing і FVG, 422 для неприпустимих значень,
+  два види порівнянь, попереднє покоління source closure й restore.
+  Довідкові логи цього worktree — `tmp/e3-pre-b2-http.log`,
+  `tmp/e3-pre-b2-old-restore.log`, `tmp/e3-pre-b2-limits.log` та
+  `tmp/e3-pre-b2-browser.log`.
+- Цільовий pytest B2 — **19 passed**. Єдиний повний pytest на Windows
+  (`python -m pytest -q -p no:cacheprovider --basetemp tmp/pytest-b2-full`)
+  дав **1282 passed, 11 skipped, 1 failed** за 448,94 с. Збій був у
+  `test_artifact_rows_verify_path_shape_and_invariants`: декодер вимагав новий
+  аргумент у наявному двоаргументному виклику. Повний лог —
+  `tmp/e3-pre-b2-pytest-full.log`. Після виправлення цільовий повтор
+  старих path outcomes, FVG і нових baseline-перевірок — **7 passed**.
+  Лог повтору — `tmp/e3-pre-b2-pytest-decoder.log`.
+
+##### Передача
+
+Локальний кандидат зупинено перед незалежним R2 review Claude. Повний
+набір виконано один раз до виправлення сумісності декодера. Остаточний
+код декодера перевірено цільовим повтором.
