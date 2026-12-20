@@ -325,3 +325,34 @@ def test_explicit_null_path_on_legacy_request_is_rejected():
         with pytest.raises(ValidationError, match="study_path_unsupported"):
             StudyRequest(**body, path=path)
     assert StreamedStudyRequest(**body, path=None).path is None
+
+
+def test_path_run_requires_path_source_in_its_closure():
+    """LQA-R2-05: an earlier-generation closure cannot vouch for a path run."""
+    from types import SimpleNamespace
+
+    body = dict(
+        series_id="s2_" + "a" * 64,
+        revision_id="45a6f41b-044e-4c4c-9141-1f9d5582ecc8",
+        manifest_sha256="b" * 64,
+        start_us=str(B),
+        end_us=str(B + 60 * 60_000_000),
+        horizons_us=[str(60_000_000)],
+        max_delay_us="0",
+        controls_us=[],
+        overlap="reject",
+        timeframe_s="60",
+        left="1",
+        right="1",
+        side="high",
+    )
+    plain = SimpleNamespace(study=StreamedStudyRequest(**body))
+    pathed = SimpleNamespace(study=StreamedStudyRequest(**body, path={"upper_bps": "100"}))
+    full = history.SOURCE_FILES
+    pre_path = {k: "" for k in full if k != history.PATH_SOURCE}
+    match = history._source_files_match
+    assert history.PATH_SOURCE not in history._required_sources(plain)
+    assert history.PATH_SOURCE in history._required_sources(pathed)
+    assert match(pre_path, full, history._required_sources(plain))
+    assert not match(pre_path, full, history._required_sources(pathed))
+    assert match(dict.fromkeys(full, ""), full, history._required_sources(pathed))

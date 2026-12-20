@@ -194,12 +194,30 @@ def test_artifact_rows_verify_path_shape_and_invariants():
         (eligible, {"touch_available_at_us": eligible["start"]["available_at_us"]}),
         (eligible, {"reason": "outcome_unavailable"}),
         (censored, {"reason": None}),
+        # LQA-R2-06: off-grid time, and a touch the excursions do not support.
+        (
+            eligible,
+            {"touch_available_at_us": str(int(eligible["path"]["touch_available_at_us"]) - 1)},
+        ),
+        (eligible, {"mfe_ratio": "0.000000000000"}),
+        (eligible, {"touch": "ambiguous"}),
+        (eligible, {"touch": "lower"}),
+    ]
+    lower = next(r for r in rows if r["reason"] is None and r["path"]["touch"] == "lower")
+    quiet = next(r for r in rows if r["reason"] is None and r["path"]["touch"] == "none")
+    bad += [
+        (lower, {"mae_ratio": "0.000000000000"}),
+        (quiet, {"mfe_ratio": "0.050000000001"}),
+        (quiet, {"mae_ratio": "-0.080000000001"}),
     ]
     for row, change in bad:
         with pytest.raises(ValueError, match="study_artifact_path"):
             study_artifact._row({**row, "path": {**row["path"], **change}}, spec)
     with pytest.raises(ValueError, match="study_artifact_row_shape"):
         study_artifact._row({k: v for k, v in eligible.items() if k != "path"}, spec)
+    upper_only = _replace(spec, path_barriers=Barriers(500, None))
+    with pytest.raises(ValueError, match="study_artifact_path"):
+        study_artifact._row(lower, upper_only)
     legacy = _replace(spec, path_barriers=None)
     with pytest.raises(ValueError, match="study_artifact_row_shape"):
         study_artifact._row(eligible, legacy)

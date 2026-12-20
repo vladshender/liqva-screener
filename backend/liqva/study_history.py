@@ -144,6 +144,13 @@ QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
 )
 
 
+def _required_sources(request: NativeStreamJob) -> tuple[str, ...]:
+    """Files a native run cannot be reproduced without: its rule, and path outcomes when
+    the request asked for them (LQA-R2-05)."""
+    path = (PATH_SOURCE,) if request.study.path is not None else ()
+    return (*request_rule(request.study).source_files, *path)
+
+
 def _source_files_match(
     source: dict[str, Any], expected: tuple[str, ...], required: tuple[str, ...] = ()
 ) -> bool:
@@ -718,7 +725,7 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
     native = isinstance(request, NativeStreamJob)
     if isinstance(request, NativeStreamJob):
         source = codec._decode(provenance.source_json)
-        if not set(request_rule(request.study).source_files) <= set(source):
+        if not set(_required_sources(request)) <= set(source):
             raise ValueError("study_source_format")
         protocol = _native_execution_protocol(artifact, request, source)
     else:
@@ -799,7 +806,7 @@ def _verify_stream(
         native = isinstance(request, NativeStreamJob)
         expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
         if isinstance(request, NativeStreamJob):
-            required = request_rule(request.study).source_files
+            required = _required_sources(request)
     if not _source_files_match(source, expected, required) or any(
         not isinstance(v, str) for v in source.values()
     ):

@@ -15,7 +15,7 @@ from typing import Any, BinaryIO
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.completed_bars import QualityPolicy, QualitySpan
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.path_outcome import TOUCHES, Barriers, outcome_return
+from liqva.domain.path_outcome import Barriers, outcome_return
 from liqva.domain.event_study import (
     ALGORITHM,
     AVAILABILITY,
@@ -218,11 +218,40 @@ def _path(
         or not mfe >= ratio >= mae
         or mfe < 0
         or mae > 0
-        or touch not in ((*TOUCHES,) if barriers.any else (None,))
+        or touch not in _touches(barriers)
         or (at is None) != (touch in ("none", None))
-        or (at is not None and not start.available_at_us < _uint(at) <= end.available_at_us)
+        or (
+            at is not None
+            and (
+                not start.available_at_us < _uint(at) <= end.available_at_us
+                or (_uint(at) - start.available_at_us) % protocol.series.bars.step
+            )
+        )
     ):
         raise ValueError("study_artifact_path")
+    # LQA-R2-06: a touch implies the excursion reached that barrier; `none` implies neither
+    # excursion passed one (rounding can only bring a near miss up to the level).
+    up = Decimal(barriers.upper_bps) / 10_000 if barriers.upper_bps else None
+    down = -Decimal(barriers.lower_bps) / 10_000 if barriers.lower_bps else None
+    if (
+        (touch in ("upper", "ambiguous") and (up is None or mfe < up))
+        or (touch in ("lower", "ambiguous") and (down is None or mae > down))
+        or (
+            touch == "none" and ((up is not None and mfe > up) or (down is not None and mae < down))
+        )
+    ):
+        raise ValueError("study_artifact_path")
+
+
+def _touches(barriers: Barriers) -> tuple[str | None, ...]:
+    if not barriers.any:
+        return (None,)
+    return (
+        "none",
+        *(("upper",) if barriers.upper_bps else ()),
+        *(("lower",) if barriers.lower_bps else ()),
+        *(("ambiguous",) if barriers.upper_bps and barriers.lower_bps else ()),
+    )
 
 
 def _metadata(protocol: StudyProtocol) -> dict[str, object]:
