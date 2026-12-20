@@ -358,3 +358,12 @@ def test_path_run_requires_path_source_in_its_closure():
     assert match(pre_path, full, history._required_sources(plain))
     assert not match(pre_path, full, history._required_sources(pathed))
     assert match(dict.fromkeys(full, ""), full, history._required_sources(pathed))
+    # B2-R2-01: both opt-ins need both files; a closure without the baseline file fails.
+    both = SimpleNamespace(
+        study=StreamedStudyRequest(**body, path={"upper_bps": "100"}, baseline=True)
+    )
+    required = history._required_sources(both)
+    assert {history.PATH_SOURCE, history.BASELINE_SOURCE} <= set(required)
+    pre_baseline = {k: "" for k in full if k != history.BASELINE_SOURCE}
+    assert match(pre_baseline, full, history._required_sources(pathed))
+    assert not match(pre_baseline, full, required)

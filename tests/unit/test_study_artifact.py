@@ -713,3 +713,52 @@ def test_scale_b_ci01_portable_stat_still_rejects_reparse_points(monkeypatch):
     info.st_file_attributes = 0x400
     with pytest.raises(ValueError, match="file_or_link"):
         artifact._regular(info)
+
+
+def test_path_and_baseline_together_verify_and_summarize(tmp_path):
+    """B2-R2-01: both opt-ins at once; every cohort carries a path, statistics read it."""
+    from decimal import Decimal
+
+    from liqva.domain.path_outcome import Barriers
+    from liqva.domain.study_statistics import ReturnObservation, summarize_returns
+
+    series, records = synthetic(70)
+    spec = replace(
+        make_protocol(series, 70, horizons=2, controls=(available(0),)),
+        path_barriers=Barriers(50, 50),
+        baseline=True,
+    )
+    assert {"path_barriers", "baseline"} <= set(spec.payload())
+    stage = tmp_path / "both"
+    observations = {}
+
+    def collect(key, horizon, start, end, ratio):
+        observations.setdefault((key[0], horizon), []).append(
+            ReturnObservation(key, start, end, ratio)
+        )
+
+    manifest = artifact.write_artifact(stage, *inputs(records, series, 16), spec)
+    assert artifact.verify_artifact(stage, collect=collect) == manifest
+    assert artifact._protocol(manifest["protocol"]) == spec
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    assert {row["cohort"] for row in rows} == {"event", "control", "baseline"}
+    assert all(set(row["path"]) >= {"mfe_ratio", "mae_ratio", "touch"} for row in rows)
+    baseline = [row for row in rows if row["cohort"] == "baseline"]
+    assert {int(row["event_time_us"]) for row in baseline} == set(spec.baseline_times())
+    assert any(row["path"]["touch"] is not None for row in baseline)
+    cells, comparisons = summarize_returns(
+        manifest["summaries"], observations, manifest["content_sha256"]
+    )
+    assert {cell["cohort"] for cell in cells} == {"event", "control", "baseline"}
+    reference = [c.get("comparison_cohort", "control") for c in comparisons]
+    assert sorted(set(reference)) == ["baseline", "control"]
+    for cell in cells:
+        if cell["eligible"]:
+            assert Decimal(cell["minimum_return"]) <= Decimal(cell["maximum_return"])
+    # Removing a path from one baseline row is a decoding failure, not a quiet downgrade.
+    broken = rows[:]
+    index = rows.index(baseline[0])
+    broken[index] = {k: v for k, v in baseline[0].items() if k != "path"}
+    reseal(stage, content=b"".join(line(row) for row in broken))
+    with pytest.raises(ValueError):
+        artifact.verify_artifact(stage)
