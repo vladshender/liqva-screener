@@ -26,3 +26,16 @@ describe('study intent and actual PR09C wire',()=>{
   it('retains exact frozen body/key on storage roundtrip; rejects corrupt and failed storage',()=>{let raw:string|null=null;const storage={getItem:()=>raw,setItem:(_:string,v:string)=>{raw=v;}} as unknown as Storage;const intent=parseIntent({version:'study-intent-v1',key:id,job_id:null,body});saveIntent(storage,intent);expect(readIntent(storage)).toEqual(intent);raw='x'.repeat(16385);expect(()=>readIntent(storage)).toThrow();expect(()=>saveIntent({setItem:()=>{throw Error('quota');}} as unknown as Storage,intent)).toThrow('quota');});
   it('uncertain POST replays identical body/key and cancel uses actual job ID',async()=>{const fetch=vi.fn().mockRejectedValueOnce(Error('lost response')).mockResolvedValue({ok:true,json:async()=>envelope(job)});vi.stubGlobal('fetch',fetch);const b=studyBody(body),c=new AbortController();await expect(studyStart(b,id,c.signal)).rejects.toThrow();await studyStart(b,id,c.signal);expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);expect(fetch.mock.calls[0][1].headers).toEqual(fetch.mock.calls[1][1].headers);await studyCancel(id,c.signal);expect(fetch.mock.calls[2][0]).toBe('/api/v2/research/jobs/'+id+'/cancel');});
 });
+
+describe('E3-pre path request (native only)', () => {
+  it('accepts barriers on native bodies, keeps them in the frozen intent and refuses them on legacy', async () => {
+    const {streamedBody} = await import('./streamedStudy');
+    const native = {...body, path: {upper_bps: '150', lower_bps: '100'}};
+    expect(streamedBody(native).path).toEqual({upper_bps: '150', lower_bps: '100'});
+    expect(streamedBody({...body, path: {}}).path).toEqual({});
+    expect(streamedBody(body)).not.toHaveProperty('path');
+    expect(() => studyBody(native)).toThrow();
+    for (const path of [{upper_bps: '0'}, {upper_bps: '100001'}, {lower_bps: '10000'}, {upper_bps: 150}, {other: '1'}, null])
+      expect(() => streamedBody({...body, path})).toThrow();
+  });
+});

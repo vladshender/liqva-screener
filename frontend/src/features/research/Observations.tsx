@@ -52,14 +52,18 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
   shown: Outcome[]; quote: string; withDate: boolean; selected: number; setSelected: (index: number) => void; fvg?: boolean;
 }) {
   const at = (time: string) => displayTime(time, withDate);
+  // E3-pre: path columns only for runs that asked for path outcomes.
+  const withPath = shown.some(row => row.path !== undefined);
+  const columns = withPath ? 8 : 6;
   return (
       shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
         <table className="research-table observation-table">
           <thead><tr><th scope="col">{fvg ? 'Маркер / точка (UTC)' : 'Час точки (UTC)'}</th>
             <th scope="col">{fvg ? 'Підтвердження / доступність (UTC)' : 'Відомо з (UTC)'}</th><th scope="col">Через</th>
-            <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th><th scope="col">Стан</th></tr></thead>
+            <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th>
+            {withPath && <><th scope="col">MFE / MAE</th><th scope="col">Перше торкання</th></>}<th scope="col">Стан</th></tr></thead>
           <tbody>{shown.map((row,i) => <Fragment key={i}>
-            {(i === 0 || shown[i-1].cohort !== row.cohort) && <tr className="observation-group"><th colSpan={6}>
+            {(i === 0 || shown[i-1].cohort !== row.cohort) && <tr className="observation-group"><th colSpan={columns}>
               <span className={`research-cohort ${row.cohort}`}>{labels[row.cohort]}</span></th></tr>}
             <tr data-testid="study-outcome" className={selected === i ? 'research-selected' : undefined}>
             <th scope="row"><button type="button" className="research-text-button" onClick={() => setSelected(i)}
@@ -69,11 +73,19 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
             <td>{at(row.available_at_us)}</td><td>{horizon(row.horizon_us)}</td>
             <td className="mono">{closePrice(row.start?.price)} → {closePrice(row.end?.price)}</td>
             <td className={`research-return ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</td>
+            {withPath && <><td className="mono">{row.path?.mfe_ratio == null ? '—' : <>
+              <span className="research-return gain">{percentage(row.path.mfe_ratio)}</span> / <span className="research-return loss">{percentage(row.path.mae_ratio)}</span></>}</td>
+              <td>{touchLabel(row.path?.touch ?? null)}</td></>}
             <td>{reasonLabel(row.reason)}</td>
           </tr></Fragment>)}</tbody>
         </table>
       </div> : <p className="research-message">У цій вибірці немає спостережень.</p>
   );
+}
+
+const touches = {upper: 'Ціль', lower: 'Інвалідація', ambiguous: 'Неоднозначно (обидва в одному барі)', none: 'Не зачеплено'} as const;
+function touchLabel(touch: keyof typeof touches | null) {
+  return touch === null ? '—' : touches[touch];
 }
 
 function returnTone(value: string | null) {
