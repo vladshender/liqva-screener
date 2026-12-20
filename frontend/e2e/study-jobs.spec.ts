@@ -115,6 +115,14 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');
   await page.getByLabel('Час оцінки (хв, через кому)').fill('1');
   await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(run.body.controls_us[0]);
+  // LQA-07: independent observations by default; this fixture was frozen with overlap allowed.
+  const overlap = page.getByLabel('Перетин спостережень');
+  const dependence = page.getByRole('note').filter({hasText: 'Перетин дозволено'});
+  await page.getByText('Додаткові параметри').click();
+  await expect(overlap).toHaveValue('reject');
+  await expect(dependence).toHaveCount(0);
+  await overlap.selectOption(run.body.overlap);
+  await expect(dependence).toBeVisible();
   const check = page.getByRole('button', {name: 'Перевірити дані'});
   const start = page.getByRole('button', {name: 'Запустити дослідження', exact: true});
   const from = page.getByLabel('Від (UTC)', {exact: true});

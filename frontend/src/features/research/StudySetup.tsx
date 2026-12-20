@@ -18,7 +18,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
-  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'allow'});
+  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'reject'});
   const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
   const [checking,setChecking]=useState(false);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
@@ -161,7 +161,8 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
         <p className="muted">Вводьте час як мікросекунди UTC. Точки й інтервали мають іти за зростанням без повторів.</p>
         <details className="study-advanced"><summary>Додаткові параметри</summary><div className="study-fields">
         <label>Максимальна затримка (хв)<input value={fields.delay} onChange={e=>change('delay',e.target.value)}/></label>
-        <label>Перетин спостережень<select value={fields.overlap} onChange={e=>change('overlap',e.target.value)}><option value="allow">Дозволяти</option><option value="reject">Відхиляти</option></select></label></div></details>
+        <label>Перетин спостережень<select value={fields.overlap} onChange={e=>change('overlap',e.target.value)}><option value="reject">Відхиляти</option><option value="allow">Дозволяти</option></select></label>
+        {fields.overlap==='allow'&&<p className="muted" role="note">Перетин дозволено: вікна спостережень можуть накладатися, тож n не дорівнює кількості незалежних подій.</p>}</div></details>
       </fieldset>}
       </section>
       <div className="study-side">
