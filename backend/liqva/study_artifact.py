@@ -327,7 +327,7 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
 
 
 def _row(
-    row: dict[str, Any], protocol: StudyProtocol, baseline: set[int]
+    row: dict[str, Any], protocol: StudyProtocol, baseline: set[int] | None = None
 ) -> tuple[tuple[Cohort, int, int], int, Decimal | None, str | None]:
     if set(row) != {
         "cohort",
@@ -354,7 +354,9 @@ def _row(
     if cohort == "event":
         _refs(row["input_refs"], protocol, event, available)
     else:
-        slots = baseline if cohort == "baseline" else protocol.controls_us
+        slots: tuple[int, ...] | set[int] = protocol.controls_us
+        if cohort == "baseline":
+            slots = protocol.baseline_times() if baseline is None else baseline
         if event != available or available not in slots or row["input_refs"] != []:
             raise ValueError("study_artifact_" + cohort)
 
