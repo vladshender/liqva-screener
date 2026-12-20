@@ -57,6 +57,13 @@ function resultFor(body: any, id = child) {
     protocol: {...protocol, controls_us: body.controls_us, range: {start_us: body.start_us, end_us: body.end_us}}, outcome_count: 0, summaries};
 }
 
+const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
+  record: detail.record, profile: 'streamed-study-descriptive-v1', outcome_count: 0, comparisons: [],
+  cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
+    positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
+    minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
+});
+
 test('unresolved legacy intent retries only its original API and opens the original result', {tag: '@smoke'}, async ({page}) => {
   const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
   await mockShell(page);
@@ -90,6 +97,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.route('**'+stream+'/jobs/'+jobId,route=>route.fulfill({json:{meta:fixture.availability.meta,data:job()}}));
   await page.route('**'+stream+'/jobs/'+jobId+'/cancel',route=>{state='cancel_requested';return route.fulfill({json:{meta:fixture.availability.meta,data:job()}});});
   await page.route('**'+stream+'/history/'+fixture.child.data.record.id,route=>route.fulfill({json:wire(resultFor(posts[0].body))}));
+  await page.route('**'+stream+'/history/'+child+'/statistics', route => route.fulfill({json: statisticsFor(resultFor(posts[0].body))}));
   let pageRequests=0;
   await page.route('**'+stream+'/history/'+child+'/outcomes?**',route=>++pageRequests===1
     ?route.fulfill({status:410,json:{error:{code:'study_unavailable'}}})
@@ -223,12 +231,6 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
   })}));
   await page.route('**'+stream+'/history/'+child, route => route.fulfill({json: wire(first)}));
   await page.route('**'+stream+'/history/'+parent, route => route.fulfill({json: wire(second)}));
-  const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
-    record: detail.record, profile: 'streamed-study-descriptive-v1', outcome_count: 0, comparisons: [],
-    cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
-      positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
-      minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
-  });
   let requested!: () => void, release!: () => void, completed!: () => void;
   const requestedPage = new Promise<void>(resolve => {requested = resolve;});
   const responseGate = new Promise<void>(resolve => {release = resolve;});

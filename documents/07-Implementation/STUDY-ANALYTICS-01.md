@@ -34,3 +34,38 @@ BTCUSDT Spot, горизонт 1 хв. Із чотирьох точок поді
 Один Windows/Ubuntu PR CI, точний кандидат і стан у PR. **STOP для незалежного
 focused R2 review статистики та перевірок читання, R1 review UI і PO acceptance.**
 PIV-04 і PIV-05 залишаються In Progress.
+
+##### ANALYTICS-CI01 · Виправлення Windows browser fixture
+
+У [CI на `dd00b2a`](https://github.com/vladshender/liqva-screener/actions/runs/50604823546)
+Ubuntu, обидві Windows pytest-групи й build пройшли. У Windows Playwright
+8 PASS / 1 FAIL. Локально той самий сценарій `setup preflight intent uncertainty
+reload cancel/commit result and explicit new attempt` відтворив збій на
+перевірці таблиці «Недоступно». Відсутня statistics fixture давала 404 і
+стан «Збережений запуск не знайдено». Лог і browser context збережені в
+`tmp/analytics-ci01-red.log` та `tmp/analytics-ci01-red-context.md` цього worktree.
+
+Сценарій тепер відповідає на точний GET статистики спільною fixture з того
+самого `resultFor(posts[0].body)`. Чинні assertions і сценарії 410, retry та
+запізнілої відповіді збережені. Повтор тієї самої команди `scripts/smoke.py
+--browser --grep 'setup preflight intent uncertainty reload cancel/commit'`
+дав 1 PASS і штатний offline sync PASS. Лог `tmp/analytics-ci01-green.log`.
+Локальні exact-oracle тести — 2 PASS,
+перевірки Streamed DTO — 5 PASS. Diff перевірено щодо `dd00b2a`, продуктові
+файли й CI budgets збігаються. Exact BTCUSDT pilot evidence вище застосовне
+до того самого продуктового коду.
+
+Одна локальна репетиція `scripts/check.py --windows-pr` завершилася з кодом 1.
+Transport pytest дав 41 PASS і два збої створення hardlink/junction у
+Windows sandbox. Selected pytest досяг 83% за відведені 480 с. Обидва тести
+Streamed API пройшли. Partial log також позначив три наявні hardlink-тести
+Dataset Pins і Backup як FAILED та зафіксував 45-секундний стек з `lstat`
+у `test_f01_actual_near_cap_declared_reservation_boundary`.
+Harness завершився до build і smoke. Обидві pytest-групи попереднього CI
+пройшли, selected pytest за 472,97 с. Локальний receipt з partial output
+у `tmp/analytics-ci01-windows-pr.json`. Повний `scripts/smoke.py --browser
+--grep '@smoke'` запущено окремо після репетиції. 9 Playwright PASS і
+1 offline sync PASS, лог `tmp/analytics-ci01-smoke.log`. CI budgets залишено чинними.
+
+Це self-review виправлення fixture. Один новий CI run на PR #50.
+**STOP для незалежного focused delta acceptance і PO merge gate.**
