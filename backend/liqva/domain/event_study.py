@@ -4,6 +4,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
+from heapq import merge
 from typing import Literal
 
 from liqva.domain.event_source import EventResult, EventSeries, detector_for
@@ -16,6 +17,7 @@ from liqva.domain.path_outcome import (
     rounded as _rounded,
     unavailable,
 )
+from liqva.domain.study_baseline import baseline_slots
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
@@ -29,7 +31,7 @@ MAX_BATCH = 4096
 MAX_INPUT = 100_000
 MAX_STREAM_ANCHORS = 1024
 MAX_STREAM_RESULTS = 4096
-Cohort = Literal["event", "control"]
+Cohort = Literal["event", "control", "baseline"]
 StudyFeature = EventResult
 
 
@@ -57,6 +59,7 @@ class StudyProtocol:
     # E3-pre (LQA-06): opt-in path outcomes. None keeps the protocol id and payload of
     # every protocol created before path outcomes existed.
     path_barriers: Barriers | None = None
+    baseline: Literal[True] | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -78,6 +81,7 @@ class StudyProtocol:
             or self.overlap not in ("allow", "reject")
             or self.basis != "completed-close"
             or not (self.path_barriers is None or isinstance(self.path_barriers, Barriers))
+            or (self.baseline is not None and self.baseline is not True)
         ):
             raise ValueError("invalid_study_protocol")
 
@@ -85,7 +89,25 @@ class StudyProtocol:
         fields = asdict(self)
         if self.path_barriers is None:
             del fields["path_barriers"]
+        if self.baseline is None:
+            del fields["baseline"]
         return fields
+
+    @property
+    def cohorts(self) -> tuple[Cohort, ...]:
+        return ("event", "control", "baseline") if self.baseline else ("event", "control")
+
+    def baseline_times(self) -> tuple[int, ...]:
+        if not self.baseline:
+            return ()
+        bars = self.series.bars
+        return baseline_slots(
+            self.range,
+            bars.step,
+            bars.lag_us,
+            self.horizons_us[-1] + 2 * self.max_delay_us,
+            min(256, MAX_STREAM_RESULTS // (4 * len(self.horizons_us))),
+        )
 
     @property
     def protocol_id(self) -> str:
@@ -260,16 +282,13 @@ def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterat
 
 
 def _anchors(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
-    events = iter(_events(features, protocol))
-    event = next(events, None)
-    for time in protocol.controls_us:
-        while event is not None and event.available_at_us <= time:
-            yield event
-            event = next(events, None)
-        yield Anchor("control", time, time)
-    while event is not None:
-        yield event
-        event = next(events, None)
+    baseline = protocol.baseline_times()
+    yield from merge(
+        _events(features, protocol),
+        (Anchor("control", time, time) for time in protocol.controls_us),
+        (Anchor("baseline", time, time) for time in baseline),
+        key=lambda anchor: anchor.available_at_us,
+    )
 
 
 @dataclass
@@ -321,6 +340,8 @@ def study(
     current input batch, <=128 pending horizon states and <=2048 outcomes retained.
     """
     outcomes: list[Outcome] = []
+    if isinstance(protocol, StudyProtocol) and protocol.baseline:
+        raise ValueError("study_baseline_requires_stream")
     summaries = _run_study(
         bar_batches, feature_results, protocol, outcomes.append, MAX_ANCHORS, MAX_RESULTS
     )
@@ -360,10 +381,9 @@ def _run_study(
     anchors = iter(_anchors(feature_results, protocol))
     upcoming = next(anchors, None)
     pending: list[_Pending] = []
-    cohorts: tuple[Cohort, ...] = ("event", "control")
-    summaries = {(c, h): SummaryCounts() for c in cohorts for h in protocol.horizons_us}
+    summaries = {(c, h): SummaryCounts() for c in protocol.cohorts for h in protocol.horizons_us}
     numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
-    reserved = {"event": -1, "control": -1}
+    reserved = dict.fromkeys(protocol.cohorts, -1)
     anchor_count = outcome_count = 0
 
     def finish(state: _Pending, reason: str | None, end: Endpoint | None = None) -> None:

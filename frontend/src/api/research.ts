@@ -22,7 +22,7 @@ const price = (v: unknown) => {
 const count = (v: unknown): string => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 256 ? String(v) : fail();
 const reason = one('overlap_rejected', 'excess_start_delay', 'excess_end_delay', 'missing_prefix',
   'gap', 'unknown', 'excluded', 'empty_ohlc', 'coverage_not_proven', 'horizon_outside_range', 'missing_end');
-const cohort = one('event', 'control');
+export const studyCohort = one('event', 'control', 'baseline');
 const range = (v: unknown) => {
   const r = shape({start_us: time, end_us: time})(v);
   if (BigInt(r.start_us) >= BigInt(r.end_us)) fail(); return r;
@@ -66,9 +66,11 @@ export const parseStudyPath = (v: unknown) => {
 };
 export type StudyPath = ReturnType<typeof parseStudyPath>;
 export const parseStudyProtocol = <T, S extends {timeframe_s: string}>(
-  parseDataset: (v: unknown) => T, parseSpec: (v: unknown) => S, value: unknown,
+  parseDataset: (v: unknown) => T, parseSpec: (v: unknown) => S, value: unknown, allowBaseline = false,
 ) => {
-  const [v, rawBarriers] = split(value, 'path_barriers');
+  const [withoutPath, rawBarriers] = split(value, 'path_barriers');
+  const {baseline: rawBaseline, ...v} = withoutPath;
+  const baseline = 'baseline' in withoutPath ? (allowBaseline ? one(true)(rawBaseline) : fail()) : undefined;
   const path_barriers = rawBarriers === undefined ? undefined : pathBarriers(rawBarriers);
   const p = shape({basis: one('completed-close'), controls_us: array(time, 256), horizons_us: array(positiveTime, 8),
     max_delay_us: time, overlap: one('allow', 'reject'), range,
@@ -79,7 +81,8 @@ export const parseStudyProtocol = <T, S extends {timeframe_s: string}>(
   if (!p.horizons_us.length || p.series.bars.timeframe_s !== p.series.spec.timeframe_s) fail();
   ordered(p.horizons_us); ordered(p.controls_us);
   if (p.controls_us.some(t => BigInt(t) < BigInt(p.range.start_us) || BigInt(t) >= BigInt(p.range.end_us))) fail();
-  return (path_barriers === undefined ? p : {...p, path_barriers}) as typeof p & {path_barriers?: PathBarriers};
+  return {...p, ...(path_barriers === undefined ? {} : {path_barriers}),
+    ...(baseline === undefined ? {} : {baseline})};
 };
 const protocol = (v: unknown) => {
   const p = parseStudyProtocol(dataset, parseSwingSpec, v);
@@ -100,7 +103,7 @@ const endpoint = (v: unknown) => {
 export const parseStudyOutcome = (value: unknown) => {
   const [v, rawPath] = split(value, 'path');
   const path = rawPath === undefined ? undefined : parseStudyPath(rawPath);
-  const o = shape({cohort, event_time_us: time, available_at_us: time, horizon_us: positiveTime,
+  const o = shape({cohort: studyCohort, event_time_us: time, available_at_us: time, horizon_us: positiveTime,
     start: nullable(endpoint), end: nullable(endpoint), return_ratio: nullable(ratio), reason: nullable(reason),
     input_refs: array(shape({start_us: time, end_us: time, available_at_us: time, coverage: one('complete', 'unknown', 'excluded'), reasons: text}), 257)})(v);
   if (BigInt(o.event_time_us) > BigInt(o.available_at_us) ||
@@ -114,7 +117,7 @@ const reasonCounts = (v: unknown, parseCount: typeof count) => {
 };
 export const parseStudySummary = (v: unknown, parseCount = count) => {
   const count = parseCount;
-  const s = shape({cohort, horizon_us: positiveTime, anchors: count, eligible: count, censored: count, excluded: count,
+  const s = shape({cohort: studyCohort, horizon_us: positiveTime, anchors: count, eligible: count, censored: count, excluded: count,
     overlap_rejected: count, mean_denominator: count, mean_return: nullable(ratio), censored_reasons: x => reasonCounts(x, count)})(v);
   if (BigInt(s.eligible) + BigInt(s.censored) !== BigInt(s.anchors) || s.mean_denominator !== s.eligible ||
     (s.mean_return === null) !== (s.eligible === '0') || BigInt(s.excluded) + BigInt(s.overlap_rejected) > BigInt(s.censored)) fail();
@@ -181,7 +184,7 @@ export function parseResult(v: unknown, id: string): StudyResult {
     m.provenance.source_hashes['requirements.lock'] !== m.provenance.dependency_lock_sha256) fail();
   const keys = new Set<string>();
   for (const s of o.summaries) {
-    const key = s.cohort + s.horizon_us; if (keys.has(key) || !o.protocol.horizons_us.includes(s.horizon_us)) fail(); keys.add(key);
+    const key = s.cohort + s.horizon_us; if (s.cohort === 'baseline' || keys.has(key) || !o.protocol.horizons_us.includes(s.horizon_us)) fail(); keys.add(key);
   }
   if (keys.size !== o.protocol.horizons_us.length * 2 || o.outcomes.some(row => !keys.has(row.cohort + row.horizon_us))) fail();
   return result;

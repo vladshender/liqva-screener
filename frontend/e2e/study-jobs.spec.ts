@@ -83,6 +83,36 @@ async function mockFvg(page: Page) {
   }
 }
 
+test('saved baseline labels the systematic cohort in statistics and observations', {tag: '@smoke'}, async ({page}) => {
+  await mockFvg(page);
+  const {detail, statistics, outcomes} = fvg.bullish;
+  const raw = detail.data;
+  const url = '**' + stream + '/history/' + raw.record.id;
+  const outcome_count = raw.outcome_count + 5;
+  const baselineSummary = {...raw.summaries[1], cohort: 'baseline', anchors: 5, eligible: 5, mean_denominator: 5};
+  await page.route(url, route => route.fulfill({json: {...detail, data: {...raw, outcome_count,
+    protocol: {...raw.protocol, baseline: true}, summaries: [...raw.summaries, baselineSummary]}}}));
+  const {control_eligible, ...difference} = statistics.data.comparisons[0];
+  const control = statistics.data.cells[1];
+  await page.route(url + '/statistics', route => route.fulfill({json: {...statistics, data: {...statistics.data,
+    outcome_count, cells: [...statistics.data.cells, {...control, cohort: 'baseline', anchors: 5, eligible: 5,
+      positive: {...control.positive, count: 5}}],
+    comparisons: [statistics.data.comparisons[0], {...difference, comparison_cohort: 'baseline', baseline_eligible: 5}],
+  }}}));
+  expect(control_eligible).toBe(1);
+  const row = {...outcomes.data.rows.find(row => row.cohort === 'control')!, cohort: 'baseline'};
+  await page.route(url + '/outcomes?**', route => route.fulfill({json: {...outcomes, data: {...outcomes.data,
+    rows: [row], outcome_count, next_cursor: raw.record.artifact_id + ':1', content_bytes: JSON.stringify(row).length + 1,
+  }}}));
+
+  await page.goto('/?view=research&run_format=streamed&run=' + raw.record.id);
+  await expect(page.getByRole('rowheader', {name: 'Систематичні точки'})).toBeVisible();
+  await expect(page.getByText(/контрольні точки n=1/)).toBeVisible();
+  await expect(page.getByText(/систематичні точки n=5/)).toBeVisible();
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await expect(page.getByText(/Систематична точка ·/)).toBeVisible();
+});
+
 test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
   await mockFvg(page);
   const run = fvg.bullish;

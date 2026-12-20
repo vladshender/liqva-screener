@@ -36,10 +36,12 @@ describe('streamed Research DTOs', () => {
     expect(streamedBody(swing)).toEqual(swing);
     expect(streamedBody(fvg.bullish.body)).toEqual(fvg.bullish.body);
     expect(streamedBody(fvg.bearish.body)).toEqual(fvg.bearish.body);
+    expect(streamedBody({...swing, baseline: true})).toEqual({...swing, baseline: true});
     for (const invalid of [
       {...fvg.bullish.body, left: '1'}, {...fvg.bullish.body, right: '1'}, {...fvg.bullish.body, side: 'high'},
       {...fvg.bullish.body, direction: 'high'}, {...fvg.bullish.body, rule: 'future-rule'},
       {...fvg.bullish.body, direction: undefined}, {...swing, rule: undefined}, {...swing, direction: 'bearish'},
+      {...swing, baseline: false}, {...swing, baseline: null}, {...swing, baseline: 1},
     ]) expect(() => streamedBody(invalid)).toThrow('invalid_response');
   });
 
@@ -92,6 +94,39 @@ describe('streamed Research DTOs', () => {
       invalid.data.content_bytes = invalid.data.rows.reduce((n, row) => n + JSON.stringify(row).length + 1, 0);
       expect(() => parseOutcomePage(invalid, parsed, null, 10)).toThrow('invalid_response');
     }
+  });
+
+  it('accepts distinct comparison cohorts at the same horizon and checks the baseline grid', () => {
+    const run = fvg.bullish;
+    const raw = run.detail.data;
+    const detail = parseStreamedDetail(wrap({
+      ...raw, protocol: {...raw.protocol, baseline: true}, outcome_count: raw.outcome_count + 5,
+      summaries: [...raw.summaries, {...raw.summaries[1], cohort: 'baseline', anchors: 5, eligible: 5, mean_denominator: 5}],
+    }), raw.record.id);
+    const stats = run.statistics.data;
+    const baseline = {...stats.cells[1], cohort: 'baseline', anchors: 5, eligible: 5,
+      positive: {...stats.cells[1].positive, count: 5}};
+    const {control_eligible, ...difference} = stats.comparisons[0];
+    expect(control_eligible).toBe(1);
+    const comparison = {...difference, comparison_cohort: 'baseline', baseline_eligible: 5};
+    const data = {...stats, outcome_count: detail.outcome_count, cells: [...stats.cells, baseline],
+      comparisons: [...stats.comparisons, comparison]};
+    expect(parseStreamedStatistics(wrap(data), detail).comparisons).toHaveLength(2);
+    for (const comparisons of [[comparison, comparison], [comparison], [stats.comparisons[0]],
+      [stats.comparisons[0], {...comparison, baseline_eligible: 4}]]) {
+      expect(() => parseStreamedStatistics(wrap({...data, comparisons}), detail)).toThrow('invalid_response');
+    }
+    const control = run.outcomes.data.rows.find(row => row.cohort === 'control')!;
+    const row = {...control, cohort: 'baseline'};
+    const page = (r: typeof row) => wrap({...run.outcomes.data, rows: [r],
+      outcome_count: detail.outcome_count, next_cursor: detail.record.artifact_id + ':1',
+      content_bytes: JSON.stringify(r).length + 1});
+    expect(parseOutcomePage(page(row), detail, null, 1).rows[0].cohort).toBe('baseline');
+    const offGrid = String(BigInt(row.event_time_us) + 60_000_000n);
+    expect(() => parseOutcomePage(page({...row, event_time_us: offGrid, available_at_us: offGrid}), detail, null, 1))
+      .toThrow('invalid_response');
+    expect(() => parseStreamedDetail(wrap({...syntheticDetail(), protocol: {...syntheticDetail().protocol, baseline: true}}), id))
+      .toThrow('invalid_response');
   });
   it('keeps unavailable states separate and requires complete native proof for admission', () => {
     const base = {mode: 'native', availability: 'latest-final-not-point-in-time', max_bars: 20480,

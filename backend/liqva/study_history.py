@@ -90,9 +90,10 @@ TRIGGERS = {
 FVG_SOURCE = "backend/liqva/domain/fvg.py"
 EVENT_SOURCE = "backend/liqva/domain/event_source.py"
 PATH_SOURCE = "backend/liqva/domain/path_outcome.py"
+BASELINE_SOURCE = "backend/liqva/domain/study_baseline.py"
 # Files added to the retained source closure, oldest first. A run written before one
 # existed lacks it and every later file; no other subset is accepted.
-SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE, PATH_SOURCE)
+SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE, PATH_SOURCE, BASELINE_SOURCE)
 SOURCE_FILES = (
     "scripts/event_study_example.py",
     "backend/liqva/__init__.py",
@@ -105,6 +106,7 @@ SOURCE_FILES = (
     FVG_SOURCE,
     EVENT_SOURCE,
     PATH_SOURCE,
+    BASELINE_SOURCE,
     "backend/liqva/domain/event_study.py",
     "pyproject.toml",
     "requirements.lock",
@@ -153,10 +155,10 @@ QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
 
 
 def _required_sources(request: NativeStreamJob) -> tuple[str, ...]:
-    """Files a native run cannot be reproduced without: its rule, and path outcomes when
-    the request asked for them (LQA-R2-05)."""
+    """Require retained sources for the rule and requested options."""
     path = (PATH_SOURCE,) if request.study.path is not None else ()
-    return (*request_rule(request.study).source_files, *path)
+    baseline = (BASELINE_SOURCE,) if request.study.baseline else ()
+    return (*request_rule(request.study).source_files, *path, *baseline)
 
 
 def _source_files_match(
@@ -379,6 +381,7 @@ def _output(value: dict[str, Any]) -> None:
         or value["numeric_profile"] != NUMERIC
         or value["availability"] != "latest-final-not-point-in-time"
         or not isinstance(value["protocol"], dict)
+        or "baseline" in value["protocol"]
         or not isinstance(value["outcomes"], list)
         or len(value["outcomes"]) > MAX_RESULTS
         or not isinstance(value["summaries"], list)
@@ -855,6 +858,8 @@ def _verify_stream(
         artifact, page = codec.verify_artifact(stage, check=check, collect=collect), None
     else:
         artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
+    if not native and "baseline" in artifact["protocol"]:
+        raise ValueError("study_baseline_requires_native")
     if transported:
         _transport_execution(execution, artifact, Provenance(raw_source, canonical(profile)))
     if manifest != _stream_manifest(row, artifact, profile, execution):

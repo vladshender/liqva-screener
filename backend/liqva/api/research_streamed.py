@@ -95,7 +95,7 @@ class SignShare(StrictModel):
 
 
 class StatisticsCell(StrictModel):
-    cohort: Literal["event", "control"]
+    cohort: Literal["event", "control", "baseline"]
     horizon_us: IntegerText
     anchors: CellCount
     eligible: CellCount
@@ -117,15 +117,23 @@ class StatisticsCell(StrictModel):
     insufficient_evidence: bool
 
 
-class StatisticsComparison(StrictModel):
+class StatisticsDifference(StrictModel):
     horizon_us: IntegerText
     event_eligible: SampleSize
-    control_eligible: SampleSize
     mean_difference: RatioText
     difference_ci_low: RatioText | None
     difference_ci_high: RatioText | None
     difference_ci_reason: Literal["insufficient_clusters", "resample_missing_cohort"] | None
     insufficient_evidence: bool
+
+
+class StatisticsComparison(StatisticsDifference):
+    control_eligible: SampleSize
+
+
+class BaselineComparison(StatisticsDifference):
+    comparison_cohort: Literal["baseline"]
+    baseline_eligible: SampleSize
 
 
 class Statistics(StrictModel):
@@ -137,8 +145,10 @@ class Statistics(StrictModel):
     trial_rank: TrialCount | None
     trials_on_revision: TrialCount | None
     outcome_count: Annotated[int, Field(ge=0, le=MAX_STREAM_RESULTS)]
-    cells: Annotated[list[StatisticsCell], Field(max_length=2 * MAX_HORIZONS)]
-    comparisons: Annotated[list[StatisticsComparison], Field(max_length=MAX_HORIZONS)]
+    cells: Annotated[list[StatisticsCell], Field(max_length=3 * MAX_HORIZONS)]
+    comparisons: Annotated[
+        list[StatisticsComparison | BaselineComparison], Field(max_length=2 * MAX_HORIZONS)
+    ]
 
 
 def run_record(row: dict[str, Any], mode: Mode) -> dict[str, Any]:

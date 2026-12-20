@@ -238,9 +238,9 @@ HTTP-форми, version strings jobs/worker input, `protocol_id`, `input_ref_id
 golden-тестом від `46f8e6b`. Backend обирає правило через закритий registry
 `domain/event_source.py` + `StudyRule` у `study_job_contract.py`, а не через
 перевірки конкретних типів. Одна зміна поведінки (R51-03): вичерпання
-`study_pending_limit` у native run тепер для **будь-якого** правила
-завершується як output limit, так само як інші межі виводу; раніше так
-було лише для FVG. Новий детектор: доменний модуль, запис у `DETECTORS`,
+`study_pending_limit` у native run без `baseline` повертається як
+`study_result_limit` для Swing і FVG. Новий детектор потребує доменного модуля,
+запису в `DETECTORS`,
 `StudyRule` і модель запиту в union `NativeStudyRequest`.
 [Receipt](../07-Implementation/E-R4-EVENT-SOURCE.md).
 
@@ -310,6 +310,46 @@ seed і беззнаковий 8-байтовий big-endian counter від ну
 пари series і revision. Три числа беруться з одного знімка ledger і можуть
 змінитися після нових збережених запусків. Невдалі й незбережені спроби
 пропускаються. Для synthetic три числа дорівнюють `null`.
+
+##### E3-pre B2 · систематична baseline-когорта
+
+Native Swing і FVG у `POST /api/v2/research/streamed/preflight` та `/jobs`
+приймають необов’язковий літерал `"baseline": true`. Інші значення, зокрема
+`false`, `null` і `1`, та передавання ключа в legacy/synthetic запиті дають HTTP 422.
+Opt-in додає `baseline: true` до збереженого протоколу та змінює `protocol_id`.
+`input_ref_id` зберігає ідентичність series. За відсутності параметра протокол,
+persisted request і артефакт зберігають попередні формати й байти для тих самих
+входів. Source SHA та prepared-input SHA нового запуску враховують новий код.
+
+Слоти обчислюються з протоколу до читання барів та оцінки придатності.
+Перший доступний close належить першому повному бару з діапазону й ураховує
+`lag_us`. Для останнього допустимого close виконується
+`close + max(horizons_us) + 2 × max_delay_us < range.end_us`. Мінімальний
+інтервал між слотами дорівнює `max(horizons_us) + 2 × max_delay_us + step`,
+округленому вгору до кроку бару. Для `H` горизонтів
+`K = min(256, floor(4096 / (4 × H)))`, а кількість слотів
+`k = min(K, 1 + floor((last − first) / spacing))`. Якщо допустимих closes
+немає, `k = 0`. Для одного слота береться `first`. Для `k ≥ 2` рівномірний
+поділ інтервалу від `first` до `last` округлює кожну точку вниз по сітці.
+
+Кожен слот має `cohort: baseline`, однакові `event_time_us` і
+`available_at_us`, порожні `input_refs` та outcome для кожного горизонту.
+Пропуски й виключення обробляються звичайними правилами цензурування.
+Перевірка артефакту вимагає повного набору слотів × горизонтів.
+Спільні ліміти — 1024 якорі, 4096 рядків і 128 активних станів. Opt-in job
+повертає `study_result_limit` за переповнення виходу або
+`study_pending_limit` за переповнення активних станів. Частковий результат
+не публікується. Чинні ліміти формату 64 KiB на рядок, 32 MiB на JSONL і
+1 MiB на manifest збережено.
+
+`detail` і `statistics` охоплюють до 24 клітинок. У `comparisons` можливі
+до 16 записів, по одному на пару когорти порівняння й горизонту.
+`event − control` зберігає попередню форму. `event − baseline` має
+`comparison_cohort: baseline` і `baseline_eligible` та використовує той самий
+joint bootstrap із мітками `baseline` і `event-minus-baseline` для seed.
+Порівняння публікується, коли в обох когорт є eligible outcomes.
+Публікація та restore opt-in run вимагають retained
+`backend/liqva/domain/study_baseline.py` у source closure.
 
 #### Existing v1 baseline
 

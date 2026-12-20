@@ -6,7 +6,7 @@ import re
 import sqlite3
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from liqva.domain.completed_bars import BarRequest, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
@@ -66,6 +66,7 @@ class StudyParameters(BaseModel):
     overlap: Literal["allow", "reject"]
     quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     path: PathParameters | None = None
+    baseline: StrictBool | None = None
 
     @model_validator(mode="after")
     def bounded(self) -> Self:
@@ -78,6 +79,10 @@ class StudyParameters(BaseModel):
             raise ValueError("study_timeframe")
         if "path" in self.model_fields_set and not self.path_outcomes:
             raise ValueError("study_path_unsupported")
+        if "baseline" in self.model_fields_set and (
+            not self.path_outcomes or self.baseline is not True
+        ):
+            raise ValueError("study_baseline_unsupported")
         if self.path is not None:
             self.path.barriers()  # invalid_barrier_bps
         step = int(self.timeframe_s) * 1_000_000
@@ -114,6 +119,7 @@ class StudyParameters(BaseModel):
             tuple(map(int, self.controls_us)),
             self.overlap,
             path_barriers=self.path.barriers() if self.path is not None else None,
+            baseline=True if self.baseline else None,
         )
 
 

@@ -430,6 +430,100 @@ def test_stream_pending_boundary():
         study_stream(batches(), (), spec, on_outcome=pytest.fail)
 
 
+@pytest.mark.parametrize(("end", "expected"), [(27, ()), (28, (17,)), (48, (17, 37))])
+def test_baseline_grid_exclusive_end_and_lag(end, expected):
+    from liqva.domain.study_baseline import baseline_slots
+
+    assert baseline_slots(TimeRange(0, end), 10, 7, 10, 256) == expected
+    assert baseline_slots(TimeRange(0, 76), 10, 7, 23, 256) == (17,)
+
+
+@pytest.mark.parametrize(("horizons", "cap"), [(1, 256), (4, 256), (8, 128)])
+def test_baseline_cap_spans_native_range(horizons, cap):
+    series, _ = synthetic(20_480)
+    end = BASE + 20_480 * STEP
+    spec = replace(
+        make_protocol(series, 20_480, horizons=horizons),
+        range=TimeRange(BASE, end),
+        max_delay_us=STEP // 4,
+        baseline=True,
+    )
+    slots = spec.baseline_times()
+    assert len(slots) == cap
+    assert slots[0] == available(0)
+    assert slots[-1] == end - (horizons + 1) * STEP + LAG
+    assert min(b - a for a, b in itertools.pairwise(slots)) >= (horizons + 2) * STEP
+    assert all((slot - LAG) % STEP == 0 for slot in slots)
+
+
+def test_baseline_future_change_preserves_slots_and_closed_outcomes():
+    size = 40
+    series, records = synthetic(size)
+    _, changed = synthetic(size, changed_after=4)
+    spec = replace(make_protocol(series, size, horizons=2), baseline=True)
+
+    def baseline(inputs):
+        rows = []
+        stream(inputs, spec, 3, rows.append)
+        return {
+            (row.event_time_us, row.horizon_us): row for row in rows if row.cohort == "baseline"
+        }
+
+    before, after = baseline(records), baseline(changed)
+    assert before.keys() == after.keys()
+    assert any(before[key].return_ratio != after[key].return_ratio for key in before)
+    for key, row in before.items():
+        if row.end is not None and row.end.available_at_us <= available(4):
+            assert after[key] == row
+
+
+@pytest.mark.parametrize("read_bars", [True, False], ids=["shared_close", "eof"])
+def test_baseline_pending_cap_across_cohorts(read_bars):
+    series, records = synthetic(2)
+    first = available(0)
+    controls = tuple(range(first - 127, first + 1))
+    spec = replace(
+        make_protocol(series, 2, horizons=1),
+        range=TimeRange(BASE, first + 3 * STEP + 1),
+        max_delay_us=STEP,
+        baseline=True,
+    )
+    assert spec.baseline_times() == (first,)
+
+    def run(times):
+        return study_stream(
+            itertools.batched(records(), 1) if read_bars else (),
+            (),
+            replace(spec, controls_us=times),
+            on_outcome=lambda _: None,
+        )
+
+    result = run(controls[1:])
+    assert [s.anchors for s in result] == [0, 127, 1]
+    assert result[-1].censored == (0 if read_bars else 1)
+    with pytest.raises(ValueError, match="study_pending_limit"):
+        run(controls)
+
+
+def test_baseline_counts_towards_actual_result_cap():
+    size = 1500
+    series, records = synthetic(size, period=2)
+    spec = replace(make_protocol(series, size, horizons=8), baseline=True)
+    assert len(spec.baseline_times()) == 128
+
+    def run(events):
+        return study_stream(
+            itertools.batched(records(), 127),
+            iter_swings(itertools.islice(records(), 2 * events + 1), series),
+            spec,
+            on_outcome=lambda _: None,
+        )
+
+    assert sum(s.anchors for s in run(384)) == 4096
+    with pytest.raises(ValueError, match="study_result_limit"):
+        run(385)
+
+
 def test_stream_input_limits_and_boundaries(monkeypatch):
     series, records = synthetic(4)
     spec = make_protocol(series, 4)

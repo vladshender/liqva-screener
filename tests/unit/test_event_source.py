@@ -232,7 +232,8 @@ def test_new_detector_needs_only_a_registry_entry(tmp_path, monkeypatch):
 def test_source_closure_accepts_only_exact_generations_and_rule_requirements():
     full = history.SOURCE_FILES
     source = dict.fromkeys(full, "")
-    pre_path = {k: v for k, v in source.items() if k != history.PATH_SOURCE}
+    pre_baseline = {k: v for k, v in source.items() if k != history.BASELINE_SOURCE}
+    pre_path = {k: v for k, v in pre_baseline.items() if k != history.PATH_SOURCE}
     pre_registry = {k: v for k, v in pre_path.items() if k != history.EVENT_SOURCE}
     event_only_missing = {k: v for k, v in source.items() if k != history.EVENT_SOURCE}
     pre_fvg = {k: v for k, v in pre_registry.items() if k != history.FVG_SOURCE}
@@ -241,6 +242,7 @@ def test_source_closure_accepts_only_exact_generations_and_rule_requirements():
     match = history._source_files_match
     assert match(source, full) and match(pre_registry, full) and match(pre_fvg, full)
     assert match(pre_path, full) and not match(event_only_missing, full)
+    assert match(pre_baseline, full) and not match(pre_baseline, full, (history.BASELINE_SOURCE,))
     assert match(source, full, fvg) and match(pre_registry, full, fvg)
     assert not match(pre_fvg, full, fvg)  # an FVG run always retained fvg.py
     assert not match(fvg_only_missing, full)  # not an earlier generation
@@ -349,7 +351,7 @@ def test_path_run_requires_path_source_in_its_closure():
     plain = SimpleNamespace(study=StreamedStudyRequest(**body))
     pathed = SimpleNamespace(study=StreamedStudyRequest(**body, path={"upper_bps": "100"}))
     full = history.SOURCE_FILES
-    pre_path = {k: "" for k in full if k != history.PATH_SOURCE}
+    pre_path = {k: "" for k in full if k not in (history.PATH_SOURCE, history.BASELINE_SOURCE)}
     match = history._source_files_match
     assert history.PATH_SOURCE not in history._required_sources(plain)
     assert history.PATH_SOURCE in history._required_sources(pathed)

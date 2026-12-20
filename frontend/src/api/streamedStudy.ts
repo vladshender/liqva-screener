@@ -1,6 +1,6 @@
 import { integer, object, request } from './client';
 import { array, hash, nativeInstrumentId, nativeSeriesId, one, pattern, shape, uuid } from './native';
-import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary } from './research';
+import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort } from './research';
 import { parseStreamedSpec, specRule, type StreamedSpec } from './studyRules';
 import { parseFvgStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
 
@@ -21,9 +21,12 @@ const inputId = pattern(/^study-input_[0-9a-f]{64}$/);
 const artifactId = pattern(/^streamed-study-artifact-v1_[0-9a-f]{64}$/);
 const mode = one('native', 'synthetic');
 
-export const streamedBody = (v: unknown) => 'rule' in object(v)
-  ? parseFvgStudyBody(v, MAX_STUDY_BARS)
-  : parseStudyBody(v, MAX_STUDY_BARS);
+export function streamedBody(v: unknown) {
+  const raw = object(v);
+  const {baseline, ...base} = raw;
+  const body = 'rule' in base ? parseFvgStudyBody(base, MAX_STUDY_BARS) : parseStudyBody(base, MAX_STUDY_BARS);
+  return {...body, ...('baseline' in raw ? {baseline: one(true)(baseline)} : {})};
+}
 export type StreamedBody = ReturnType<typeof streamedBody>;
 export const proofRefs = { protocol_id: protocolId, input_ref_id: inputId, source_record_sha256: hash };
 export const parseProofRefs = shape(proofRefs);
@@ -84,14 +87,31 @@ export function matchesStudyRule(body: StreamedBody, spec: StreamedSpec): boolea
     Object.entries(specRule(spec).body(spec)).every(([key, value]) => fields[key] === value);
 }
 
+// Same availability grid and integer slot selection as domain/study_baseline.py.
+function baselineTimes(protocol: StreamedDetail['protocol']): string[] {
+  if (!protocol.baseline) return [];
+  const {range, horizons_us, max_delay_us, series: {bars}} = protocol;
+  const step = BigInt(bars.timeframe_s) * 1_000_000n;
+  const lag = BigInt(bars.lag_us);
+  const window = BigInt(horizons_us[horizons_us.length - 1]) + 2n * BigInt(max_delay_us);
+  const first = ((BigInt(range.start_us) + step - 1n) / step + 1n) * step + lag;
+  const cutoff = BigInt(range.end_us) - 1n - window;
+  if (cutoff < first) return [];
+  const steps = (cutoff - first) / step;
+  const spacing = (window + step - 1n) / step + 1n;
+  const count = Math.min(256, Math.floor(MAX_OUTCOMES / (4 * horizons_us.length)), Number(1n + steps / spacing));
+  if (count === 1) return [String(first)];
+  return Array.from({length: count}, (_, i) => String(first + BigInt(i) * steps / BigInt(count - 1) * step));
+}
+
 export function parseStreamedDetail(value: unknown, id: string) {
   const data = object(unwrapStudy(value));
   const run = record(data.record);
   const native = run.mode === 'native';
   const detail = shape({
-    record, protocol: v => parseStudyProtocol<ReturnType<ReturnType<typeof dataset>>, StreamedSpec>(dataset(native), native ? parseStreamedSpec : parseSwingSpec, v),
+    record, protocol: v => parseStudyProtocol<ReturnType<ReturnType<typeof dataset>>, StreamedSpec>(dataset(native), native ? parseStreamedSpec : parseSwingSpec, v, native),
     protocol_id: protocolId, input_ref_id: inputId,
-    outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 16),
+    outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 24),
     algorithm: one('completed-close-event-study-v1'), numeric_profile: one('decimal100-half-even-scale12-mean-of-rounded-v1'),
     interpretation: one('descriptive-price-return'), availability: native ? one('latest-final-not-point-in-time') : one('synthetic'),
     executor: native ? one('built-in-native-streamed-study-executor-v1') : one(null, 'built-in-streamed-study-executor-v1'),
@@ -99,13 +119,13 @@ export function parseStreamedDetail(value: unknown, id: string) {
     source_record_sha256: native ? hash : one(null), prepared_bars_sha256: native ? hash : nullable(hash),
   })(data);
   if (run.id !== uuid(id) || run.parent_id === run.id) fail();
-  const {range, series, controls_us, horizons_us, max_delay_us, overlap} = detail.protocol;
+  const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline} = detail.protocol;
   const {bars, spec} = series;
   if (native) {
     const rule = specRule(spec).body(spec);
     streamedBody({...range, series_id: bars.dataset.series_id, revision_id: bars.dataset.revision_id,
       manifest_sha256: bars.dataset.manifest_sha256, timeframe_s: bars.timeframe_s, ...rule,
-      horizons_us, controls_us, max_delay_us, overlap});
+      horizons_us, controls_us, max_delay_us, overlap, ...(baseline ? {baseline} : {})});
     const spans = bars.quality.spans;
     const coversRange = spans.some(span => span.coverage === 'complete' &&
       BigInt(span.range.start_us) <= BigInt(range.start_us) && BigInt(span.range.end_us) >= BigInt(range.end_us));
@@ -114,16 +134,18 @@ export function parseStreamedDetail(value: unknown, id: string) {
         BigInt(span.range.start_us) < BigInt(range.end_us) && BigInt(span.range.end_us) > BigInt(range.start_us)))) fail();
   } else if (bars.quality.profile_id !== bars.dataset.revision_id) fail();
   const cells = new Set<string>();
+  const baselineCount = baselineTimes(detail.protocol).length;
   let total = 0;
   for (const s of detail.summaries) {
     const key = s.cohort + s.horizon_us;
     if (cells.has(key) || !horizons_us.includes(s.horizon_us)) fail();
     if (s.cohort === 'control' && Number(s.anchors) !== controls_us.length) fail();
+    if (s.cohort === 'baseline' && (!baseline || Number(s.anchors) !== baselineCount)) fail();
     if (Object.values(s.censored_reasons).reduce((sum, n) => sum + Number(n), 0) !== Number(s.censored)) fail();
     cells.add(key);
     total += Number(s.anchors);
   }
-  if (cells.size !== horizons_us.length * 2 || total !== detail.outcome_count) fail();
+  if (cells.size !== horizons_us.length * (baseline ? 3 : 2) || total !== detail.outcome_count) fail();
   return detail;
 }
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
@@ -137,7 +159,7 @@ const validInterval = (low: string | null, high: string | null, absent: boolean)
 };
 const signShare = shape({count: bounded(1024), share: nullable(pattern(/^(0\.[0-9]{12}|1\.000000000000)$/))});
 const statisticsCell = shape({
-  cohort: one('event', 'control'), horizon_us: time,
+  cohort: studyCohort, horizon_us: time,
   anchors: bounded(1024), eligible: bounded(1024), censored: bounded(1024), excluded: bounded(1024),
   overlap_rejected: bounded(1024), positive: signShare, negative: signShare, zero: signShare,
   mean_return: nullable(statisticRatio), minimum_return: nullable(statisticRatio), maximum_return: nullable(statisticRatio),
@@ -145,18 +167,21 @@ const statisticsCell = shape({
   independent_clusters: bounded(1024), mean_ci_low: nullable(statisticRatio), mean_ci_high: nullable(statisticRatio),
   insufficient_evidence: evidenceFlag,
 });
-const statisticsComparison = shape({
-  horizon_us: time, event_eligible: bounded(1024), control_eligible: bounded(1024), mean_difference: statisticRatio,
+const statisticsDifference = {
+  horizon_us: time, event_eligible: bounded(1024), mean_difference: statisticRatio,
   difference_ci_low: nullable(statisticRatio), difference_ci_high: nullable(statisticRatio),
   difference_ci_reason: nullable(one('insufficient_clusters', 'resample_missing_cohort')),
   insufficient_evidence: evidenceFlag,
-});
+};
+const controlComparison = shape({...statisticsDifference, control_eligible: bounded(1024)});
+const baselineComparison = shape({...statisticsDifference, comparison_cohort: one('baseline'), baseline_eligible: bounded(1024)});
 export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) {
   const data = shape({
     record, profile: one('streamed-study-descriptive-v1'), outcome_count: bounded(MAX_OUTCOMES),
     statistics_profile: one('cluster-bootstrap-2000-p2.5-p97.5-min30-v1'),
     trial_status: one('exploratory'), trials_in_snapshot: trialCount, trial_rank: trialCount, trials_on_revision: trialCount,
-    cells: array(statisticsCell, 16), comparisons: array(statisticsComparison, 8),
+    cells: array(statisticsCell, 24),
+    comparisons: array(v => 'comparison_cohort' in object(v) ? baselineComparison(v) : controlComparison(v), 16),
   })(unwrapStudy(value));
   const run = detail.record;
   if (data.record.id !== run.id || data.record.artifact_id !== run.artifact_id || data.record.mode !== run.mode ||
@@ -190,16 +215,21 @@ export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) 
 
   const compared = new Set<string>();
   for (const comparison of data.comparisons) {
-    const {horizon_us: h, event_eligible: events, control_eligible: controls} = comparison;
-    if (!events || !controls || compared.has(h) || summaries.get('event' + h)?.eligible !== String(events) ||
-      summaries.get('control' + h)?.eligible !== String(controls)) fail();
-    if (comparison.insufficient_evidence !== (evidence.get('event' + h) || evidence.get('control' + h)) ||
+    const {horizon_us: h, event_eligible: events} = comparison;
+    const baseline = 'comparison_cohort' in comparison;
+    const key = (baseline ? 'baseline' : 'control') + h;
+    const referenceCount = baseline ? comparison.baseline_eligible : comparison.control_eligible;
+    if (!events || !referenceCount || compared.has(key) || summaries.get('event' + h)?.eligible !== String(events) ||
+      summaries.get(key)?.eligible !== String(referenceCount)) fail();
+    if (comparison.insufficient_evidence !== (evidence.get('event' + h) || evidence.get(key)) ||
       !validInterval(comparison.difference_ci_low, comparison.difference_ci_high, comparison.difference_ci_reason !== null)) fail();
-    compared.add(h);
+    compared.add(key);
   }
-  for (const h of detail.protocol.horizons_us) {
-    const bothEligible = Number(summaries.get('event' + h)?.eligible) > 0 && Number(summaries.get('control' + h)?.eligible) > 0;
-    if (compared.has(h) !== bothEligible) fail();
+  for (const summary of detail.summaries) {
+    if (summary.cohort === 'event') continue;
+    const h = summary.horizon_us;
+    const bothEligible = Number(summaries.get('event' + h)?.eligible) > 0 && Number(summary.eligible) > 0;
+    if (compared.has(summary.cohort + h) !== bothEligible) fail();
   }
   return data;
 }
@@ -243,15 +273,18 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
   if (page.artifact_id !== artifact || page.outcome_count !== detail.outcome_count || page.offset !== offset ||
     end > page.outcome_count || page.next_cursor !== next || (!page.rows.length && (cursor !== null || end < page.outcome_count))) fail();
   const {range, horizons_us, controls_us, series: {bars, spec}} = detail.protocol;
+  const baseline = new Set(baselineTimes(detail.protocol));
   let bytes = 0;
   const keys = new Set<string>();
   for (const row of page.rows) {
     const key = [row.cohort, row.event_time_us, row.horizon_us].join(':');
     if (keys.has(key) || !horizons_us.includes(row.horizon_us) || BigInt(row.available_at_us) < BigInt(range.start_us) ||
       BigInt(row.available_at_us) >= BigInt(range.end_us)) fail();
-    if (row.cohort === 'control') {
-      if (row.event_time_us !== row.available_at_us || !controls_us.includes(row.event_time_us) || row.input_refs.length !== 0) fail();
-    } else checkEvent(row, spec, bars.lag_us, range.start_us);
+    if (row.cohort === 'event') checkEvent(row, spec, bars.lag_us, range.start_us);
+    else {
+      const validSlot = row.cohort === 'baseline' ? baseline.has(row.event_time_us) : controls_us.includes(row.event_time_us);
+      if (!validSlot || row.event_time_us !== row.available_at_us || row.input_refs.length !== 0) fail();
+    }
     keys.add(key);
     // The retained canonical JSONL uses ASCII escapes and one LF per row.
     const length = JSON.stringify(row).replace(/[^\x20-\x7e]/g, '\\u0000').length + 1;

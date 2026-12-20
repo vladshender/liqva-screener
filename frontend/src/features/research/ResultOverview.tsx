@@ -3,7 +3,7 @@ import { displayTime, horizon, percentage, ratioUnits, readableUtc, reasonLabel,
 
 export type Outcome = StudyResult['output']['outcomes'][number];
 type Summary = StudyResult['output']['summaries'][number];
-export const cohortLabel = {event: 'Після події', control: 'Задані точки'};
+export const cohortLabel = {event: 'Після події', control: 'Задані точки', baseline: 'Систематичні точки'};
 const magnitude = (units: bigint) => units < 0n ? -units : units;
 
 export function ResultOverview({value, openDetails, openObservations}: {

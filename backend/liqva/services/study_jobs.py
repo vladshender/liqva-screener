@@ -875,7 +875,7 @@ class StudyJobs:
                 if str(exc)
                 in {"study_evidence_changed", "study_stream_source_changed", "revision_conflict"}
                 else str(exc)
-                if str(exc) in {"study_input_limit", "study_result_limit"}
+                if str(exc) in {"study_input_limit", "study_result_limit", "study_pending_limit"}
                 else "study_validation_failed"
             )
             event("study_failed", stage="worker", operation_id=identifier, error=exc, reason=reason)

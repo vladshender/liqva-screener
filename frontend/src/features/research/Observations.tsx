@@ -4,7 +4,7 @@ import type { Outcome } from './ResultOverview';
 import { displayTime, horizon, percentage, reasonLabel, utc } from './presentation';
 
 const PAGE_SIZE = 20;
-const labels = {all: 'Усі', event: 'Події', control: 'Задані точки'};
+const labels = {all: 'Усі', event: 'Події', control: 'Задані точки', baseline: 'Систематичні точки'};
 type Filter = keyof typeof labels;
 
 function closePrice(value: string | undefined) {
@@ -88,7 +88,7 @@ export function ObservationDetails({row, quote, withDate, openDetails, chartHref
   const at = (time: string) => displayTime(time, withDate);
   return <aside className="research-panel observation-detail" aria-label="Обране спостереження">
     <h3>Обране спостереження</h3>
-    <p className="muted">{row.cohort === 'event' ? 'Подія' : 'Точка порівняння'} · {at(row.event_time_us)} UTC · {horizon(row.horizon_us)}</p>
+    <p className="muted">{row.cohort === 'event' ? 'Подія' : row.cohort === 'baseline' ? 'Систематична точка' : 'Точка порівняння'} · {at(row.event_time_us)} UTC · {horizon(row.horizon_us)}</p>
     <p className={`observation-change ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</p>
     <p>{reasonLabel(row.reason)}</p>
     <ol className="observation-timeline">

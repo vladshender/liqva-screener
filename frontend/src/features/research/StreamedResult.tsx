@@ -22,6 +22,7 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
   const dataset = detail?.protocol.series.bars.dataset;
   const mismatched = detail && dataset && expected && (detail.record.mode !== 'native' ||
     !matchesStudyRule(expected.body, detail.protocol.series.spec) ||
+    detail.protocol.baseline !== expected.body.baseline ||
     detail.protocol_id !== expected.proof.protocol_id || detail.input_ref_id !== expected.proof.input_ref_id ||
     detail.source_record_sha256 !== expected.proof.source_record_sha256 || dataset.series_id !== expected.body.series_id ||
     dataset.revision_id !== expected.body.revision_id || dataset.manifest_sha256 !== expected.body.manifest_sha256);
@@ -118,7 +119,7 @@ function StreamedStatisticsPanel({detail, read}: {
           {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Цензуровано', 'Виключено', 'Перетини',
             'Напрям зміни', 'Середнє', 'Медіана', 'Мін. / Макс.', 'P25 / P75'].map(label => <th key={label} scope="col">{label}</th>)}
         </tr></thead><tbody>{data.cells.map(cell => <tr key={cell.cohort + cell.horizon_us}>
-          <th scope="row">{cell.cohort === 'event' ? 'Події' : 'Контрольні точки'}</th><td>{horizon(cell.horizon_us)}</td>
+          <th scope="row">{cohortLabels[cell.cohort]}</th><td>{horizon(cell.horizon_us)}</td>
           <td>{cell.anchors}</td><td>{cell.eligible}</td><td>{cell.censored}</td><td>{cell.excluded}</td><td>{cell.overlap_rejected}</td>
           <td>{([['Зростання', cell.positive], ['Падіння', cell.negative], ['Без зміни', cell.zero]] as const).map(([label, sign]) =>
             <div key={label}>{label} <span title={sign.share ?? undefined}>{sign.share === null ? `${sign.count} · Недоступно` :
@@ -131,21 +132,27 @@ function StreamedStatisticsPanel({detail, read}: {
       </div>
       <p className="muted">Частки та розподіл охоплюють оцінені точки. Виключені точки й відхилені перетини входять до цензурованих.</p>
       {data.comparisons.length > 0 && <>
-        <h4>Порівняння з контрольними точками</h4>
-        <p className="muted">Описова різниця середніх змін ціни між подіями й контролем.</p>
-        <ul>{data.comparisons.map(comparison => <li key={comparison.horizon_us}>
-          {horizon(comparison.horizon_us)} · <strong title={comparison.mean_difference}>{percentage(comparison.mean_difference).replace(/%$/, ' в. п.')}</strong>
-          {' '}· події n={comparison.event_eligible}, контроль n={comparison.control_eligible}
-        </li>)}</ul>
+        <h4>{detail.protocol.baseline ? 'Порівняння когорт' : 'Порівняння з контрольними точками'}</h4>
+        <p className="muted">Описова різниця середніх змін ціни між подіями й {detail.protocol.baseline ? 'точками порівняння' : 'контролем'}.</p>
+        <ul>{data.comparisons.map(comparison => {
+          const baseline = 'comparison_cohort' in comparison;
+          const cohort = baseline ? 'baseline' : 'control';
+          const count = baseline ? comparison.baseline_eligible : comparison.control_eligible;
+          return <li key={cohort + comparison.horizon_us}>
+            {horizon(comparison.horizon_us)} · <strong title={comparison.mean_difference}>{percentage(comparison.mean_difference).replace(/%$/, ' в. п.')}</strong>
+            {' '}· події n={comparison.event_eligible}, {cohortLabels[cohort].toLowerCase()} n={count}
+          </li>;
+        })}</ul>
       </>}
     </>}
     <details><summary>Причини цензурування</summary>{detail.summaries.map(s => <p key={s.cohort + s.horizon_us} className="mono">
-      {s.cohort} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
+      {cohortLabels[s.cohort]} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
     </p>)}</details>
   </section>;
 }
 
 const PAGE_SIZE = 10;
+const cohortLabels = {event: 'Події', control: 'Контрольні точки', baseline: 'Систематичні точки'};
 const inspectorTimeframes = {'60': '1m', '300': '5m', '900': '15m', '3600': '1h', '14400': '4h', '86400': '1d'} as const;
 function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   detail: StreamedDetail; withDate: boolean; openDetails: () => void; sessionLost: (error: unknown) => void;

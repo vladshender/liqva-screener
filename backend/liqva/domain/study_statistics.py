@@ -149,17 +149,18 @@ def summarize_returns(
         horizon_text = comparison["horizon_us"]
         assert isinstance(horizon_text, str)
         horizon = int(horizon_text)
-        joint = observations["event", horizon] + observations["control", horizon]
+        reference: Cohort = "baseline" if "baseline_eligible" in comparison else "control"
+        joint = observations["event", horizon] + observations[reference, horizon]
         clusters = _clusters(joint)
         low, high, reason = _difference_interval(
-            clusters, _seed(checksum, "event-minus-control", horizon)
+            clusters, _seed(checksum, f"event-minus-{reference}", horizon)
         )
         comparison.update(
             difference_ci_low=low,
             difference_ci_high=high,
             difference_ci_reason=reason,
             insufficient_evidence=insufficient["event", horizon]
-            or insufficient["control", horizon],
+            or insufficient[reference, horizon],
         )
     return cells, comparisons
 
@@ -226,15 +227,16 @@ def describe_returns(
                     **_distribution(values),
                 }
             )
-            if cohort == "event":
-                control = by_key["control", horizon]
-                if summary["eligible"] and control["eligible"]:
-                    difference = Decimal(summary["mean_return"]) - Decimal(control["mean_return"])
+            if cohort != "event":
+                event = by_key["event", horizon]
+                if event["eligible"] and summary["eligible"]:
+                    difference = Decimal(event["mean_return"]) - Decimal(summary["mean_return"])
                     comparisons.append(
                         {
                             "horizon_us": horizon,
-                            "event_eligible": summary["eligible"],
-                            "control_eligible": control["eligible"],
+                            "event_eligible": event["eligible"],
+                            f"{cohort}_eligible": summary["eligible"],
+                            **({"comparison_cohort": "baseline"} if cohort == "baseline" else {}),
                             "mean_difference": format(_rounded(difference), "f"),
                         }
                     )

@@ -50,6 +50,7 @@ MAX_METADATA = 1024**2
 MAX_RECEIPT = 2048
 MAX_BATCH = 256
 OUTPUT_LIMIT_EXIT = 75
+PENDING_LIMIT_EXIT = 76
 OUTPUT_LIMIT_ERRORS = {"study_anchor_limit", "study_result_limit", "study_artifact_output_bytes"}
 # Native runs report every bounded-output exhaustion alike, whatever the rule (R51-03).
 NATIVE_LIMIT_ERRORS = OUTPUT_LIMIT_ERRORS | {"study_pending_limit"}
@@ -271,6 +272,8 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
                 check=check,
             )
     except ValueError as exc:
+        if native and protocol.baseline and str(exc) == "study_pending_limit":
+            raise SystemExit(PENDING_LIMIT_EXIT) from None
         if native and str(exc) in NATIVE_LIMIT_ERRORS:
             raise SystemExit(OUTPUT_LIMIT_EXIT) from None
         raise

@@ -80,6 +80,45 @@ def reseal(stage, *, content=None, changes=None):
     return manifest
 
 
+@pytest.mark.parametrize("change", ["missing", "duplicate", "off_grid", "without_opt_in"])
+def test_baseline_decode_rejects_incomplete_or_unexpected_keys(tmp_path, change):
+    series, records = synthetic(12)
+    spec = replace(make_protocol(series, 12, horizons=2), baseline=True)
+    stage = tmp_path / "baseline"
+    original = artifact.write_artifact(stage, *inputs(records, series, 4), spec)
+    assert artifact.verify_artifact(stage) == original
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    first = spec.baseline_times()[0]
+    index = next(i for i, r in enumerate(rows) if r["cohort"] == "baseline")
+    protocol = original["protocol"].copy()
+    if change == "missing":
+        rows = [
+            r for r in rows if not (r["cohort"] == "baseline" and int(r["event_time_us"]) == first)
+        ]
+    elif change == "duplicate":
+        rows.append(rows[index])
+    elif change == "off_grid":
+        rows[index].update(event_time_us=str(first + 1), available_at_us=str(first + 1))
+    else:
+        del protocol["baseline"]
+    identity = (
+        spec.protocol_id if protocol.get("baseline") else replace(spec, baseline=None).protocol_id
+    )
+    reseal(
+        stage,
+        content=b"".join(map(line, rows)),
+        changes={"protocol": protocol, "protocol_id": identity},
+    )
+    error = {
+        "missing": "anchor_horizons",
+        "duplicate": "duplicate",
+        "off_grid": "baseline",
+        "without_opt_in": "row_key",
+    }
+    with pytest.raises(ValueError, match=f"study_artifact_{error[change]}"):
+        artifact.verify_artifact(stage)
+
+
 def test_large_deterministic_artifact_and_exact_page_concatenation(tmp_path):
     size = 20_482
     series, records = synthetic(size)
