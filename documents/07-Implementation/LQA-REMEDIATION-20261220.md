@@ -120,3 +120,6 @@ append-only. Тому за рекомендацією (workspace-файл
 | `tsc --noEmit`, Vitest | PASS, 248 |
 | Повний Playwright (`scripts/smoke.py --browser`) до виправлення e2e | 44 passed, 1 очікувано RED (frozen body з `allow`) |
 | Виправлений e2e | PASS |
+| Чистий повний pytest на `cd0688d` (без паралельних правок) | 1220 passed, 10 skipped |
+| Повний Playwright після LQA-03 | 45 passed + offline sync 1 passed |
+| `scripts/check.py --windows-pr` локально на `437ad24` | PASS (`pass: true`) |
