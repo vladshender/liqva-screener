@@ -1398,7 +1398,9 @@ class StudyHistory:
         self._check_streamed_link(identifier, result["manifest"])
         return result
 
-    def statistics_streamed(self, identifier: str) -> dict[str, Any]:
+    def statistics_streamed(
+        self, identifier: str, *, summarize: Callable[..., Any] = summarize_returns
+    ) -> dict[str, Any]:
         # Provisional observations stay local until the artifact and job binding verify.
         observations: dict[tuple[Cohort, int], list[ReturnObservation]] = {}
 
@@ -1417,7 +1419,7 @@ class StudyHistory:
             if executor == NATIVE_STREAM_EXECUTOR
             else (None, None, None)
         )
-        cells, comparisons = summarize_returns(
+        cells, comparisons = summarize(
             artifact["summaries"], observations, artifact["content_sha256"]
         )
         return {

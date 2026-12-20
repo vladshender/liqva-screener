@@ -14,6 +14,7 @@ from liqva.api.contracts import Empty, Envelope, ErrorResponse, IntegerText, Str
 from liqva.api.research import Job, result, service
 from liqva.domain.event_study import MAX_HORIZONS, MAX_STREAM_ANCHORS, MAX_STREAM_RESULTS
 from liqva.domain.study_statistics import STATISTICS_PROFILE
+from liqva.services import statistics_cache
 from liqva.storage import StorageError
 from liqva.study_artifact import FORMAT, MAX_PAGE_BYTES, MAX_PAGE_ROWS, PageCursor
 from liqva.study_history import MAX_RUNS, NATIVE_STREAM_EXECUTOR, StudyHistory
@@ -308,7 +309,9 @@ def show(request: Request, run_id: str) -> dict[str, object]:
 def statistics(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     try:
-        value = StudyHistory(service(request).store).statistics_streamed(require_uuid(run_id))
+        value = StudyHistory(service(request).store).statistics_streamed(
+            require_uuid(run_id), summarize=statistics_cache.summarize
+        )
     except (ValueError, OSError, sqlite3.Error) as exc:
         raise history_error(exc) from None
     mode: Mode = "native" if value["executor"] == NATIVE_STREAM_EXECUTOR else "synthetic"
