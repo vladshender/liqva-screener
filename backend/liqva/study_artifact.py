@@ -55,6 +55,7 @@ NO_START = frozenset(("overlap_rejected", "excess_start_delay", "missing_prefix"
 NEEDS_START = frozenset(("gap", "excess_end_delay", "missing_end", "horizon_outside_range"))
 QUALITY_REASONS = frozenset(("unknown", "excluded", "empty_ohlc"))
 CENSORED_REASONS = NO_START | NEEDS_START | QUALITY_REASONS
+ReturnRatios = dict[tuple[Cohort, int], list[Decimal]]
 
 
 @dataclass(frozen=True)
@@ -390,6 +391,7 @@ def _scan(
     limit: int,
     cursor: PageCursor | None,
     check: Callable[[], None] = lambda: None,
+    ratios: ReturnRatios | None = None,
 ) -> tuple[dict[str, Any], ArtifactPage]:
     check()
     stage = _stage(stage)
@@ -444,6 +446,7 @@ def _scan(
             offset,
             limit,
             check,
+            ratios,
         )
     if _fingerprint(_stage(stage).lstat()) != _fingerprint(directory):
         raise ValueError("study_artifact_changed")
@@ -464,6 +467,7 @@ def _scan_rows(
     offset: int,
     limit: int,
     check: Callable[[], None],
+    ratios: ReturnRatios | None,
 ) -> tuple[bytes, ...]:
     horizons = {h: 1 << index for index, h in enumerate(protocol.horizons_us)}
     full_mask = (1 << len(horizons)) - 1
@@ -499,7 +503,10 @@ def _scan_rows(
         if previous_evidence != evidence:
             raise ValueError("study_artifact_anchor_evidence")
         anchors[key] = (mask | bit, evidence, rejected)
-        cells[key[0], horizon].add(ratio, reason, numeric)
+        cell = (key[0], horizon)
+        cells[cell].add(ratio, reason, numeric)
+        if ratios is not None and ratio is not None:
+            ratios.setdefault(cell, []).append(ratio)
         if (
             seen == offset + len(page)
             and len(page) < limit
@@ -603,8 +610,10 @@ def write_artifact(
     return verified
 
 
-def verify_artifact(stage: Path, *, check: Callable[[], None] = lambda: None) -> dict[str, Any]:
-    return _scan(stage, complete=True, limit=0, cursor=None, check=check)[0]
+def verify_artifact(
+    stage: Path, *, check: Callable[[], None] = lambda: None, ratios: ReturnRatios | None = None
+) -> dict[str, Any]:
+    return _scan(stage, complete=True, limit=0, cursor=None, check=check, ratios=ratios)[0]
 
 
 def read_page(

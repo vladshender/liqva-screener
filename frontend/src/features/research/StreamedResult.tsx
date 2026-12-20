@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { streamedDetail, streamedOutcomes, type StreamedDetail } from '../../api/streamedStudy';
+import { streamedDetail, streamedOutcomes, streamedStatistics, type StreamedDetail, type StreamedStatistics } from '../../api/streamedStudy';
 import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
 import { ObservationDetails, ObservationRows } from './Observations';
 import { ResultTabs } from './ResultTabs';
-import { horizon, readableUtc, studyRule, utc } from './presentation';
+import { horizon, percentage, readableUtc, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import type { JobResult } from './StudySetup';
 
@@ -32,6 +32,8 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
 
 function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultProps, 'id' | 'expected'> & {detail: StreamedDetail}) {
   const {protocol, record} = detail;
+  const statistics = useRead(signal => streamedStatistics(detail, signal),
+    `${record.id}:${record.artifact_id}`, sessionLost);
   const {bars, spec} = protocol.series;
   const {instrument} = bars.dataset;
   const {start_us: start, end_us: end} = protocol.range;
@@ -54,23 +56,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
       <h2 ref={title} tabIndex={-1}>{studyRule(spec.side)} · {instrument.symbol}</h2>
     </header>
     <ResultTabs count={detail.outcome_count} openDetails={openDetails}
-      statistics={() => <section className="research-panel">
-        <h3>Описові зміни ціни</h3>
-        <p className="muted">Зміна ціни між закриттями свічок. PnL і торгову перевагу цей розрахунок не оцінює.</p>
-        <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
-          <table className="research-table"><thead><tr>
-            {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Цензуровано', 'Виключено', 'Перетини', 'Середня зміна (ratio)'].map(label => <th key={label} scope="col">{label}</th>)}
-          </tr></thead><tbody>{detail.summaries.map(s => <tr key={s.cohort + s.horizon_us}>
-            <th scope="row">{s.cohort === 'event' ? 'Події' : 'Задані точки'}</th><td>{horizon(s.horizon_us)}</td>
-            <td>{s.anchors}</td><td>{s.eligible}</td><td>{s.censored}</td><td>{s.excluded}</td><td>{s.overlap_rejected}</td>
-            <td className="mono">{s.mean_return ?? 'Недоступно'}</td>
-          </tr>)}</tbody></table>
-        </div>
-        <p className="muted">Середнє розраховане за оціненими точками. Виключені точки та відхилені перетини входять до цензурованих.</p>
-        <details><summary>Причини цензурування</summary>{detail.summaries.map(s => <p key={s.cohort + s.horizon_us} className="mono">
-          {s.cohort} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
-        </p>)}</details>
-      </section>}
+      statistics={() => <StreamedStatisticsPanel detail={detail} read={statistics} />}
       observations={<StreamedObservations detail={detail} withDate={withDate} openDetails={openDetails} sessionLost={sessionLost} />} />
     <dialog ref={dialog} className="research-dialog" aria-labelledby="run-details-title">
       <form method="dialog" className="section-heading"><h3 id="run-details-title">Дані запуску</h3><button autoFocus aria-label="Закрити дані запуску">×</button></form>
@@ -108,6 +94,51 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
       </details>
     </dialog>
   </>;
+}
+
+function ReturnValue({ratio}: {ratio: string | null}) {
+  return <span title={ratio ?? undefined}>{percentage(ratio)}</span>;
+}
+
+function StreamedStatisticsPanel({detail, read}: {
+  detail: StreamedDetail; read: {data?: StreamedStatistics; error?: unknown; retry: () => void};
+}) {
+  const {data, error, retry} = read;
+  return <section className="research-panel">
+    <h3>Описові зміни ціни</h3>
+    <p className="muted">Зміна між цінами закриття. P25 і P75 окреслюють центральні 50% оцінених змін.</p>
+    {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
+      {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
+      <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
+        <table className="research-table"><thead><tr>
+          {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Цензуровано', 'Виключено', 'Перетини',
+            'Напрям зміни', 'Середнє', 'Медіана', 'Мін. / Макс.', 'P25 / P75'].map(label => <th key={label} scope="col">{label}</th>)}
+        </tr></thead><tbody>{data.cells.map(cell => <tr key={cell.cohort + cell.horizon_us}>
+          <th scope="row">{cell.cohort === 'event' ? 'Події' : 'Контрольні точки'}</th><td>{horizon(cell.horizon_us)}</td>
+          <td>{cell.anchors}</td><td>{cell.eligible}</td><td>{cell.censored}</td><td>{cell.excluded}</td><td>{cell.overlap_rejected}</td>
+          <td>{([['Зростання', cell.positive], ['Падіння', cell.negative], ['Без зміни', cell.zero]] as const).map(([label, sign]) =>
+            <div key={label}>{label} <span title={sign.share ?? undefined}>{sign.share === null ? `${sign.count} · Недоступно` :
+              `${sign.count}/${cell.eligible} (${percentage(sign.share).replace(/^\+/, '')})`}</span></div>)}</td>
+          <td className="mono"><ReturnValue ratio={cell.mean_return} /></td>
+          <td className="mono"><ReturnValue ratio={cell.median_return} /></td>
+          <td className="mono"><ReturnValue ratio={cell.minimum_return} /><br /><ReturnValue ratio={cell.maximum_return} /></td>
+          <td className="mono"><ReturnValue ratio={cell.p25_return} /><br /><ReturnValue ratio={cell.p75_return} /></td>
+        </tr>)}</tbody></table>
+      </div>
+      <p className="muted">Частки та розподіл охоплюють оцінені точки. Виключені точки й відхилені перетини входять до цензурованих.</p>
+      {data.comparisons.length > 0 && <>
+        <h4>Порівняння з контрольними точками</h4>
+        <p className="muted">Описова різниця середніх змін ціни між подіями й контролем.</p>
+        <ul>{data.comparisons.map(comparison => <li key={comparison.horizon_us}>
+          {horizon(comparison.horizon_us)} · <strong title={comparison.mean_difference}>{percentage(comparison.mean_difference).replace(/%$/, ' в. п.')}</strong>
+          {' '}· події n={comparison.event_eligible}, контроль n={comparison.control_eligible}
+        </li>)}</ul>
+      </>}
+    </>}
+    <details><summary>Причини цензурування</summary>{detail.summaries.map(s => <p key={s.cohort + s.horizon_us} className="mono">
+      {s.cohort} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
+    </p>)}</details>
+  </section>;
 }
 
 const PAGE_SIZE = 10;

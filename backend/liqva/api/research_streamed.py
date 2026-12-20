@@ -3,14 +3,16 @@
 import json
 import re
 import sqlite3
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Header, Query, Request
+from pydantic import Field
 from starlette.responses import JSONResponse
 
 from liqva.api import error_response, query_fields, require_uuid
-from liqva.api.contracts import Empty, Envelope, ErrorResponse, StrictModel
+from liqva.api.contracts import Empty, Envelope, ErrorResponse, IntegerText, StrictModel
 from liqva.api.research import Job, result, service
+from liqva.domain.event_study import MAX_HORIZONS, MAX_STREAM_ANCHORS, MAX_STREAM_RESULTS
 from liqva.storage import StorageError
 from liqva.study_artifact import FORMAT, MAX_PAGE_BYTES, MAX_PAGE_ROWS, PageCursor
 from liqva.study_history import NATIVE_STREAM_EXECUTOR, StudyHistory
@@ -77,6 +79,51 @@ class Page(StrictModel):
     rows: list[dict[str, Any]]
     next_cursor: str | None
     content_bytes: int
+
+
+RatioText = Annotated[str, Field(pattern=r"^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$")]
+ShareText = Annotated[str, Field(pattern=r"^(0\.[0-9]{12}|1\.000000000000)$")]
+CellCount = Annotated[int, Field(ge=0, le=MAX_STREAM_ANCHORS)]
+SampleSize = Annotated[int, Field(ge=1, le=MAX_STREAM_ANCHORS)]
+
+
+class SignShare(StrictModel):
+    count: CellCount
+    share: ShareText | None
+
+
+class StatisticsCell(StrictModel):
+    cohort: Literal["event", "control"]
+    horizon_us: IntegerText
+    anchors: CellCount
+    eligible: CellCount
+    censored: CellCount
+    excluded: CellCount
+    overlap_rejected: CellCount
+    positive: SignShare
+    negative: SignShare
+    zero: SignShare
+    mean_return: RatioText | None
+    minimum_return: RatioText | None
+    p25_return: RatioText | None
+    median_return: RatioText | None
+    p75_return: RatioText | None
+    maximum_return: RatioText | None
+
+
+class StatisticsComparison(StrictModel):
+    horizon_us: IntegerText
+    event_eligible: SampleSize
+    control_eligible: SampleSize
+    mean_difference: RatioText
+
+
+class Statistics(StrictModel):
+    record: Run
+    profile: Literal["streamed-study-descriptive-v1"]
+    outcome_count: Annotated[int, Field(ge=0, le=MAX_STREAM_RESULTS)]
+    cells: Annotated[list[StatisticsCell], Field(max_length=2 * MAX_HORIZONS)]
+    comparisons: Annotated[list[StatisticsComparison], Field(max_length=MAX_HORIZONS)]
 
 
 def run_record(row: dict[str, Any], mode: Mode) -> dict[str, Any]:
@@ -201,6 +248,26 @@ def show(request: Request, run_id: str) -> dict[str, object]:
             else "synthetic-fixture",
             "source_record_sha256": source_record,
             "prepared_bars_sha256": manifest.get("execution", {}).get("bars", {}).get("sha256"),
+        },
+    )
+
+
+@router.get("/history/{run_id}/statistics", response_model=Envelope[Statistics])
+def statistics(request: Request, run_id: str) -> dict[str, object]:
+    query_fields(request, set())
+    try:
+        value = StudyHistory(service(request).store).statistics_streamed(require_uuid(run_id))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        raise history_error(exc) from None
+    mode: Mode = "native" if value["executor"] == NATIVE_STREAM_EXECUTOR else "synthetic"
+    return result(
+        request,
+        {
+            "record": run_record(value["record"], mode),
+            "profile": "streamed-study-descriptive-v1",
+            "outcome_count": value["outcome_count"],
+            "cells": value["cells"],
+            "comparisons": value["comparisons"],
         },
     )
 

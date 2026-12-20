@@ -1,5 +1,23 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### ANALYTICS-CI01 · PR #50 · 20.12.2026
+
+На `dd00b2a` локально відтворено відсутню statistics fixture у Windows
+browser smoke. Виправлення у тій самій гілці, product diff щодо попереднього
+HEAD порожній. [Локальні перевірки і межі](../07-Implementation/STUDY-ANALYTICS-01.md#analytics-ci01--виправлення-windows-browser-fixture).
+Delivery HEAD і стан нового Windows/Ubuntu CI фіксуються у PR #50.
+**STOP для незалежного focused delta acceptance та PO merge gate.**
+
+#### STUDY-ANALYTICS-01 · 20.12.2026
+
+`feat/study-analytics-01` від перевіреного merge PR #49 `1064a27`. Описова
+статистика збереженого Streamed Event Study. Незалежний розрахунок на
+повному BTCUSDT Spot pilot збігся з API та перевіреною вкладкою Research.
+[Receipt, скриншот і перевірки](../07-Implementation/STUDY-ANALYTICS-01.md).
+Delivery HEAD і одноразовий стан Windows/Ubuntu CI фіксуються у PR.
+**STOP для незалежного focused R2/R1 review та PO acceptance.**
+PIV-04 і PIV-05 In Progress.
+
 #### SCALE-03B-CI01 · PR #48 · 19.12.2026
 
 Виправлено два збої Windows browser smoke на `5c78605`.

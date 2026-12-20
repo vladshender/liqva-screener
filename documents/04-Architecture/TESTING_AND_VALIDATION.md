@@ -104,6 +104,23 @@ Chronological Train/Validation/Test: параметри/definitions обираю
 
 Event Study: detector відділений від forward outcomes; label horizon стартує після available_at, не retrospective pivot anchor. Returns не включають missing endpoints і не отримують0; censored/eligible/excluded counts видимі. Overlapping events залежні: primary MVP — declared non-overlap policy або блоки часу/сесії з clustered evaluation. Controls sampled з того самого eligible universe/time/regime без відбору за future outcome; matched matching variables тільки causal. Regime labels за future returns не використовуються у prospective claims.
 
+##### STUDY-ANALYTICS-01 · Описовий розподіл збережених outcomes
+
+Знак і розподіл обчислюються з канонічних rounded return ratios оцінених
+рядків для кожної пари `cohort × horizon`. Частка знаку дорівнює
+`sign_count / eligible`. P25, медіана та P75 беруть індекс `(n−1)·p`
+в точному відсортованому ряді й лінійно інтерполюють між сусідніми
+значеннями. Мінімум і максимум — кінцева зміна на відповідному горизонті.
+Округлення одне, Decimal precision 100, half-even, scale 12 для ratios і
+часток. Округлені частки можуть давати суму, відмінну від 1. Середнє
+збігається з канонічним summary, а різниця середніх використовує саме
+два канонічні середні. Цей профіль описує історичну вибірку.
+
+Ручний exact oracle покриває порожню, одиничну, парну й непарну вибірки,
+обидва знаки, нуль і half-even ties. API-тест зіставляє всі рядки,
+включно з рядками після першої сторінки, та перевіряє відмову після
+пошкодження і за невідповідності завершеного job.
+
 Forward-price outcome policy фіксує basis і sampling: початкова точка — перше eligible спостереження не раніше event.available_at; кінцева — перше eligible спостереження не раніше start+horizon у межах declared max_delay. `return_h=P_end/P_start−1`; неповний horizon/gap/перевищений delay — censored, не перенос на довільно пізнішу ціну. За completed-bar policy endpoints — явні closes і їх available_at. Це descriptive price return, не симульований trade PnL: spread/fees/fills рахуються лише execution model. Controls використовують той самий sampling policy.
 
 PR09A candidate: [frozen kernel contract](../03-PRD/MARKET_ANALYTICS_AND_SDK.md),

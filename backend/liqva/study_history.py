@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 from liqva import study_artifact as codec
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyProtocol, StudyResult
+from liqva.domain.study_statistics import describe_returns
 from liqva.domain.v2 import digest
 from liqva.ingest import contained_open
 from liqva.ownership import owner
@@ -750,6 +751,7 @@ def _verify_stream(
     limit: int | None = None,
     cursor: codec.PageCursor | None = None,
     check: Callable[[], None] = lambda: None,
+    ratios: codec.ReturnRatios | None = None,
 ) -> tuple[dict[str, Any], codec.ArtifactPage | None]:
     if row["format"] != 2:
         raise ValueError("study_record_format")
@@ -780,7 +782,7 @@ def _verify_stream(
     )
     stage = root / base / "artifact"
     if limit is None:
-        artifact, page = codec.verify_artifact(stage, check=check), None
+        artifact, page = codec.verify_artifact(stage, check=check, ratios=ratios), None
     else:
         artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
     if transported:
@@ -1311,10 +1313,29 @@ class StudyHistory:
         ]
 
     def show_streamed(self, identifier: str) -> dict[str, Any]:
+        return self._read_streamed(identifier)
+
+    def _read_streamed(
+        self, identifier: str, *, ratios: codec.ReturnRatios | None = None
+    ) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)
-        result, _ = _verify_stream(self.store.root, row)
+        result, _ = _verify_stream(self.store.root, row, ratios=ratios)
         self._check_streamed_link(identifier, result["manifest"])
         return result
+
+    def statistics_streamed(self, identifier: str) -> dict[str, Any]:
+        # Provisional ratios stay local until the artifact and its run/job binding verify.
+        ratios: codec.ReturnRatios = {}
+        value = self._read_streamed(identifier, ratios=ratios)
+        artifact = value["manifest"]["artifact"]
+        cells, comparisons = describe_returns(artifact["summaries"], ratios)
+        return {
+            "record": value["record"],
+            "executor": value["manifest"]["provenance"].get("executor"),
+            "outcome_count": artifact["row_count"],
+            "cells": cells,
+            "comparisons": comparisons,
+        }
 
     def _check_streamed_link(self, identifier: str, manifest: dict[str, Any]) -> None:
         execution = manifest.get("execution")

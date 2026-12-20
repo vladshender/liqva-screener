@@ -241,6 +241,12 @@ worker публікуються одним commit у чинних Study jobs/his
 проходять незалежний R2 перед окремим launch для public API й UX.
 [Перевірки й межі](../07-Implementation/STUDY-SCALE-02B2.md)
 
+**STUDY-ANALYTICS-01** · кандидат описової статистики збереженого Streamed
+Event Study у Research. Один верифікований скан на запит, точний розподіл і
+порівняння з контролем для спільних горизонтів. STOP для незалежного focused
+R2/R1 review та PO acceptance. PIV-04 і PIV-05 залишаються In Progress.
+[Перевірки й межі](../07-Implementation/STUDY-ANALYTICS-01.md)
+
 ##### PIV-06 — Strategy Library і trusted worker lifecycle
 
 Dependencies:PIV-05. Reuse context/locks/run history; new registered Python source/version/dependency snapshots, parameter schemas, code diff і child worker. Update jobs scheduler shared ownership. Remove arbitrary browser code/path execution. Ризик untrusted code/process cancellation/env drift.

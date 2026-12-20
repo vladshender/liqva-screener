@@ -116,6 +116,61 @@ export function parseStreamedDetail(value: unknown, id: string) {
 }
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
 
+const statisticRatio = pattern(/^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$/);
+const signShare = shape({count: bounded(1024), share: nullable(pattern(/^(0\.[0-9]{12}|1\.000000000000)$/))});
+const statisticsCell = shape({
+  cohort: one('event', 'control'), horizon_us: time,
+  anchors: bounded(1024), eligible: bounded(1024), censored: bounded(1024), excluded: bounded(1024),
+  overlap_rejected: bounded(1024), positive: signShare, negative: signShare, zero: signShare,
+  mean_return: nullable(statisticRatio), minimum_return: nullable(statisticRatio), maximum_return: nullable(statisticRatio),
+  p25_return: nullable(statisticRatio), median_return: nullable(statisticRatio), p75_return: nullable(statisticRatio),
+});
+const statisticsComparison = shape({
+  horizon_us: time, event_eligible: bounded(1024), control_eligible: bounded(1024), mean_difference: statisticRatio,
+});
+export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) {
+  const data = shape({
+    record, profile: one('streamed-study-descriptive-v1'), outcome_count: bounded(MAX_OUTCOMES),
+    cells: array(statisticsCell, 16), comparisons: array(statisticsComparison, 8),
+  })(unwrapStudy(value));
+  const run = detail.record;
+  if (data.record.id !== run.id || data.record.artifact_id !== run.artifact_id || data.record.mode !== run.mode ||
+    data.record.artifact_manifest_sha256 !== run.artifact_manifest_sha256 ||
+    data.record.artifact_content_sha256 !== run.artifact_content_sha256 || data.record.created_us !== run.created_us ||
+    data.record.parent_id !== run.parent_id || data.outcome_count !== detail.outcome_count) fail();
+
+  const summaries = new Map(detail.summaries.map(s => [s.cohort + s.horizon_us, s]));
+  const seen = new Set<string>();
+  for (const cell of data.cells) {
+    const key = cell.cohort + cell.horizon_us;
+    const summary = summaries.get(key);
+    if (!summary || seen.has(key) || cell.mean_return !== summary.mean_return ||
+      (['anchors', 'eligible', 'censored', 'excluded', 'overlap_rejected'] as const).some(k => String(cell[k]) !== summary[k])) fail();
+    seen.add(key);
+    const signs = [cell.positive, cell.negative, cell.zero];
+    const distribution = [cell.minimum_return, cell.p25_return, cell.median_return, cell.p75_return, cell.maximum_return];
+    const empty = cell.eligible === 0;
+    if (signs.reduce((sum, sign) => sum + sign.count, 0) !== cell.eligible ||
+      signs.some(sign => (sign.share === null) !== empty) ||
+      [cell.mean_return, ...distribution].some(ratio => (ratio === null) !== empty)) fail();
+  }
+  if (seen.size !== summaries.size) fail();
+
+  const compared = new Set<string>();
+  for (const comparison of data.comparisons) {
+    const {horizon_us: h, event_eligible: events, control_eligible: controls} = comparison;
+    if (!events || !controls || compared.has(h) || summaries.get('event' + h)?.eligible !== String(events) ||
+      summaries.get('control' + h)?.eligible !== String(controls)) fail();
+    compared.add(h);
+  }
+  for (const h of detail.protocol.horizons_us) {
+    const bothEligible = Number(summaries.get('event' + h)?.eligible) > 0 && Number(summaries.get('control' + h)?.eligible) > 0;
+    if (compared.has(h) !== bothEligible) fail();
+  }
+  return data;
+}
+export type StreamedStatistics = ReturnType<typeof parseStreamedStatistics>;
+
 function cursorOffset(cursor: string, artifact: string) {
   const [id, offset] = pattern(/^streamed-study-artifact-v1_[0-9a-f]{64}:(0|[1-9][0-9]{0,3})$/)(cursor).split(':');
   if (id !== artifact || Number(offset) > MAX_OUTCOMES) fail();
@@ -181,6 +236,9 @@ export async function streamedHistory(after: string | null, signal: AbortSignal)
 }
 export async function streamedDetail(id: string, signal: AbortSignal) {
   return parseStreamedDetail(await send('/history/' + uuid(id), signal), id);
+}
+export async function streamedStatistics(detail: StreamedDetail, signal: AbortSignal) {
+  return parseStreamedStatistics(await send('/history/' + detail.record.id + '/statistics', signal), detail);
 }
 export async function streamedOutcomes(detail: StreamedDetail, cursor: string | null, limit: number, signal: AbortSignal) {
   if (cursor !== null) cursorOffset(cursor, detail.record.artifact_id);
