@@ -10,12 +10,18 @@ import pytest
 from liqva.domain.study_statistics import (
     ReturnObservation,
     _indices,
+    _interval,
     _seed,
     _words,
     summarize_returns,
 )
 
 HORIZON = 60_000_000
+
+
+@pytest.mark.parametrize("sample", [Fraction(-2, 5), Fraction(-1, 2)])
+def test_interval_formats_rounded_zero_without_a_sign(sample):
+    assert _interval([sample] * 2000) == ("0.000000000000", "0.000000000000")
 
 
 def oracle(values, checksum, label):

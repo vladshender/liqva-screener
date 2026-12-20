@@ -81,7 +81,7 @@ def _interval(replicas: list[Fraction]) -> tuple[str, str]:
         exact = (replicas[i] * (40 - remainder) + replicas[i + 1] * remainder) / 40
         units = round(exact)
         whole, fraction = divmod(abs(units), SCALE)
-        bounds.append(f"{'-' if exact < 0 else ''}{whole}.{fraction:012d}")
+        bounds.append(f"{'-' if units < 0 else ''}{whole}.{fraction:012d}")
     return bounds[0], bounds[1]
 
 
