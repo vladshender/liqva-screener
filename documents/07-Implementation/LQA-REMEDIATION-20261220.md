@@ -111,6 +111,13 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
 | LQA-R2-07 `TypeError` на версії ledger | не-рядкова `version` → `ValueError` | `test_corrupt_or_unknown_ledger_version_fails_closed_with_value_error` |
 | (review п. 9) явний `path: null` у legacy | відхиляється (`study_path_unsupported`), як у API spec | `test_explicit_null_path_on_legacy_request_is_rejected` |
 
+**Delta re-review (`ceaab44`, NEEDS FIX: R2-01, R2-04 не закриті повністю):**
+
+| Finding | Доопрацювання | Тест (RED на `ceaab44`) |
+|---|---|---|
+| LQA-R2-01 | admission рахує живий розмір **усіх** файлів верхнього рівня root, тобто обох SQLite ledger (ingest і historical sync) з WAL/SHM, lock і маркерів; каталоги ревізій — один раз, stage — живцем | `test_every_admission_counts_the_live_root_including_metadata`: між admission росте `sync.sqlite3-wal` (8 240 B, як у review); `used` == фактичний root на кожному виклику, тобто поріг не обходиться |
+| LQA-R2-04 | стан «запуск не знайдено» має пріоритет над кешованим статусом: заголовок «Запуск не знайдено», кнопка «Повернутися до форми», без «Скасувати»; intent і job link зберігаються до кліку | e2e `known job deep link …`: `running → 404` і `running → 410` у тій самій вкладці; POST = 0 |
+
 Зауваження review п. 8 (scheduled path при horizon, коротшому за крок бару) — поведінка
 задокументована: path завжди йде до scheduled end-close, тобто ті самі бари, що `return_ratio`.
 

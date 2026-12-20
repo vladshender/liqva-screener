@@ -693,6 +693,10 @@ def test_every_admission_counts_the_live_root_including_metadata(
     def record(root_: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
         seen.append((used if used is not None else -1, module.tree_bytes(root_)))
         original(root_, projected, limits, used=used)
+        # A concurrent historical-sync progress write grows its own ledger WAL in the same
+        # root between admissions (delta review of LQA-R2-01).
+        with open(root_ / "sync.sqlite3-wal", "ab") as wal:
+            wal.write(b"\0" * 8240)
 
     monkeypatch.setattr(module, "admit", record)
     day = "2025-01-04"

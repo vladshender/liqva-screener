@@ -121,16 +121,16 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<p role="alert" className="error">{error} Збережений intent не означає, що серверне завдання зупинено.</p>}
     {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
       {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
-    {id&&<article className="research-message" aria-label="Study job"><h3>{job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
+    {id&&<article className="research-message" aria-label="Study job"><h3>{missing ? 'Запуск не знайдено' : job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
       <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id,...(format==='streamed'?{job_format:'streamed'}:{})})}>Посилання на стан запуску</a>
-        {job&&<p>{format==='legacy'?'Legacy':job.mode==='native'?'Native · Streamed':'Внутрішні синтетичні · Streamed'} · {job.state} · {job.stage}</p>}</details>
-      {job&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
+        {job&&!missing&&<p>{format==='legacy'?'Legacy':job.mode==='native'?'Native · Streamed':'Внутрішні синтетичні · Streamed'} · {job.state} · {job.stage}</p>}</details>
+      {job&&!missing&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
         {job.error_code&&<p className="mono">{job.error_code}</p>}
         {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),true)}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
         {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={leaveJob}>Нова спроба з новим ключем</button>}
       </>}
-      {!job&&missing&&<><p>Сервер не знає цього запуску: його могли видалити автоочищенням журналу (невдалі спроби без результату, старші за 30 днів). Автоматичного повтору немає.</p>
+      {missing&&<><p>Сервер не знає цього запуску: його могли видалити автоочищенням журналу (невдалі спроби без результату, старші за 30 днів). Автоматичного повтору немає.</p>
         <button disabled={busy||!!storageError} onClick={leaveJob}>Повернутися до форми</button></>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
     {intent&&<details><summary>Збережені параметри та ключ запиту</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
     </div>

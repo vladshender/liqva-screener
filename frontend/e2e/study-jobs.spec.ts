@@ -381,7 +381,8 @@ test('late preflight cannot authorize changed form; storage failure and corrupt 
 test('known job deep link interrupted/missing/session and corrupt storage never POST',async({page})=>{
   await mockShell(page);let mode='interrupted',posts=0;
   await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
-  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'?{json:{meta:fixture.availability.meta,data:{job_id:jobId,state:'interrupted',stage:'interrupted',created_us:'1735689600000000',updated_us:'1735689600000000',error_code:'process_interrupted',run_id:null}}}:{status:mode==='session_required'?401:404,json:{error:{code:mode}}}));
+  const status=(state:string)=>({json:{meta:fixture.availability.meta,data:{job_id:jobId,state,stage:state,created_us:'1735689600000000',updated_us:'1735689600000000',error_code:state==='interrupted'?'process_interrupted':null,run_id:null}}});
+  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'||mode==='running'?status(mode):{status:mode==='session_required'?401:mode==='gone'?410:404,json:{error:{code:mode}}}));
   await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження перервано');
   mode='not_found';await page.reload();await expect(page.getByRole('alert').first()).toContainText('not_found');
   // LQA-R2-04: a confirmed-missing job (e.g. pruned) offers an explicit way back, never a POST.
@@ -396,6 +397,20 @@ test('known job deep link interrupted/missing/session and corrupt storage never 
   await job.getByRole('button',{name:'Повернутися до форми'}).click();
   expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
   await expect(page.getByRole('group',{name:'Дані та параметри'})).toBeEnabled();
+  // Delta review: a tab that already saw `running` and then gets 404/410 also offers the exit.
+  for(const gone of ['not_found','gone']){
+    await page.evaluate(([body,key,id])=>sessionStorage.setItem('liqva.study-intent.v1',JSON.stringify({version:'study-intent-v1',body,key,job_id:id})),[qualified.frozen_body,jobId,jobId]);
+    mode='running';await page.goto('/?view=research&job='+jobId);
+    await expect(job.getByRole('button',{name:'Скасувати дослідження'})).toBeVisible();
+    mode=gone;await job.getByRole('button',{name:'Оновити стан'}).click();
+    await expect(job).toContainText('Сервер не знає цього запуску');
+    await expect(job.getByRole('button',{name:'Скасувати дослідження'})).toHaveCount(0);
+    expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).not.toBeNull();
+    expect(new URL(page.url()).searchParams.get('job')).toBe(jobId);
+    await job.getByRole('button',{name:'Повернутися до форми'}).click();
+    expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
+    expect(new URL(page.url()).searchParams.has('job')).toBe(false);
+  }
   mode='session_required';await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
   await page.evaluate(()=>sessionStorage.setItem('liqva.study-intent.v1','{broken'));
   await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);

@@ -375,17 +375,18 @@ def tree_bytes(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
-METADATA_FILES = tuple("crypto-v2.sqlite3" + s for s in ("", "-wal", "-shm", "-journal"))
-
-
 def metadata_bytes(root: Path) -> int:
-    """Live size of the SQLite metadata files, which grow outside the stage (WAL frames)."""
+    """Live size of the regular files directly in the root: both SQLite ledgers (ingest and
+    historical sync) with their WAL/SHM/journal, locks and markers. They can grow outside
+    any stage while a writer runs, e.g. a sync progress write (LQA-R2-01)."""
     total = 0
-    for name in METADATA_FILES:
-        try:
-            total += (root / name).stat().st_size
-        except FileNotFoundError:
-            pass
+    with os.scandir(root) as entries:
+        for entry in entries:
+            try:
+                if entry.is_file(follow_symlinks=False):
+                    total += entry.stat(follow_symlinks=False).st_size
+            except FileNotFoundError:
+                pass  # Removed (e.g. a checkpointed -wal) between listing and stat.
     return total
 
 
@@ -501,8 +502,8 @@ def ingest(
             previous = snapshot(metadata, source.series.id)
             # Prior facts join the conflict/dedup sort only for candidate partitions, which
             # are admitted once the incoming days and event-ID range are known.
-            # Count the root once without its metadata; every later check adds the live
-            # metadata files (WAL frames from the job rows) and this writer's stage (LQA-R2-01).
+            # Count the root once without its top-level files; every later check adds their
+            # live size (both ledgers' WAL frames) and this writer's stage (LQA-R2-01).
             base_used = tree_bytes(root) - metadata_bytes(root)
 
             def used_now(stage: Path | None = None) -> int:
