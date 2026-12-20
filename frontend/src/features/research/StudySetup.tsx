@@ -26,6 +26,8 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
   // After reload the user may explicitly recheck that original body/key.
   const [rejection,setRejection]=useState(false);
+  // LQA-R2-04: a confirmed 404/410 for a known job id (e.g. pruned by ledger retention).
+  const [missing,setMissing]=useState(false);
   const [capacity,setCapacity]=useState<streamed.StudyCapacity|null>(null);
   const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(errorLabel(e));};
   const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Browser intent не збережено. POST заблоковано; відновіть запис вкладки.');throw e;}};
@@ -68,8 +70,9 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     const poll=async()=>{if(c.signal.aborted)return;if(gate.current){timer=setTimeout(poll,1000);return;}
       gate.current=c;setBusy(true);let done=false;
       try{const status=format==='streamed'?streamed.streamedStatus:api.studyStatus;
-        const value=await status(id,c.signal);if(!c.signal.aborted){accept(value);done=api.terminal(value);setError('');}}
-      catch(e){if(!c.signal.aborted){fail(e);if(e instanceof ApiError&&[401,404,410].includes(e.status))done=true;}}finally{if(gate.current===c)gate.current=null;if(!c.signal.aborted){setBusy(false);if(!done)timer=setTimeout(poll,2000);}}};
+        const value=await status(id,c.signal);if(!c.signal.aborted){accept(value);setMissing(false);done=api.terminal(value);setError('');}}
+      catch(e){if(!c.signal.aborted){fail(e);if(e instanceof ApiError&&[401,404,410].includes(e.status))done=true;
+        if(e instanceof ApiError&&[404,410].includes(e.status))setMissing(true);}}finally{if(gate.current===c)gate.current=null;if(!c.signal.aborted){setBusy(false);if(!done)timer=setTimeout(poll,2000);}}};
     void poll();return()=>{c.abort();clearTimeout(timer);if(gate.current===c)gate.current=null;};
   },[id,format,reconnect,storageError]);
   const check=async()=>{if(!body||gate.current||storageError)return;preflight.current?.abort();const c=new AbortController();preflight.current=c;const gen=++generation.current,b=body;setPermit(null);setError('');
@@ -102,6 +105,13 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     try{clearIntent(sessionStorage,intent);
       invalidate();setIntent(null);setRejection(false);setInput(null);setError('');setOpen(true);
     }catch{setStorageError('Не вдалося очистити rejected intent. Новий POST заблоковано; frozen body/key збережено в поточному контексті.');}};
+  // Leaves a terminal or confirmed-missing job: clears the intent and the job link, never POSTs.
+  const leaveJob=()=>{if(gate.current)return;try{
+    clearIntent(sessionStorage,intent);const url=new URL(location.href);
+    url.searchParams.delete('job');url.searchParams.delete('job_format');
+    history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownJob(null);setJob(null);setMissing(false);
+    notified.current='';invalidate();setError('');setOpen(true);
+  }catch{setStorageError('Не вдалося очистити terminal intent.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
     try{const cancelJob=format==='streamed'?streamed.streamedCancel:api.studyCancel;
       const value=await cancelJob(id,c.signal);if(!c.signal.aborted)accept(value);}
@@ -118,13 +128,10 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
         {job.error_code&&<p className="mono">{job.error_code}</p>}
         {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),true)}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
-        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={()=>{try{
-          clearIntent(sessionStorage,intent);const url=new URL(location.href);
-          url.searchParams.delete('job');url.searchParams.delete('job_format');
-          history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownJob(null);setJob(null);
-          notified.current='';invalidate();setError('');setOpen(true);
-        }catch{setStorageError('Не вдалося очистити terminal intent.');}}}>Нова спроба з новим ключем</button>}
-      </>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
+        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={leaveJob}>Нова спроба з новим ключем</button>}
+      </>}
+      {!job&&missing&&<><p>Сервер не знає цього запуску: його могли видалити автоочищенням журналу (невдалі спроби без результату, старші за 30 днів). Автоматичного повтору немає.</p>
+        <button disabled={busy||!!storageError} onClick={leaveJob}>Повернутися до форми</button></>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
     {intent&&<details><summary>Збережені параметри та ключ запиту</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
     </div>
     <div className="study-layout">

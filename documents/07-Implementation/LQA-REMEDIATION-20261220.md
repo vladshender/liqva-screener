@@ -98,6 +98,22 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
   outcomes; повтор durable intent поки не переносить `path` (форма його ще не надсилає).
 - Перевірки: study-набори pytest 446 passed; Vitest 258; tsc, mypy, ruff чисті.
 
+##### R2 review fixes (Codex, NEEDS FIX на `9435860`)
+
+| Finding | Виправлення | Тест (RED на старому коді, де застосовно) |
+|---|---|---|
+| LQA-R2-01 admission занижує root | root рахується раз без файлів SQLite; кожна перевірка додає живий розмір `crypto-v2.sqlite3*` і stage | `test_every_admission_counts_the_live_root_including_metadata` — `used` == фактичний root на кожному виклику (RED) |
+| LQA-R2-02 частково непридатні footer stats | рахуються лише значення, що пройшли `TRY_CAST`; одна непридатна межа → кандидат | `test_footer_range_rejects_partially_unusable_statistics` — дві row groups (RED) |
+| LQA-R2-03 порядок Decimal-помилок | спершу base суми (Rounded, overflow), потім добуток (Rounded, overflow), потім quote — як per-fact цепочка | `test_combined_failures_raise_the_reference_chain_error_on_the_same_fact` (RED на кейсі з review) |
+| LQA-R2-04 форма блокується після prune | 404/410 для відомого job ID → пояснення + кнопка «Повернутися до форми» (очищує intent і job link, без POST) | e2e `known job deep link …`: deep link і збережений intent після 404 |
+| LQA-R2-05 closure без `path_outcome.py` | path run вимагає `PATH_SOURCE` у closure (`_required_sources`) в обох перевірках | `test_path_run_requires_path_source_in_its_closure` |
+| LQA-R2-06 суперечливий first touch | `touch` лише з увімкнених бар'єрів (`ambiguous` — обидва), час на сітці барів від старту, MFE/MAE досягають торкнутого бар'єра, `none` — не перевищують | нові негативні кейси в `test_artifact_rows_verify_path_shape_and_invariants` |
+| LQA-R2-07 `TypeError` на версії ledger | не-рядкова `version` → `ValueError` | `test_corrupt_or_unknown_ledger_version_fails_closed_with_value_error` |
+| (review п. 9) явний `path: null` у legacy | відхиляється (`study_path_unsupported`), як у API spec | `test_explicit_null_path_on_legacy_request_is_rejected` |
+
+Зауваження review п. 8 (scheduled path при horizon, коротшому за крок бару) — поведінка
+задокументована: path завжди йде до scheduled end-close, тобто ті самі бари, що `return_ratio`.
+
 ##### LQA-10 · повний Windows-прогін
 
 Уже є в `main`: `workflow_dispatch` у `checks.yml` запускає повний профіль

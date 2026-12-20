@@ -204,6 +204,9 @@ Native `POST /api/v2/research/streamed/preflight|jobs` (Swing і FVG) прийм
   `ambiguous` — обидва бар'єри в одному барі. Для цензурованого рядка всі поля `null`,
   `reason = "outcome_unavailable"`.
 - Мітки описові: старт-ціна не є ціною виконання (LQA-16).
+- Якщо горизонт коротший за крок бару, path однаково охоплює бари до scheduled end-close
+  (з урахуванням `max_delay_us`), а не рівно `horizon_us`: це той самий інтервал, що й у
+  `return_ratio`, а не вимір «рівно за N секунд».
 
 ##### LQA-03 · місткість журналу Study · 20.12.2026
 
