@@ -183,4 +183,4 @@ append-only. Тому за рекомендацією (workspace-файл
 | Чистий повний pytest на `cd0688d` (без паралельних правок) | 1220 passed, 10 skipped |
 | Повний Playwright після LQA-03 | 45 passed + offline sync 1 passed |
 | `scripts/check.py --windows-pr` локально на `437ad24` | PASS (`pass: true`) |
-| Фінал на `611737f` (після R2 gate PASS `3e24c2d` + UI path): повний pytest / Vitest / Playwright / `--windows-pr` | 1255 passed, 10 skipped / 260 / 46 + 1 / PASS |
+| Фінал на `611737f` (після R2 gate PASS `3e24c2d` + UI path): повний pytest / Vitest / Playwright / `--windows-pr` | 1255 passed, 10 skipped / 259 / 46 + 1 / PASS |
