@@ -30,6 +30,7 @@ from liqva.source_evidence import PROFILE, accepted_quality, quality_binding, sy
 from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
 from liqva.study_job_contract import (
     MAX_JOB_BODY,
+    FvgStudyRequest,
     NativeStreamJob,
     StreamRequest,
     checked_job,
@@ -78,6 +79,7 @@ TRIGGERS = {
     )
     for op in ("UPDATE", "DELETE")
 }
+FVG_SOURCE = "backend/liqva/domain/fvg.py"
 SOURCE_FILES = (
     "scripts/event_study_example.py",
     "backend/liqva/__init__.py",
@@ -87,6 +89,7 @@ SOURCE_FILES = (
     "backend/liqva/domain/completed_bars.py",
     "backend/liqva/domain/indicators.py",
     "backend/liqva/domain/features.py",
+    FVG_SOURCE,
     "backend/liqva/domain/event_study.py",
     "pyproject.toml",
     "requirements.lock",
@@ -134,11 +137,16 @@ QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
 )
 
 
+def _source_files_match(source: dict[str, Any], expected: tuple[str, ...]) -> bool:
+    paths = set(source)
+    current = set(expected)
+    return paths in (current, current - {FVG_SOURCE})
+
+
 def _executor_source(source: dict[str, Any]) -> bool:
-    return set(source) in (
-        set(EXECUTOR_V1_FILES),
-        set(EXECUTOR_FILES),
-        set(QUALIFIED_EXECUTOR_FILES),
+    return any(
+        _source_files_match(source, expected)
+        for expected in (EXECUTOR_V1_FILES, EXECUTOR_FILES, QUALIFIED_EXECUTOR_FILES)
     )
 
 
@@ -367,7 +375,7 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
         values[name] = value
     output, manifest, source = (values[n] for n in ("output.json", "manifest.json", "source.json"))
     _output(output)
-    if (set(source) != set(SOURCE_FILES) and not _executor_source(source)) or any(
+    if (not _source_files_match(source, SOURCE_FILES) and not _executor_source(source)) or any(
         not isinstance(v, str) for v in source.values()
     ):
         raise ValueError("study_source_format")
@@ -697,9 +705,10 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
     request = parse_stream_request(execution["request"])
     native = isinstance(request, NativeStreamJob)
     if isinstance(request, NativeStreamJob):
-        protocol = _native_execution_protocol(
-            artifact, request, codec._decode(provenance.source_json)
-        )
+        source = codec._decode(provenance.source_json)
+        if isinstance(request.study, FvgStudyRequest) and FVG_SOURCE not in source:
+            raise ValueError("study_source_format")
+        protocol = _native_execution_protocol(artifact, request, source)
     else:
         protocol, _, _ = transport_inputs(request.size)
     bars = execution["bars"]
@@ -775,7 +784,9 @@ def _verify_stream(
             raise ValueError("study_stream_execution_format")
         native = isinstance(parse_stream_request(execution["request"]), NativeStreamJob)
         expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
-    if set(source) != set(expected) or any(not isinstance(v, str) for v in source.values()):
+    if not _source_files_match(source, expected) or any(
+        not isinstance(v, str) for v in source.values()
+    ):
         raise ValueError("study_source_format")
     profile = _provenance(
         manifest.get("provenance"), source, transported=transported, native=native
@@ -1016,7 +1027,7 @@ class StudyHistory:
             source = json.loads(provenance.source_json)
             if (
                 not isinstance(source, dict)
-                or (set(source) != set(SOURCE_FILES) and not _executor_source(source))
+                or (not _source_files_match(source, SOURCE_FILES) and not _executor_source(source))
                 or any(not isinstance(v, str) for v in source.values())
                 or canonical(source).encode() != provenance.source_json
             ):

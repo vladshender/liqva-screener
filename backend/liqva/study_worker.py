@@ -165,6 +165,8 @@ def execute(directory: Path) -> None:
         if hashlib.file_digest(handle, "sha256").hexdigest() != value["bars_sha256"]:
             raise ValueError("study_input_hash")
     spec = protocol(value["protocol"])
+    if not isinstance(spec.series, FeatureSeriesRef):
+        raise ValueError("study_input_version")
     result = study(
         ((b,) for b in records(path, spec.series.bars)),
         iter_swings(records(path, spec.series.bars), spec.series),

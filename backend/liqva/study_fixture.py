@@ -86,6 +86,8 @@ def check_fixture_protocol(payload: dict[str, Any]) -> None:
 
 def write_fixture(stage: Path, *, size: int = 1500) -> dict[str, Any]:
     protocol, request, quality = _inputs(size)
+    series = protocol.series
+    assert isinstance(series, FeatureSeriesRef)
 
     def records() -> Iterator[BarRecord]:
         facts = (
@@ -93,11 +95,9 @@ def write_fixture(stage: Path, *, size: int = 1500) -> dict[str, Any]:
             for i in range(size)
         )
         for bar in iter_completed_bars(facts, request, quality, input_scope=FIXTURE):
-            yield BarRecord(protocol.series.bars, bar)
+            yield BarRecord(series.bars, bar)
 
-    return write_artifact(
-        stage, batched(records(), 128), iter_swings(records(), protocol.series), protocol
-    )
+    return write_artifact(stage, batched(records(), 128), iter_swings(records(), series), protocol)
 
 
 def transport_inputs(size: int) -> tuple[StudyProtocol, BarRequest, QualityPolicy]:

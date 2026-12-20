@@ -13,7 +13,8 @@ from typing import Any
 
 from liqva import study_artifact as codec
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import BarRecord, iter_swings
+from liqva.domain.features import BarRecord, FeatureSeriesRef, iter_swings
+from liqva.domain.fvg import FvgSeriesRef, iter_fvgs
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_inputs
 from liqva.study_history import (
     FIXTURE_QUALITY,
@@ -31,6 +32,8 @@ from liqva.study_worker import BAR_DECIMALS, BarFile, MAX_LINE, decode_bar, enco
 
 INPUT_VERSION = "study-stream-worker-input-v1"
 NATIVE_INPUT_VERSION = "native-study-stream-worker-input-v1"
+NATIVE_FVG_INPUT_VERSION = "native-fvg-study-stream-worker-input-v1"
+NATIVE_INPUT_VERSIONS = (NATIVE_INPUT_VERSION, NATIVE_FVG_INPUT_VERSION)
 RECEIPT_VERSION = "study-stream-worker-receipt-v1"
 STAGE_ROOT = "research-worker-stream-v1"
 ARTIFACT = "artifact"
@@ -76,9 +79,14 @@ def source_evidence(*, native: bool = False) -> Provenance:
 def input_bytes(
     protocol: StudyProtocol, bars: BarFile, batch: int, sources: Provenance, *, native: bool = False
 ) -> bytes:
+    version = NATIVE_INPUT_VERSION if native else INPUT_VERSION
+    if isinstance(protocol.series, FvgSeriesRef):
+        if not native:
+            raise ValueError("study_stream_fvg_requires_native")
+        version = NATIVE_FVG_INPUT_VERSION
     raw = codec._encoded(
         {
-            "version": NATIVE_INPUT_VERSION if native else INPUT_VERSION,
+            "version": version,
             "protocol": protocol.payload(),
             "bars": asdict(bars),
             "batch": batch,
@@ -157,10 +165,11 @@ def batch_size(value: object) -> int:
 
 
 def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol, BarFile, int]:
-    native = value.get("version") == NATIVE_INPUT_VERSION
-    if set(value) != {"version", "protocol", "bars", "batch", "source_sha256"} or value[
-        "version"
-    ] not in (INPUT_VERSION, NATIVE_INPUT_VERSION):
+    version = value.get("version")
+    native = version in NATIVE_INPUT_VERSIONS
+    if set(value) != {"version", "protocol", "bars", "batch", "source_sha256"} or (
+        not native and version != INPUT_VERSION
+    ):
         raise ValueError("study_stream_input_version")
     if value["source_sha256"] != sha(sources.source_json):
         raise ValueError("study_stream_source_changed")
@@ -179,6 +188,8 @@ def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol
         raise ValueError("study_stream_bars_identity")
     if native:
         protocol = codec._protocol(value["protocol"])
+        if (version == NATIVE_FVG_INPUT_VERSION) != isinstance(protocol.series, FvgSeriesRef):
+            raise ValueError("study_native_rule_version")
         if count != (protocol.range.end_us - protocol.range.start_us) // protocol.series.bars.step:
             raise ValueError("study_native_bars_count")
     else:
@@ -230,7 +241,7 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
     ):
         raise ValueError("study_stream_prepared_input_mismatch")
     value = codec._decode(raw)
-    native = value.get("version") == NATIVE_INPUT_VERSION
+    native = value.get("version") in NATIVE_INPUT_VERSIONS
     sources = source_evidence(native=True) if native else source_evidence()
     protocol, bars, batch = _prepared(value, sources)
     try:
@@ -238,15 +249,24 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
             closing(_records(directory, bars, protocol, check)) as primary,
             closing(_records(directory, bars, protocol, check)) as features,
         ):
+            series = protocol.series
+            detected = (
+                iter_swings(features, series, check=check)
+                if isinstance(series, FeatureSeriesRef)
+                else iter_fvgs(features, series, check=check)
+            )
             codec.write_artifact(
                 directory / ARTIFACT,
                 batched(primary, batch),
-                iter_swings(features, protocol.series, check=check),
+                detected,
                 protocol,
                 check=check,
             )
     except ValueError as exc:
-        if native and str(exc) in OUTPUT_LIMIT_ERRORS:
+        if native and (
+            str(exc) in OUTPUT_LIMIT_ERRORS
+            or (isinstance(protocol.series, FvgSeriesRef) and str(exc) == "study_pending_limit")
+        ):
             raise SystemExit(OUTPUT_LIMIT_EXIT) from None
         raise
     artifact = codec.verify_artifact(directory / ARTIFACT, check=check)

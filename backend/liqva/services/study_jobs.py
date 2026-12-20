@@ -42,8 +42,8 @@ from liqva.study_job_contract import (
     StudyRequest,
     StreamJob,
     NativeStreamJob,
+    NativeStudyRequest,
     StreamRequest,
-    StreamedStudyRequest,
     MAX_NATIVE_BARS,
     checked_job,
     streamed_links,
@@ -183,7 +183,7 @@ class StudyJobs:
         return _open_reader_owned(self.native_root, self.store, control)
 
     @staticmethod
-    def _ref(reader: ResearchReader, body: StudyRequest) -> DatasetRef:
+    def _ref(reader: ResearchReader, body: StudyRequest | NativeStudyRequest) -> DatasetRef:
         ref: DatasetRef = reader.dataset_ref(series_id=body.series_id, revision_id=body.revision_id)
         if ref.manifest_sha256 != body.manifest_sha256:
             raise StorageError("revision_conflict")
@@ -245,7 +245,7 @@ class StudyJobs:
             self.store.heavy.release()
 
     def _inspect_native(
-        self, body: StreamedStudyRequest, control: Control
+        self, body: NativeStudyRequest, control: Control
     ) -> tuple[dict[str, Any], StudyProtocol | None]:
         if self.native_root is None:
             return {"available": False, "reason": "native_store_unconfigured"}, None
@@ -281,7 +281,7 @@ class StudyJobs:
                 reason = "native_revision_unavailable"
             return {"available": False, "reason": reason}, None
 
-    def preflight_native(self, body: StreamedStudyRequest) -> dict[str, Any]:
+    def preflight_native(self, body: NativeStudyRequest) -> dict[str, Any]:
         if not self.store.heavy.acquire(blocking=False):
             raise StorageError("job_busy")
         try:
@@ -290,7 +290,7 @@ class StudyJobs:
         finally:
             self.store.heavy.release()
 
-    def start_native(self, key: str, body: StreamedStudyRequest) -> dict[str, Any]:
+    def start_native(self, key: str, body: NativeStudyRequest) -> dict[str, Any]:
         return self._start(key, body)
 
     def start(self, key: str, body: StudyRequest) -> dict[str, Any]:
@@ -307,10 +307,12 @@ class StudyJobs:
         wire.batch_size(batch)
         return self._start(key, (size, batch))
 
-    def _start(self, key: str, body: StudyRequest | tuple[int, int]) -> dict[str, Any]:
+    def _start(
+        self, key: str, body: StudyRequest | NativeStudyRequest | tuple[int, int]
+    ) -> dict[str, Any]:
         if re.fullmatch(r"[!-~]{1,128}", key) is None:
             raise StorageError("invalid_parameters")
-        native = isinstance(body, StreamedStudyRequest)
+        native = isinstance(body, NativeStudyRequest)
         streamed = native or isinstance(body, tuple)
         with self.gate:
             try:
@@ -352,7 +354,7 @@ class StudyJobs:
                 identifier = str(uuid4())
                 if streamed:
                     request: StreamRequest
-                    if isinstance(body, StreamedStudyRequest):
+                    if isinstance(body, NativeStudyRequest):
                         inspected, protocol = self._inspect_native(body, control)
                         if protocol is None or body.quality_sha256 != inspected["quality_sha256"]:
                             raise StorageError("study_unavailable")

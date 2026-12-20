@@ -16,7 +16,7 @@ from liqva.domain.event_study import MAX_HORIZONS, MAX_STREAM_ANCHORS, MAX_STREA
 from liqva.storage import StorageError
 from liqva.study_artifact import FORMAT, MAX_PAGE_BYTES, MAX_PAGE_ROWS, PageCursor
 from liqva.study_history import NATIVE_STREAM_EXECUTOR, StudyHistory
-from liqva.study_job_contract import MAX_NATIVE_BARS, StreamedStudyRequest
+from liqva.study_job_contract import MAX_NATIVE_BARS, NativeStudyRequest
 
 router = APIRouter(prefix="/api/v2/research/streamed", responses={503: {"model": ErrorResponse}})
 Mode = Literal["native", "synthetic"]
@@ -150,7 +150,7 @@ def history_error(exc: Exception) -> StorageError:
 
 
 @router.post("/preflight", response_model=Envelope[StreamedPreflight])
-def preflight(request: Request, body: StreamedStudyRequest) -> dict[str, object]:
+def preflight(request: Request, body: NativeStudyRequest) -> dict[str, object]:
     query_fields(request, set())
     return result(request, service(request).preflight_native(body))
 
@@ -158,7 +158,7 @@ def preflight(request: Request, body: StreamedStudyRequest) -> dict[str, object]
 @router.post("/jobs", status_code=202, response_model=Envelope[StreamedJob])
 def start(
     request: Request,
-    body: StreamedStudyRequest,
+    body: NativeStudyRequest,
     idempotency_key: str = Header(min_length=1, max_length=128),
 ) -> dict[str, object] | JSONResponse:
     query_fields(request, set())
