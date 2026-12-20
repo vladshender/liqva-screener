@@ -48,9 +48,9 @@ export function displayTime(value: string, withDate: boolean): string {
   return withDate ? readable : readable.split(', ')[1];
 }
 
-export function studyRule(side: 'high' | 'low'): string {
-  return side === 'high' ? 'Swing High' : 'Swing Low';
-}
+const rules = {high: 'Swing High', low: 'Swing Low',
+  bullish: 'FVG Bullish (формування)', bearish: 'FVG Bearish (формування)'};
+export const studyRule = (rule: keyof typeof rules): string => rules[rule];
 
 const reasons: Record<string, string> = {
   overlap_rejected: 'Перетин з іншим спостереженням',

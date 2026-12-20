@@ -1,7 +1,7 @@
 import { integer, object, request } from './client';
 import { array, hash, nativeInstrumentId, nativeSeriesId, one, pattern, shape, uuid } from './native';
-import { parseStudyOutcome, parseStudyProtocol, parseStudySummary } from './research';
-import { parseJobData, parseStudyBody, unwrapStudy, type StudyBody } from './studyJobs';
+import { FVG_RULE, parseFvgSpec, parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary } from './research';
+import { parseFvgStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
 
 export const MAX_STUDY_BARS = 20_480;
 const MAX_OUTCOMES = 4096;
@@ -20,7 +20,10 @@ const inputId = pattern(/^study-input_[0-9a-f]{64}$/);
 const artifactId = pattern(/^streamed-study-artifact-v1_[0-9a-f]{64}$/);
 const mode = one('native', 'synthetic');
 
-export const streamedBody = (v: unknown) => parseStudyBody(v, MAX_STUDY_BARS);
+export const streamedBody = (v: unknown) => 'rule' in object(v)
+  ? parseFvgStudyBody(v, MAX_STUDY_BARS)
+  : parseStudyBody(v, MAX_STUDY_BARS);
+export type StreamedBody = ReturnType<typeof streamedBody>;
 export const proofRefs = { protocol_id: protocolId, input_ref_id: inputId, source_record_sha256: hash };
 export const parseProofRefs = shape(proofRefs);
 export type StudyProofRefs = ReturnType<typeof parseProofRefs>;
@@ -74,12 +77,23 @@ const dataset = (native: boolean) => shape({
   instrument_id: nativeInstrumentId, series_id: nativeSeriesId, revision_id: native ? uuid : fixtureRevision,
   manifest_sha256: hash, pin_id: nullable(uuid), instrument,
 });
+const streamedSpec = (v: unknown) => object(v).algorithm === FVG_RULE ? parseFvgSpec(v) : parseSwingSpec(v);
+type StudySpec = ReturnType<typeof streamedSpec>;
+
+export function matchesStudyRule(body: StreamedBody, spec: StudySpec): boolean {
+  if (spec.timeframe_s !== body.timeframe_s) return false;
+  return spec.algorithm === FVG_RULE
+    ? 'rule' in body && spec.direction === body.direction
+    : 'side' in body && spec.side === body.side && spec.left === body.left && spec.right === body.right;
+}
+
 export function parseStreamedDetail(value: unknown, id: string) {
   const data = object(unwrapStudy(value));
   const run = record(data.record);
   const native = run.mode === 'native';
   const detail = shape({
-    record, protocol: v => parseStudyProtocol(dataset(native), v), protocol_id: protocolId, input_ref_id: inputId,
+    record, protocol: v => parseStudyProtocol(dataset(native), native ? streamedSpec : parseSwingSpec, v),
+    protocol_id: protocolId, input_ref_id: inputId,
     outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 16),
     algorithm: one('completed-close-event-study-v1'), numeric_profile: one('decimal100-half-even-scale12-mean-of-rounded-v1'),
     interpretation: one('descriptive-price-return'), availability: native ? one('latest-final-not-point-in-time') : one('synthetic'),
@@ -91,9 +105,11 @@ export function parseStreamedDetail(value: unknown, id: string) {
   const {range, series, controls_us, horizons_us, max_delay_us, overlap} = detail.protocol;
   const {bars, spec} = series;
   if (native) {
+    const rule = spec.algorithm === FVG_RULE ? {rule: FVG_RULE, direction: spec.direction}
+      : {left: spec.left, right: spec.right, side: spec.side};
     streamedBody({...range, series_id: bars.dataset.series_id, revision_id: bars.dataset.revision_id,
-      manifest_sha256: bars.dataset.manifest_sha256, timeframe_s: bars.timeframe_s, left: spec.left,
-      right: spec.right, side: spec.side, horizons_us, controls_us, max_delay_us, overlap});
+      manifest_sha256: bars.dataset.manifest_sha256, timeframe_s: bars.timeframe_s, ...rule,
+      horizons_us, controls_us, max_delay_us, overlap});
     const spans = bars.quality.spans;
     const coversRange = spans.some(span => span.coverage === 'complete' &&
       BigInt(span.range.start_us) <= BigInt(range.start_us) && BigInt(span.range.end_us) >= BigInt(range.end_us));
@@ -176,6 +192,23 @@ function cursorOffset(cursor: string, artifact: string) {
   if (id !== artifact || Number(offset) > MAX_OUTCOMES) fail();
   return Number(offset);
 }
+function checkFvgEvent(row: ReturnType<typeof parseStudyOutcome>, timeframe: string, lag: string, rangeStart: string) {
+  const step = BigInt(timeframe) * 1_000_000n;
+  const marker = BigInt(row.event_time_us);
+  const available = BigInt(row.available_at_us);
+  const lagUs = BigInt(lag);
+  const first = marker - step;
+  if (row.input_refs.length !== 3 || first < BigInt(rangeStart) || first % step !== 0n ||
+    available !== marker + 2n * step + lagUs ||
+    (row.start && BigInt(row.start.available_at_us) < available)) fail();
+  for (const [index, ref] of row.input_refs.entries()) {
+    const start = first + BigInt(index) * step;
+    const end = start + step;
+    if (ref.coverage !== 'complete' || BigInt(ref.start_us) !== start || BigInt(ref.end_us) !== end ||
+      BigInt(ref.available_at_us) !== end + lagUs) fail();
+  }
+}
+
 export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor: string | null, limit: number) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail();
   const artifact = detail.record.artifact_id;
@@ -189,16 +222,18 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
   const next = end < page.outcome_count ? artifact + ':' + end : null;
   if (page.artifact_id !== artifact || page.outcome_count !== detail.outcome_count || page.offset !== offset ||
     end > page.outcome_count || page.next_cursor !== next || (!page.rows.length && (cursor !== null || end < page.outcome_count))) fail();
-  const {range, horizons_us, controls_us, series: {spec}} = detail.protocol;
+  const {range, horizons_us, controls_us, series: {bars, spec}} = detail.protocol;
   let bytes = 0;
   const keys = new Set<string>();
   for (const row of page.rows) {
     const key = [row.cohort, row.event_time_us, row.horizon_us].join(':');
     if (keys.has(key) || !horizons_us.includes(row.horizon_us) || BigInt(row.available_at_us) < BigInt(range.start_us) ||
       BigInt(row.available_at_us) >= BigInt(range.end_us)) fail();
-    if (row.cohort === 'control' ? row.event_time_us !== row.available_at_us ||
-      !controls_us.includes(row.event_time_us) || row.input_refs.length !== 0 :
-      row.input_refs.length !== Number(spec.left) + Number(spec.right) + 1) fail();
+    if (row.cohort === 'control') {
+      if (row.event_time_us !== row.available_at_us || !controls_us.includes(row.event_time_us) || row.input_refs.length !== 0) fail();
+    } else if (spec.algorithm === FVG_RULE) {
+      checkFvgEvent(row, spec.timeframe_s, bars.lag_us, range.start_us);
+    } else if (row.input_refs.length !== Number(spec.left) + Number(spec.right) + 1) fail();
     keys.add(key);
     // The retained canonical JSONL uses ASCII escapes and one LF per row.
     const length = JSON.stringify(row).replace(/[^\x20-\x7e]/g, '\\u0000').length + 1;
@@ -211,13 +246,13 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
 
 const send = (path: string, signal: AbortSignal, body?: object, key?: string) =>
   request('/research/streamed' + path, signal, body, key, 'v2');
-export async function streamedPreflight(body: StudyBody, signal: AbortSignal) {
+export async function streamedPreflight(body: StreamedBody, signal: AbortSignal) {
   const parsed = streamedBody(body);
   const value = parseStreamedPreflight(await send('/preflight', signal, parsed));
   if (value.available && parsed.quality_sha256 !== undefined && value.quality_sha256 !== parsed.quality_sha256) fail();
   return value;
 }
-export async function streamedStart(body: StudyBody, key: string, signal: AbortSignal) {
+export async function streamedStart(body: StreamedBody, key: string, signal: AbortSignal) {
   const parsed = streamedBody(body);
   hash(parsed.quality_sha256);
   const job = parseStreamedJob(await send('/jobs', signal, parsed, uuid(key)));

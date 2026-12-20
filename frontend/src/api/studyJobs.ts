@@ -1,19 +1,28 @@
 import { ApiError, integer, object, request } from './client';
 import { array, hash, one, pattern, shape, uuid } from './native';
+import { FVG_RULE, fvgDirection, studyTimeframe } from './research';
 const fail = (): never => {throw Error('invalid_response');};
 const time = (v: unknown) => {const s=integer(v); if(BigInt(s)>4102444800000000n)fail();return s;};
-export const parseStudyBody = (v: unknown, maxBars: number) => {
+const sourceFields = {series_id:pattern(/^s2_[0-9a-f]{64}$/),revision_id:uuid,manifest_sha256:hash,start_us:time,end_us:time,
+  timeframe_s:studyTimeframe};
+const outcomeFields = {horizons_us:array(time,8),max_delay_us:time,controls_us:array(time,256),overlap:one('allow','reject')};
+const swingFields = {left:integer,right:integer,side:one('high','low')};
+const parseSwingBody = shape({...sourceFields,...swingFields,...outcomeFields});
+const parseFvgBody = shape({...sourceFields,rule:one(FVG_RULE),direction:fvgDirection,...outcomeFields});
+function parseBody<T extends ReturnType<typeof parseSwingBody> | ReturnType<typeof parseFvgBody>>(
+  v: unknown, maxBars: number, parse: (v: unknown) => T,
+) {
   const raw=object(v),{quality_sha256,...base}=raw;
-  const b=shape({series_id:pattern(/^s2_[0-9a-f]{64}$/),revision_id:uuid,manifest_sha256:hash,start_us:time,end_us:time,
-    timeframe_s:one('60','300','900'),left:integer,right:integer,side:one('high','low'),horizons_us:array(time,8),
-    max_delay_us:time,controls_us:array(time,256),overlap:one('allow','reject')})(base);
+  const b=parse(base);
   const start=BigInt(b.start_us),end=BigInt(b.end_us),step=BigInt(b.timeframe_s)*1000000n;
-  if(start>=end||start%step||end%step||(end-start)/step>BigInt(maxBars)||
-    [b.left,b.right].some(x=>BigInt(x)<1n||BigInt(x)>128n)||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
+  if(start>=end||start%step||end%step||(end-start)/step>BigInt(maxBars)||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
+  if('side' in b&&[b.left,b.right].some(x=>BigInt(x)<1n||BigInt(x)>128n))fail();
   for(const list of [b.horizons_us,b.controls_us])if(list.some((x,i)=>i>0&&BigInt(x)<=BigInt(list[i-1])))fail();
   if(b.horizons_us.some(x=>BigInt(x)===0n||BigInt(x)>end-start)||b.controls_us.some(x=>BigInt(x)<start||BigInt(x)>=end))fail();
   return {...b,...('quality_sha256' in raw?{quality_sha256:hash(quality_sha256)}:{})};
-};
+}
+export const parseStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseSwingBody);
+export const parseFvgStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseFvgBody);
 export const studyBody = (v: unknown) => parseStudyBody(v,4096);
 export type StudyBody=ReturnType<typeof studyBody>;
 // Accepted backend checks the same key before these pre-INSERT failures.

@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 // Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
 // HTTP mocks are test-only. No production fixture registration or research job execution.
 const fixture = JSON.parse(readFileSync(resolve('src/api/research.fixture.json'), 'utf8'));
+const fvg = JSON.parse(readFileSync(resolve('src/api/fvgStudy.fixture.json'), 'utf8')) as
+  typeof import('../src/api/fvgStudy.fixture.json').default;
 const parent = fixture.parent.data.record.id, child = fixture.child.data.record.id;
 const base = '/api/v2/research';
 const stream = base + '/streamed';
@@ -62,6 +64,163 @@ const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
   cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
     positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
     minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
+});
+
+async function mockFvg(page: Page) {
+  await mockShell(page);
+  await page.route('**/api/v2/native/datasets?**', route => route.fulfill({json: fvg.datasets}));
+  await page.route('**' + stream + '/history?**', route => route.fulfill({json: fvg.history}));
+  for (const run of [fvg.bullish, fvg.bearish, fvg.empty]) {
+    const url = '**' + stream + '/history/' + run.detail.data.record.id;
+    await page.route(url, route => route.fulfill({json: run.detail}));
+    await page.route(url + '/statistics', route => route.fulfill({json: run.statistics}));
+    await page.route(url + '/outcomes?**', route => route.fulfill({json: run.outcomes}));
+  }
+}
+
+test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
+  await mockFvg(page);
+  const run = fvg.bullish;
+  const preflights: unknown[] = [];
+  const posts: {body: unknown; key: string}[] = [];
+  let releaseFirst!: () => void;
+  const holdFirst = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let finishFirst!: () => void;
+  const firstFinished = new Promise<void>(resolve => { finishFirst = resolve; });
+  await page.route('**' + stream + '/preflight', async route => {
+    const body = route.request().postDataJSON();
+    preflights.push(body);
+    if (preflights.length === 1) {
+      await holdFirst;
+      await route.fulfill({json: run.preflight}).finally(finishFirst);
+      return;
+    }
+    const json = body.start_us === '1735689540000000' ? fvg.unavailable
+      : body.direction === 'bearish' ? fvg.bearish.preflight : run.preflight;
+    await route.fulfill({json});
+  });
+  await page.route('**' + stream + '/jobs', route => {
+    posts.push({body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key']});
+    return posts.length === 1 ? route.abort('failed') : route.fulfill({status: 202, json: run.job});
+  });
+  await page.route('**' + stream + '/jobs/' + run.job.data.job_id, route => route.fulfill({json: run.terminal}));
+  await page.goto('/?view=research');
+  await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  const rule = page.getByLabel('Вбудоване правило');
+  await rule.selectOption('bullish');
+  await expect(page.getByLabel('Версія правила')).toHaveValue('strict-three-candle-fvg-v1');
+  await expect(page.getByLabel('Свічок до події')).toHaveCount(0);
+  await expect(page.getByLabel('Свічок після події')).toHaveCount(0);
+  await page.getByLabel('Інструмент і версія даних', {exact: true}).selectOption(run.body.revision_id);
+  await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');
+  await page.getByLabel('Час оцінки (хв, через кому)').fill('1');
+  await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(run.body.controls_us[0]);
+  const check = page.getByRole('button', {name: 'Перевірити дані'});
+  const start = page.getByRole('button', {name: 'Запустити дослідження', exact: true});
+  const from = page.getByLabel('Від (UTC)', {exact: true});
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(1);
+  await rule.selectOption('bearish');
+  await expect(start).toBeDisabled();
+  await from.fill('2024-12-31T23:59');
+  await check.click();
+  await expect(page.getByText('Повноту вибраних даних не підтверджено.', {exact: true})).toBeVisible();
+  await expect(start).toBeDisabled();
+  await from.fill('2025-01-01T00:00');
+  await check.click();
+  await expect(start).toBeEnabled();
+  await rule.selectOption('low');
+  await expect(page.getByLabel('Версія правила')).toHaveValue('strict-window-swing-v1');
+  await expect(page.getByLabel('Свічок після події')).toBeVisible();
+  await expect(start).toBeDisabled();
+  await rule.selectOption('bullish');
+  releaseFirst();
+  await firstFinished;
+  await expect(start).toBeDisabled();
+  await check.click();
+  await expect(start).toBeEnabled();
+  expect(preflights).toEqual([run.body, {...fvg.bearish.body, start_us: '1735689540000000'}, fvg.bearish.body, run.body]);
+  await start.click();
+  const retry = page.getByRole('button', {name: 'Повторити той самий запит'});
+  await expect(retry).toBeEnabled();
+  const storage = () => page.evaluate(() => sessionStorage.getItem('liqva.study-intent.v1'));
+  const frozen = await storage();
+  expect(JSON.parse(frozen!)).toMatchObject({body: {...run.body, quality_sha256: run.preflight.data.quality_sha256}, key: posts[0].key});
+  await page.reload();
+  await expect(retry).toBeEnabled();
+  expect(await storage()).toBe(frozen);
+  expect(posts).toHaveLength(1);
+  await retry.click();
+  await expect(page.getByRole('heading', {name: /FVG Bullish/})).toBeVisible();
+  expect(posts).toEqual([posts[0], posts[0]]);
+  expect(preflights).toHaveLength(4);
+  await expect(page.getByTitle('-0.006278107006')).toBeVisible();
+});
+
+test('saved FVG shows marker, confirmation, refs, empty statistics and the exact Inspector context', {tag: '@smoke'}, async ({page}) => {
+  await mockFvg(page);
+  const {body, detail} = fvg.bullish;
+  const revisionPath = '/api/v2/native/datasets/' + body.series_id + '/revisions/' + body.revision_id;
+  let sourceAvailable = true;
+  const sourceRequests: string[] = [];
+  await page.route('**' + revisionPath, route => {
+    sourceRequests.push(new URL(route.request().url()).pathname);
+    return sourceAvailable ? route.fulfill({json: fvg.revision})
+      : route.fulfill({status: 503, json: fvg.missingStore});
+  });
+  await page.route('**' + revisionPath + '/bars?**', route => {
+    const url = new URL(route.request().url());
+    sourceRequests.push(url.pathname);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      from_us: '1735689600000000', to_us: '1735689780000000', as_of_us: '1735689780000000', tf: '1m',
+    });
+    return route.fulfill({json: fvg.bars});
+  });
+  const openRun = (id: string) => page.getByRole('link', {name: 'Відкрити результат запуску ' + id}).click();
+  await page.setViewportSize({width: 850, height: 900});
+  await page.goto('/?view=research');
+  await openRun(detail.data.record.id);
+  await page.reload();
+  await expect(page.getByRole('heading', {name: /FVG Bullish/})).toBeVisible();
+  await expect(page.getByTitle('-0.006278107006')).toBeVisible();
+  await page.getByRole('button', {name: 'Дані запуску', exact: true}).click();
+  const details = page.getByRole('dialog', {name: 'Дані запуску'});
+  await details.getByText('Точний протокол і якість', {exact: true}).click();
+  await expect(details.getByText('strict-three-candle-fvg-v1 · 60 с · bullish · 3 свічки')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  const rows = page.getByTestId('study-outcome');
+  await expect(rows).toHaveCount(6);
+  const event = rows.nth(1).getByRole('button');
+  await event.focus();
+  await page.keyboard.press('Enter');
+  const observation = page.getByRole('complementary', {name: 'Обране спостереження'});
+  await expect(observation.getByText('Маркер FVG · початок C2')).toContainText('00:01 UTC');
+  await expect(observation.getByText('Підтвердження FVG', {exact: false})).toContainText('00:03 UTC');
+  await expect(observation.getByText('+6,7961%', {exact: true})).toBeVisible();
+  await expect(rows.nth(4)).toContainText('0%');
+  await expect(rows.last()).toContainText('Горизонт виходить за межі дослідження');
+  await expect(rows.last()).toContainText('Недоступно');
+  await observation.getByText('Вхідні свічки (3)', {exact: true}).click();
+  await expect(observation.getByTestId('study-input-ref')).toHaveCount(3);
+  await expect(observation.getByTestId('study-input-ref').nth(1)).toContainText('1735689660000000');
+  const chart = observation.getByRole('link', {name: 'Відкрити три свічки в Inspector'});
+  const params = new URLSearchParams((await chart.getAttribute('href'))!);
+  expect(params.get('native_revision')).toBe(body.revision_id);
+  expect(params.get('native_series')).toBe(body.series_id);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await chart.click();
+  await expect(page.getByTestId('native-market')).toContainText('3/3 перевірено');
+  sourceAvailable = false;
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('Native сховище зараз недоступне.');
+  expect(sourceRequests).toEqual([revisionPath, revisionPath + '/bars', revisionPath]);
+  await page.goto('/?view=research');
+  await openRun(fvg.empty.detail.data.record.id);
+  await expect(page.getByRole('heading', {name: /FVG Bearish/})).toBeVisible();
+  await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await expect(page.getByText('У цій вибірці немає спостережень.')).toBeVisible();
 });
 
 test('unresolved legacy intent retries only its original API and opens the original result', {tag: '@smoke'}, async ({page}) => {

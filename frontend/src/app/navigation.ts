@@ -45,13 +45,20 @@ export function readNavigation(search: string, datasets: Series[]): Navigation {
     query: inspectorQuery(params.get('from_us') ?? fallback.start, params.get('to_us') ?? fallback.end, params.get('tf') ?? '1m') ?? fallback };
 }
 
+function nativeInspectorParams(ref: NativeReference, range: NativeRange) {
+  return {mode: 'native', native_series: ref.series_id, native_revision: ref.revision_id,
+    native_from_us: range.start, native_to_us: range.end, native_tf: range.tf};
+}
+
+export function nativeInspectorSearch(ref: NativeReference, range: NativeRange): string {
+  return '?' + new URLSearchParams({view: 'inspector', ...nativeInspectorParams(ref, range)});
+}
+
 // Store validated route identities and ranges only.
 export function navigationSearch(state: Navigation): string {
   const route = state.view === 'inspector' ? state.native : null;
-  const native: Record<string, string> = route?.kind === 'native' ? {
-    mode: 'native', native_series: route.ref.series_id, native_revision: route.ref.revision_id,
-    native_from_us: route.range.start, native_to_us: route.range.end, native_tf: route.range.tf,
-  } : route?.kind === 'invalid' ? { mode: 'native' } : {};
+  const native: Record<string, string> = route?.kind === 'native' ? nativeInspectorParams(route.ref, route.range)
+    : route?.kind === 'invalid' ? { mode: 'native' } : {};
   return '?' + new URLSearchParams({ view: state.view, ...native, ...(state.view === 'research' && state.runId ?
     { run: state.runId, ...(state.runFormat === 'streamed' ? {run_format: 'streamed'} : {}) } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
     from_us: state.query.start, to_us: state.query.end, tf: state.query.tf });

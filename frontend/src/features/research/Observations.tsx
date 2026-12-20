@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Copy } from './Copy';
 import type { Outcome } from './ResultOverview';
-import { displayTime, horizon, percentage, reasonLabel } from './presentation';
+import { displayTime, horizon, percentage, reasonLabel, utc } from './presentation';
 
 const PAGE_SIZE = 20;
 const labels = {all: 'Усі', event: 'Події', control: 'Задані точки'};
@@ -48,14 +48,15 @@ export function Observations({rows, quote, withDate, openDetails}: {
   </div>;
 }
 
-export function ObservationRows({shown, quote, withDate, selected, setSelected}: {
-  shown: Outcome[]; quote: string; withDate: boolean; selected: number; setSelected: (index: number) => void;
+export function ObservationRows({shown, quote, withDate, selected, setSelected, fvg = false}: {
+  shown: Outcome[]; quote: string; withDate: boolean; selected: number; setSelected: (index: number) => void; fvg?: boolean;
 }) {
   const at = (time: string) => displayTime(time, withDate);
   return (
       shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
         <table className="research-table observation-table">
-          <thead><tr><th scope="col">Час точки (UTC)</th><th scope="col">Відомо з (UTC)</th><th scope="col">Через</th>
+          <thead><tr><th scope="col">{fvg ? 'Маркер / точка (UTC)' : 'Час точки (UTC)'}</th>
+            <th scope="col">{fvg ? 'Підтвердження / доступність (UTC)' : 'Відомо з (UTC)'}</th><th scope="col">Через</th>
             <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th><th scope="col">Стан</th></tr></thead>
           <tbody>{shown.map((row,i) => <Fragment key={i}>
             {(i === 0 || shown[i-1].cohort !== row.cohort) && <tr className="observation-group"><th colSpan={6}>
@@ -79,7 +80,9 @@ function returnTone(value: string | null) {
   return value === null || !/[1-9]/.test(value) ? '' : value.startsWith('-') ? 'loss' : 'gain';
 }
 
-export function ObservationDetails({row, quote, withDate, openDetails}: {row: Outcome; quote: string; withDate: boolean; openDetails: () => void}) {
+export function ObservationDetails({row, quote, withDate, openDetails, chartHref}: {
+  row: Outcome; quote: string; withDate: boolean; openDetails: () => void; chartHref?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const at = (time: string) => displayTime(time, withDate);
@@ -89,11 +92,17 @@ export function ObservationDetails({row, quote, withDate, openDetails}: {row: Ou
     <p className={`observation-change ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</p>
     <p>{reasonLabel(row.reason)}</p>
     <ol className="observation-timeline">
-      <li><span>{at(row.event_time_us)} UTC</span> Час точки</li>
-      <li><span>{at(row.available_at_us)} UTC</span> Відомо з</li>
+      <li><span>{at(row.event_time_us)} UTC</span> {chartHref ? 'Маркер FVG · початок C2' : 'Час точки'}</li>
+      <li><span>{at(row.available_at_us)} UTC</span> {chartHref ? 'Підтвердження FVG' : 'Відомо з'}</li>
       {row.start && <li><span>{at(row.start.bar_end_us)} UTC</span> Початкове закриття · {closePrice(row.start.price)} {quote}</li>}
       {row.end && <li><span>{at(row.end.bar_end_us)} UTC</span> Кінцеве закриття · {closePrice(row.end.price)} {quote}</li>}
     </ol>
+    {chartHref && <>
+      <h4>Свічки формування</h4>
+      <ul>{row.input_refs.map((ref, i) => <li key={ref.start_us}>C{i + 1} · <time dateTime={utc(ref.start_us)}>{at(ref.start_us)} UTC</time></li>)}</ul>
+      <a href={chartHref}>Відкрити три свічки в Inspector</a>
+      <p className="muted">Для меж зони потрібні свічки з доступної кваліфікованої ревізії. У збереженому результаті є їхні точні посилання.</p>
+    </>}
     <h4>Точні дані</h4>
     {row.return_ratio !== null && <Copy label="Return ratio" value={row.return_ratio} />}
     <Copy label="Event UTC μs" value={row.event_time_us} /><Copy label="Available UTC μs" value={row.available_at_us} />
