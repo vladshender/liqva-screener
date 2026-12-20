@@ -23,7 +23,7 @@ MAX_SLOTS = 2_000
 MAX_SELECTED_ROWS = 10_000_000
 MAX_SELECTED_BYTES = 512 * 1024**2
 QUERY_SECONDS = 30
-TIMEFRAMES = {"1m": 60, "5m": 300, "15m": 900}
+TIMEFRAMES = {"1m": 60, "5m": 300, "15m": 900, "1h": 3_600, "4h": 14_400, "1d": 86_400}
 
 
 def chart_request(from_us: str, to_us: str, as_of_us: str, tf: str) -> BarRequest:

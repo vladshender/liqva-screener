@@ -2,12 +2,19 @@
 
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Context, Decimal, DivisionByZero, Inexact, InvalidOperation, Overflow, Rounded
 from typing import Literal
 
 from liqva.domain import exact_product, integer_value
 from liqva.domain.indicators import FACT, Bar, exact_sum
-from liqva.domain.v2 import EXECUTION_NUMERIC, TimeRange, digest, utc_us, version
+from liqva.domain.v2 import (
+    EXECUTION_NUMERIC,
+    NATIVE_TIMEFRAMES,
+    TimeRange,
+    digest,
+    utc_us,
+    version,
+)
 
 ALGORITHM = "completed-agg-bars-v1"
 NATIVE_QUALITY = "native-manifest-unknown-v1"
@@ -26,7 +33,7 @@ class BarRequest:
     def __post_init__(self) -> None:
         if not isinstance(self.range, TimeRange):
             raise ValueError("invalid_bar_range")
-        if type(self.timeframe_s) is not int or self.timeframe_s not in (60, 300, 900):
+        if type(self.timeframe_s) is not int or self.timeframe_s not in NATIVE_TIMEFRAMES:
             raise ValueError("unsupported_bar_timeframe")
         utc_us(self.as_of_us, endpoint=True)
         utc_us(self.anchor_us)
@@ -184,23 +191,95 @@ def _empty(start: int, end: int, coverage: str, reasons: str) -> Bar:
     )
 
 
-def _add(bar: Bar, price: Decimal, qty: Decimal, maker: bool) -> Bar:
-    assert bar.buy_base is not None and bar.sell_base is not None and bar.quote_volume is not None
-    buy = exact_sum((bar.buy_base, Decimal(0) if maker else qty))
-    sell = exact_sum((bar.sell_base, qty if maker else Decimal(0)))
-    return replace(
-        bar,
-        open=bar.open if bar.open is not None else price,
-        close=price,
-        high=max(bar.high if bar.high is not None else price, price),
-        low=min(bar.low if bar.low is not None else price, price),
-        buy_base=buy,
-        sell_base=sell,
-        volume_base=exact_sum((buy, sell)),
-        delta_base=exact_sum((buy, sell.copy_negate())),
-        quote_volume=exact_sum((bar.quote_volume, exact_product(price, qty)), 16),
-        aggregate_event_count=integer_value(str((bar.aggregate_event_count or 0) + 1)),
+_PRICE_SCALE = EXECUTION_NUMERIC.price_scale
+_QTY_SCALE = EXECUTION_NUMERIC.qty_scale or 0
+_PRICE_LIMIT = Decimal(10) ** (min(EXECUTION_NUMERIC.precision, 38) - _PRICE_SCALE)
+_QTY_LIMIT = Decimal(10) ** (min(EXECUTION_NUMERIC.precision, 38) - _QTY_SCALE)
+_BASE_LIMIT = Decimal(10) ** (38 - 8)  # exact_sum(scale=8) bound
+_QUOTE_LIMIT = Decimal(10) ** (38 - 16)  # exact_sum(scale=16)/exact_product bound
+_MAX_ID = 10**38 - 1
+# Arithmetic only; fact validation keeps the caller's context, as before.
+_EXACT = Context(prec=100, traps=[InvalidOperation, DivisionByZero, Overflow, Inexact, Rounded])
+
+
+def _valid_fast(value: Decimal, scale: int, limit: Decimal) -> bool:
+    """Sufficient (not necessary) condition for EXECUTION_NUMERIC.value to accept."""
+    exponent = value.as_tuple().exponent
+    return (
+        value.is_finite()
+        and isinstance(exponent, int)
+        and exponent >= -scale
+        and Decimal(0) < value < limit
     )
+
+
+class _Accumulator:
+    """Exact running sums for one bar, normalised once at close.
+
+    Every addend is exact at scale 8 (prices/quantities) or 16 (their products), so raw
+    sums under a 100-digit trapped `_EXACT` context equal the old per-fact `exact_sum` chain;
+    `decimal_value` quantises to a fixed scale, so the closed values are identical.
+    volume >= buy, sell and |delta|, so checking volume and quote after each fact raises
+    `decimal_overflow` at the same fact as the per-field chain did.
+    """
+
+    __slots__ = ("open", "high", "low", "close", "buy", "sell", "quote", "count")
+
+    def __init__(self) -> None:
+        self.open: Decimal | None = None
+        self.high: Decimal | None = None
+        self.low: Decimal | None = None
+        self.close: Decimal | None = None
+        self.buy = Decimal(0)
+        self.sell = Decimal(0)
+        self.quote = Decimal(0)
+        self.count = 0
+
+    def add(self, price: Decimal, qty: Decimal, maker: bool) -> None:
+        price_exponent, qty_exponent = price.as_tuple().exponent, qty.as_tuple().exponent
+        assert isinstance(price_exponent, int) and isinstance(qty_exponent, int)
+        if qty_exponent < -8:
+            exact_sum((qty,))  # Raises decimal.Rounded exactly as the per-fact chain did.
+        if price_exponent + qty_exponent < -16:
+            exact_product(price, qty)  # Same: an over-long product exponent is rejected.
+        if self.open is None:
+            self.open = self.high = self.low = price
+        else:
+            assert self.high is not None and self.low is not None
+            if price > self.high:
+                self.high = price
+            if price < self.low:
+                self.low = price
+        self.close = price
+        if maker:
+            self.sell = _EXACT.add(self.sell, qty)
+        else:
+            self.buy = _EXACT.add(self.buy, qty)
+        product = _EXACT.multiply(price, qty)
+        if product >= _QUOTE_LIMIT:
+            raise ValueError("decimal_overflow")
+        self.quote = _EXACT.add(self.quote, product)
+        if _EXACT.add(self.buy, self.sell) >= _BASE_LIMIT or self.quote >= _QUOTE_LIMIT:
+            raise ValueError("decimal_overflow")
+        self.count += 1
+
+    def bar(self, empty: Bar) -> Bar:
+        if not self.count:
+            return empty
+        buy, sell = exact_sum((self.buy,)), exact_sum((self.sell,))
+        return replace(
+            empty,
+            open=self.open,
+            close=self.close,
+            high=self.high,
+            low=self.low,
+            buy_base=buy,
+            sell_base=sell,
+            volume_base=exact_sum((buy, sell)),
+            delta_base=exact_sum((buy, sell.copy_negate())),
+            quote_volume=exact_sum((self.quote,), 16),
+            aggregate_event_count=integer_value(str(self.count)),
+        )
 
 
 def iter_completed_bars(
@@ -248,7 +327,8 @@ def iter_completed_bars(
                 return None
             if type(event_id) is not int or (time_us, event_id) <= previous:
                 raise ValueError("unordered_or_duplicate_bar_fact")
-            integer_value(str(event_id))
+            if not 0 <= event_id <= _MAX_ID:
+                integer_value(str(event_id))  # Raises the canonical error code.
             previous = time_us, event_id
             if (
                 not isinstance(price, Decimal)
@@ -256,8 +336,10 @@ def iter_completed_bars(
                 or type(maker) is not bool
             ):
                 raise ValueError("invalid_exact_bar_fact")
-            EXECUTION_NUMERIC.value(format(price, "f"))
-            EXECUTION_NUMERIC.value(format(qty, "f"), quantity=True)
+            if not _valid_fast(price, _PRICE_SCALE, _PRICE_LIMIT):
+                EXECUTION_NUMERIC.value(format(price, "f"))
+            if not _valid_fast(qty, _QTY_SCALE, _QTY_LIMIT):
+                EXECUTION_NUMERIC.value(format(qty, "f"), quantity=True)
             if time_us >= bounds.start_us:
                 return item
 
@@ -270,11 +352,14 @@ def iter_completed_bars(
         end = start + request.step
         coverage, reasons = quality.at(start, end)
         bar = _empty(start, end, coverage, reasons)
+        accumulate = _Accumulator() if bar.eligible else None
         while current is not None and current[0] < end:
-            _, _, price, qty, maker = current
-            if bar.eligible:
-                bar = _add(bar, price, qty, maker)
+            if accumulate is not None:
+                _, _, price, qty, maker = current
+                accumulate.add(price, qty, maker)
             current = advance()
+        if accumulate is not None:
+            bar = accumulate.bar(bar)
         if start == request.anchor_us or start in request.resets_us:
             segment, baseline_known = None, True
         cvd: Decimal | None = None

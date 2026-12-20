@@ -12,6 +12,10 @@ from liqva.domain import decimal_value, integer_value
 
 MAX_TIME_US = 4_102_444_800_000_000
 DAY_US = 86_400_000_000
+# Epoch-aligned UTC bar widths. Each divides a UTC day, so no bar crosses a day partition.
+# Crypto only: FX bars have their own session-aware request.
+BASE_TIMEFRAMES = (60, 300, 900)
+NATIVE_TIMEFRAMES = (*BASE_TIMEFRAMES, 3_600, 14_400, 86_400)
 INT64_MAX = 2**63 - 1
 CRYPTO = {"BTCUSDT": "BTC", "ETHUSDT": "ETH", "SOLUSDT": "SOL"}
 FX = {

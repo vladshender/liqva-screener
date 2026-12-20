@@ -18,6 +18,49 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
   блоків, `insufficient_evidence`, лічильник trials. Це зміна схеми статистики й
   артефакту, потребує версіонування.
 
+##### LQA-05 · старші таймфрейми native crypto
+
+- Спільні `BASE_TIMEFRAMES` (60/300/900) і `NATIVE_TIMEFRAMES` (+3600/14400/86400)
+  у `domain/v2.py`. Native `BarRequest`, `SwingSpec`/bar config (`features.py`),
+  `FvgSpec`, chart `tf=1h|4h|1d` і native/FVG Study requests приймають старші TF.
+  Synthetic `StudyRequest` лишається на базових (`study_timeframe`), FX/pairs/legacy
+  v2 bars не змінено.
+- Вирівнювання — UTC epoch; кожна ширина ділить добу, тож бари не перетинають денних
+  partitions (той самий інваріант, що для 1m/5m/15m).
+- Frontend: `NativeTF`, native range/parser, Inspector і форма Study отримали 1 год /
+  4 год / 1 день; перехід із результату Study в Inspector підтримує нові TF. Legacy Lab
+  лишається на `TF`.
+- Обмеження: бюджет вибраних trades (`MAX_SELECTED_ROWS` 10 млн) не змінено, тож 1d
+  на тижнях реального BTCUSDT упирається в нього раніше, ніж у кількість слотів.
+  Це LQA-02 (похідні bars), а не LQA-05. FX session alignment — окремо.
+- Тести: `test_completed_bars` (1h/4h/1d — epoch buckets, ті самі OHLC, бар недоступний
+  до закриття, пізній факт не потрапляє в закритий бар, невирівняний anchor, 2h/1w
+  відхилено), `test_event_source` (native приймає, synthetic відхиляє, невирівняні межі),
+  native chart API параметризовано на 1h/4h/1d і відхилення 2h/1w, Vitest `nativeRange`.
+
+##### LQA-02 (частково) · пропускна здатність exact completed bars
+
+- `iter_completed_bars`: замість перебудови `Bar` і 4–5 нормалізацій `exact_sum` на
+  кожен факт — накопичувач із сирими точними сумами в явному контексті (`prec=100`,
+  trap Inexact/Rounded), одна нормалізація при закритті бару. Валідація фактів має
+  швидкий шлях (достатня умова прийняття); усе нетипове йде в незмінний повільний
+  шлях, тож коди помилок збережено.
+- Чому результат ідентичний: кожен доданок точний на scale 8 (ціна, кількість) або 16
+  (добуток); `decimal_value` квантує до фіксованого scale, тож закриті значення
+  канонічні за значенням. Volume ≥ buy, sell, |delta|, тож перевірка volume і quote
+  після кожного факту дає `decimal_overflow` на тому самому факті. Значення з надто
+  довгим exponent (кількість < −8, добуток < −16), які валідація приймає, а старі суми
+  відкидали з `decimal.Rounded`, і далі відкидаються тим самим винятком.
+- Вимір (200k синтетичних фактів, Windows, локально): 1m 17 264 → ~213 000 фактів/с,
+  1h 17 150 → ~255 000, 1d 24 747 → ~262 000 (≈12×). SHA payload усіх барів для
+  1m/1h/1d побайтово ідентичні до/після.
+- Тести: диференційний (6 seeds × 1m/1h, 3000 фактів) проти старої per-fact цепочки,
+  збереженої в тесті як oracle; переповнення; довгі exponent → `Rounded` в обох.
+- Не зроблено з LQA-02: DuckDB-агрегація, похідні bars як pinned artifact, межі
+  `MAX_NATIVE_BARS`/`RUN_SECONDS`/`MAX_STREAM_ANCHORS` і `MAX_SELECTED_ROWS` не змінено.
+  Наступне вузьке місце — читання trades із Parquet і SDK-конвертація у Decimal (не
+  виміряно в цьому slice).
+
 ##### LQA-10 · повний Windows-прогін
 
 Уже є в `main`: `workflow_dispatch` у `checks.yml` запускає повний профіль

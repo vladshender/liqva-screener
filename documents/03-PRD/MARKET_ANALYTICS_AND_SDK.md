@@ -194,7 +194,7 @@ Real-source/rights/cost/resources/full history/pins/restore/engine gates OPEN; P
 
 `reader.iter_bars(ref, FXBarRequest(range, timeframe_s, basis, as_of_us, lag_us=0), calendar=...)`
 використовує один read-only FX-сеанс із точною ревізією та manifest SHA-256.
-Слоти 60/300/900 с вирівняні до UTC epoch, повністю містяться у запитаному
+Слоти 60/300/900/3600/14400/86400 с вирівняні до UTC epoch, повністю містяться у запитаному
 `[start,end)` і завершуються до `as_of_us - lag_us` включно. Час
 `available_at_us=end_us+lag_us` — момент готовності алгоритму. Історичний
 час надходження даних лишається відсутнім.
@@ -385,7 +385,7 @@ Market/metadata/pins/pointers/history read-only; існуючі ownership lock/l
 
 #### PR07B — completed bars, Delta та segmented CVD
 
-У existing `open_reader` context: `reader.iter_bars(ref, BarRequest(range, timeframe_s, as_of_us, anchor_us, warmup, lag_us=0, resets_us=()), quality_policy=NATIVE_QUALITY, batch_rows=256, input_batch_rows=4096)`. `BarRequest`/`NATIVE_QUALITY` доступні з `liqva.sdk`. Frozen request: TF60/300/900seconds; UTC epoch alignment; `anchor_us` та кожний explicit reset aligned до TF; `warmup` обов'язково `none` або `from-anchor`. Arbitrary resampling/calendars не додано.
+У existing `open_reader` context: `reader.iter_bars(ref, BarRequest(range, timeframe_s, as_of_us, anchor_us, warmup, lag_us=0, resets_us=()), quality_policy=NATIVE_QUALITY, batch_rows=256, input_batch_rows=4096)`. `BarRequest`/`NATIVE_QUALITY` доступні з `liqva.sdk`. Frozen request: TF60/300/900/3600/14400/86400seconds (старші — LQA-05, лише native crypto); UTC epoch alignment; `anchor_us` та кожний explicit reset aligned до TF; `warmup` обов'язково `none` або `from-anchor`. Arbitrary resampling/calendars не додано.
 
 Output містить лише whole bars усередині requested `[start,end)`: first start=`ceil(start/TF)*TF`, final end=`floor(min(end,as_of−lag)/TF)*TF`. Partial first/last bars не виходять як completed; exact-end event належить наступній bar. `algorithm_available_at_us=end_us+lag_us≤as_of`. Це algorithm completion time, не historical source known_at. Future rows не входять у fact scan; selected-day integrity validation з PR07A все ще читає цілий selected day. Label `latest-final-not-point-in-time` та missing historical available_at збережені, observed_at ingestion не підставляється.
 
@@ -413,7 +413,7 @@ Public `liqva.sdk.DatasetRef` imports/fields unchanged; frozen class винес�
 
 Frozen `FeatureResult` містить series/spec/config identity, exact Decimal pivot price **або `False` (eligible no-event)**, `None` із reason для unavailable; pivot `event_time_us`, algorithm `available_at_us`/actual confirmation lag та bounded typed input bar refs/coverage/reasons. Payload prices/times exact strings; DatasetRef provenance проходить наскрізь. Successful value потребує full contiguous eligible window. Algorithm completion не є source historical knowledge: latest-final-not-point-in-time/missing historical available_at не підвищуються до PIT.
 
-`SwingSpec(timeframe_s,left,right,side)` підтримує1m/5m/15m, left/right1…128, side high/low, тільки basis=high-low, tie_policy=strict, algorithm=strict-window-swing-v1. Candidate high строго більший за **кожен** high left/right вікна, low строго менший; equality → eligible False. Pivot time=start pivot bar; confirmation=end останньої required right bar+bar lag, actual lag від pivot end=right×TF+bar lag. Left warmup → null/reason після required right closes. Unconfirmed terminal tail → null/insufficient_right_history, **available_at=null і lag=null**: відсутнє підтвердження не отримує invented timestamp. Tail diagnostics з'являються лише після успішного input exhaustion. Unknown/excluded/empty OHLC або noncontiguous slots роблять confirmed window unavailable; gaps не стискаються. State переноситься через batches/day boundaries; future suffix після confirmation не змінює emitted result. Це research baseline, не structural/local/HH/HL/BOS/SMS/PO SMC qualification.
+`SwingSpec(timeframe_s,left,right,side)` підтримує1m/5m/15m/1h/4h/1d, left/right1…128, side high/low, тільки basis=high-low, tie_policy=strict, algorithm=strict-window-swing-v1. Candidate high строго більший за **кожен** high left/right вікна, low строго менший; equality → eligible False. Pivot time=start pivot bar; confirmation=end останньої required right bar+bar lag, actual lag від pivot end=right×TF+bar lag. Left warmup → null/reason після required right closes. Unconfirmed terminal tail → null/insufficient_right_history, **available_at=null і lag=null**: відсутнє підтвердження не отримує invented timestamp. Tail diagnostics з'являються лише після успішного input exhaustion. Unknown/excluded/empty OHLC або noncontiguous slots роблять confirmed window unavailable; gaps не стискаються. State переноситься через batches/day boundaries; future suffix після confirmation не змінює emitted result. Це research baseline, не structural/local/HH/HL/BOS/SMS/PO SMC qualification.
 
 `AsOfCursor(records,expected_series,max_age_us=...)` / `lookup(cutoff_us)` використовує policy backward-inclusive-last-event-no-fill-v1: тільки available_at≤cutoff, age=cutoff−available_at≤max_age (**обидві межі inclusive**). max_age checked integer0…supported UTC range; cutoffs monotone. Input keys строго increasing (available_at,event_time): equal availability обирає greatest event_time, duplicate/backward key rejects. Event time не заміняє availability. Latest available-but-unknown/excluded/empty/other-unavailable → null/reason, **не fallback до старого eligible**; age>max_age → stale. Якщо наступний scheduled TF slot уже due (age≥TF), а candidate не оновлено, missing_slot, без forward fill навіть за larger max_age. Unconfirmed null-availability tails не candidates: only bounded terminal suffix≤right, порядок перевіряється, available record після tail rejects. Це зберігає prefix as-of invariance і не пропускає available unavailable records.
 
@@ -428,7 +428,7 @@ Bounds: left+right+1≤257 retained bars, refs≤257/result, one native/bar inpu
 `FvgSpec(timeframe_s, direction)` фіксує `strict-three-candle-fvg-v1` і один
 напрям `bullish` або `bearish`. `FvgSeriesRef` прив’язує цей spec до точного
 `BarSeriesRef` з ревізією, pin, параметрами свічок і профілем якості.
-`fvg-config2` має власний простір ідентичності. Підтримуються 1m/5m/15m.
+`fvg-config2` має власний простір ідентичності. Підтримуються 1m/5m/15m/1h/4h/1d.
 
 - C1, C2 і C3 мають бути завершені, придатні за профілем якості та суміжні
   (`C1.end = C2.start`, `C2.end = C3.start`). Кожна має дійсні OHLC у

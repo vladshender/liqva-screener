@@ -154,7 +154,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
         <h4>Період і параметри</h4>
         <div className="study-fields">
         {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}<input type="datetime-local" value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
-        <label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1 хв</option><option value="300">5 хв</option><option value="900">15 хв</option></select></label>
+        <label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1 хв</option><option value="300">5 хв</option><option value="900">15 хв</option><option value="3600">1 год</option><option value="14400">4 год</option><option value="86400">1 день</option></select></label>
         <label>Час оцінки (хв, через кому)<input value={fields.horizons} onChange={e=>change('horizons',e.target.value)}/></label>
         </div>
         <label>Точки порівняння (UTC μs, необов’язково)<input value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label>

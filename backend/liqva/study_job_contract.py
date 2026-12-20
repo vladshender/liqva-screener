@@ -13,7 +13,7 @@ from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
 from liqva.domain.features import SWING_ALGORITHM, BarSeriesRef, FeatureSeriesRef, SwingSpec
 from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgDirection, FvgSeriesRef, FvgSpec
-from liqva.domain.v2 import TimeRange
+from liqva.domain.v2 import BASE_TIMEFRAMES, NATIVE_TIMEFRAMES, TimeRange
 
 JOB_DDL = (
     "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, body_json TEXT NOT NULL, "
@@ -35,13 +35,15 @@ IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 class StudyParameters(BaseModel):
     max_bars: ClassVar[int] = MAX_BARS
+    # Synthetic/legacy bars stay on base widths; native crypto requests widen this.
+    timeframes: ClassVar[tuple[int, ...]] = BASE_TIMEFRAMES
     model_config = ConfigDict(extra="forbid", strict=True)
     series_id: Annotated[str, Field(pattern=r"^s2_[0-9a-f]{64}$")]
     revision_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
     manifest_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     start_us: IntegerText
     end_us: IntegerText
-    timeframe_s: Literal["60", "300", "900"]
+    timeframe_s: Literal["60", "300", "900", "3600", "14400", "86400"]
     horizons_us: Annotated[list[IntegerText], Field(min_length=1, max_length=8)]
     max_delay_us: IntegerText
     controls_us: Annotated[list[IntegerText], Field(max_length=256)]
@@ -55,6 +57,8 @@ class StudyParameters(BaseModel):
         if str(UUID(self.revision_id)) != self.revision_id:
             raise ValueError("revision_uuid")
         bounds = TimeRange(int(self.start_us), int(self.end_us))
+        if int(self.timeframe_s) not in self.timeframes:
+            raise ValueError("study_timeframe")
         step = int(self.timeframe_s) * 1_000_000
         if (
             bounds.start_us % step
@@ -115,10 +119,12 @@ class StudyRequest(StudyParameters):
 
 class StreamedStudyRequest(StudyRequest):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
 
 
 class FvgStudyRequest(StudyParameters):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
     rule: Literal["strict-three-candle-fvg-v1"]
     direction: FvgDirection
 

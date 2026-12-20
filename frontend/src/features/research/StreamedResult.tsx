@@ -146,7 +146,7 @@ function StreamedStatisticsPanel({detail, read}: {
 }
 
 const PAGE_SIZE = 10;
-const inspectorTimeframes = {'60': '1m', '300': '5m', '900': '15m'} as const;
+const inspectorTimeframes = {'60': '1m', '300': '5m', '900': '15m', '3600': '1h', '14400': '4h', '86400': '1d'} as const;
 function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   detail: StreamedDetail; withDate: boolean; openDetails: () => void; sessionLost: (error: unknown) => void;
 }) {

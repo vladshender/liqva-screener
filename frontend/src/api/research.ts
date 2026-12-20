@@ -36,7 +36,7 @@ const identity = shape({identity_version: one('series-v2'), instrument: parseIns
 const dataset = shape({instrument_id: prefixed('i2'), series_id: prefixed('s2'),
   revision_id: (v: unknown) => v === 'synthetic-revision-v1' ? v : uuid(v), manifest_sha256: hash,
   identity_json: text, provenance_json: (v: unknown) => typeof v === 'string' && v.length <= 1024 * 1024 ? v : fail(), pin_id: nullable(uuid)});
-export const studyTimeframe = one('60', '300', '900');
+export const studyTimeframe = one('60', '300', '900', '3600', '14400', '86400');
 export const FVG_RULE = 'strict-three-candle-fvg-v1';
 export const fvgDirection = one('bullish', 'bearish');
 export const parseSwingSpec = shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'),

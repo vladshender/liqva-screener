@@ -248,3 +248,41 @@ def test_bounded_output_exhaustion_is_reported_alike_for_every_native_rule():
     assert "study_pending_limit" in wire.NATIVE_LIMIT_ERRORS
     assert wire.OUTPUT_LIMIT_ERRORS < wire.NATIVE_LIMIT_ERRORS
     assert wire.NATIVE_INPUT_VERSIONS == tuple(r.input_version for r in STUDY_RULES)
+
+
+def test_native_requests_accept_higher_timeframes_and_legacy_keeps_base_widths():
+    """LQA-05: 1h/4h/1d only on native crypto requests; synthetic studies stay 1m/5m/15m."""
+    from pydantic import ValidationError
+
+    from liqva.study_job_contract import StudyRequest
+
+    day = 86_400_000_000
+    common = dict(
+        series_id="s2_" + "a" * 64,
+        revision_id="45a6f41b-044e-4c4c-9141-1f9d5582ecc8",
+        manifest_sha256="b" * 64,
+        start_us=str(B),
+        end_us=str(B + 30 * day),
+        horizons_us=[str(day)],
+        max_delay_us="0",
+        controls_us=[],
+        overlap="reject",
+    )
+    for tf in ("3600", "14400", "86400"):
+        swing = StreamedStudyRequest(**common, timeframe_s=tf, left="1", right="1", side="high")
+        fvg = FvgStudyRequest(
+            **common, timeframe_s=tf, rule="strict-three-candle-fvg-v1", direction="bearish"
+        )
+        assert swing.bar_request().timeframe_s == fvg.bar_request().timeframe_s == int(tf)
+        with pytest.raises(ValidationError, match="study_timeframe"):
+            StudyRequest(**common, timeframe_s=tf, left="1", right="1", side="high")
+    with pytest.raises(ValidationError, match="study_bounds"):
+        StreamedStudyRequest(
+            **(common | {"start_us": str(B + 3_600_000_000)}),
+            timeframe_s="86400",
+            left="1",
+            right="1",
+            side="high",
+        )
+    with pytest.raises(ValidationError):
+        StreamedStudyRequest(**common, timeframe_s="7200", left="1", right="1", side="high")

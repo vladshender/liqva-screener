@@ -6,7 +6,10 @@ import {
 
 const END_US = 4102444800000000n;
 const MAX_SLOTS = 2000;
-const steps = { '1m': 60000000n, '5m': 300000000n, '15m': 900000000n };
+// Native crypto bars only; legacy Lab charts keep the base `TF`.
+const steps = { '1m': 60000000n, '5m': 300000000n, '15m': 900000000n, '1h': 3600000000n, '4h': 14400000000n, '1d': 86400000000n };
+export type NativeTF = TF | '1h' | '4h' | '1d';
+export const nativeTimeframes = Object.keys(steps) as NativeTF[];
 const fail = (): never => { throw Error('invalid_response'); };
 const mismatch = (): never => { throw Error('response_identity_mismatch'); };
 const nullable = <T>(parse: (v: unknown) => T) => (v: unknown) => v === null ? null : parse(v);
@@ -15,14 +18,15 @@ const time = (v: unknown): string => {
   return BigInt(s) <= END_US ? s : fail();
 };
 
-export type NativeRange = { start: string; end: string; tf: TF };
+export type NativeRange = { start: string; end: string; tf: NativeTF };
 export type NativeBarQuery = NativeRange & { asOf: string };
 
 export function nativeRange(start: string, end: string, tf: string): NativeRange | null {
-  if (tf !== '1m' && tf !== '5m' && tf !== '15m') return null;
+  if (!Object.hasOwn(steps, tf)) return null;
   try {
     const width = BigInt(time(end)) - BigInt(time(start));
-    return width > 0n && width <= steps[tf] * BigInt(MAX_SLOTS) ? { start, end, tf } : null;
+    const native = tf as NativeTF;
+    return width > 0n && width <= steps[native] * BigInt(MAX_SLOTS) ? { start, end, tf: native } : null;
   } catch { return null; }
 }
 
@@ -51,7 +55,7 @@ const admission = shape({ record_sha256: hash, quality_sha256: hash, range: shap
 const chart = shape({
   dataset: shape({ instrument_id: nativeInstrumentId, series_id: nativeSeriesId, revision_id: uuid,
     manifest_sha256: hash, identity: nativeIdentity, observed_at_us: integer }),
-  request: shape({ range_start_us: time, range_end_us: time, as_of_us: time, timeframe_s: one('60', '300', '900'),
+  request: shape({ range_start_us: time, range_end_us: time, as_of_us: time, timeframe_s: one('60', '300', '900', '3600', '14400', '86400'),
     anchor_us: time, warmup: one('none'), lag_us: one('0'), resets_us: array(time, 0),
     boundary_policy: one('whole-contained-epoch-aligned-bars-only') }),
   algorithm: one('completed-agg-bars-v1'), availability: one('latest-final-not-point-in-time'),

@@ -50,7 +50,7 @@ Errors у чинному sanitized envelope: invalid namespace/UUID/limit422, un
 
 `GET /api/v2/native/datasets/{s2}/revisions/{UUID}/bars` читає явну immutable
 ревізію в наявному `native_metadata_root`. Потрібні `from_us`, `to_us`,
-`as_of_us` як канонічні цілі UTCµs у домені SDK 1970–2100 і `tf=1m|5m|15m`.
+`as_of_us` як канонічні цілі UTCµs у домені SDK 1970–2100 і `tf=1m|5m|15m|1h|4h|1d` (1h/4h/1d — LQA-05, див. нижче).
 Діапазон `[from_us,to_us)` повертає лише повністю вміщені, вирівняні від Unix
 epoch слоти з `end_us <= as_of_us`. За відсутності завершених слотів
 `bars=[]` для валідної ревізії. Зайві та повторні параметри відхиляються.
@@ -143,7 +143,7 @@ Host, Origin, session і CSRF. Native root задається лише пара�
 
 | Метод і шлях | Поведінка |
 |---|---|
-| POST `/preflight` | Тіло StudyRequest із діапазоном `[start_us,end_us)`, TF 60/300/900 с, strict high/low swing, горизонтами, controls, max delay і overlap. `available` повертає стан без запуску. Якщо дані придатні, відповідь містить `quality_sha256`, `source_record_sha256`, `protocol_id` і `input_ref_id`. |
+| POST `/preflight` | Тіло StudyRequest із діапазоном `[start_us,end_us)`, TF 60/300/900/3600/14400/86400 с, strict high/low swing, горизонтами, controls, max delay і overlap. `available` повертає стан без запуску. Якщо дані придатні, відповідь містить `quality_sha256`, `source_record_sha256`, `protocol_id` і `input_ref_id`. |
 | POST `/jobs` | Те саме тіло з отриманим `quality_sha256` та заголовком `Idempotency-Key`. 202 означає durable запис. Той самий ключ із тим самим тілом повертає той самий job, зокрема після restart. Той самий ключ з іншим тілом дає 409. |
 | GET `/jobs/{job_id}`, POST `/jobs/{job_id}/cancel` | Стан, фаза, часи UTC µs, код помилки і після успіху `run_id`. Cancel приймає `{}` до commit boundary. Після commit або в terminal state повертається поточний стан. |
 | GET `/history?after=&limit=25` | До 100 записів за UUID, `next_after` для наступної сторінки. `mode=native\|synthetic` визначається за job ledger. Старий format-2 fixture без job має `mode=synthetic`. |
@@ -187,6 +187,18 @@ API повертає збережені summary, counts і hashes, без пов
 Підтверджене дослідження без подій може успішно повернути нуль рядків.
 Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
 [Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
+
+##### LQA-05 · старші таймфрейми native crypto · 20.12.2026
+
+Native crypto bars, chart `GET …/bars` (`tf=1h|4h|1d`) і streamed Swing/FVG Study
+(`timeframe_s` = `3600|14400|86400`) приймають старші таймфрейми. Слоти вирівняні до
+UTC epoch (1d = UTC-доба, 4h = 00/04/…/20 UTC), кожна ширина ділить добу, тож бар не
+перетинає межу денної partition. Ті самі межі: chart до 2 000 слотів, Study до 20 480
+барів, обидва з бюджетом вибраних trades (`MAX_SELECTED_ROWS`): старший TF на
+довгому діапазоні впирається в цей бюджет (LQA-02, похідні bars), а не в кількість
+слотів. Synthetic/legacy studies, `/api/v2/datasets/{s2}/bars`, pairs і FX bars лишаються
+на 1m/5m/15m. FX потребує окремого вирівнювання за сесіями. Нові значення — нові
+ідентичності специфікацій; наявні runs і їхні id не змінюються.
 
 ##### E-R4 · Registry детекторів
 
