@@ -99,3 +99,46 @@ end-to-end проходять у відповідних наступних ет�
 Windows PR rehearsal залишаються в епіку. Новий native HTTP-тест
 додає роботу до Windows профілю, тож виміряти його повний час у E1-D
 перед публікацією. PIV-04/05 In Progress. Поставка E1-B локальна.
+
+##### E1-C · Research UI · 20.12.2026
+
+База епіку `374a7a4c278909eb9bae19af551df4eeb01c28a8`, старт із E1-B
+`30302d1853729b6c61a0922ddce9fce59b9bd92e`. Перевірений код і тести
+`bdec78e5e49f99e4d42965a8f2cf6962eb5b4135`, гілка `feat/e1-price-action-research`,
+worktree `tmp/worktrees/e1-price-action-research`.
+
+У Research можна вибрати Swing High/Low або FVG Bullish/Bearish. Для FVG
+форма показує `strict-three-candle-fvg-v1` і фіксоване вікно з трьох
+свічок. Зміна правила або напряму скидає допуск; після невизначеного POST
+повтор використовує збережені тіло, ключ і маршрут. Клієнт перевіряє
+окремі форми запитів Swing та FVG і звіряє напрям результату з intent.
+
+Збережений результат показує версію й напрям правила, маркер C2,
+підтвердження, зміну ціни від підтвердження та описову статистику.
+Три точні посилання на свічки задають UTC-вікно Inspector для тієї ж серії
+та ревізії. Inspector показує недоступність джерела, якщо його немає.
+Межі зони потребують OHLC кваліфікованої ревізії. В E1-C доступні час
+свічок, точні посилання і графік джерела; накладення зони відкладено.
+
+##### Перевірки E1-C
+
+- `npm.cmd test` у `frontend` — **246 пройшли**, з них 6 нових FVG-кейсів.
+  `npm.cmd run build` — PASS. Vite попередив про основний chunk понад 500 кБ.
+- `scripts/smoke.py --browser --grep 'FVG|legacy intent|setup preflight|saved streamed statistics|saved result, exact copy|empty and fully censored|old pin'`
+  на Windows — **9 пройшли**, з них 2 нові FVG-сценарії. Автоматичний
+  офлайн smoke синхронізації — **1 пройшов**. Перевірено прострочений
+  допуск, повтор після reload, порожню і цензуровану вибірки, клавіатуру,
+  ширину 850 px і відсутність джерела. [JSON fixture](../../frontend/src/api/fvgStudy.fixture.json)
+  містить точні відповіді API на синтетичних даних із локальним тестовим
+  допуском. Лог `tmp/e1-c-browser.log`.
+- `python -B tmp/e1-c-pilot-read.py` на окремій копії історії E1-B —
+  браузер повторно прочитав після reload статистику та рядки **1 bullish,
+  5 bearish**, а також попередній збережений native Swing. Хеші оригіналів
+  зійшлися, research POST не було. Лог `tmp/e1-c-pilot-read.log`.
+- `git diff --cached --check` і `python -B scripts/repository_hygiene.py`
+  пройшли для підготовлених змін коду й тестів.
+
+##### STOP · наступний launch E1-D
+
+Поставка E1-C локальна. Інтегрована кваліфікація, Windows PR rehearsal
+і незалежний R2 залишаються для E1-D після прямого launch. PIV-04/05 In Progress.

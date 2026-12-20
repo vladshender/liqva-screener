@@ -1,5 +1,14 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E1-C · Research UI для FVG · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від E1-B `30302d1`.
+Код `bdec78e`: форма FVG, повтор frozen intent, збережені спостереження
+та перехід у Inspector до трьох свічок точної ревізії. Локально 246 Vitest,
+9 цільових браузерних сценаріїв, build і повторне читання історії E1-B пройшли.
+[Receipt із SHA, тестами й межами](../07-Implementation/E1-PRICE-ACTION.md#e1-c--research-ui--20122026).
+**STOP після E1-C.** E1-D очікує окремого launch у цьому worktree.
+
 #### E1-B · native streamed FVG Event Study · 20.12.2026
 
 Локальний checkpoint `feat/e1-price-action-research` від E1-A `9c19bb3`.
