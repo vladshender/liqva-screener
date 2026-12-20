@@ -206,7 +206,7 @@ test('known job deep link interrupted/missing/session and corrupt storage never 
   await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);
 });
 
-test('streamed history distinguishes fixtures and discards a late page after changing run', {tag: '@smoke'}, async ({page}) => {
+test('saved streamed statistics retry and keep late reads out of the next run', {tag: '@smoke'}, async ({page}) => {
   await mockShell(page);
   const qualified = JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'), 'utf8'));
   const body = {...qualified.frozen_body, controls_us: []};
@@ -223,11 +223,31 @@ test('streamed history distinguishes fixtures and discards a late page after cha
   })}));
   await page.route('**'+stream+'/history/'+child, route => route.fulfill({json: wire(first)}));
   await page.route('**'+stream+'/history/'+parent, route => route.fulfill({json: wire(second)}));
+  const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
+    record: detail.record, profile: 'streamed-study-descriptive-v1', outcome_count: 0, comparisons: [],
+    cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
+      positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
+      minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
+  });
   let requested!: () => void, release!: () => void, completed!: () => void;
   const requestedPage = new Promise<void>(resolve => {requested = resolve;});
   const responseGate = new Promise<void>(resolve => {release = resolve;});
   const completedPage = new Promise<void>(resolve => {completed = resolve;});
+  let statsRequested!: () => void, statsCompleted!: () => void;
+  const requestedStats = new Promise<void>(resolve => {statsRequested = resolve;});
+  const completedStats = new Promise<void>(resolve => {statsCompleted = resolve;});
+  await page.route('**'+stream+'/history/'+child+'/statistics', async route => {
+    statsRequested();
+    await responseGate;
+    try { await route.fulfill({status: 410, json: {error: {code: 'study_unavailable'}}}); }
+    finally { statsCompleted(); }
+  });
+  let attempts = 0;
+  await page.route('**'+stream+'/history/'+parent+'/statistics', route => ++attempts === 1 ?
+    route.fulfill({status: 410, json: {error: {code: 'study_unavailable'}}}) : route.fulfill({json: statisticsFor(second)}));
+  let requestedObservations = false;
   await page.route('**'+stream+'/history/'+child+'/outcomes?**', async route => {
+    requestedObservations = true;
     requested();
     await responseGate;
     try { await route.fulfill({status: 410, json: {error: {code: 'study_unavailable'}}}); }
@@ -240,17 +260,28 @@ test('streamed history distinguishes fixtures and discards a late page after cha
   await page.goto('/?view=research');
   await expect(page.getByText('Внутрішні синтетичні дані', {exact: true})).toBeVisible();
   await page.getByRole('link', {name: 'Відкрити результат запуску '+child}).click();
-  await page.getByRole('tab', {name: /Спостереження/}).click();
-  await requestedPage;
   try {
+    await requestedStats;
+    await expect(page.getByText('Завантаження статистики…')).toBeVisible();
+    expect(requestedObservations).toBe(false);
+    await page.getByRole('tab', {name: /Спостереження/}).click();
+    await requestedPage;
     await expect(page.getByText('Завантаження спостережень…')).toBeVisible();
     await page.getByRole('button', {name: '← До історії'}).click();
     await page.getByRole('link', {name: 'Відкрити результат запуску '+parent}).click();
+    await expect(page.getByRole('alert')).toContainText('артефакт недоступний');
+    await page.getByRole('button', {name: 'Повторити запит'}).click();
+    await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Недоступно', exact: true}).first()).toBeVisible();
+    await expect(page.getByText('Порівняння з контрольними точками')).toHaveCount(0);
     await page.getByRole('tab', {name: /Спостереження/}).click();
     await expect(page.getByText('0 записів')).toBeVisible();
   } finally { release(); }
-  await completedPage;
+  await Promise.all([completedPage, completedStats]);
   await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', parent);
   await expect(page.getByText('0 записів')).toBeVisible();
+  await page.getByRole('tab', {name: 'Статистика'}).click();
+  await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
+  expect(attempts).toBe(2);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

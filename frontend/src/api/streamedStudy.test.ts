@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './research.fixture.json';
 import qualified from './qualifiedStudy.fixture.json';
-import { parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, streamedBody } from './streamedStudy';
+import { parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
 import { parseIntent, studyFormat } from '../features/research/studyIntent';
 
 const hash = 'a'.repeat(64);
@@ -72,5 +72,40 @@ describe('streamed Research DTOs', () => {
     }
     expect(() => parseOutcomePage(wrap(data), detail, artifact.replace(/a$/, 'b') + ':0', 1)).toThrow('invalid_response');
     expect(() => parseOutcomePage(wrap(data), detail, null, 101)).toThrow('invalid_response');
+  });
+
+  it('binds statistics to saved identity, per-horizon summaries and eligible denominators', () => {
+    const fixtureDetail = syntheticDetail();
+    const saved = {...fixtureDetail, summaries: fixtureDetail.summaries.map((s, i) => i !== 3 ? s : {
+      ...s, eligible: 0, censored: 2, mean_denominator: 0, mean_return: null, censored_reasons: {missing_end: 2},
+    })};
+    const detail = parseStreamedDetail(wrap(saved), id);
+    const zero = '0.000000000000';
+    const half = {count: 1, share: '0.500000000000'};
+    const none = {count: 0, share: zero};
+    const unavailable = {count: 0, share: null};
+    const signs = [[half, half, none], [none, half, half], [none, half, half], [unavailable, unavailable, unavailable]];
+    const cells = saved.summaries.map(({mean_denominator, censored_reasons, ...summary}, i) => ({
+      ...summary, positive: signs[i][0], negative: signs[i][1], zero: signs[i][2], minimum_return: summary.mean_return,
+      p25_return: summary.mean_return, median_return: summary.mean_return, p75_return: summary.mean_return, maximum_return: summary.mean_return,
+    }));
+    const comparisons = [{horizon_us: '60000000', event_eligible: 2, control_eligible: 2, mean_difference: '0.045454545454'}];
+    const data = {profile: 'streamed-study-descriptive-v1', record: detail.record, outcome_count: detail.outcome_count, cells, comparisons};
+    const parsed = parseStreamedStatistics(wrap(data), detail);
+    expect(parsed.comparisons).toEqual(comparisons);
+    expect(parsed.cells.some(cell => cell.mean_return === zero)).toBe(true);
+    const empty = cells.findIndex(cell => !cell.eligible);
+    expect(parsed.cells[empty].median_return).toBeNull();
+    for (const changed of [
+      {...data, record: {...data.record, id: fixture.parent.data.record.id}},
+      {...data, record: {...data.record, artifact_content_sha256: 'b'.repeat(64)}},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, median_return: zero} : cell)},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, positive: {count: 1, share: null}} : cell)},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, positive: {count: 0, share: zero}} : cell)},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, mean_return: zero} : cell)},
+      {...data, cells: cells.slice(1)},
+      {...data, comparisons: []},
+      {...data, comparisons: [...comparisons, {horizon_us: cells[empty].horizon_us, event_eligible: 1, control_eligible: 0, mean_difference: zero}]},
+    ]) expect(() => parseStreamedStatistics(wrap(changed), detail)).toThrow('invalid_response');
   });
 });

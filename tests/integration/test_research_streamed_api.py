@@ -1,7 +1,9 @@
 """Offline native/HTTP boundary tests using an isolated trust anchor and real worker."""
 
 from dataclasses import replace
+from fractions import Fraction
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -9,13 +11,16 @@ import subprocess
 import sys
 from threading import Event
 
+from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
-from liqva import source_evidence
+from liqva import source_evidence, study_artifact
+from liqva.api import ORIGIN, create_app
 from liqva.storage import canonical
 from liqva.study_history import StudyHistory, example_provenance, prepare_streamed_fixture
 from liqva.study_job_contract import MAX_NATIVE_BARS
 from scripts.event_study_example import example_result
+from tests.integration.test_api import TOKEN
 from tests.integration.test_crypto_ingest import row
 from tests.integration.test_source_evidence import client, fixture
 from tests.integration.test_study_jobs import MINUTE, START
@@ -54,6 +59,108 @@ def read(http, url, **kwargs):
     response = http.get(url, **kwargs)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+def test_statistics_read_full_saved_artifact_once_and_fail_closed(tmp_path, monkeypatch):
+    def exact(value):
+        units = round(value * 10**12)
+        whole, fraction = divmod(abs(units), 10**12)
+        return f"{'-' if units < 0 else ''}{whole}.{fraction:012d}"
+
+    owner = tmp_path / "owner"
+    with client(owner, None) as (http, jobs, _):
+        fixture = prepare_streamed_fixture(tmp_path / "fixture", size=260)
+        history = StudyHistory(jobs.store)
+        run = history.save_streamed_fixture(fixture)
+        legacy = history.save(example_result(), example_provenance())
+        path = BASE + "/history/" + run["id"]
+        detail = read(http, path)
+        page = read(http, path + "/outcomes")
+        artifact = owner / "research-v2" / run["id"] / "artifact"
+        content = artifact / "outcomes.jsonl"
+        original = content.read_bytes()
+        rows = [json.loads(line) for line in original.splitlines()]
+        assert len(rows) > len(page["rows"]) == 100
+
+        scans = []
+        scan = study_artifact._scan_rows
+
+        def counted(*args, **kwargs):
+            scans.append(args[2])
+            return scan(*args, **kwargs)
+
+        monkeypatch.setattr(study_artifact, "_scan_rows", counted)
+        statistics = read(http, path + "/statistics")
+        assert scans == [len(rows)]
+        assert statistics["record"] == detail["record"]
+        assert statistics["outcome_count"] == len(rows)
+        assert statistics["profile"] == "streamed-study-descriptive-v1"
+        assert statistics["comparisons"] == []
+        assert len(statistics["cells"]) == len(detail["summaries"])
+        for cell, summary in zip(statistics["cells"], detail["summaries"], strict=True):
+            assert all(
+                cell[key] == summary[key]
+                for key in (
+                    "cohort",
+                    "horizon_us",
+                    "anchors",
+                    "eligible",
+                    "censored",
+                    "excluded",
+                    "overlap_rejected",
+                    "mean_return",
+                )
+            )
+            sample = [
+                row
+                for row in rows
+                if (row["cohort"], row["horizon_us"]) == (cell["cohort"], cell["horizon_us"])
+            ]
+            values = sorted(
+                Fraction(row["return_ratio"]) for row in sample if row["reason"] is None
+            )
+            count = len(values)
+            assert (cell["anchors"], cell["eligible"], cell["censored"]) == (
+                len(sample),
+                count,
+                len(sample) - count,
+            )
+            for sign, direction in (("positive", 1), ("negative", -1), ("zero", 0)):
+                matched = sum(((value > 0) - (value < 0)) == direction for value in values)
+                assert cell[sign] == {
+                    "count": matched,
+                    "share": exact(Fraction(matched, count)) if count else None,
+                }
+            assert cell["mean_return"] == (exact(sum(values) / count) if count else None)
+            for field, p in (("minimum", 0), ("p25", 1), ("median", 2), ("p75", 3), ("maximum", 4)):
+                expected = None
+                if count:
+                    index, weight = divmod((count - 1) * p, 4)
+                    expected = exact(
+                        (values[index] * (4 - weight) + values[min(index + 1, count - 1)] * weight)
+                        / 4
+                    )
+                assert cell[field + "_return"] == expected
+
+        assert content.read_bytes() == original
+        assert read(http, path + "/outcomes") == page
+        assert http.get(path + "/statistics?limit=1").status_code == 422
+        assert http.get(BASE + "/history/invalid/statistics").status_code == 422
+        assert http.get(BASE + "/history/" + legacy["id"] + "/statistics").status_code == 404
+        last = original.rfind(b'"return_ratio":')
+        assert last > sum(len(canonical(row).encode()) + 1 for row in page["rows"])
+        content.write_bytes(
+            original[:last] + original[last:].replace(b'"return_ratio":', b'"invalid_name":', 1)
+        )
+        response = http.get(path + "/statistics")
+        assert "study_unavailable" in response.text and "data" not in response.json()
+        content.write_bytes(original)
+        (artifact / "complete").unlink()
+        assert "study_unavailable" in http.get(path + "/statistics").text
+
+    # The same saved run still requires the normal loopback session.
+    with TestClient(create_app(owner, [], TOKEN), base_url=ORIGIN) as http:
+        assert http.get(path + "/statistics").status_code == 401
 
 
 def finish(jobs, http, identifier, state):
@@ -213,6 +320,15 @@ def scenario(tmp, patch):
             http.post(preflight, json=request, headers=headers).json()["data"]["reason"]
             == "native_store_unconfigured"
         )
+
+    with client(owner, None) as (http, jobs, _):
+        statistics = read(http, path + "/statistics")
+        assert statistics["record"] == detail["record"]
+        assert statistics["outcome_count"] == detail["outcome_count"]
+        with jobs.store.db() as db:
+            db.execute("UPDATE study_jobs SET run_id=? WHERE id=?", (synthetic["id"], identifier))
+        mismatch = http.get(path + "/statistics")
+        assert "study_unavailable" in mismatch.text and "data" not in mismatch.json()
 
 
 if __name__ == "__main__":

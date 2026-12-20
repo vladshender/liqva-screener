@@ -64,7 +64,10 @@ test('native pilot through the shipped Research UI and durable streamed API', as
   await ledger;
   const statistics = page.getByRole('tabpanel', {name: 'Статистика'}).getByRole('table');
   await expect(statistics.locator('tbody tr')).toHaveCount(4, {timeout: 60_000});
-  for (const row of reference.summaries) await expect(statistics).toContainText(row.mean_return);
+  for (const [index, row] of reference.summaries.entries()) {
+    if (row.mean_return === null) continue;
+    await expect(statistics.locator('tbody tr').nth(index).getByRole('cell').nth(7).locator('span')).toHaveAttribute('title', row.mean_return);
+  }
   const runUrl = page.url();
   const runId = new URL(runUrl).searchParams.get('run')!;
   expect(new URL(runUrl).searchParams.get('run_format')).toBe('streamed');
