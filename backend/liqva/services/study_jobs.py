@@ -49,7 +49,9 @@ from liqva.study_job_contract import (
     streamed_links,
     ACTIVE as ACTIVE,
     TERMINAL as TERMINAL,
+    JOB_RETENTION_US,
     MAX_JOBS,
+    PRUNABLE_JOBS,
     MAX_JOB_BODY,
     MAX_BARS,
     MAX_INPUT_BYTES,
@@ -115,6 +117,31 @@ class StudyJobs:
                 "('queued','running','cancel_requested','committing')",
                 (now(),),
             )
+
+    @staticmethod
+    def _ensure_slot(db: sqlite3.Connection) -> None:
+        if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] < MAX_JOBS:
+            return
+        # Only when full: idempotency replay of old keys survives as long as possible.
+        db.execute("DELETE " + PRUNABLE_JOBS, (now() - JOB_RETENTION_US,))
+        if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
+            raise StorageError("study_job_limit")
+
+    def capacity(self) -> dict[str, Any]:
+        """LQA-03 option D: what is used, what a full ledger may drop, and the limits."""
+        from liqva.study_history import MAX_RUNS
+
+        with self.store.db() as db:
+            jobs = db.execute("SELECT count(*) FROM study_jobs").fetchone()[0]
+            prunable = db.execute(
+                "SELECT count(*) " + PRUNABLE_JOBS, (now() - JOB_RETENTION_US,)
+            ).fetchone()[0]
+            runs = db.execute("SELECT count(*) FROM study_runs").fetchone()[0]
+        return {
+            "jobs": {"used": str(jobs), "limit": str(MAX_JOBS), "prunable": str(prunable)},
+            "runs": {"used": str(runs), "limit": str(MAX_RUNS)},
+            "retention_days": str(JOB_RETENTION_US // 86_400_000_000),
+        }
 
     @staticmethod
     def payload(row: dict[str, Any]) -> dict[str, Any]:
@@ -339,8 +366,7 @@ class StudyJobs:
                         if not matches:
                             raise StorageError("idempotency_conflict")
                         return self._job_payload(row, previous)
-                    if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
-                        raise StorageError("study_job_limit")
+                    self._ensure_slot(db)
             except (sqlite3.Error, ValueError):
                 self.persistence_failed = True
                 raise StorageError("study_ledger_unavailable") from None

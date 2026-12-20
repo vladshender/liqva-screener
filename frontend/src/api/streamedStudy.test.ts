@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from './research.fixture.json';
 import qualified from './qualifiedStudy.fixture.json';
 import fvg from './fvgStudy.fixture.json';
-import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
+import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, parseStudyCapacity, streamedBody } from './streamedStudy';
 import { parseIntent, readIntent, saveIntent, STUDY_INTENT, studyFormat } from '../features/research/studyIntent';
 
 const hash = 'a'.repeat(64);
@@ -172,5 +172,20 @@ describe('streamed Research DTOs', () => {
       {...data, comparisons: []},
       {...data, comparisons: [...comparisons, {horizon_us: cells[empty].horizon_us, event_eligible: 1, control_eligible: 0, mean_difference: zero}]},
     ]) expect(() => parseStreamedStatistics(wrap(changed), detail)).toThrow('invalid_response');
+  });
+});
+
+describe('study ledger capacity (LQA-03)', () => {
+  const meta = {request_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8', series_id: null, revision_id: null,
+    config_hash: null, next_cursor: null, truncated: false, quality_summary: null};
+  const data = {jobs: {used: '500', limit: '512', prunable: '12'}, runs: {used: '3', limit: '512'}, retention_days: '30'};
+  it('parses the read-only counts and rejects impossible values', () => {
+    expect(parseStudyCapacity({data, meta})).toEqual(data);
+    for (const bad of [
+      {...data, jobs: {...data.jobs, prunable: '501'}},
+      {...data, runs: {used: '0', limit: '0'}},
+      {...data, jobs: {...data.jobs, used: '-1'}},
+      {...data, extra: '1'},
+    ]) expect(() => parseStudyCapacity({data: bad, meta})).toThrow();
   });
 });

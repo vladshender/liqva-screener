@@ -184,6 +184,33 @@ def cancel(request: Request, job_id: str, body: Empty) -> dict[str, object]:
     return result(request, service(request).cancel_streamed(require_uuid(job_id)))
 
 
+class JobCapacity(StrictModel):
+    used: IntegerText
+    limit: IntegerText
+    prunable: IntegerText
+
+
+class RunCapacity(StrictModel):
+    used: IntegerText
+    limit: IntegerText
+
+
+class Capacity(StrictModel):
+    jobs: JobCapacity
+    runs: RunCapacity
+    retention_days: IntegerText
+
+
+@router.get("/capacity", response_model=Envelope[Capacity])
+def capacity(request: Request) -> dict[str, object]:
+    """Study ledger usage (LQA-03); read-only, no pruning."""
+    query_fields(request, set())
+    try:
+        return result(request, service(request).capacity())
+    except (ValueError, sqlite3.Error):
+        raise StorageError("study_unavailable") from None
+
+
 @router.get("/history", response_model=Envelope[Runs])
 def history(
     request: Request, after: str | None = None, limit: int = Query(default=25, ge=1, le=100)

@@ -26,6 +26,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
   // After reload the user may explicitly recheck that original body/key.
   const [rejection,setRejection]=useState(false);
+  const [capacity,setCapacity]=useState<streamed.StudyCapacity|null>(null);
   const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(errorLabel(e));};
   const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Browser intent не збережено. POST заблоковано; відновіть запис вкладки.');throw e;}};
   useEffect(()=>{alive.current=true;try{
@@ -37,6 +38,8 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   }catch{setStorageError('Пошкоджений browser intent або некоректний/конфліктний job link. Автоматичного POST немає; збережіть запис вкладки для recovery.');}
     return()=>{alive.current=false;gate.current?.abort();preflight.current?.abort();};},[]);
   useEffect(()=>{if(!open)return;const c=new AbortController();nativeDatasets({limit:5,after},c.signal).then(p=>{if(!c.signal.aborted){setDatasets(p.items);setNext(p.next_after);}}).catch(e=>{if(!c.signal.aborted)fail(e);});return()=>c.abort();},[open,after]);
+  // Informational only: an unavailable count never blocks the form.
+  useEffect(()=>{if(!open)return;const c=new AbortController();streamed.streamedCapacity(c.signal).then(v=>{if(!c.signal.aborted)setCapacity(v);}).catch(()=>{if(!c.signal.aborted)setCapacity(null);});return()=>c.abort();},[open,job?.job_id,job?.state]);
   const frozen=intent?.body;
   const selectedRule=frozen?('direction' in frozen?frozen.direction:frozen.side):fields.rule;
   const fvg=selectedRule==='bullish'||selectedRule==='bearish';
@@ -173,6 +176,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
           <strong>{permit.proof.available?'Перевірку пройдено':'Запуск недоступний'}</strong>
           <p>{permit.proof.available?'Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».':permit.proof.reason==='native_coverage_unknown'?'Повноту вибраних даних не підтверджено.':permit.proof.reason==='native_store_unconfigured'?'Сховище історичних даних не налаштовано.':'Сервер не дозволив запуск для вибраних даних.'}</p>
           {!permit.proof.available&&<details><summary>Код причини</summary><code>{permit.proof.reason}</code></details>}</div>}
+        {capacity&&<CapacityNote capacity={capacity}/>}
         <div className="study-actions">
           <button disabled={!body||busy||checking||!!intent||!!knownJob||!!storageError} onClick={check}>Перевірити дані</button>
           <button className="primary" disabled={!body||!permit?.proof.available||permit.body!==canonical||busy||!!intent||!!knownJob||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
@@ -182,4 +186,16 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
       </div>
     </div>
   </section>;
+}
+
+function CapacityNote({capacity}:{capacity:streamed.StudyCapacity}){
+  const {jobs,runs,retention_days}=capacity;
+  const near=(used:string,limit:string)=>BigInt(used)*10n>=BigInt(limit)*9n;
+  const full=BigInt(jobs.used)>=BigInt(jobs.limit)&&jobs.prunable==='0';
+  return <div className="muted" role="note" aria-label="Місткість журналу досліджень">
+    <p>Запусків у журналі: {jobs.used} з {jobs.limit} · збережених результатів: {runs.used} з {runs.limit}.</p>
+    {(near(jobs.used,jobs.limit)||near(runs.used,runs.limit))&&<p>{full
+      ?`Журнал запусків заповнений. Невдалі, скасовані й перервані спроби без результату звільняють місце через ${retention_days} днів; збережені результати не видаляються.`
+      :`Журнал майже заповнений. Коли місця не стане, буде прибрано невдалі, скасовані й перервані спроби без результату, старші за ${retention_days} днів (зараз ${jobs.prunable}). Збережені результати не видаляються.`}</p>}
+  </div>;
 }

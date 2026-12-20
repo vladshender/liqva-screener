@@ -194,6 +194,13 @@ def request_rule(study: NativeStudyRequest) -> StudyRule:
 
 STREAM_JOB = "streamed-study-job-v1"
 MAX_JOBS = 512
+# LQA-03 (PO 20.12.2026, option A): a full ledger first drops terminal jobs that never
+# produced a run and are older than this; jobs with runs are lineage and always stay.
+JOB_RETENTION_US = 30 * 86_400_000_000
+PRUNABLE_JOBS = (
+    "FROM study_jobs WHERE run_id IS NULL AND state IN ('failed','cancelled','interrupted') "
+    "AND updated_us < ?"
+)
 MAX_JOB_BODY = 16 * 1024
 ACTIVE = {"queued", "running", "cancel_requested", "committing"}
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}

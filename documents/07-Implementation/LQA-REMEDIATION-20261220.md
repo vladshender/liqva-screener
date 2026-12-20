@@ -77,15 +77,25 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
 Правило: ручний `workflow_dispatch` перед release-тегом. Локальний еквівалент
 `python scripts/check.py`.
 
-##### LQA-03 (E2-B) · не реалізовано, чекає рішення PO
+##### LQA-03 (E2-B) · варіанти A + D за рішенням PO 20.12.2026
 
-Ліміти 512 jobs / 512 runs захищають не лише диск: `streamed_links` під час
-верифікації історії читає весь job ledger (lineage streamed runs), `_capacity`
-сканує всі каталоги runs на кожному save, а `history_schema` відмовляє відкривати
-історію понад межу. Тригери забороняють DELETE/UPDATE `study_runs`. Зняти межу
-«за весь час» без політики retention означає змінити модель provenance. Варіанти
-для PO — у workspace-плані (не portable):
-`research/operations/ui-implementation-plan-20261128/E2-B_RETENTION_OPTIONS.md`.
+Межі 512 jobs / 512 runs захищають не лише диск: `streamed_links` читає весь job ledger
+(lineage streamed runs), `_capacity` сканує каталоги runs, тригери роблять історію
+append-only. Тому за рекомендацією (workspace-файл
+`research/operations/ui-implementation-plan-20261128/E2-B_RETENTION_OPTIONS.md`):
+
+- **A:** `StudyJobs._ensure_slot` — лише коли ledger повний, видаляє terminal jobs без
+  run (`failed`/`cancelled`/`interrupted`), старші за 30 днів (`JOB_RETENTION_US`), потім
+  перевіряє знову. Jobs із run, runs і тригери не змінено. Видаляти «лише коли повний» —
+  щоб idempotency replay старих ключів жив якомога довше.
+- **D:** `GET /api/v2/research/streamed/capacity` + примітка у формі Study: «Запусків у
+  журналі: x з 512 · збережених результатів: y з 512»; від 90 % — попередження про
+  правило очищення або про заповнений журнал. Помилка читання ліміту форму не блокує.
+- Не зроблено (варіант C): межа 512 runs лишається; масштабування перевірок — коли
+  реальне використання наблизиться до неї.
+- Тести: інтеграційний (повний ledger: 30 старих видалено, нові/свіжі лишились;
+  повний свіжими → `study_job_limit`; `/capacity` до/після; зайвий query → 422), Vitest
+  парсера, e2e примітки.
 
 ##### Перевірки
 

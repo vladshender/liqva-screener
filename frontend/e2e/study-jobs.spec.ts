@@ -81,6 +81,11 @@ async function mockFvg(page: Page) {
 test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
   await mockFvg(page);
   const run = fvg.bullish;
+  // LQA-03: near-full ledger shows the retention note; saved results are never dropped.
+  await page.route('**' + stream + '/capacity', route => route.fulfill({json: {
+    data: {jobs: {used: '470', limit: '512', prunable: '9'}, runs: {used: '12', limit: '512'}, retention_days: '30'},
+    meta: {request_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8', series_id: null, revision_id: null,
+      config_hash: null, next_cursor: null, truncated: false, quality_summary: null}}}));
   const preflights: unknown[] = [];
   const posts: {body: unknown; key: string}[] = [];
   let releaseFirst!: () => void;
@@ -120,6 +125,9 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   const dependence = page.getByRole('note').filter({hasText: 'Перетин дозволено'});
   await page.getByText('Додаткові параметри').click();
   await expect(overlap).toHaveValue('reject');
+  const ledger = page.getByRole('note', {name: 'Місткість журналу досліджень'});
+  await expect(ledger).toContainText('Запусків у журналі: 470 з 512 · збережених результатів: 12 з 512.');
+  await expect(ledger).toContainText('старші за 30 днів (зараз 9)');
   await expect(dependence).toHaveCount(0);
   await overlap.selectOption(run.body.overlap);
   await expect(dependence).toBeVisible();

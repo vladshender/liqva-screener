@@ -749,3 +749,55 @@ def test_cancelled_lifespan_startup_joins_initialization_before_owner_release(
         assert app.state.store.writer.closed
 
     asyncio.run(scenario())
+
+
+def test_full_ledger_prunes_only_old_terminal_jobs_without_runs(tmp_path, monkeypatch):
+    """LQA-03 option A/D: runs' lineage stays; old failed attempts free the ledger."""
+    from liqva.study_job_contract import JOB_RETENTION_US, MAX_JOBS
+
+    with client_at(tmp_path, monkeypatch) as (client, service):
+        headers = login(client)
+        old, recent = jobs.now() - JOB_RETENTION_US - 1, jobs.now() - 1_000_000
+        states = ["failed", "cancelled", "interrupted"]
+        rows = [
+            (
+                str(uuid4()),
+                f"k{i}",
+                "{}",
+                states[i % 3],
+                states[i % 3],
+                old,
+                old if i < 30 else recent,
+            )
+            for i in range(MAX_JOBS)
+        ]
+        with service.store.db() as db:
+            db.executemany(
+                "INSERT INTO study_jobs VALUES(?,?,?,?,?,?,?,NULL,NULL)",
+                [(i, k, b, s, st, c, u) for i, k, b, s, st, c, u in rows],
+            )
+        capacity = client.get(BASE + "/streamed/capacity", headers=headers)
+        assert capacity.status_code == 200, capacity.text
+        assert capacity.json()["data"] == {
+            "jobs": {"used": str(MAX_JOBS), "limit": str(MAX_JOBS), "prunable": "30"},
+            "runs": {"used": "0", "limit": "512"},
+            "retention_days": "30",
+        }
+        with service.store.db() as db:
+            service._ensure_slot(db)
+            kept = {r[0] for r in db.execute("SELECT request_key FROM study_jobs")}
+        assert kept == {f"k{i}" for i in range(30, MAX_JOBS)}
+        assert service.capacity()["jobs"] == {
+            "used": str(MAX_JOBS - 30),
+            "limit": str(MAX_JOBS),
+            "prunable": "0",
+        }
+        # Recent failures are never dropped: a full ledger of them still refuses new jobs.
+        with service.store.db() as db:
+            db.executemany(
+                "INSERT INTO study_jobs VALUES(?,?,?,'failed','failed',?,?,NULL,NULL)",
+                [(str(uuid4()), f"n{i}", "{}", recent, recent) for i in range(30)],
+            )
+            with pytest.raises(StorageError, match="study_job_limit"):
+                service._ensure_slot(db)
+        assert client.get(BASE + "/streamed/capacity?x=1", headers=headers).status_code == 422

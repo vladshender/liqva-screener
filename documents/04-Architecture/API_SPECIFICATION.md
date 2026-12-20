@@ -188,6 +188,17 @@ API повертає збережені summary, counts і hashes, без пов
 Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
 [Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
 
+##### LQA-03 · місткість журналу Study · 20.12.2026
+
+`GET /api/v2/research/streamed/capacity` (без query) повертає
+`{jobs:{used,limit,prunable}, runs:{used,limit}, retention_days}` (цілі як рядки). Тільки
+читання. Коли журнал jobs повний (`MAX_JOBS`=512), новий запуск (legacy і streamed) спершу
+видаляє jobs у станах `failed`/`cancelled`/`interrupted` без `run_id`, оновлені понад
+`retention_days` (30) тому. Jobs із run — lineage збережених результатів — не видаляються
+ніколи; runs теж (тригери append-only без змін). Якщо видаляти нічого, як і раніше
+`study_job_limit`. Наслідок: повтор того самого `Idempotency-Key` для видаленої спроби
+створює новий job.
+
 ##### LQA-05 · старші таймфрейми native crypto · 20.12.2026
 
 Native crypto bars, chart `GET …/bars` (`tf=1h|4h|1d`) і streamed Swing/FVG Study

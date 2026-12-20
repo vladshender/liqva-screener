@@ -261,6 +261,17 @@ export async function streamedStatus(id: string, signal: AbortSignal) {
 export async function streamedCancel(id: string, signal: AbortSignal) {
   return parseStreamedJob(await send('/jobs/' + uuid(id) + '/cancel', signal, {}), id);
 }
+export const parseStudyCapacity = (v: unknown) => {
+  const c = shape({jobs: shape({used: integer, limit: integer, prunable: integer}),
+    runs: shape({used: integer, limit: integer}), retention_days: integer})(unwrapStudy(v));
+  if (BigInt(c.jobs.prunable) > BigInt(c.jobs.used) || c.jobs.limit === '0' || c.runs.limit === '0') fail();
+  return c;
+};
+export type StudyCapacity = ReturnType<typeof parseStudyCapacity>;
+/** LQA-03: ledger usage for the form; read-only. */
+export async function streamedCapacity(signal: AbortSignal) {
+  return parseStudyCapacity(await send('/capacity', signal));
+}
 export async function streamedHistory(after: string | null, signal: AbortSignal) {
   const params = new URLSearchParams({limit: '25', ...(after === null ? {} : {after: uuid(after)})});
   return parseStreamedHistory(await send('/history?' + params, signal), after, 25);
