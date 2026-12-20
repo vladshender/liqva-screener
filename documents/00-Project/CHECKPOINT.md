@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E1-A · доменний детектор FVG · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від merge PR #50 `374a7a4`.
+Готовий точний детектор bullish/bearish за трьома завершеними свічками.
+[Receipt із SHA, перевірками та залежностями E1-B](../07-Implementation/E1-PRICE-ACTION.md).
+**STOP після E1-A.** Стан E1-B — очікує окремого launch у цьому worktree.
+
 #### ANALYTICS-CI01 · PR #50 · 20.12.2026
 
 На `dd00b2a` локально відтворено відсутню statistics fixture у Windows

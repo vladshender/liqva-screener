@@ -423,6 +423,42 @@ Native `reader.iter_swings(ref,bar_request,spec,quality_policy=NATIVE_QUALITY,ba
 
 Bounds: left+right+1≤257 retained bars, refs≤257/result, one native/bar input batch; output1…4096rows і≤4MiB canonical payload (byte-aware early flush, oversized single record rejects). AsOfCursor retains one candidate/one lookahead, join≤16sources. Tail suffix≤128, no history list/DataFrame; native128MiB/one thread/no spill/selected artifact caps unchanged. Consumer retention — caller responsibility. Pure streams мають caller-owned input completion/close; native adapter забезпечує lifecycle. [Receipt/AC/oracles/limits](../07-Implementation/PIV-04-PR07C.md), [example](../../scripts/sdk_example.py). PR08FX/calendar, HTTP/Inspector, full catalog/Strategy/ResearchContext/EventStudy/engine та source-quality/PIT/production qualification pending.
 
+#### E1-A — формування FVG за трьома свічками v1
+
+`FvgSpec(timeframe_s, direction)` фіксує `strict-three-candle-fvg-v1` і один
+напрям `bullish` або `bearish`. `FvgSeriesRef` прив’язує цей spec до точного
+`BarSeriesRef` з ревізією, pin, параметрами свічок і профілем якості.
+`fvg-config2` має власний простір ідентичності. Підтримуються 1m/5m/15m.
+
+- C1, C2 і C3 мають бути завершені, придатні за профілем якості та суміжні
+  (`C1.end = C2.start`, `C2.end = C3.start`). Кожна має дійсні OHLC у
+  підтримуваному додатному `Decimal(38,8)` діапазоні.
+- Bullish виникає, коли `C3.low > C1.high`, із зоною `[C1.high, C3.low]`.
+  Bearish виникає, коли `C3.high < C1.low`, із зоною `[C3.high, C1.low]`.
+  Межі беруться з тіней свічок, ширина `upper − lower` обчислюється точно
+  з precision 100. Дотик і перекриття на придатному вікні дають `False`.
+  Тіла, мінімальна ширина, напрям C2 і ретест не входять у правило.
+- Маркер події — `C2.start`. Результат може бути відомий від найбільшого
+  `available_at` трьох входів (`C3.end + lag`). `confirmation_lag_us`
+  відлічується від `C2.end`. Власник входу обмежує завершені свічки за
+  `as_of`. Якість і час характеризують latest-final дані з фіксованої
+  ревізії, історичний point-in-time час джерела залишається відсутнім.
+- Пропущений слот, непідтверджена якість, порожні чи непідтримувані OHLC
+  дають `None` із причиною. Початкова діагностика очікує наступну свічку.
+  Кінцева `insufficient_right_history` має `available_at = None` і
+  `confirmation_lag_us = None` та з’являється після успішного вичерпання
+  входу. Помилки, незавершений скан і скасування мають переривати вхід.
+  До успішного вичерпання вихід попередній. Детектор зберігає три свічки
+  і відхиляє чужу серію, дублікати та зворотний порядок.
+
+У E1-A `FvgResult` містить точну зону та три посилання для підтвердженої
+формації. У E1-B протокол має включати правило і напрям в ідентичність
+дослідження. Стартовий close визначає чинний протокол доходностей у момент
+підтвердження або пізніше. Ширина описує цінову зону, а bearish також
+вимірює звичайну зміну ціни.
+Версіонування протоколу, worker і codec належать до E1-B.
+[Перевірки та checkpoint](../07-Implementation/E1-PRICE-ACTION.md).
+
 #### Мінімальний публічний ABI — remaining target design
 
 `DatasetRef` = immutable instrument/series/snapshot + coverage/quality/spec/calendar versions. `ResearchContext` дає bounded `iter_batches(ref,range,columns)`, completed `bars(ref,timeframe,basis,as_of)`, causal feature lookup, deterministic clock/seed, cancellation та output sink. Source paths/SQL не приходять із браузера. Стратегія декларує signal refs і execution instrument окремо.
@@ -448,7 +484,7 @@ Selective Footprint: price grid h>0, origin/version, bin=floor((p−origin)/h), 
 | Swing high/low, HH/HL/LH/LL | OHLC basis, left/right, strict/tie, structural/local filter | Confirmed лише після right bars; configurable research baseline, не PO methodology |
 | BOS / SMS / market structure | Confirmed swings, wick/close break, tolerance, invalidation | `known_at` після confirmation; R4 definitions pending |
 | Premium/Discount / OTE | Causally selected range, anchors, retracement bounds | Не вибирати future range ex-post для signal; R4 pending |
-| FVG | 3 completed bars, wick/body, min size, mitigation policy | Available після третього close; формалізація configurable |
+| FVG | [Формування v1](#e1-a--формування-fvg-за-трьома-свічками-v1) | Три суміжні закриті свічки, підтвердження після третього close + lag |
 | Liquidity sweep | Prior level provenance, breach/reclaim, time/tolerance | Sweep confirmation після reclaim, не на минулому anchor |
 | Sessions | Instrument calendar, IANA zone, boundaries/holidays | DST version і partial session rules pinned |
 | Volume Profile / POC / VAH / VAL | Trades, grid, range, α/ties | Developing profile as-of, no future trades; post-MVP |
