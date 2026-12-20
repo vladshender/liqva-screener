@@ -85,6 +85,19 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
 - Тести (17): 8 seeds × 25 вікон проти oracle із сирих фактів (не з барів), ambiguous,
   ігнорування майбутніх барів, недоступні шляхи, валідація бар'єрів і входів.
 
+##### E3-pre slice A, крок 2 · wiring path outcomes
+
+- `StudyProtocol.path_barriers` (опційно); без нього protocol id/payload/artifacts побайтово
+  старі (golden-тести не змінено). `PathTracker` у циклі Study отримує бари між старт- і
+  end-close; час touch — `available_at` бару (з lag серії).
+- Запит `path` лише для native Swing/FVG; artifact reader перевіряє форму й інваріанти `path`;
+  `path_outcome.py` — нове покоління retained source closure (старі runs верифікуються).
+  Worker порівнює протокол через `payload()`.
+- Frontend: парсери приймають `path_barriers`/`path` лише коли вони є.
+- **Ще не зроблено:** поля бар'єрів у формі Study і колонки MFE/MAE/touch у таблиці
+  outcomes; повтор durable intent поки не переносить `path` (форма його ще не надсилає).
+- Перевірки: study-набори pytest 446 passed; Vitest 258; tsc, mypy, ruff чисті.
+
 ##### LQA-10 · повний Windows-прогін
 
 Уже є в `main`: `workflow_dispatch` у `checks.yml` запускає повний профіль

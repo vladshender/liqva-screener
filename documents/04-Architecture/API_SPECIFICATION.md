@@ -188,6 +188,23 @@ API повертає збережені summary, counts і hashes, без пов
 Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
 [Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
 
+##### E3-pre · path outcomes (opt-in) · 20.12.2026
+
+Native `POST /api/v2/research/streamed/preflight|jobs` (Swing і FVG) приймають необов'язковий
+блок `path: {"upper_bps"?: "1..100000", "lower_bps"?: "1..9999"}` — бар'єри в базисних пунктах
+від старт-ціни. Синтетичний/legacy запит із `path` → 422 (`study_path_unsupported`).
+
+- Протокол тоді має `path_barriers: {"upper_bps": str|null, "lower_bps": str|null}`; це інший
+  `protocol_id`. Протокол без `path` не має цього ключа: id, payload і artifacts старих runs
+  побайтово незмінні.
+- Кожен рядок outcomes такого run має `path: {mfe_ratio, mae_ratio, touch,
+  touch_available_at_us, reason}`. Шлях — ті самі бари, що й `return_ratio` (після старт-close
+  до end-close включно). `mfe_ratio ≥ return_ratio ≥ mae_ratio`, `mfe ≥ 0 ≥ mae`, 12 знаків
+  ROUND_HALF_EVEN. `touch` ∈ `upper|lower|ambiguous|none` (`null`, якщо бар'єрів немає);
+  `ambiguous` — обидва бар'єри в одному барі. Для цензурованого рядка всі поля `null`,
+  `reason = "outcome_unavailable"`.
+- Мітки описові: старт-ціна не є ціною виконання (LQA-16).
+
 ##### LQA-03 · місткість журналу Study · 20.12.2026
 
 `GET /api/v2/research/streamed/capacity` (без query) повертає
