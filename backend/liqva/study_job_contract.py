@@ -76,9 +76,9 @@ class StudyParameters(BaseModel):
         bounds = TimeRange(int(self.start_us), int(self.end_us))
         if int(self.timeframe_s) not in self.timeframes:
             raise ValueError("study_timeframe")
+        if "path" in self.model_fields_set and not self.path_outcomes:
+            raise ValueError("study_path_unsupported")
         if self.path is not None:
-            if not self.path_outcomes:
-                raise ValueError("study_path_unsupported")
             self.path.barriers()  # invalid_barrier_bps
         step = int(self.timeframe_s) * 1_000_000
         if (
@@ -314,7 +314,10 @@ StreamRequest = StreamJob | NativeStreamJob
 
 
 def parse_stream_request(value: dict[str, Any]) -> StreamRequest:
-    if value.get("version") in {rule.job_version for rule in STUDY_RULES}:
+    version = value.get("version")
+    if version is not None and not isinstance(version, str):
+        raise ValueError("study_stream_job_version")  # LQA-R2-07: never an unhashable TypeError.
+    if version in {rule.job_version for rule in STUDY_RULES}:
         return NativeStreamJob.parse(value)
     return StreamJob.parse(value)
 

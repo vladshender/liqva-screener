@@ -289,3 +289,39 @@ def test_native_requests_accept_higher_timeframes_and_legacy_keeps_base_widths()
         )
     with pytest.raises(ValidationError):
         StreamedStudyRequest(**common, timeframe_s="7200", left="1", right="1", side="high")
+
+
+@pytest.mark.parametrize("version", [[], {}, 1, True, "study-stream-job-v999", ""])
+def test_corrupt_or_unknown_ledger_version_fails_closed_with_value_error(version):
+    """LQA-R2-07: a damaged discriminator is a controlled ValueError, never a TypeError."""
+    from liqva.study_job_contract import parse_stream_request
+
+    with pytest.raises(ValueError):
+        parse_stream_request({"version": version})
+
+
+def test_explicit_null_path_on_legacy_request_is_rejected():
+    from pydantic import ValidationError
+
+    from liqva.study_job_contract import StudyRequest
+
+    body = dict(
+        series_id="s2_" + "a" * 64,
+        revision_id="45a6f41b-044e-4c4c-9141-1f9d5582ecc8",
+        manifest_sha256="b" * 64,
+        start_us=str(B),
+        end_us=str(B + 60 * 60_000_000),
+        horizons_us=[str(60_000_000)],
+        max_delay_us="0",
+        controls_us=[],
+        overlap="reject",
+        timeframe_s="60",
+        left="1",
+        right="1",
+        side="high",
+    )
+    assert StudyRequest(**body).path is None
+    for path in (None, {"upper_bps": "100"}):
+        with pytest.raises(ValidationError, match="study_path_unsupported"):
+            StudyRequest(**body, path=path)
+    assert StreamedStudyRequest(**body, path=None).path is None

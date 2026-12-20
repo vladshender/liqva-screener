@@ -424,3 +424,33 @@ def test_sdk_batch_wire_bytes_equals_canonical_rows(batch):
     assert batch_wire_bytes(batch) == sum(
         len(canonical([str(v) for v in row]).encode()) for row in batch
     )
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        # LQA-R2-03: base overflow and an over-long product exponent on the same fact.
+        [
+            (Decimal("0.00000001"), Decimal("6E29")),
+            (Decimal("0.000000010000000000"), Decimal("500000000000000000000000000000")),
+        ],
+        [(Decimal("1"), Decimal("6E29")), (Decimal("1"), Decimal("5E29"))],
+        [(Decimal("100000"), Decimal("6E16")), (Decimal("100000"), Decimal("5E16"))],
+        [(Decimal("0.00000001"), Decimal("1")), (Decimal("1.000000001"), Decimal("0.00000001"))],
+    ],
+)
+def test_combined_failures_raise_the_reference_chain_error_on_the_same_fact(facts):
+    from liqva.domain.completed_bars import _Accumulator, _empty
+
+    def outcome(step):
+        try:
+            for i, (price, qty) in enumerate(facts):
+                step(price, qty)
+        except (ValueError, ArithmeticError) as exc:
+            return i, type(exc), str(exc)
+        return None
+
+    acc, ref = _Accumulator(), [_empty(B, B + M, "complete", "")]
+    expected = outcome(lambda p, q: ref.append(_reference_add(ref[-1], p, q, False)))
+    assert expected is not None
+    assert outcome(lambda p, q: acc.add(p, q, False)) == expected

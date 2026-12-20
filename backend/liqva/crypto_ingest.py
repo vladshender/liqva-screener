@@ -435,7 +435,10 @@ def footer_range(
     with contained_open(root, part["path"]):
         pass  # Containment/link/regular-file checks before DuckDB opens the path.
     row = db.execute(
-        "SELECT count(*), count(stats_min_value), count(stats_max_value), "
+        # Count the cast results, not the raw stats: one unusable bound in any row group
+        # makes the whole partition a candidate (LQA-R2-02).
+        "SELECT count(*), count(TRY_CAST(stats_min_value AS DECIMAL(38,0))), "
+        "count(TRY_CAST(stats_max_value AS DECIMAL(38,0))), "
         "min(TRY_CAST(stats_min_value AS DECIMAL(38,0))), "
         "max(TRY_CAST(stats_max_value AS DECIMAL(38,0))) "
         "FROM parquet_metadata(?) WHERE path_in_schema='source_event_id'",

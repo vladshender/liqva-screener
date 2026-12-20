@@ -238,8 +238,16 @@ class _Accumulator:
     def add(self, price: Decimal, qty: Decimal, maker: bool) -> None:
         price_exponent, qty_exponent = price.as_tuple().exponent, qty.as_tuple().exponent
         assert isinstance(price_exponent, int) and isinstance(qty_exponent, int)
+        # Error order mirrors the per-fact chain: base sums (Rounded, then overflow), then the
+        # quote product (Rounded, then overflow), then the quote sum (LQA-R2-03).
         if qty_exponent < -8:
             exact_sum((qty,))  # Raises decimal.Rounded exactly as the per-fact chain did.
+        if maker:
+            self.sell = _EXACT.add(self.sell, qty)
+        else:
+            self.buy = _EXACT.add(self.buy, qty)
+        if _EXACT.add(self.buy, self.sell) >= _BASE_LIMIT:
+            raise ValueError("decimal_overflow")
         if price_exponent + qty_exponent < -16:
             exact_product(price, qty)  # Same: an over-long product exponent is rejected.
         if self.open is None:
@@ -251,15 +259,11 @@ class _Accumulator:
             if price < self.low:
                 self.low = price
         self.close = price
-        if maker:
-            self.sell = _EXACT.add(self.sell, qty)
-        else:
-            self.buy = _EXACT.add(self.buy, qty)
         product = _EXACT.multiply(price, qty)
         if product >= _QUOTE_LIMIT:
             raise ValueError("decimal_overflow")
         self.quote = _EXACT.add(self.quote, product)
-        if _EXACT.add(self.buy, self.sell) >= _BASE_LIMIT or self.quote >= _QUOTE_LIMIT:
+        if self.quote >= _QUOTE_LIMIT:
             raise ValueError("decimal_overflow")
         self.count += 1
 

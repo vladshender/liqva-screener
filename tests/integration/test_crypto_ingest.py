@@ -674,3 +674,25 @@ def test_n_day_backfill_admits_only_candidate_rows(
     assert reads == []
     assert per_day * 9 * 1024 > limits.spill_bytes
     assert sum(int(p["rows"]) for p in active(root, item)["partitions"].values()) == per_day * 10
+
+
+def test_footer_range_rejects_partially_unusable_statistics(tmp_path):
+    """LQA-R2-02: one row group with stats that do not cast makes the bounds unknown."""
+    import duckdb
+
+    from liqva.crypto_ingest import footer_range
+
+    db = duckdb.connect()
+    db.execute("SET threads=1")
+    for name, second in (("good", "'9'"), ("bad", "'n/a'")):
+        target = (tmp_path / f"{name}.parquet").as_posix()
+        db.execute(
+            f"COPY (SELECT CASE WHEN i < 2048 THEN '7' ELSE {second} END AS source_event_id "
+            f"FROM range(4096) r(i)) TO '{target}' (FORMAT parquet, ROW_GROUP_SIZE 2048)"
+        )
+        groups = db.execute(
+            "SELECT stats_min_value, stats_max_value FROM parquet_metadata(?)", [target]
+        ).fetchall()
+        assert groups == [("7", "7"), (second.strip("'"),) * 2]  # Two row groups.
+    assert footer_range(db, tmp_path, {"path": "good.parquet"}) == (7, 9)
+    assert footer_range(db, tmp_path, {"path": "bad.parquet"}) is None
