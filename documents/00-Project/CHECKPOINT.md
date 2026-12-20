@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E1-B · native streamed FVG Event Study · 20.12.2026
+
+Локальний checkpoint `feat/e1-price-action-research` від E1-A `9c19bb3`.
+Native API, воркер та історія підтримують обидва напрями FVG. На копії
+кваліфікованої BTCUSDT Spot ревізії перевірено 1 bullish і 5 bearish outcomes.
+[Receipt із SHA, тестами й межами](../07-Implementation/E1-PRICE-ACTION.md#e1-b--native-streamed-execution-api-та-історія--20122026).
+**STOP після E1-B.** E1-C очікує окремого launch у цьому worktree.
+
 #### E1-A · доменний детектор FVG · 20.12.2026
 
 Локальний checkpoint `feat/e1-price-action-research` від merge PR #50 `374a7a4`.
