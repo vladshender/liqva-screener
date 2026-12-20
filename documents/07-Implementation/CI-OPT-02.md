@@ -1,0 +1,12 @@
+#### CI-OPT-02 · Кандидат для незалежного focused CI-delta review
+
+Гілка `chore/ci-opt-02`, база `bb64b9b2a5a1d16c84cc44b2b1a0ae8658553c8c` (merge PR #48 і перевірений `origin/main`). Джерело scope — PO launch CI-OPT-02 від 19.12.2026. У `checks.yml` видалено лише `push` до `main`. PR запускає Ubuntu з `--portable` (увесь pytest, статичні та frontend-перевірки) і Windows з `--windows-pr`. Dispatch запускає один Windows job із повним профілем. Імена, команди, склад тестів, таймаути, permissions і PR concurrency ті самі.
+
+##### Докази та приймання
+
+- [PR #48 CI](https://github.com/vladshender/liqva-screener/actions/runs/50487616529) пройшов на обох платформах. В обох checkout logs фактичний PR merge commit — `fcd228971737d3b8fe0dc135f25a2800324b6831`, база `2c88c4a1992ae3380813a0915d01a26e7e583d68`, head `43ddaaa5a4677a999cfcfc14ccdf322337cf36fc`. Його tree `50fff9455ad618a69862e6e15fa03261384ea886` збігається з tree фактичного merge PR #48.
+- GitHub read-only branch API повернув `protected: false`; protection і rulesets API повернули `403` з вимогою змінити план або видимість. Репозиторій private, merge commit, squash і rebase доступні. Для цього PR задокументовано ручний PO gate за [operating policy](../00-Project/DEVELOPMENT_OPERATING_POLICY.md#приймання-merge-candidate--ci-opt-02). Перед merge потрібні актуальний base/head, обидві зелені перевірки тестового merge commit та незалежний focused review. Після merge потрібне read-only звірення tree.
+- `actionlint 1.7.12` прийняв базовий і новий YAML. Побайтове порівняння підтвердило видалення лише блоку `push`. Локальна перевірка матриці, таймаутів і Bash-вибору профілю дала два PR jobs, один full Windows dispatch job і нуль jobs на `push(main)`. `pytest -q tests/test_check_harness.py` — 10 passed. `git diff --cached --check` і `scripts/repository_hygiene.py --check` входять у перевірку staged diff перед commit.
+- Точні delivery head, candidate SHA/tree і стан одного CI run фіксуються в описі PR після публікації. Повний Windows gate для випусків і критичних змін лишається за CI-OPT-01.
+
+На момент бюджетного знімка PO використано 1811 із 2000 included minutes, доступно 189 до 01.01.2027, платний бюджет $0. Після прийняття зміна прибере один повторний run (два jobs) на merge. За тривалістю jobs зеленої перевірки PR #48 це орієнтовно 16 сукупних хвилин роботи runner на merge. Фактичні витрати мінятимуться від запуску до запуску.
