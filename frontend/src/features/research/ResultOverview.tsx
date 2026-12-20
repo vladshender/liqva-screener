@@ -132,7 +132,7 @@ function ReturnComparison({horizons, summaries, showControls}: {horizons: string
                   <span className={`research-dot ${row.cohort}`} style={{left: `${position}%`}} />
                 </>}
               </div></td>}
-              <td className={`research-return ${units === null || units === 0n ? '' : units < 0n ? 'loss' : 'gain'}`}>{percentage(row.mean_return)}</td>
+              <td className="research-return">{percentage(row.mean_return)}</td>
               <td title={`${row.eligible} з ${row.anchors} враховано · ${row.censored} без результату`} className="mono">
                 <span aria-hidden="true">{row.eligible} / {row.anchors}</span>
                 <span className="sr-only">{row.eligible} з {row.anchors} враховано · {row.censored} без результату</span>

@@ -35,7 +35,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
-  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'reject',path:'',upper:'',lower:''});
+  const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'reject',path:'',upper:'',lower:'',baseline:''});
   const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
   const [checking,setChecking]=useState(false);
   const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
@@ -66,7 +66,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   try{if(input)body=streamed.streamedBody({series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256,
     start_us:api.utcInput(fields.start),end_us:api.utcInput(fields.end),timeframe_s:fields.tf,
     ...(fvg?{rule:FVG_RULE,direction:selectedRule}:{left:fields.left,right:fields.right,side:selectedRule}),
-    horizons_us:fields.horizons.split(',').map(x=>api.minutes(x.trim())),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap,...pathRequest(fields)});}catch{/* invalid form is never a request */}
+    horizons_us:fields.horizons.split(',').map(x=>api.minutes(x.trim())),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap,...pathRequest(fields),...(fields.baseline==='on'?{baseline:true}:{})});}catch{/* invalid form is never a request */}
   const canonical=body?JSON.stringify(body):'',id=intent?.job_id??knownJob?.id;
   const format=intent?studyFormat(intent):knownJob?.format??'streamed';
   const invalidate=()=>{generation.current++;preflight.current?.abort();setPermit(null);setChecking(false);};
@@ -195,6 +195,8 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
           <label>Ціль, % від ціни старту (необов'язково)<input inputMode="decimal" placeholder="напр. 1.5" value={fields.upper} onChange={e=>change('upper',e.target.value)}/></label>
           <label>Інвалідація, % від ціни старту (необов'язково)<input inputMode="decimal" placeholder="напр. 1" value={fields.lower} onChange={e=>change('lower',e.target.value)}/></label>
           <p className="muted" role="note">Описові мітки шляху, не результат угоди: ціна старту не є ціною виконання. Якщо ціль і інвалідацію зачеплено в одному барі — «неоднозначно».</p></>}
+        <label className="study-check"><input type="checkbox" checked={fields.baseline==='on'} onChange={e=>change('baseline',e.target.checked?'on':'')}/> Систематичні точки (baseline)</label>
+        {fields.baseline==='on'&&<p className="muted" role="note">До 256 рівномірно розподілених точок у межах періоду, незалежно від подій. Порівняння «події − систематичні точки» показує, чим події відрізняються від звичайного ходу ціни; це не «ринок у середньому» і не контроль.</p>}
         </div></details>
       </fieldset>}
       </section>

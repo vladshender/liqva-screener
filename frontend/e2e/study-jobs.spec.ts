@@ -109,6 +109,14 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(page.getByRole('rowheader', {name: 'Систематичні точки'})).toBeVisible();
   await expect(page.getByText(/контрольні точки n=1/)).toBeVisible();
   await expect(page.getByText(/систематичні точки n=5/)).toBeVisible();
+  // Stage C: uncertainty is never shown without its evidence flag and trial context.
+  await expect(page.getByText('Дослідницький режим')).toBeVisible();
+  await expect(page.getByText(/спроба 1 з 3 для цього правила й версії даних · 3 на версії даних/)).toBeVisible();
+  await expect(page.getByText(/^95%: −4,6537% … \+3,9607%$/)).toBeVisible();
+  await expect(page.getByText('Інтервал недоступний: менше 2 кластерів').first()).toBeVisible();
+  await expect(page.getByText('Інтервал недоступний: у частині повторів бракує однієї з груп').first()).toBeVisible();
+  const flags = await page.getByText('Мало даних', {exact: true}).count();
+  expect(flags).toBeGreaterThanOrEqual(3);  // every insufficient cell, plus comparisons
   await page.getByRole('tab', {name: /Спостереження/}).click();
   await expect(page.getByText(/Систематична точка ·/)).toBeVisible();
 });
@@ -565,11 +573,28 @@ test('path outcomes: barrier fields reach the frozen request and rows show MFE/M
   await check.click();
   await expect.poll(() => preflights.length).toBe(1);
   expect(preflights[0]).toEqual({...run.body, path: barriers});
+  // B2: the baseline checkbox adds only the literal `true`; unchecking removes it again.
+  const baselineBox = page.getByLabel('Систематичні точки (baseline)');
+  await baselineBox.check();
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(2);
+  expect(preflights[1]).toEqual({...run.body, path: barriers, baseline: true});
+  await baselineBox.uncheck();
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(3);
+  expect(preflights[2]).toEqual({...run.body, path: barriers});
   await page.getByRole('button', {name: 'Запустити дослідження', exact: true}).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toEqual({...run.body, path: barriers, quality_sha256: run.preflight.data.quality_sha256});
   await expect(page.getByRole('heading', {name: /FVG Bullish/})).toBeVisible();
+  await expect(page.getByText('Шлях ціни: ціль +1,5% · інвалідація −1%')).toBeVisible();
+  await expect(page.getByText(/Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки/)).toBeVisible();
   await page.getByRole('tab', {name: /Спостереження/}).click();
   await expect(page.getByRole('columnheader', {name: 'MFE / MAE'})).toBeVisible();
+  // Path tables take the full width: no word is broken inside a header at 1440 px.
+  await page.setViewportSize({width: 1440, height: 1000});
+  const header = page.getByRole('columnheader', {name: 'Перше торкання'});
+  const box = await header.boundingBox();
+  expect(box && box.height).toBeLessThan(40);
   await expect(page.getByRole('cell', {name: 'Ціль', exact: true}).first()).toBeVisible();
 });

@@ -57,8 +57,12 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <span className="research-chip">{record.mode === 'native' ? 'Native Crypto' : 'Внутрішні синтетичні дані'}</span>
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
         <span>Свічки {horizon(String(BigInt(bars.timeframe_s) * 1_000_000n))}</span>
+        {protocol.path_barriers && <span className="research-chip">Шлях ціни{barrierText(protocol.path_barriers)}</span>}
+        {protocol.baseline && <span className="research-chip">Систематичні точки</span>}
       </div>
       <h2 ref={title} tabIndex={-1}>{studyRule(specRule(spec).choice(spec))} · {instrument.symbol}</h2>
+      <p className="muted research-disclaimer">Описовий результат дослідження, не прибуток угод.
+        {protocol.path_barriers && ' Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки.'}</p>
     </header>
     <ResultTabs count={detail.outcome_count} openDetails={openDetails}
       statistics={() => <StreamedStatisticsPanel detail={detail} read={statistics} />}
@@ -80,6 +84,8 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <Copy label="Range start μs" value={start} /><Copy label="Range end μs (exclusive)" value={end} />
         <Copy label="Horizons μs" value={protocol.horizons_us.join(', ')} />
         {protocol.controls_us.length > 0 && <Copy label="Controls UTC μs" value={protocol.controls_us.join(', ')} />}
+        {protocol.path_barriers && <Copy label="Path barriers bps (upper / lower)"
+          value={`${protocol.path_barriers.upper_bps ?? '—'} / ${protocol.path_barriers.lower_bps ?? '—'}`} />}
         <p>{bars.quality.profile_id}</p>
         <details><summary>Межі підтвердження якості ({bars.quality.spans.length})</summary>
           {bars.quality.spans.map(span => <p className="mono" key={span.range.start_us}>
@@ -113,34 +119,46 @@ function StreamedStatisticsPanel({detail, read}: {
     <h3>Описові зміни ціни</h3>
     <p className="muted">{specRule(detail.protocol.series.spec).priceNote} P25 і P75 окреслюють центральні 50% оцінених змін.</p>
     {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
+      <TrialStrip data={data} />
       {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
       <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
         <table className="research-table"><thead><tr>
-          {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Цензуровано', 'Виключено', 'Перетини',
-            'Напрям зміни', 'Середнє', 'Медіана', 'Мін. / Макс.', 'P25 / P75'].map(label => <th key={label} scope="col">{label}</th>)}
+          {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Кластери', 'Цензуровано', 'Виключено', 'Перетини',
+            'Напрям зміни', 'Середнє · 95% інтервал', 'Медіана', 'Мін. / Макс.', 'P25 / P75'].map(label => <th key={label} scope="col">{label}</th>)}
         </tr></thead><tbody>{data.cells.map(cell => <tr key={cell.cohort + cell.horizon_us}>
-          <th scope="row">{cohortLabels[cell.cohort]}</th><td>{horizon(cell.horizon_us)}</td>
-          <td>{cell.anchors}</td><td>{cell.eligible}</td><td>{cell.censored}</td><td>{cell.excluded}</td><td>{cell.overlap_rejected}</td>
+          <th scope="row"><span className={`research-cohort ${cell.cohort}`}>{cohortLabels[cell.cohort]}</span>
+            {cell.insufficient_evidence && <><br /><Insufficient /></>}</th><td>{horizon(cell.horizon_us)}</td>
+          <td>{cell.anchors}</td><td>{cell.eligible}</td><td>{cell.independent_clusters}</td><td>{cell.censored}</td><td>{cell.excluded}</td><td>{cell.overlap_rejected}</td>
           <td>{([['Зростання', cell.positive], ['Падіння', cell.negative], ['Без зміни', cell.zero]] as const).map(([label, sign]) =>
             <div key={label}>{label} <span title={sign.share ?? undefined}>{sign.share === null ? `${sign.count} · Недоступно` :
               `${sign.count}/${cell.eligible} (${percentage(sign.share).replace(/^\+/, '')})`}</span></div>)}</td>
-          <td className="mono"><ReturnValue ratio={cell.mean_return} /></td>
+          <td className="mono"><ReturnValue ratio={cell.mean_return} />
+            {cell.eligible > 0 && <Interval low={cell.mean_ci_low} high={cell.mean_ci_high}
+              missing="Інтервал недоступний: менше 2 кластерів" />}</td>
           <td className="mono"><ReturnValue ratio={cell.median_return} /></td>
           <td className="mono"><ReturnValue ratio={cell.minimum_return} /><br /><ReturnValue ratio={cell.maximum_return} /></td>
           <td className="mono"><ReturnValue ratio={cell.p25_return} /><br /><ReturnValue ratio={cell.p75_return} /></td>
         </tr>)}</tbody></table>
       </div>
-      <p className="muted">Частки та розподіл охоплюють оцінені точки. Виключені точки й відхилені перетини входять до цензурованих.</p>
+      <p className="muted">Частки та розподіл охоплюють оцінені точки. Виключені точки й відхилені перетини входять до цензурованих.
+        95% інтервал — кластерний bootstrap (2000 повторів) по групах точок, чиї вікна оцінки перетинаються; це міра
+        невизначеності середнього, а не прогноз. «Мало даних» — менше 30 незалежних кластерів або оцінених точок.</p>
       {data.comparisons.length > 0 && <>
         <h4>{detail.protocol.baseline ? 'Порівняння когорт' : 'Порівняння з контрольними точками'}</h4>
         <p className="muted">Описова різниця середніх змін ціни між подіями й {detail.protocol.baseline ? 'точками порівняння' : 'контролем'}.</p>
-        <ul>{data.comparisons.map(comparison => {
+        <ul className="research-comparisons">{data.comparisons.map(comparison => {
           const baseline = 'comparison_cohort' in comparison;
           const cohort = baseline ? 'baseline' : 'control';
           const count = baseline ? comparison.baseline_eligible : comparison.control_eligible;
+          const {difference_ci_low: low, difference_ci_high: high, difference_ci_reason: reason} = comparison;
           return <li key={cohort + comparison.horizon_us}>
-            {horizon(comparison.horizon_us)} · <strong title={comparison.mean_difference}>{percentage(comparison.mean_difference).replace(/%$/, ' в. п.')}</strong>
+            {horizon(comparison.horizon_us)} · Події − {cohortLabels[cohort].toLowerCase()}:{' '}
+            <strong title={comparison.mean_difference}>{points(comparison.mean_difference)}</strong>
             {' '}· події n={comparison.event_eligible}, {cohortLabels[cohort].toLowerCase()} n={count}
+            {comparison.insufficient_evidence && <> <Insufficient /></>}
+            <Interval low={low} high={high} points missing={differenceReasons[reason ?? 'insufficient_clusters']} />
+            {low !== null && high !== null && coversZero(low, high) &&
+              <span className="research-interval">Інтервал охоплює 0 — підстав для висновку про різницю недостатньо.</span>}
           </li>;
         })}</ul>
       </>}
@@ -149,6 +167,48 @@ function StreamedStatisticsPanel({detail, read}: {
       {cohortLabels[s.cohort]} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
     </p>)}</details>
   </section>;
+}
+
+// Basis points to a percent with at most two decimals, exactly.
+function bpsPercent(bps: string) {
+  const value = BigInt(bps);
+  const cents = value % 100n;
+  return `${value / 100n}${cents ? ',' + String(cents).padStart(2, '0').replace(/0$/, '') : ''}%`;
+}
+function barrierText({upper_bps: upper, lower_bps: lower}: {upper_bps: string | null; lower_bps: string | null}) {
+  const parts = [upper && `ціль +${bpsPercent(upper)}`, lower && `інвалідація −${bpsPercent(lower)}`].filter(Boolean);
+  return parts.length ? ': ' + parts.join(' · ') : ': MFE/MAE';
+}
+
+const points = (ratio: string) => percentage(ratio).replace(/%$/, ' в. п.');
+const sign = (ratio: string) => ratio.startsWith('-') ? -1 : /[1-9]/.test(ratio) ? 1 : 0;
+const coversZero = (low: string, high: string) => sign(low) <= 0 && sign(high) >= 0;
+const differenceReasons = {
+  insufficient_clusters: 'Інтервал недоступний: менше 2 незалежних кластерів',
+  resample_missing_cohort: 'Інтервал недоступний: у частині повторів бракує однієї з груп',
+} as const;
+
+function Insufficient() {
+  return <span className="research-evidence" title="Менше 30 незалежних кластерів або оцінених точок">Мало даних</span>;
+}
+
+function Interval({low, high, missing, points: asPoints = false}: {
+  low: string | null; high: string | null; missing: string; points?: boolean;
+}) {
+  const show = (ratio: string) => asPoints ? points(ratio) : percentage(ratio);
+  return <span className="research-interval" title={low !== null && high !== null ? `${low} … ${high}` : undefined}>
+    {low === null || high === null ? missing : `95%: ${show(low)} … ${show(high)}`}
+  </span>;
+}
+
+function TrialStrip({data}: {data: StreamedStatistics}) {
+  const {trials_in_snapshot: family, trial_rank: rank, trials_on_revision: revision} = data;
+  return <p className="research-trials">
+    <strong>Дослідницький режим</strong>{' · '}
+    {family === null || rank === null || revision === null ? 'Лічильник спроб недоступний для синтетичних даних.' :
+      <>спроба {rank} з {family} для цього правила й версії даних · {revision} на версії даних <span className="muted">(на момент перегляду)</span>.
+        {' '}Що більше спроб, то ймовірніше випадковий «гарний» результат.</>}
+  </p>;
 }
 
 const PAGE_SIZE = 10;
@@ -171,7 +231,8 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   const chartHref = fvg && active?.cohort === 'event' ? nativeInspectorSearch(bars.dataset, {
     start: active.input_refs[0].start_us, end: active.input_refs[active.input_refs.length - 1].end_us, tf: inspectorTimeframes[spec.timeframe_s],
   }) : undefined;
-  return <div className="research-observation-grid">
+  // Path columns need the full width; the selected row's details go below the table.
+  return <div className={detail.protocol.path_barriers ? 'research-observation-grid wide' : 'research-observation-grid'}>
     <section className="research-panel">
       <h3>Спостереження</h3>
       <p className="muted">Окремий рядок для кожної точки й інтервалу оцінки. Ціни закриття в USDT.</p>

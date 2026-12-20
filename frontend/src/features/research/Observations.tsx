@@ -72,9 +72,9 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
             </button></th>
             <td>{at(row.available_at_us)}</td><td>{horizon(row.horizon_us)}</td>
             <td className="mono">{closePrice(row.start?.price)} → {closePrice(row.end?.price)}</td>
-            <td className={`research-return ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</td>
+            <td className="research-return">{percentage(row.return_ratio)}</td>
             {withPath && <><td className="mono">{row.path?.mfe_ratio == null ? '—' : <>
-              <span className="research-return gain">{percentage(row.path.mfe_ratio)}</span> / <span className="research-return loss">{percentage(row.path.mae_ratio)}</span></>}</td>
+              <span className="research-return">{percentage(row.path.mfe_ratio)}</span> / <span className="research-return">{percentage(row.path.mae_ratio)}</span></>}</td>
               <td>{touchLabel(row.path?.touch ?? null)}</td></>}
             <td>{reasonLabel(row.reason)}</td>
           </tr></Fragment>)}</tbody>
@@ -88,10 +88,6 @@ function touchLabel(touch: keyof typeof touches | null) {
   return touch === null ? '—' : touches[touch];
 }
 
-function returnTone(value: string | null) {
-  return value === null || !/[1-9]/.test(value) ? '' : value.startsWith('-') ? 'loss' : 'gain';
-}
-
 export function ObservationDetails({row, quote, withDate, openDetails, chartHref}: {
   row: Outcome; quote: string; withDate: boolean; openDetails: () => void; chartHref?: string;
 }) {
@@ -101,7 +97,7 @@ export function ObservationDetails({row, quote, withDate, openDetails, chartHref
   return <aside className="research-panel observation-detail" aria-label="Обране спостереження">
     <h3>Обране спостереження</h3>
     <p className="muted">{row.cohort === 'event' ? 'Подія' : row.cohort === 'baseline' ? 'Систематична точка' : 'Точка порівняння'} · {at(row.event_time_us)} UTC · {horizon(row.horizon_us)}</p>
-    <p className={`observation-change ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</p>
+    <p className="observation-change">{percentage(row.return_ratio)}</p>
     <p>{reasonLabel(row.reason)}</p>
     <ol className="observation-timeline">
       <li><span>{at(row.event_time_us)} UTC</span> {chartHref ? 'Маркер FVG · початок C2' : 'Час точки'}</li>
