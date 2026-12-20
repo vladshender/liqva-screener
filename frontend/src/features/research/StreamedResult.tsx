@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FVG_RULE } from '../../api/research';
+import { specRule } from '../../api/studyRules';
 import { matchesStudyRule, streamedDetail, streamedOutcomes, streamedStatistics, type StreamedDetail, type StreamedStatistics } from '../../api/streamedStudy';
 import { nativeInspectorSearch } from '../../app/navigation';
 import { Copy } from './Copy';
@@ -57,7 +57,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
         <span>Свічки {horizon(String(BigInt(bars.timeframe_s) * 1_000_000n))}</span>
       </div>
-      <h2 ref={title} tabIndex={-1}>{studyRule(spec.algorithm === FVG_RULE ? spec.direction : spec.side)} · {instrument.symbol}</h2>
+      <h2 ref={title} tabIndex={-1}>{studyRule(specRule(spec).choice(spec))} · {instrument.symbol}</h2>
     </header>
     <ResultTabs count={detail.outcome_count} openDetails={openDetails}
       statistics={() => <StreamedStatisticsPanel detail={detail} read={statistics} />}
@@ -110,9 +110,7 @@ function StreamedStatisticsPanel({detail, read}: {
   const {data, error, retry} = read;
   return <section className="research-panel">
     <h3>Описові зміни ціни</h3>
-    <p className="muted">{detail.protocol.series.spec.algorithm === FVG_RULE
-      ? 'Для подій початкова ціна закриття береться з моменту підтвердження FVG або пізніше.'
-      : 'Зміна між цінами закриття.'} P25 і P75 окреслюють центральні 50% оцінених змін.</p>
+    <p className="muted">{specRule(detail.protocol.series.spec).priceNote} P25 і P75 окреслюють центральні 50% оцінених змін.</p>
     {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
       {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
       <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
@@ -161,10 +159,10 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   const active = data?.rows[selected];
   const next = data?.next_cursor;
   const {bars, spec} = detail.protocol.series;
-  const fvg = spec.algorithm === FVG_RULE;
-  // The streamed page decoder has already verified the three contiguous references.
+  const fvg = specRule(spec).formation;
+  // The streamed page decoder has already verified the contiguous window references.
   const chartHref = fvg && active?.cohort === 'event' ? nativeInspectorSearch(bars.dataset, {
-    start: active.input_refs[0].start_us, end: active.input_refs[2].end_us, tf: inspectorTimeframes[spec.timeframe_s],
+    start: active.input_refs[0].start_us, end: active.input_refs[active.input_refs.length - 1].end_us, tf: inspectorTimeframes[spec.timeframe_s],
   }) : undefined;
   return <div className="research-observation-grid">
     <section className="research-panel">

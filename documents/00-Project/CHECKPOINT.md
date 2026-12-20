@@ -1,5 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E-R4 · registry детекторів Event Study · 20.12.2026
+
+Гілка `feat/e-r4-event-source` від merge PR #51 `46f8e6b`. R0 `2a96575`
+(відновлення mojibake 03A + guard кодування), checkpoint A `f6fbe2a`
+(backend registry, побайтова незмінність Swing/FVG ідентичностей і артефактів,
+R51-02/03), checkpoint B — frontend registry правил. Implementer — Claude.
+[Receipt із SHA, тестами й межами](../07-Implementation/E-R4-EVENT-SOURCE.md).
+**STOP перед push для незалежного R2** на локальному commit; потім одна push,
+один PR, один required CI. PIV-04/PIV-05 In Progress.
+
 #### E1-D · інтегрована кваліфікація · 20.12.2026
 
 Гілка `feat/e1-price-action-research`, база `374a7a4`. Реальний запуск із UI

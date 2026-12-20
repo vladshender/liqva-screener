@@ -1,12 +1,12 @@
 import type { Ref } from 'react';
-import { FVG_RULE, type StudyResult } from '../../api/research';
+import type { StudyResult } from '../../api/research';
 import type { StreamedDetail } from '../../api/streamedStudy';
+import { specRule } from '../../api/studyRules';
 import { Copy } from './Copy';
 import { utc } from './presentation';
 
 export function RunRuleDetails({spec}: {spec: StreamedDetail['protocol']['series']['spec']}) {
-  return <>{spec.algorithm} · {spec.timeframe_s} с · {spec.algorithm === FVG_RULE
-    ? `${spec.direction} · 3 свічки` : `${spec.side} · вікно ${spec.left} / ${spec.right}`}</>;
+  return <>{spec.algorithm} · {spec.timeframe_s} с · {specRule(spec).describe(spec)}</>;
 }
 
 export function RunDetails({value, href, select, dialog}: {

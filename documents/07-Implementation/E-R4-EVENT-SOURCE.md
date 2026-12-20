@@ -51,8 +51,36 @@ Actions (PO: ~100 хв до кінця року).
 `verify_artifact` через самий лише запис у registry (без нього verification
 падає), R51-02 генерації source, R51-03 межі.
 
-##### Далі
+##### Checkpoint B · frontend + docs
 
-Checkpoint B: frontend rule registry (`api/research.ts`, `streamedStudy.ts`,
-`studyJobs.ts`, `StudySetup.tsx`) + current-блоки docs. Потім STOP перед
-push для незалежного R2 на локальному commit.
+- `frontend/src/api/studyRules.ts`: закритий client mirror registry (Swing, FVG):
+  розбір spec за `algorithm` (невідомий, `__proto__`, `toString` → reject),
+  вікно refs, поля запиту, підпис, `formation`, примітка до цін.
+- `streamedStudy.ts`: `matchesStudyRule` порівнює поля з registry; перевірка
+  event rows узагальнена до вікна правила (`checkEvent` = дзеркало backend
+  `_refs`). **Посилення:** Swing rows тепер теж перевіряють межі refs,
+  coverage і `available_at` (раніше лише кількість refs). `RunDetails`,
+  `StreamedResult` беруть підпис/примітку/Inspector-посилання з registry.
+- Свідомо залишено: `StudySetup` (форма має окремі поля для кожного правила) і
+  body parsers у `studyJobs.ts` (HTTP-схема запиту) знають обидві форми запиту.
+- Current-блоки «Поточний стан · 20.12.2026» у `documents/README.md` і backlog;
+  блок E-R4 у CHECKPOINT. Історичні блоки не переписано.
+
+| Перевірка | Результат |
+|---|---|
+| `tsc --noEmit`, `vite build` | PASS (лише відомий chunk-size warning) |
+| Vitest | 16 файлів, 248 passed (новий `studyRules.test.ts`, 2 тести) |
+| `scripts/smoke.py --browser --grep @smoke` (Windows PR-профіль) | 11 passed + offline sync 1 passed |
+| `scripts/smoke.py --browser` (повний Playwright) | 45 passed + offline sync 1 passed |
+
+`frontend/node_modules` у worktree встановлено `npm ci --ignore-scripts` з
+незмінного lockfile; браузери — наявний `app/.cache/ms-playwright` (read-only).
+
+##### Стан і наступна дія
+
+**STOP перед push.** Потрібне незалежне R2 на exact local HEAD гілки
+(рекомендація: Codex GPT-6.1 Sol High / Standard у clean context, бо
+implementer — Claude). Фокус: byte-identity golden, `_source_files_match`
+генерації, registry закритий, `checkEvent` для Swing не відкидає валідні
+реальні rows. Після PASS — одна push, один PR, один required Ubuntu+Windows CI
+(~27 хв Actions). Local full pytest не запускався: лише цільові backend набори вище.
