@@ -42,9 +42,34 @@ export const fvgDirection = one('bullish', 'bearish');
 export const parseSwingSpec = shape({algorithm: one('strict-window-swing-v1'), basis: one('high-low'),
   left: bounded(128n, 1n), right: bounded(128n, 1n), side: one('high', 'low'), tie_policy: one('strict'), timeframe_s: studyTimeframe});
 export const parseFvgSpec = shape({algorithm: one(FVG_RULE), timeframe_s: studyTimeframe, direction: fvgDirection});
+// E3-pre: path outcomes are opt-in; their keys exist only on runs that asked for them.
+const split = (v: unknown, key: string): [Record<string, unknown>, unknown] => {
+  const {[key]: extra, ...rest} = object(v);
+  return [rest, extra];
+};
+const bps = (v: unknown) => v === null ? null : pattern(/^[1-9][0-9]{0,5}$/)(v);
+const pathBarriers = (v: unknown) => {
+  const b = shape({upper_bps: bps, lower_bps: bps})(v);
+  if ((b.upper_bps !== null && Number(b.upper_bps) > 100000) || (b.lower_bps !== null && Number(b.lower_bps) >= 10000)) fail();
+  return b;
+};
+export type PathBarriers = ReturnType<typeof pathBarriers>;
+const pathTouch = one('upper', 'lower', 'ambiguous', 'none', null);
+export const parseStudyPath = (v: unknown) => {
+  const p = shape({mfe_ratio: nullable(ratio), mae_ratio: nullable(ratio), touch: pathTouch,
+    touch_available_at_us: nullable(time), reason: one(null, 'outcome_unavailable')})(v);
+  if (p.reason !== null ? p.mfe_ratio !== null || p.mae_ratio !== null || p.touch !== null || p.touch_available_at_us !== null :
+    p.mfe_ratio === null || p.mae_ratio === null || p.mfe_ratio.startsWith('-') ||
+    (p.mae_ratio !== '0.000000000000' && !p.mae_ratio.startsWith('-')) ||
+    (p.touch_available_at_us === null) !== (p.touch === null || p.touch === 'none')) fail();
+  return p;
+};
+export type StudyPath = ReturnType<typeof parseStudyPath>;
 export const parseStudyProtocol = <T, S extends {timeframe_s: string}>(
-  parseDataset: (v: unknown) => T, parseSpec: (v: unknown) => S, v: unknown,
+  parseDataset: (v: unknown) => T, parseSpec: (v: unknown) => S, value: unknown,
 ) => {
+  const [v, rawBarriers] = split(value, 'path_barriers');
+  const path_barriers = rawBarriers === undefined ? undefined : pathBarriers(rawBarriers);
   const p = shape({basis: one('completed-close'), controls_us: array(time, 256), horizons_us: array(positiveTime, 8),
     max_delay_us: time, overlap: one('allow', 'reject'), range,
     series: shape({bars: shape({algorithm: one('completed-agg-bars-v1'), config_id: prefixed('bar-config2'), dataset: parseDataset,
@@ -54,7 +79,7 @@ export const parseStudyProtocol = <T, S extends {timeframe_s: string}>(
   if (!p.horizons_us.length || p.series.bars.timeframe_s !== p.series.spec.timeframe_s) fail();
   ordered(p.horizons_us); ordered(p.controls_us);
   if (p.controls_us.some(t => BigInt(t) < BigInt(p.range.start_us) || BigInt(t) >= BigInt(p.range.end_us))) fail();
-  return p;
+  return (path_barriers === undefined ? p : {...p, path_barriers}) as typeof p & {path_barriers?: PathBarriers};
 };
 const protocol = (v: unknown) => {
   const p = parseStudyProtocol(dataset, parseSwingSpec, v);
@@ -72,13 +97,16 @@ const endpoint = (v: unknown) => {
   const e = shape({bar_start_us: time, bar_end_us: time, available_at_us: time, price})(v);
   if (BigInt(e.bar_start_us) >= BigInt(e.bar_end_us) || BigInt(e.available_at_us) < BigInt(e.bar_end_us)) fail(); return e;
 };
-export const parseStudyOutcome = (v: unknown) => {
+export const parseStudyOutcome = (value: unknown) => {
+  const [v, rawPath] = split(value, 'path');
+  const path = rawPath === undefined ? undefined : parseStudyPath(rawPath);
   const o = shape({cohort, event_time_us: time, available_at_us: time, horizon_us: positiveTime,
     start: nullable(endpoint), end: nullable(endpoint), return_ratio: nullable(ratio), reason: nullable(reason),
     input_refs: array(shape({start_us: time, end_us: time, available_at_us: time, coverage: one('complete', 'unknown', 'excluded'), reasons: text}), 257)})(v);
   if (BigInt(o.event_time_us) > BigInt(o.available_at_us) ||
     (o.return_ratio === null ? o.reason === null || o.end !== null : o.reason !== null || !o.start || !o.end)) fail();
-  return o;
+  if (path !== undefined && (path.reason === null) !== (o.reason === null)) fail();
+  return (path === undefined ? o : {...o, path}) as typeof o & {path?: StudyPath};
 };
 const reasonCounts = (v: unknown, parseCount: typeof count) => {
   const entries = Object.entries(object(v)); if (entries.length > 11) fail();
