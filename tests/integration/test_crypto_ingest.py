@@ -577,3 +577,100 @@ def test_product_overflow_and_low_ambient_decimal_context(tmp_path: Path) -> Non
             Decimal("123.00000001"),
             Decimal("0.12345678"),
         )
+
+
+def _day_lines(day: str, first: int, count: int) -> list[str]:
+    return [row(day, event_id=str(first + k), offset=7 + k) for k in range(count)]
+
+
+def _prior_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Records prior partitions that were fully hashed (and so scanned for conflicts)."""
+    import liqva.crypto_ingest as module
+
+    reads: list[str] = []
+    original = module.hash_source
+
+    def spy(handle, control, *limit):  # type: ignore[no-untyped-def]
+        if not limit:  # The archive itself is hashed with an explicit ZIP limit.
+            reads.append("/".join(Path(handle.name).parts[-2:]))
+        return original(handle, control, *limit)
+
+    monkeypatch.setattr(module, "hash_source", spy)
+    return reads
+
+
+def test_incremental_import_reads_only_conflict_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E2-A/LQA-01: unrelated prior days are neither hashed nor scanned; ranges are exact."""
+    root = tmp_path / "out"
+    for index in range(4):
+        day = f"2025-01-0{index + 1}"
+        ingest(source(tmp_path, _day_lines(day, 1000 + index * 100, 5), period=day, name=day), root)
+    reads = _prior_reads(monkeypatch)
+    fifth = source(tmp_path, _day_lines("2025-01-05", 1400, 5), period="2025-01-05", name="fifth")
+    ingest(fifth, root)
+    assert reads == []
+    manifest = active(root, fifth)
+    assert len(manifest["partitions"]) == 5
+    assert {frozenset(p) for p in manifest["partitions"].values()} == {
+        frozenset({"path", "sha256", "semantic_sha256", "rows", "coverage", "reasons"})
+    }
+    # Same day re-import (new event) reads exactly that day's partition.
+    extra = source(tmp_path, _day_lines("2025-01-03", 1250, 1), period="2025-01-03", name="extra")
+    ingest(extra, root)
+    assert reads == [manifest["partitions"]["2025-01-03"]["path"]]
+    # An ID inside another day's range is a candidate there: a changed payload still conflicts.
+    reads.clear()
+    before = active(root, extra)
+    bad = source(
+        tmp_path,
+        [row("2025-01-06", event_id="1102", price="999.1")],
+        period="2025-01-06",
+        name="bad",
+    )
+    with pytest.raises(ValueError, match="event_fact_conflict"):
+        ingest(bad, root)
+    assert reads == [before["partitions"]["2025-01-02"]["path"]]
+    assert active(root, extra) == before
+
+
+def test_partitions_without_footer_bounds_are_always_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import liqva.crypto_ingest as module
+
+    root, other = tmp_path / "out", tmp_path / "other"
+    days = [f"2025-01-0{i + 1}" for i in range(4)]
+    items = [
+        source(tmp_path, _day_lines(day, 1000 + i * 100, 3), period=day, name=day)
+        for i, day in enumerate(days)
+    ]
+    for item in items[:3]:
+        ingest(item, root)
+        ingest(item, other)
+    reads = _prior_reads(monkeypatch)
+    ingest(items[3], root)
+    assert reads == []
+    monkeypatch.setattr(module, "footer_range", lambda db, root, part: None)
+    ingest(items[3], other)
+    assert len(reads) == 3
+    assert read(root, active(root, items[3])) == read(other, active(other, items[3]))
+
+
+def test_n_day_backfill_admits_only_candidate_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old admission (zip*12 + all prior rows*1024) rejects this backfill near day 7."""
+    root, per_day = tmp_path / "out", 200
+    limits = Limits(spill_bytes=1536 * 1024)
+    reads = _prior_reads(monkeypatch)
+    for index in range(10):
+        day = f"2025-01-{index + 1:02d}"
+        item = source(
+            tmp_path, _day_lines(day, 10_000 + index * 1000, per_day), period=day, name=day
+        )
+        ingest(item, root, limits=limits)
+    assert reads == []
+    assert per_day * 9 * 1024 > limits.spill_bytes
+    assert sum(int(p["rows"]) for p in active(root, item)["partitions"].values()) == per_day * 10
