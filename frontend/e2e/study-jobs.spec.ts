@@ -61,7 +61,12 @@ function resultFor(body: any, id = child) {
 
 const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
   record: detail.record, profile: 'streamed-study-descriptive-v1', outcome_count: 0, comparisons: [],
+  statistics_profile: 'cluster-bootstrap-2000-p2.5-p97.5-min30-v1', trial_status: 'exploratory',
+  trials_in_snapshot: detail.record.mode === 'native' ? 1 : null,
+  trial_rank: detail.record.mode === 'native' ? 1 : null,
+  trials_on_revision: detail.record.mode === 'native' ? 1 : null,
   cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
+    independent_clusters: 0, mean_ci_low: null, mean_ci_high: null, insufficient_evidence: true,
     positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
     minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
 });

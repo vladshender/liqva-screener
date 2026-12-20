@@ -129,6 +129,12 @@ export function parseStreamedDetail(value: unknown, id: string) {
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
 
 const statisticRatio = pattern(/^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$/);
+const evidenceFlag = (v: unknown) => typeof v === 'boolean' ? v : fail();
+const trialCount = nullable((v: unknown) => bounded(512)(v) || fail());
+const validInterval = (low: string | null, high: string | null, absent: boolean) => {
+  if (absent) return low === null && high === null;
+  return low !== null && high !== null && BigInt(low.replace('.', '')) <= BigInt(high.replace('.', ''));
+};
 const signShare = shape({count: bounded(1024), share: nullable(pattern(/^(0\.[0-9]{12}|1\.000000000000)$/))});
 const statisticsCell = shape({
   cohort: one('event', 'control'), horizon_us: time,
@@ -136,13 +142,20 @@ const statisticsCell = shape({
   overlap_rejected: bounded(1024), positive: signShare, negative: signShare, zero: signShare,
   mean_return: nullable(statisticRatio), minimum_return: nullable(statisticRatio), maximum_return: nullable(statisticRatio),
   p25_return: nullable(statisticRatio), median_return: nullable(statisticRatio), p75_return: nullable(statisticRatio),
+  independent_clusters: bounded(1024), mean_ci_low: nullable(statisticRatio), mean_ci_high: nullable(statisticRatio),
+  insufficient_evidence: evidenceFlag,
 });
 const statisticsComparison = shape({
   horizon_us: time, event_eligible: bounded(1024), control_eligible: bounded(1024), mean_difference: statisticRatio,
+  difference_ci_low: nullable(statisticRatio), difference_ci_high: nullable(statisticRatio),
+  difference_ci_reason: nullable(one('insufficient_clusters', 'resample_missing_cohort')),
+  insufficient_evidence: evidenceFlag,
 });
 export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) {
   const data = shape({
     record, profile: one('streamed-study-descriptive-v1'), outcome_count: bounded(MAX_OUTCOMES),
+    statistics_profile: one('cluster-bootstrap-2000-p2.5-p97.5-min30-v1'),
+    trial_status: one('exploratory'), trials_in_snapshot: trialCount, trial_rank: trialCount, trials_on_revision: trialCount,
     cells: array(statisticsCell, 16), comparisons: array(statisticsComparison, 8),
   })(unwrapStudy(value));
   const run = detail.record;
@@ -150,29 +163,38 @@ export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) 
     data.record.artifact_manifest_sha256 !== run.artifact_manifest_sha256 ||
     data.record.artifact_content_sha256 !== run.artifact_content_sha256 || data.record.created_us !== run.created_us ||
     data.record.parent_id !== run.parent_id || data.outcome_count !== detail.outcome_count) fail();
+  const {trials_in_snapshot: family, trial_rank: rank, trials_on_revision: revision} = data;
+  if (run.mode === 'synthetic' && (family !== null || rank !== null || revision !== null)) fail();
+  if (run.mode === 'native' && (family === null || rank === null || revision === null || rank > family || family > revision)) fail();
 
   const summaries = new Map(detail.summaries.map(s => [s.cohort + s.horizon_us, s]));
-  const seen = new Set<string>();
+  const evidence = new Map<string, boolean>();
   for (const cell of data.cells) {
     const key = cell.cohort + cell.horizon_us;
     const summary = summaries.get(key);
-    if (!summary || seen.has(key) || cell.mean_return !== summary.mean_return ||
+    if (!summary || evidence.has(key) || cell.mean_return !== summary.mean_return ||
       (['anchors', 'eligible', 'censored', 'excluded', 'overlap_rejected'] as const).some(k => String(cell[k]) !== summary[k])) fail();
-    seen.add(key);
+    evidence.set(key, cell.insufficient_evidence);
     const signs = [cell.positive, cell.negative, cell.zero];
     const distribution = [cell.minimum_return, cell.p25_return, cell.median_return, cell.p75_return, cell.maximum_return];
     const empty = cell.eligible === 0;
+    const clusters = cell.independent_clusters;
+    if ((clusters === 0) !== empty || clusters > cell.eligible ||
+      cell.insufficient_evidence !== (clusters < 30 || cell.eligible < 30) ||
+      !validInterval(cell.mean_ci_low, cell.mean_ci_high, clusters < 2)) fail();
     if (signs.reduce((sum, sign) => sum + sign.count, 0) !== cell.eligible ||
       signs.some(sign => (sign.share === null) !== empty) ||
       [cell.mean_return, ...distribution].some(ratio => (ratio === null) !== empty)) fail();
   }
-  if (seen.size !== summaries.size) fail();
+  if (evidence.size !== summaries.size) fail();
 
   const compared = new Set<string>();
   for (const comparison of data.comparisons) {
     const {horizon_us: h, event_eligible: events, control_eligible: controls} = comparison;
     if (!events || !controls || compared.has(h) || summaries.get('event' + h)?.eligible !== String(events) ||
       summaries.get('control' + h)?.eligible !== String(controls)) fail();
+    if (comparison.insufficient_evidence !== (evidence.get('event' + h) || evidence.get('control' + h)) ||
+      !validInterval(comparison.difference_ci_low, comparison.difference_ci_high, comparison.difference_ci_reason !== null)) fail();
     compared.add(h);
   }
   for (const h of detail.protocol.horizons_us) {

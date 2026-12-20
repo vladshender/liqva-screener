@@ -153,15 +153,26 @@ describe('streamed Research DTOs', () => {
     const cells = saved.summaries.map(({mean_denominator, censored_reasons, ...summary}, i) => ({
       ...summary, positive: signs[i][0], negative: signs[i][1], zero: signs[i][2], minimum_return: summary.mean_return,
       p25_return: summary.mean_return, median_return: summary.mean_return, p75_return: summary.mean_return, maximum_return: summary.mean_return,
+      independent_clusters: summary.eligible, mean_ci_low: summary.mean_return, mean_ci_high: summary.mean_return, insufficient_evidence: true,
     }));
-    const comparisons = [{horizon_us: '60000000', event_eligible: 2, control_eligible: 2, mean_difference: '0.045454545454'}];
-    const data = {profile: 'streamed-study-descriptive-v1', record: detail.record, outcome_count: detail.outcome_count, cells, comparisons};
+    const comparisons = [{horizon_us: '60000000', event_eligible: 2, control_eligible: 2, mean_difference: '0.045454545454',
+      difference_ci_low: null, difference_ci_high: null, difference_ci_reason: 'resample_missing_cohort', insufficient_evidence: true}];
+    const legacy = {profile: 'streamed-study-descriptive-v1', record: detail.record, outcome_count: detail.outcome_count, cells, comparisons};
+    const data = {...legacy, statistics_profile: 'cluster-bootstrap-2000-p2.5-p97.5-min30-v1',
+      trial_status: 'exploratory', trials_in_snapshot: null, trial_rank: null, trials_on_revision: null};
     const parsed = parseStreamedStatistics(wrap(data), detail);
     expect(parsed.comparisons).toEqual(comparisons);
     expect(parsed.cells.some(cell => cell.mean_return === zero)).toBe(true);
     const empty = cells.findIndex(cell => !cell.eligible);
     expect(parsed.cells[empty].median_return).toBeNull();
     for (const changed of [
+      legacy,
+      {...data, trials_in_snapshot: 1, trial_rank: 1, trials_on_revision: 1},
+      {...data, statistics_profile: 'unknown'},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, independent_clusters: 1} : cell)},
+      {...data, cells: cells.map((cell, i) => i === 0 ? {...cell, insufficient_evidence: false} : cell)},
+      {...data, cells: cells.map((cell, i) => i === 0 ? {...cell, mean_ci_high: null} : cell)},
+      {...data, comparisons: [{...comparisons[0], difference_ci_reason: null}]},
       {...data, record: {...data.record, id: fixture.parent.data.record.id}},
       {...data, record: {...data.record, artifact_content_sha256: 'b'.repeat(64)}},
       {...data, cells: cells.map((cell, i) => i === empty ? {...cell, median_return: zero} : cell)},

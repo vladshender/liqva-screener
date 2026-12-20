@@ -270,6 +270,47 @@ manifest і content SHA-256), `profile: streamed-study-descriptive-v1`,
 пунктах. Це описове порівняння змін ціни. Точні числові поля — десяткові
 рядки scale 12, горизонти — цілочисельні рядки в мікросекундах.
 
+##### E3-pre B1 · Кластерні інтервали та знімок спроб
+
+`statistics_profile: cluster-bootstrap-2000-p2.5-p97.5-min30-v1` версіонує
+поля, обчислені після верифікації збереженого артефакту та job. Клітинка містить
+`independent_clusters`, `mean_ci_low`, `mean_ci_high` і `insufficient_evidence`.
+Кластер є компонентою строгих перетинів вікон eligible outcomes від
+`start.available_at_us` до `end.available_at_us`. Вікна зі спільною кінцевою
+точкою належать до різних компонент, якщо їх не з’єднує інше вікно. Правило діє
+для всіх режимів overlap. Часова незалежність різних компонент є припущенням.
+`insufficient_evidence` істинне за менш ніж 30 кластерів або eligible outcomes.
+Межі клітинки дорівнюють `null` за менш ніж двох кластерів.
+
+Для `event − control` обидві когорти утворюють спільні кластери. Репліка
+повторно вибирає стільки кластерів, скільки було у вибірці, із поверненням.
+Для клітинки оцінка є середнім усіх рядків обраних кластерів. Для порівняння
+оцінка є різницею середніх по рядках відповідних когорт тієї самої репліки.
+`difference_ci_low` і `difference_ci_high` дорівнюють `null` із
+`difference_ci_reason: insufficient_clusters` за менш ніж двох спільних
+кластерів або `resample_missing_cohort`, якщо хоча б одна репліка не містить
+рядків однієї з когорт. Для наявного інтервалу причина дорівнює `null`.
+`insufficient_evidence` порівняння істинне, коли його має хоча б одна клітинка.
+
+У 2000 репліках суми накопичуються в цілих одиницях scale 12, середні та
+різниці обчислюються як точні дроби. Межі є 2,5-м і 97,5-м перцентилями
+з лінійною інтерполяцією за індексом `(B − 1) × p` та фінальним half-even до
+scale 12. Кластери мають канонічний порядок за початком, кінцем і ключем
+першого рядка. Seed — 32 байти SHA-256 від ASCII
+`liqva-bootstrap-v1|<artifact_content_sha256>|<label>|<horizon_us>`.
+Мітки потоку — `event`, `control` і `event-minus-control`. Потік хешує
+seed і беззнаковий 8-байтовий big-endian counter від нуля, читаючи кожен блок
+як чотири послідовні big-endian uint64. З (n) кластерів береться
+`x mod n` після відхилення `x ≥ 2^64 − (2^64 mod n)`.
+
+`trial_status` завжди має значення `exploratory`. `trials_in_snapshot` рахує
+збережені native streamed runs за тією самою трійкою `series_id`,
+`revision_id`, алгоритм події. `trial_rank` починається з 1 у порядку
+`(created_us, id)`. `trials_on_revision` рахує всі сімейства тієї самої
+пари series і revision. Три числа беруться з одного знімка ledger і можуть
+змінитися після нових збережених запусків. Невдалі й незбережені спроби
+пропускаються. Для synthetic три числа дорівнюють `null`.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.

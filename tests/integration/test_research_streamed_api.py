@@ -10,11 +10,13 @@ import shutil
 import subprocess
 import sys
 from threading import Event
+from types import SimpleNamespace
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
-from liqva import backup, source_evidence, study_artifact
+from liqva import backup, source_evidence, study_artifact, study_history
 from liqva.api import ORIGIN, create_app
 from liqva.storage import canonical
 from liqva.study_history import StudyHistory, example_provenance, prepare_streamed_fixture
@@ -103,8 +105,28 @@ def test_statistics_read_full_saved_artifact_once_and_fail_closed(tmp_path, monk
         assert statistics["record"] == detail["record"]
         assert statistics["outcome_count"] == len(rows)
         assert statistics["profile"] == "streamed-study-descriptive-v1"
+        assert statistics["statistics_profile"] == "cluster-bootstrap-2000-p2.5-p97.5-min30-v1"
+        assert statistics["trial_status"] == "exploratory"
+        assert all(
+            statistics[key] is None
+            for key in ("trials_in_snapshot", "trial_rank", "trials_on_revision")
+        )
         assert statistics["comparisons"] == []
         assert len(statistics["cells"]) == len(detail["summaries"])
+        assert statistics["record"]["artifact_content_sha256"] == (
+            "59647e482a93ae316e67cb616ef566fb56e635cd275f7c6d265c3d91e9162dd0"
+        )
+        assert [
+            (cell["independent_clusters"], cell["mean_ci_low"], cell["mean_ci_high"])
+            for cell in statistics["cells"]
+        ] == [
+            (128, "0.200000000000", "0.200000000000"),
+            (128, "0.000000000000", "0.000000000000"),
+            (1, None, None),
+            (0, None, None),
+            (0, None, None),
+            (0, None, None),
+        ]
         for cell, summary in zip(statistics["cells"], detail["summaries"], strict=True):
             assert all(
                 cell[key] == summary[key]
@@ -376,6 +398,10 @@ def fvg_scenario(tmp, patch):
     formation.update(rule="strict-three-candle-fvg-v1")
     preflight, job_url = BASE + "/preflight", BASE + "/jobs"
     saved = []
+    # Same timestamp, decreasing UUIDs force rank to differ from publication order.
+    identifiers = iter(UUID(int=i) for i in range(10, 1, -1))
+    patch.setattr(study_history, "uuid4", lambda: next(identifiers))
+    patch.setattr(study_history, "time", SimpleNamespace(time_ns=lambda: START * 1000))
 
     with client(owner, market) as (http, jobs, headers):
 
@@ -431,6 +457,11 @@ def fvg_scenario(tmp, patch):
         assert zero["outcome_count"] == stats["outcome_count"] == 0
         assert not page["rows"] and page["next_cursor"] is None
         assert all(cell["mean_return"] is None for cell in stats["cells"])
+        assert (stats["trial_rank"], stats["trials_in_snapshot"], stats["trials_on_revision"]) == (
+            1,
+            1,
+            1,
+        )
 
         snapshot(start(lock(swing, swing_proof), "swing"))
         expected = {
@@ -581,11 +612,15 @@ def fvg_scenario(tmp, patch):
     backup.restore(repo, backup_id, restored)
     for retained in (owner, restored / "owner"):
         with client(retained, None) as (http, _, headers):
-            for path, result in saved:
-                assert (
-                    tuple(read(http, path + suffix) for suffix in ("", "/outcomes", "/statistics"))
-                    == result
-                )
+            for i, (path, (detail, page, stats)) in enumerate(saved):
+                assert read(http, path) == detail
+                assert read(http, path + "/outcomes") == page
+                expected = {
+                    "trial_rank": 1 if i == 1 else (4 if i == 0 else 5 - i),
+                    "trials_in_snapshot": 1 if i == 1 else 4,
+                    "trials_on_revision": 5,
+                }
+                assert read(http, path + "/statistics") == stats | expected
             assert (
                 http.post(
                     job_url, json=posted, headers={**headers, "Idempotency-Key": direction}

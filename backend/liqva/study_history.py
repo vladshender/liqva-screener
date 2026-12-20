@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -19,8 +20,15 @@ from uuid import UUID, uuid4
 
 from liqva import study_artifact as codec
 from liqva.crypto_ingest import safe_directory, sync_directory
-from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyProtocol, StudyResult
-from liqva.domain.study_statistics import describe_returns
+from liqva.domain.event_study import (
+    ALGORITHM,
+    NUMERIC,
+    MAX_RESULTS,
+    Cohort,
+    StudyProtocol,
+    StudyResult,
+)
+from liqva.domain.study_statistics import ReturnObservation, summarize_returns
 from liqva.domain.v2 import digest
 from liqva.ingest import contained_open
 from liqva.ownership import owner
@@ -444,6 +452,34 @@ def _load_run(root: Path, identifier: str, *, version: int | None = None) -> dic
         return dict(row)
 
 
+def _trial_snapshot(root: Path, identifier: str) -> tuple[int, int, int]:
+    with metadata(root) as db:
+        db.execute("BEGIN")
+        if history_schema(db) != 2:
+            raise ValueError("study_stream_job_run_mismatch")
+        links = streamed_links(db)
+        current = links.get(identifier)
+        if current is None or not isinstance(current[1], NativeStreamJob):
+            raise ValueError("study_stream_job_run_mismatch")
+        study = current[1].study
+        revision = study.series_id, study.revision_id
+        rule = request_rule(study).algorithm
+        family = on_revision = rank = 0
+        for (run,) in db.execute("SELECT id FROM study_runs WHERE format=2 ORDER BY created_us,id"):
+            link = links.get(run)
+            if link is None or not isinstance(link[1], NativeStreamJob):
+                continue
+            candidate = link[1].study
+            if (candidate.series_id, candidate.revision_id) != revision:
+                continue
+            on_revision += 1
+            if request_rule(candidate).algorithm == rule:
+                family += 1
+                if run == identifier:
+                    rank = family
+    return family, rank, on_revision
+
+
 @dataclass(frozen=True)
 class Provenance:
     """Trusted caller's retained source evidence; no arbitrary import or plugin execution."""
@@ -779,7 +815,7 @@ def _verify_stream(
     limit: int | None = None,
     cursor: codec.PageCursor | None = None,
     check: Callable[[], None] = lambda: None,
-    ratios: codec.ReturnRatios | None = None,
+    collect: codec.ReturnCollector | None = None,
 ) -> tuple[dict[str, Any], codec.ArtifactPage | None]:
     if row["format"] != 2:
         raise ValueError("study_record_format")
@@ -816,7 +852,7 @@ def _verify_stream(
     )
     stage = root / base / "artifact"
     if limit is None:
-        artifact, page = codec.verify_artifact(stage, check=check, ratios=ratios), None
+        artifact, page = codec.verify_artifact(stage, check=check, collect=collect), None
     else:
         artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
     if transported:
@@ -1350,25 +1386,44 @@ class StudyHistory:
         return self._read_streamed(identifier)
 
     def _read_streamed(
-        self, identifier: str, *, ratios: codec.ReturnRatios | None = None
+        self, identifier: str, *, collect: codec.ReturnCollector | None = None
     ) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)
-        result, _ = _verify_stream(self.store.root, row, ratios=ratios)
+        result, _ = _verify_stream(self.store.root, row, collect=collect)
         self._check_streamed_link(identifier, result["manifest"])
         return result
 
     def statistics_streamed(self, identifier: str) -> dict[str, Any]:
-        # Provisional ratios stay local until the artifact and its run/job binding verify.
-        ratios: codec.ReturnRatios = {}
-        value = self._read_streamed(identifier, ratios=ratios)
+        # Provisional observations stay local until the artifact and job binding verify.
+        observations: dict[tuple[Cohort, int], list[ReturnObservation]] = {}
+
+        def collect(
+            key: tuple[Cohort, int, int], horizon: int, start: int, end: int, ratio: Decimal
+        ) -> None:
+            observations.setdefault((key[0], horizon), []).append(
+                ReturnObservation(key, start, end, ratio)
+            )
+
+        value = self._read_streamed(identifier, collect=collect)
         artifact = value["manifest"]["artifact"]
-        cells, comparisons = describe_returns(artifact["summaries"], ratios)
+        executor = value["manifest"]["provenance"].get("executor")
+        family, rank, on_revision = (
+            _trial_snapshot(self.store.root, identifier)
+            if executor == NATIVE_STREAM_EXECUTOR
+            else (None, None, None)
+        )
+        cells, comparisons = summarize_returns(
+            artifact["summaries"], observations, artifact["content_sha256"]
+        )
         return {
             "record": value["record"],
-            "executor": value["manifest"]["provenance"].get("executor"),
+            "executor": executor,
             "outcome_count": artifact["row_count"],
             "cells": cells,
             "comparisons": comparisons,
+            "trials_in_snapshot": family,
+            "trial_rank": rank,
+            "trials_on_revision": on_revision,
         }
 
     def _check_streamed_link(self, identifier: str, manifest: dict[str, Any]) -> None:

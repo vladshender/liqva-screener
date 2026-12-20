@@ -596,7 +596,11 @@
             "p25_return": "-0.045995670996",
             "median_return": "-0.022727272728",
             "p75_return": "0.016990291262",
-            "maximum_return": "0.067961165049"
+            "maximum_return": "0.067961165049",
+            "independent_clusters": 4,
+            "mean_ci_low": "-0.046536796537",
+            "mean_ci_high": "0.039607237423",
+            "insufficient_evidence": true
           },
           {
             "cohort": "control",
@@ -623,7 +627,11 @@
             "p25_return": "0.010000000000",
             "median_return": "0.010000000000",
             "p75_return": "0.010000000000",
-            "maximum_return": "0.010000000000"
+            "maximum_return": "0.010000000000",
+            "independent_clusters": 1,
+            "mean_ci_low": null,
+            "mean_ci_high": null,
+            "insufficient_evidence": true
           }
         ],
         "comparisons": [
@@ -631,9 +639,18 @@
             "horizon_us": "60000000",
             "event_eligible": 4,
             "control_eligible": 1,
-            "mean_difference": "-0.016278107006"
+            "mean_difference": "-0.016278107006",
+            "difference_ci_low": null,
+            "difference_ci_high": null,
+            "difference_ci_reason": "resample_missing_cohort",
+            "insufficient_evidence": true
           }
-        ]
+        ],
+        "statistics_profile": "cluster-bootstrap-2000-p2.5-p97.5-min30-v1",
+        "trial_status": "exploratory",
+        "trials_in_snapshot": 3,
+        "trial_rank": 1,
+        "trials_on_revision": 3
       },
       "meta": {
         "request_id": "ab210687-8541-4a10-8c2b-a712834cfd4c",
@@ -1009,7 +1026,11 @@
             "p25_return": "-0.038888888889",
             "median_return": "0.022222222222",
             "p75_return": "0.032850241546",
-            "maximum_return": "0.043478260870"
+            "maximum_return": "0.043478260870",
+            "independent_clusters": 3,
+            "mean_ci_low": "-0.100000000000",
+            "mean_ci_high": "0.043478260870",
+            "insufficient_evidence": true
           },
           {
             "cohort": "control",
@@ -1036,7 +1057,11 @@
             "p25_return": "0.010000000000",
             "median_return": "0.010000000000",
             "p75_return": "0.010000000000",
-            "maximum_return": "0.010000000000"
+            "maximum_return": "0.010000000000",
+            "independent_clusters": 1,
+            "mean_ci_low": null,
+            "mean_ci_high": null,
+            "insufficient_evidence": true
           }
         ],
         "comparisons": [
@@ -1044,9 +1069,18 @@
             "horizon_us": "60000000",
             "event_eligible": 3,
             "control_eligible": 1,
-            "mean_difference": "-0.021433172303"
+            "mean_difference": "-0.021433172303",
+            "difference_ci_low": null,
+            "difference_ci_high": null,
+            "difference_ci_reason": "resample_missing_cohort",
+            "insufficient_evidence": true
           }
-        ]
+        ],
+        "statistics_profile": "cluster-bootstrap-2000-p2.5-p97.5-min30-v1",
+        "trial_status": "exploratory",
+        "trials_in_snapshot": 3,
+        "trial_rank": 2,
+        "trials_on_revision": 3
       },
       "meta": {
         "request_id": "9ca8880a-25fa-4dfc-b7c1-1fa5f23b3aa1",
@@ -1244,7 +1278,11 @@
             "p25_return": null,
             "median_return": null,
             "p75_return": null,
-            "maximum_return": null
+            "maximum_return": null,
+            "independent_clusters": 0,
+            "mean_ci_low": null,
+            "mean_ci_high": null,
+            "insufficient_evidence": true
           },
           {
             "cohort": "control",
@@ -1271,10 +1309,19 @@
             "p25_return": null,
             "median_return": null,
             "p75_return": null,
-            "maximum_return": null
+            "maximum_return": null,
+            "independent_clusters": 0,
+            "mean_ci_low": null,
+            "mean_ci_high": null,
+            "insufficient_evidence": true
           }
         ],
-        "comparisons": []
+        "comparisons": [],
+        "statistics_profile": "cluster-bootstrap-2000-p2.5-p97.5-min30-v1",
+        "trial_status": "exploratory",
+        "trials_in_snapshot": 3,
+        "trial_rank": 3,
+        "trials_on_revision": 3
       },
       "meta": {
         "request_id": "dcad579e-2d9d-48d4-afea-69fa6d735605",
