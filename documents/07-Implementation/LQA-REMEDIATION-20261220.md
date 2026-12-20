@@ -69,6 +69,22 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
   Наступне вузьке місце — читання trades із Parquet і SDK-конвертація у Decimal (не
   виміряно в цьому slice).
 
+##### E3-pre slice A, крок 1 · path outcomes (LQA-06)
+
+- Новий чистий модуль `domain/path_outcome.py`: для старт-ціни, моменту старту й горизонту
+  — MFE (`max(high, start)/start − 1` ≥ 0), MAE (`min(low, start)/start − 1` ≤ 0) з тим
+  самим округленням, що `return_ratio` (12 знаків, ROUND_HALF_EVEN), і first touch
+  бар'єрів у bps від старт-ціни: `upper`/`lower`/`ambiguous` (обидва в одному барі)/
+  `none`, з часом доступності (кінець бару).
+- Причинність: читаються лише бари, що цілком лежать у вікні горизонту; пізніші бари не
+  впливають. Вікно має бути покрите суміжними eligible барами, інакше явна причина
+  (`horizon_not_contiguous`, `bar_not_eligible`), а не розрахунок на частковому шляху.
+- **Ще не підключено** до protocol/artifact/API/UI: це потребує нової версії protocol і
+  artifact, щоб збережені runs далі верифікувались (крок 2). Рішення щодо дизайну:
+  workspace `research/operations/ui-implementation-plan-20261128/E3-PRE_OUTCOMES_LAUNCH_PROMPT.md`.
+- Тести (17): 8 seeds × 25 вікон проти oracle із сирих фактів (не з барів), ambiguous,
+  ігнорування майбутніх барів, недоступні шляхи, валідація бар'єрів і входів.
+
 ##### LQA-10 · повний Windows-прогін
 
 Уже є в `main`: `workflow_dispatch` у `checks.yml` запускає повний профіль
