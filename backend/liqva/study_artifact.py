@@ -15,6 +15,7 @@ from typing import Any, BinaryIO
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.completed_bars import QualityPolicy, QualitySpan
 from liqva.domain.dataset_ref import DatasetRef
+from liqva.domain.path_outcome import outcome_return
 from liqva.domain.event_study import (
     ALGORITHM,
     AVAILABILITY,
@@ -30,7 +31,6 @@ from liqva.domain.event_study import (
     StudyProtocol,
     SummaryCounts,
     checked_endpoint_price,
-    outcome_return,
     reserve_anchor,
     scheduled_close,
     study_stream,

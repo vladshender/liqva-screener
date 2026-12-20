@@ -8,6 +8,14 @@ from typing import Literal
 
 from liqva.domain.event_source import EventResult, EventSeries, detector_for
 from liqva.domain.features import BarRecord, BarRef
+from liqva.domain.path_outcome import (
+    Barriers,
+    PathOutcome,
+    PathTracker,
+    outcome_return,
+    rounded as _rounded,
+    unavailable,
+)
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
@@ -21,7 +29,6 @@ MAX_BATCH = 4096
 MAX_INPUT = 100_000
 MAX_STREAM_ANCHORS = 1024
 MAX_STREAM_RESULTS = 4096
-QUANTUM = Decimal("0.000000000001")
 Cohort = Literal["event", "control"]
 StudyFeature = EventResult
 
@@ -38,11 +45,6 @@ def _wire(value: object) -> object:
     return value
 
 
-def _rounded(value: Decimal) -> Decimal:
-    rounded = value.quantize(QUANTUM)
-    return abs(rounded) if rounded == 0 else rounded
-
-
 @dataclass(frozen=True)
 class StudyProtocol:
     series: EventSeries
@@ -52,6 +54,9 @@ class StudyProtocol:
     controls_us: tuple[int, ...]
     overlap: Literal["allow", "reject"]
     basis: Literal["completed-close"] = "completed-close"
+    # E3-pre (LQA-06): opt-in path outcomes. None keeps the protocol id and payload of
+    # every protocol created before path outcomes existed.
+    path_barriers: Barriers | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -72,13 +77,20 @@ class StudyProtocol:
             or tuple(sorted(set(self.controls_us))) != self.controls_us
             or self.overlap not in ("allow", "reject")
             or self.basis != "completed-close"
+            or not (self.path_barriers is None or isinstance(self.path_barriers, Barriers))
         ):
             raise ValueError("invalid_study_protocol")
+
+    def _fields(self) -> dict[str, object]:
+        fields = asdict(self)
+        if self.path_barriers is None:
+            del fields["path_barriers"]
+        return fields
 
     @property
     def protocol_id(self) -> str:
         return digest(
-            "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **asdict(self)}
+            "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **self._fields()}
         )
 
     @property
@@ -86,7 +98,7 @@ class StudyProtocol:
         return digest("study-input", asdict(self.series))
 
     def payload(self) -> object:
-        return _wire(asdict(self))
+        return _wire(self._fields())
 
 
 @dataclass(frozen=True)
@@ -116,6 +128,7 @@ class Outcome:
     return_ratio: Decimal | None
     reason: str | None
     input_refs: tuple[BarRef, ...]
+    path: PathOutcome | None = None  # Present only when the protocol has path_barriers.
 
     def payload(self) -> object:
         # The protocol supplies the common series; do not repeat its quality spans per ref.
@@ -139,6 +152,7 @@ class Outcome:
                     }
                     for r in self.input_refs
                 ],
+                **({"path": self.path.payload()} if self.path is not None else {}),
             }
         )
 
@@ -264,6 +278,7 @@ class _Pending:
     horizon: int
     expected: int
     start: Endpoint | None = None
+    tracker: PathTracker | None = None
 
 
 def scheduled_close(target: int, protocol: StudyProtocol) -> int:
@@ -293,11 +308,6 @@ def checked_endpoint_price(price: object) -> Decimal:
     ):
         raise ValueError("invalid_study_endpoint_price")
     return price
-
-
-def outcome_return(start: Decimal, end: Decimal) -> Decimal:
-    with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
-        return _rounded(end / start - 1)
 
 
 def study(
@@ -365,6 +375,13 @@ def _run_study(
             assert state.start is not None and reason is None
             ratio = outcome_return(state.start.price, end.price)
         a = state.anchor
+        path = None
+        if protocol.path_barriers is not None:
+            path = (
+                state.tracker.result()
+                if reason is None and state.tracker is not None
+                else unavailable("outcome_unavailable")
+            )
         outcome = Outcome(
             a.cohort,
             a.event_time_us,
@@ -375,6 +392,7 @@ def _run_study(
             ratio,
             reason,
             a.input_refs,
+            path,
         )
         summaries[a.cohort, state.horizon].add(ratio, reason, numeric)
         outcome_count += 1
@@ -441,13 +459,18 @@ def _run_study(
                 )
                 if state.start is None:
                     state.start = endpoint
+                    if protocol.path_barriers is not None:
+                        state.tracker = PathTracker(endpoint.price, protocol.path_barriers)
                     target = available + state.horizon
                     if scheduled_close(target, protocol) - target > protocol.max_delay_us:
                         finish(state, "excess_end_delay")
                         continue
-                elif available >= state.start.available_at_us + state.horizon:
-                    finish(state, None, endpoint)
-                    continue
+                else:
+                    if state.tracker is not None:
+                        state.tracker.add(bar)
+                    if available >= state.start.available_at_us + state.horizon:
+                        finish(state, None, endpoint)
+                        continue
                 state.expected = available + protocol.series.bars.step
                 remaining.append(state)
             pending = remaining

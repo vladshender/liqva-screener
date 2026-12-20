@@ -3,7 +3,8 @@
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Any
 
-from liqva.domain.event_study import Cohort, _rounded
+from liqva.domain.event_study import Cohort
+from liqva.domain.path_outcome import rounded as _rounded
 
 
 def _quartile(sorted_ratios: list[Decimal], quarter: int) -> Decimal:

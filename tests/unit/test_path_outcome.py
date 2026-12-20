@@ -6,7 +6,7 @@ import random
 import pytest
 
 from liqva.domain.completed_bars import BarRequest, QualityPolicy, QualitySpan, iter_completed_bars
-from liqva.domain.event_study import outcome_return
+from liqva.domain.path_outcome import outcome_return
 from liqva.domain.indicators import MINUTE as M
 from liqva.domain.path_outcome import Barriers, path_outcome
 from liqva.domain.v2 import TimeRange

@@ -1,11 +1,13 @@
 """Path outcomes for Event Study (E3-pre slice A, LQA-06): MFE/MAE and first touch.
 
-Pure and exact. Not wired into the Study protocol or artifacts yet: that needs a new
-protocol/artifact version so saved runs keep verifying (see the E3-pre launch prompt).
+Pure and exact. A Study opts in through `StudyProtocol.path_barriers`; protocols without
+it keep their identity and artifacts byte for byte.
 
 Decisions (PO delegated to Tech Lead, 20.12.2026):
 - barriers are basis points of the start price (triple-barrier: upper, lower, horizon);
 - a bar that reaches both barriers is `ambiguous`, never a win or a loss;
+- the path is the bars after the start close up to and including the end close, the
+  same bars as `return_ratio`;
 - labels are descriptive; the start price is not a fill price (LQA-16).
 """
 
@@ -14,12 +16,31 @@ from dataclasses import dataclass
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Literal
 
-from liqva.domain.event_study import outcome_return
 from liqva.domain.indicators import Bar
 
+QUANTUM = Decimal("0.000000000001")
 MAX_BARRIER_BPS = 100_000  # 1000 %; the lower barrier must stay above zero.
 Touch = Literal["upper", "lower", "ambiguous", "none"]
-Unavailable = Literal["horizon_not_contiguous", "bar_not_eligible", "price_unavailable"]
+Unavailable = Literal[
+    "horizon_not_contiguous", "bar_not_eligible", "price_unavailable", "outcome_unavailable"
+]
+TOUCHES = ("upper", "lower", "ambiguous", "none")
+UNAVAILABLE = (
+    "horizon_not_contiguous",
+    "bar_not_eligible",
+    "price_unavailable",
+    "outcome_unavailable",
+)
+
+
+def rounded(value: Decimal) -> Decimal:
+    result = value.quantize(QUANTUM)
+    return abs(result) if result == 0 else result
+
+
+def outcome_return(start: Decimal, end: Decimal) -> Decimal:
+    with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
+        return rounded(end / start - 1)
 
 
 @dataclass(frozen=True)
@@ -33,6 +54,10 @@ class Barriers:
                 raise ValueError("invalid_barrier_bps")
         if self.lower_bps is not None and self.lower_bps >= 10_000:
             raise ValueError("invalid_barrier_bps")
+
+    @property
+    def any(self) -> bool:
+        return self.upper_bps is not None or self.lower_bps is not None
 
     def levels(self, start: Decimal) -> tuple[Decimal | None, Decimal | None]:
         with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
@@ -61,8 +86,49 @@ class PathOutcome:
         }
 
 
-def _unavailable(reason: Unavailable) -> PathOutcome:
+def unavailable(reason: Unavailable) -> PathOutcome:
     return PathOutcome(None, None, None, None, reason)
+
+
+class PathTracker:
+    """Incremental path over contiguous eligible bars that follow the start close."""
+
+    def __init__(self, start_price: Decimal, barriers: Barriers) -> None:
+        if not isinstance(start_price, Decimal) or not start_price.is_finite() or start_price <= 0:
+            raise ValueError("invalid_start_price")
+        self.start, self.barriers = start_price, barriers
+        self.upper, self.lower = barriers.levels(start_price)
+        self.high = self.low = start_price
+        self.touch: Touch | None = None
+        self.touch_at: int | None = None
+
+    def add(self, bar: Bar) -> None:
+        if not bar.eligible:
+            raise ValueError("path_bar_not_eligible")
+        if bar.aggregate_event_count == 0:
+            return  # An eligible bar without trades moves no price.
+        if bar.high is None or bar.low is None:
+            raise ValueError("path_price_unavailable")
+        if bar.high > self.high:
+            self.high = bar.high
+        if bar.low < self.low:
+            self.low = bar.low
+        if self.touch is None:
+            up = self.upper is not None and bar.high >= self.upper
+            down = self.lower is not None and bar.low <= self.lower
+            if up or down:
+                self.touch = "ambiguous" if up and down else "upper" if up else "lower"
+                self.touch_at = bar.end_us
+
+    def result(self) -> PathOutcome:
+        touch = self.touch if self.touch is not None else "none" if self.barriers.any else None
+        return PathOutcome(
+            outcome_return(self.start, self.high),
+            outcome_return(self.start, self.low),
+            touch,
+            self.touch_at,
+            None,
+        )
 
 
 def path_outcome(
@@ -79,54 +145,22 @@ def path_outcome(
     window must be covered by contiguous eligible bars, otherwise the outcome is unavailable
     rather than computed on a partial path.
     """
-    if not isinstance(start_price, Decimal) or not start_price.is_finite() or start_price <= 0:
-        raise ValueError("invalid_start_price")
+    tracker = PathTracker(start_price, barriers)
     if type(start_us) is not int or type(horizon_us) is not int or horizon_us <= 0:
         raise ValueError("invalid_path_window")
     end_us = start_us + horizon_us
-    upper, lower = barriers.levels(start_price)
-    high: Decimal | None = None
-    low: Decimal | None = None
-    touch: Touch | None = None
-    touch_at: int | None = None
     cursor = start_us
     for bar in bars:
         if bar.end_us > end_us:
             break
         if bar.start_us != cursor:
-            return _unavailable("horizon_not_contiguous")
+            return unavailable("horizon_not_contiguous")
         cursor = bar.end_us
         if not bar.eligible:
-            return _unavailable("bar_not_eligible")
-        if bar.aggregate_event_count == 0:
-            continue  # An eligible bar without trades moves no price.
-        if bar.high is None or bar.low is None:
-            return _unavailable("price_unavailable")
-        high = bar.high if high is None or bar.high > high else high
-        low = bar.low if low is None or bar.low < low else low
-        if touch is None:
-            hit_upper = upper is not None and bar.high >= upper
-            hit_lower = lower is not None and bar.low <= lower
-            if hit_upper or hit_lower:
-                touch = (
-                    "ambiguous" if hit_upper and hit_lower else "upper" if hit_upper else "lower"
-                )
-                touch_at = bar.end_us
+            return unavailable("bar_not_eligible")
+        if bar.aggregate_event_count and (bar.high is None or bar.low is None):
+            return unavailable("price_unavailable")
+        tracker.add(bar)
     if cursor != end_us:
-        return _unavailable("horizon_not_contiguous")
-    if high is None or low is None:
-        # No trade in the whole window: no excursion, and no barrier was reached.
-        return PathOutcome(
-            outcome_return(start_price, start_price),
-            outcome_return(start_price, start_price),
-            "none" if upper is not None or lower is not None else None,
-            None,
-            None,
-        )
-    return PathOutcome(
-        outcome_return(start_price, max(high, start_price)),
-        outcome_return(start_price, min(low, start_price)),
-        touch if touch is not None else "none" if upper is not None or lower is not None else None,
-        touch_at,
-        None,
-    )
+        return unavailable("horizon_not_contiguous")
+    return tracker.result()
