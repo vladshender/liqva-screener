@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E1-D · інтегрована кваліфікація · 20.12.2026
+
+Гілка `feat/e1-price-action-research`, база `374a7a4`. Реальний запуск із UI
+й незалежний оракул дали 1 bullish і 5 bearish. Windows PR rehearsal
+пройшов. Повний pytest та повтор браузерного сегмента після виправлення
+Legacy mock пройшли. [Receipt із SHA, тестами й матеріалами](../07-Implementation/E1-PRICE-ACTION.md#e1-d--інтегрована-кваліфікація--20122026).
+**STOP для незалежного focused R2/R1.** Required CI і дані кандидата в PR.
+
 #### E1-C · Research UI для FVG · 20.12.2026
 
 Локальний checkpoint `feat/e1-price-action-research` від E1-B `30302d1`.
