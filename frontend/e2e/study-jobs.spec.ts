@@ -591,10 +591,23 @@ test('path outcomes: barrier fields reach the frozen request and rows show MFE/M
   await expect(page.getByText(/Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки/)).toBeVisible();
   await page.getByRole('tab', {name: /Спостереження/}).click();
   await expect(page.getByRole('columnheader', {name: 'MFE / MAE'})).toBeVisible();
-  // Path tables take the full width: no word is broken inside a header at 1440 px.
-  await page.setViewportSize({width: 1440, height: 1000});
-  const header = page.getByRole('columnheader', {name: 'Перше торкання'});
-  const box = await header.boundingBox();
-  expect(box && box.height).toBeLessThan(40);
+  // Path tables: no word is broken inside a cell, and headers do not overlap, at any width.
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({width, height: 1000});
+    const cells = page.locator('.observation-table th, .observation-table td');
+    const broken = await cells.evaluateAll(nodes => nodes.filter(node => {
+      const style = getComputedStyle(node);
+      const probe = document.createElement('span');
+      probe.style.font = style.font;
+      probe.style.whiteSpace = 'nowrap';
+      document.body.append(probe);
+      const room = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const words = (node.textContent ?? '').split(/\s+/).filter(Boolean);
+      const tooWide = words.some(word => { probe.textContent = word; return probe.getBoundingClientRect().width > room + 1; });
+      probe.remove();
+      return tooWide;
+    }).map(node => node.textContent));
+    expect(broken).toEqual([]);
+  }
   await expect(page.getByRole('cell', {name: 'Ціль', exact: true}).first()).toBeVisible();
 });

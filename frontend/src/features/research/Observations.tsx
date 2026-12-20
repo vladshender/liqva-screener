@@ -57,7 +57,7 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
   const columns = withPath ? 8 : 6;
   return (
       shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
-        <table className="research-table observation-table">
+        <table className={withPath ? 'research-table observation-table with-path' : 'research-table observation-table'}>
           <thead><tr><th scope="col">{fvg ? 'Маркер / точка (UTC)' : 'Час точки (UTC)'}</th>
             <th scope="col">{fvg ? 'Підтвердження / доступність (UTC)' : 'Відомо з (UTC)'}</th><th scope="col">Через</th>
             <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th>

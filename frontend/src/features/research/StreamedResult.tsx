@@ -197,7 +197,7 @@ function Interval({low, high, missing, points: asPoints = false}: {
 }) {
   const show = (ratio: string) => asPoints ? points(ratio) : percentage(ratio);
   return <span className="research-interval" title={low !== null && high !== null ? `${low} … ${high}` : undefined}>
-    {low === null || high === null ? missing : `95%: ${show(low)} … ${show(high)}`}
+    {low === null || high === null ? missing : <>95%: <span className="research-nowrap">{show(low)} … {show(high)}</span></>}
   </span>;
 }
 
