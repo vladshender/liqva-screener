@@ -403,3 +403,24 @@ def test_overlong_exponents_raise_like_reference_chain(price, qty):
         run(facts, request(end=B + M), quality)
     with pytest.raises(Rounded):
         _reference_add(_empty(B, B + M, "complete", ""), price, qty, False)
+
+
+@pytest.mark.parametrize(
+    "batch",
+    [
+        (),
+        ((),),
+        ((1, Decimal("1.50000000"), True, "ab12", "ms"),),
+        ((10**38 - 1, Decimal("-0.00000001"), False), (), (0,)),
+        (("é",), ('a"b',), ("back\\slash",), ("tab\t",), ("del\x7f",), ("\u2028",)),
+        ((Decimal("1E+3"), None, " spaced "),),
+    ],
+)
+def test_sdk_batch_wire_bytes_equals_canonical_rows(batch):
+    """LQA-02: the SDK batch byte limit keeps the exact canonical-JSON measure."""
+    from liqva.sdk import batch_wire_bytes
+    from liqva.storage import canonical
+
+    assert batch_wire_bytes(batch) == sum(
+        len(canonical([str(v) for v in row]).encode()) for row in batch
+    )

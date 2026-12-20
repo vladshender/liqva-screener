@@ -56,6 +56,14 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
   1m/1h/1d побайтово ідентичні до/після.
 - Тести: диференційний (6 seeds × 1m/1h, 3000 фактів) проти старої per-fact цепочки,
   збереженої в тесті як oracle; переповнення; довгі exponent → `Rounded` в обох.
+- SDK: ліміт байтів батча (`MAX_BATCH_BYTES`) рахувався canonical JSON для кожного
+  рядка (~28 % часу всього pipeline). `batch_wire_bytes` дає ту саму міру арифметично
+  для друкованого ASCII без `"` і `\\`, інакше — колишній encoder; тест порівнює з
+  canonical на рядках з unicode, лапками, backslash, табуляцією, DEL, U+2028.
+- Увесь native pipeline (ingest 100k фактів, потім `reader.iter_bars`): ~40 600 → ~44 600
+  фактів/с (після прискорення kernel). Решта часу — повна перевірка semantic hash
+  кожної вибраної partition перед видачею фактів (вимога цілісності, не змінено) і
+  читання DuckDB → Python.
 - Не зроблено з LQA-02: DuckDB-агрегація, похідні bars як pinned artifact, межі
   `MAX_NATIVE_BARS`/`RUN_SECONDS`/`MAX_STREAM_ANCHORS` і `MAX_SELECTED_ROWS` не змінено.
   Наступне вузьке місце — читання trades із Parquet і SDK-конвертація у Decimal (не
