@@ -72,6 +72,7 @@ Actions (PO: ~100 хв до кінця року).
 | Vitest | 16 файлів, 248 passed (новий `studyRules.test.ts`, 2 тести) |
 | `scripts/smoke.py --browser --grep @smoke` (Windows PR-профіль) | 11 passed + offline sync 1 passed |
 | `scripts/smoke.py --browser` (повний Playwright) | 45 passed + offline sync 1 passed |
+| `scripts/check.py --windows-pr` (локально, той самий профіль, що Windows CI) | PASS (`pass: true`) на `d6b4b42` |
 
 `frontend/node_modules` у worktree встановлено `npm ci --ignore-scripts` з
 незмінного lockfile; браузери — наявний `app/.cache/ms-playwright` (read-only).
