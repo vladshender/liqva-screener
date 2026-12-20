@@ -375,6 +375,20 @@ def tree_bytes(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
+METADATA_FILES = tuple("crypto-v2.sqlite3" + s for s in ("", "-wal", "-shm", "-journal"))
+
+
+def metadata_bytes(root: Path) -> int:
+    """Live size of the SQLite metadata files, which grow outside the stage (WAL frames)."""
+    total = 0
+    for name in METADATA_FILES:
+        try:
+            total += (root / name).stat().st_size
+        except FileNotFoundError:
+            pass
+    return total
+
+
 def admit(root: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
     """`used` lets a writer count the whole root once and then only its own stage."""
     used = tree_bytes(root) if used is None else used
@@ -487,8 +501,15 @@ def ingest(
             previous = snapshot(metadata, source.series.id)
             # Prior facts join the conflict/dedup sort only for candidate partitions, which
             # are admitted once the incoming days and event-ID range are known.
-            base_used = tree_bytes(root)
-            admit(root, max(1024**2, member.file_size * 12), limits, used=base_used)
+            # Count the root once without its metadata; every later check adds the live
+            # metadata files (WAL frames from the job rows) and this writer's stage (LQA-R2-01).
+            base_used = tree_bytes(root) - metadata_bytes(root)
+
+            def used_now(stage: Path | None = None) -> int:
+                staged = tree_bytes(stage) if stage is not None else 0
+                return base_used + metadata_bytes(root) + staged
+
+            admit(root, max(1024**2, member.file_size * 12), limits, used=used_now())
             source_key = hashlib.sha256(canonical(source.payload()).encode()).hexdigest()
             job, revision = str(uuid4()), str(uuid4())
             with metadata:
@@ -540,7 +561,7 @@ def ingest(
                             spool.flush()
                             hook("batch")
                             control.check()
-                            admit(root, 0, limits, used=base_used + tree_bytes(stage))
+                            admit(root, 0, limits, used=used_now(stage))
                 if hash_source(handle, control, MAX_ZIP) != source.sha256:
                     raise ValueError("source_changed")
                 if not count:
@@ -563,7 +584,7 @@ def ingest(
                     root,
                     sum(int(part["rows"]) * 1024 for part in candidates.values()),
                     limits,
-                    used=base_used + tree_bytes(stage),
+                    used=used_now(stage),
                 )
                 old_files = []
                 for part in candidates.values():
@@ -637,7 +658,7 @@ def ingest(
                         "reasons": ["observations-do-not-prove-completeness"],
                     }
                     hook("day_staged")
-                    admit(root, 0, limits, used=base_used + tree_bytes(stage))
+                    admit(root, 0, limits, used=used_now(stage))
                 sources = dict(previous["sources"])
                 sources[source_key] = source.payload()
                 manifest = {

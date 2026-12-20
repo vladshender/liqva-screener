@@ -676,6 +676,31 @@ def test_n_day_backfill_admits_only_candidate_rows(
     assert sum(int(p["rows"]) for p in active(root, item)["partitions"].values()) == per_day * 10
 
 
+def test_every_admission_counts_the_live_root_including_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LQA-R2-01: the job row's WAL frames grow the root after the first count; each
+    admission must see the real total, not a cached one that stays under the cap."""
+    import liqva.crypto_ingest as module
+
+    root = tmp_path / "out"
+    days = [f"2025-01-0{i + 1}" for i in range(3)]
+    for i, day in enumerate(days):
+        ingest(source(tmp_path, _day_lines(day, 1000 + i * 100, 3), period=day, name=day), root)
+    seen: list[tuple[int, int]] = []
+    original = module.admit
+
+    def record(root_: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
+        seen.append((used if used is not None else -1, module.tree_bytes(root_)))
+        original(root_, projected, limits, used=used)
+
+    monkeypatch.setattr(module, "admit", record)
+    day = "2025-01-04"
+    ingest(source(tmp_path, _day_lines(day, 2000, 3), period=day, name=day), root)
+    assert len(seen) >= 3
+    assert all(used == actual for used, actual in seen), seen
+
+
 def test_footer_range_rejects_partially_unusable_statistics(tmp_path):
     """LQA-R2-02: one row group with stats that do not cast makes the bounds unknown."""
     import duckdb
