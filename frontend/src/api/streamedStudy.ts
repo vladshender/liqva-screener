@@ -24,7 +24,7 @@ const mode = one('native', 'synthetic');
 export function streamedBody(v: unknown) {
   const raw = object(v);
   const {baseline, ...base} = raw;
-  const body = 'rule' in base ? parseFvgStudyBody(base, MAX_STUDY_BARS) : parseStudyBody(base, MAX_STUDY_BARS);
+  const body = 'rule' in base ? parseFvgStudyBody(base, MAX_STUDY_BARS) : parseStudyBody(base, MAX_STUDY_BARS, true);
   return {...body, ...('baseline' in raw ? {baseline: one(true)(baseline)} : {})};
 }
 export type StreamedBody = ReturnType<typeof streamedBody>;
@@ -119,13 +119,16 @@ export function parseStreamedDetail(value: unknown, id: string) {
     source_record_sha256: native ? hash : one(null), prepared_bars_sha256: native ? hash : nullable(hash),
   })(data);
   if (run.id !== uuid(id) || run.parent_id === run.id) fail();
-  const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline} = detail.protocol;
+  const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = detail.protocol;
   const {bars, spec} = series;
+  if (path_barriers !== undefined && !native) fail();
+  const path = path_barriers === undefined ? {} : {path: Object.fromEntries(
+    Object.entries(path_barriers).filter(([, bps]) => bps !== null))};
   if (native) {
     const rule = specRule(spec).body(spec);
     streamedBody({...range, series_id: bars.dataset.series_id, revision_id: bars.dataset.revision_id,
       manifest_sha256: bars.dataset.manifest_sha256, timeframe_s: bars.timeframe_s, ...rule,
-      horizons_us, controls_us, max_delay_us, overlap, ...(baseline ? {baseline} : {})});
+      horizons_us, controls_us, max_delay_us, overlap, ...path, ...(baseline ? {baseline} : {})});
     const spans = bars.quality.spans;
     const coversRange = spans.some(span => span.coverage === 'complete' &&
       BigInt(span.range.start_us) <= BigInt(range.start_us) && BigInt(span.range.end_us) >= BigInt(range.end_us));
@@ -285,6 +288,8 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
       const validSlot = row.cohort === 'baseline' ? baseline.has(row.event_time_us) : controls_us.includes(row.event_time_us);
       if (!validSlot || row.event_time_us !== row.available_at_us || row.input_refs.length !== 0) fail();
     }
+    // A path is on every row of a run that asked for path outcomes, and on no other row.
+    if ((row.path !== undefined) !== (detail.protocol.path_barriers !== undefined)) fail();
     keys.add(key);
     // The retained canonical JSONL uses ASCII escapes and one LF per row.
     const length = JSON.stringify(row).replace(/[^\x20-\x7e]/g, '\\u0000').length + 1;

@@ -9,20 +9,32 @@ const outcomeFields = {horizons_us:array(time,8),max_delay_us:time,controls_us:a
 const swingFields = {left:integer,right:integer,side:one('high','low')};
 const parseSwingBody = shape({...sourceFields,...swingFields,...outcomeFields});
 const parseFvgBody = shape({...sourceFields,rule:one(FVG_RULE),direction:fvgDirection,...outcomeFields});
+// E3-pre: opt-in path outcomes, native requests only; barrier keys are sent only when set.
+const upperBps=pattern(/^[1-9][0-9]{0,5}$/),lowerBps=pattern(/^[1-9][0-9]{0,3}$/);
+export const parsePathRequest=(v:unknown)=>{
+  const raw=object(v),keys=Object.keys(raw);
+  if(keys.some(k=>k!=='upper_bps'&&k!=='lower_bps'))fail();
+  const path:{upper_bps?:string;lower_bps?:string}={};
+  if('upper_bps' in raw){path.upper_bps=upperBps(raw.upper_bps);if(Number(path.upper_bps)>100000)fail();}
+  if('lower_bps' in raw)path.lower_bps=lowerBps(raw.lower_bps);
+  return path;
+};
+export type PathRequest=ReturnType<typeof parsePathRequest>;
 function parseBody<T extends ReturnType<typeof parseSwingBody> | ReturnType<typeof parseFvgBody>>(
-  v: unknown, maxBars: number, parse: (v: unknown) => T,
+  v: unknown, maxBars: number, parse: (v: unknown) => T, allowPath = false,
 ) {
-  const raw=object(v),{quality_sha256,...base}=raw;
+  const raw=object(v),{quality_sha256,path,...base}=raw;
+  if('path' in raw&&!allowPath)fail();
   const b=parse(base);
   const start=BigInt(b.start_us),end=BigInt(b.end_us),step=BigInt(b.timeframe_s)*1000000n;
   if(start>=end||start%step||end%step||(end-start)/step>BigInt(maxBars)||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
   if('side' in b&&[b.left,b.right].some(x=>BigInt(x)<1n||BigInt(x)>128n))fail();
   for(const list of [b.horizons_us,b.controls_us])if(list.some((x,i)=>i>0&&BigInt(x)<=BigInt(list[i-1])))fail();
   if(b.horizons_us.some(x=>BigInt(x)===0n||BigInt(x)>end-start)||b.controls_us.some(x=>BigInt(x)<start||BigInt(x)>=end))fail();
-  return {...b,...('quality_sha256' in raw?{quality_sha256:hash(quality_sha256)}:{})};
+  return {...b,...('path' in raw?{path:parsePathRequest(path)}:{}),...('quality_sha256' in raw?{quality_sha256:hash(quality_sha256)}:{})} as T&{path?:PathRequest;quality_sha256?:string};
 }
-export const parseStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseSwingBody);
-export const parseFvgStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseFvgBody);
+export const parseStudyBody = (v: unknown, maxBars: number, allowPath = false) => parseBody(v,maxBars,parseSwingBody,allowPath);
+export const parseFvgStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseFvgBody,true);
 export const studyBody = (v: unknown) => parseStudyBody(v,4096);
 export type StudyBody=ReturnType<typeof studyBody>;
 // Accepted backend checks the same key before these pre-INSERT failures.

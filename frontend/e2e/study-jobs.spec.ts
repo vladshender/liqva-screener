@@ -524,3 +524,52 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
   expect(attempts).toBe(2);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('path outcomes: barrier fields reach the frozen request and rows show MFE/MAE and first touch', async ({page}) => {
+  await mockFvg(page);
+  const run = fvg.bullish;
+  const barriers = {upper_bps: '150', lower_bps: '100'};
+  const preflights: any[] = [];
+  const posts: any[] = [];
+  await page.route('**' + stream + '/preflight', route => {preflights.push(route.request().postDataJSON()); return route.fulfill({json: run.preflight});});
+  await page.route('**' + stream + '/jobs', route => {posts.push(route.request().postDataJSON()); return route.fulfill({status: 202, json: run.job});});
+  await page.route('**' + stream + '/jobs/' + run.job.data.job_id, route => route.fulfill({json: run.terminal}));
+  const url = '**' + stream + '/history/' + run.detail.data.record.id;
+  const detail = structuredClone(run.detail);
+  detail.data.protocol.path_barriers = barriers;
+  await page.route(url, route => route.fulfill({json: detail}));
+  const outcomes = structuredClone(run.outcomes);
+  for (const row of outcomes.data.rows) row.path = row.reason === null
+    ? {mfe_ratio: '0.020000000000', mae_ratio: '-0.004000000000', touch: 'upper', touch_available_at_us: row.end.available_at_us, reason: null}
+    : {mfe_ratio: null, mae_ratio: null, touch: null, touch_available_at_us: null, reason: 'outcome_unavailable'};
+  outcomes.data.content_bytes = outcomes.data.rows.reduce((n: number, r: unknown) => n + JSON.stringify(r).length + 1, 0);
+  await page.route(url + '/outcomes?**', route => route.fulfill({json: outcomes}));
+  await page.goto('/?view=research');
+  await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByLabel('Вбудоване правило').selectOption('bullish');
+  await page.getByLabel('Інструмент і версія даних', {exact: true}).selectOption(run.body.revision_id);
+  await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');
+  await page.getByLabel('Час оцінки (хв, через кому)').fill('1');
+  await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(run.body.controls_us[0]);
+  await page.getByText('Додаткові параметри').click();
+  await page.getByLabel('Перетин спостережень').selectOption(run.body.overlap);
+  await page.getByLabel('Шлях ціни: MFE/MAE і перше торкання').check();
+  const check = page.getByRole('button', {name: 'Перевірити дані'});
+  for (const bad of ['0', '1.234', 'abc', '1000.01']) {
+    await page.getByLabel(/^Ціль, %/).fill(bad);
+    await expect(check).toBeDisabled();  // An invalid barrier is never a request.
+  }
+  expect(preflights).toHaveLength(0);
+  await page.getByLabel(/^Ціль, %/).fill('1.5');
+  await page.getByLabel(/^Інвалідація, %/).fill('1');
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(1);
+  expect(preflights[0]).toEqual({...run.body, path: barriers});
+  await page.getByRole('button', {name: 'Запустити дослідження', exact: true}).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toEqual({...run.body, path: barriers, quality_sha256: run.preflight.data.quality_sha256});
+  await expect(page.getByRole('heading', {name: /FVG Bullish/})).toBeVisible();
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await expect(page.getByRole('columnheader', {name: 'MFE / MAE'})).toBeVisible();
+  await expect(page.getByRole('cell', {name: 'Ціль', exact: true}).first()).toBeVisible();
+});
