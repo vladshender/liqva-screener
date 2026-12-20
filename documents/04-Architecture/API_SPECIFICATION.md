@@ -167,6 +167,32 @@ API ????? ?????????? summary, counts ? hashes, ?????????? ???????? ?????
 `/api/v1` endpoints ?????????? ???? ??????.
 [????????? ? ????????](../07-Implementation/STUDY-SCALE-03A.md).
 
+#### STUDY-ANALYTICS-01 · Описова статистика Streamed Event Study
+
+`GET /api/v2/research/streamed/history/{run_id}/statistics` читає завершений
+format-2 run за UUID із чинними loopback і session guards. Query parameters
+відхиляються. Повертає envelope v2 з `record` (run UUID, режим, artifact ID,
+manifest і content SHA-256), `profile: streamed-study-descriptive-v1`,
+`outcome_count`, `cells` і `comparisons`. Сторінкування спостережень зберігає
+власний endpoint і cursor.
+
+Один повний скан до 4096 outcomes перевіряє артефакт і канонічні підсумки.
+Історія перевіряє прив’язку до збереженого run і завершеного job, якщо він є. Відповідь
+доступна після всіх перевірок. Відсутній run повертає `not_found`, втрата
+або невідповідність артефакту чи job повертає `study_unavailable`.
+
+У `cells` є один рядок на `cohort × horizon_us`, зі збереженими
+`anchors`, `eligible`, `censored`, `excluded`, `overlap_rejected` і `mean_return`.
+`positive`, `negative`, `zero` містять `count` і `share`, де знаменник —
+`eligible`. Додаткові поля — `minimum_return`, `p25_return`, `median_return`,
+`p75_return`, `maximum_return`. За `eligible=0` усі три sign counts нульові,
+а частки й оцінки мають значення `null`. Цензуровані точки зберігають причини
+у run detail. `comparisons` містить `horizon_us`, `event_eligible`,
+`control_eligible` і `mean_difference` лише для горизонтів із двома
+непорожніми вибірками. Research показує різницю `event − control` у відсоткових
+пунктах. Це описове порівняння змін ціни. Точні числові поля — десяткові
+рядки scale 12, горизонти — цілочисельні рядки в мікросекундах.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.
