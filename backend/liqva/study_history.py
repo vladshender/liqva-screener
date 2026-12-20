@@ -30,10 +30,10 @@ from liqva.source_evidence import PROFILE, accepted_quality, quality_binding, sy
 from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
 from liqva.study_job_contract import (
     MAX_JOB_BODY,
-    FvgStudyRequest,
     NativeStreamJob,
     StreamRequest,
     checked_job,
+    request_rule,
     parse_stream_request,
     streamed_links,
 )
@@ -80,6 +80,10 @@ TRIGGERS = {
     for op in ("UPDATE", "DELETE")
 }
 FVG_SOURCE = "backend/liqva/domain/fvg.py"
+EVENT_SOURCE = "backend/liqva/domain/event_source.py"
+# Files added to the retained source closure, oldest first. A run written before one
+# existed lacks it and every later file; no other subset is accepted.
+SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE)
 SOURCE_FILES = (
     "scripts/event_study_example.py",
     "backend/liqva/__init__.py",
@@ -90,6 +94,7 @@ SOURCE_FILES = (
     "backend/liqva/domain/indicators.py",
     "backend/liqva/domain/features.py",
     FVG_SOURCE,
+    EVENT_SOURCE,
     "backend/liqva/domain/event_study.py",
     "pyproject.toml",
     "requirements.lock",
@@ -137,10 +142,15 @@ QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
 )
 
 
-def _source_files_match(source: dict[str, Any], expected: tuple[str, ...]) -> bool:
+def _source_files_match(
+    source: dict[str, Any], expected: tuple[str, ...], required: tuple[str, ...] = ()
+) -> bool:
+    """Current closure or an exact earlier generation that still holds `required`."""
     paths = set(source)
     current = set(expected)
-    return paths in (current, current - {FVG_SOURCE})
+    return set(required) <= paths and any(
+        paths == current - set(SOURCE_GENERATIONS[i:]) for i in range(len(SOURCE_GENERATIONS) + 1)
+    )
 
 
 def _executor_source(source: dict[str, Any]) -> bool:
@@ -706,7 +716,7 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
     native = isinstance(request, NativeStreamJob)
     if isinstance(request, NativeStreamJob):
         source = codec._decode(provenance.source_json)
-        if isinstance(request.study, FvgStudyRequest) and FVG_SOURCE not in source:
+        if not set(request_rule(request.study).source_files) <= set(source):
             raise ValueError("study_source_format")
         protocol = _native_execution_protocol(artifact, request, source)
     else:
@@ -777,14 +787,18 @@ def _verify_stream(
     transported = "execution" in manifest
     native = False
     expected: tuple[str, ...] = STREAM_SOURCE_FILES
+    required: tuple[str, ...] = ()
     if transported:
         from liqva import study_stream_transport as wire
 
         if not isinstance(execution, dict) or not isinstance(execution.get("request"), dict):
             raise ValueError("study_stream_execution_format")
-        native = isinstance(parse_stream_request(execution["request"]), NativeStreamJob)
+        request = parse_stream_request(execution["request"])
+        native = isinstance(request, NativeStreamJob)
         expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
-    if not _source_files_match(source, expected) or any(
+        if isinstance(request, NativeStreamJob):
+            required = request_rule(request.study).source_files
+    if not _source_files_match(source, expected, required) or any(
         not isinstance(v, str) for v in source.values()
     ):
         raise ValueError("study_source_format")

@@ -35,15 +35,8 @@ from liqva.domain.event_study import (
     scheduled_close,
     study_stream,
 )
-from liqva.domain.features import (
-    SWING_ALGORITHM,
-    BarRecord,
-    BarRef,
-    BarSeriesRef,
-    FeatureSeriesRef,
-    SwingSpec,
-)
-from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgSeriesRef, FvgSpec
+from liqva.domain.event_source import detector, detector_for
+from liqva.domain.features import BarRecord, BarRef, BarSeriesRef
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.storage import canonical
@@ -166,23 +159,8 @@ def _protocol(value: Any) -> StudyProtocol:
             or len(controls) > MAX_ANCHORS
         ):
             raise ValueError("study_artifact_protocol")
-        series: FeatureSeriesRef | FvgSeriesRef
-        if spec["algorithm"] == FVG_ALGORITHM:
-            series = FvgSeriesRef(
-                bar_series, FvgSpec(_uint(spec["timeframe_s"]), spec["direction"])
-            )
-        elif spec["algorithm"] == SWING_ALGORITHM:
-            series = FeatureSeriesRef(
-                bar_series,
-                SwingSpec(
-                    _uint(spec["timeframe_s"]),
-                    _uint(spec["left"]),
-                    _uint(spec["right"]),
-                    spec["side"],
-                ),
-            )
-        else:
-            raise ValueError("study_artifact_protocol")
+        rule = detector(spec["algorithm"])
+        series = rule.series(bar_series, rule.spec_from_wire(spec, _uint))
         protocol = StudyProtocol(
             series,
             TimeRange(_uint(bounds["start_us"]), _uint(bounds["end_us"])),
@@ -244,9 +222,7 @@ def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
 def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> None:
     series = protocol.series
     bars = series.bars
-    left, right = (
-        (series.spec.left, series.spec.right) if isinstance(series, FeatureSeriesRef) else (1, 1)
-    )
+    left, right = detector_for(series).window(series.spec)
     if not isinstance(refs, list) or len(refs) != left + right + 1:
         raise ValueError("study_artifact_refs")
     for index, value in enumerate(refs, -left):

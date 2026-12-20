@@ -188,6 +188,19 @@ API повертає збережені summary, counts і hashes, без пов
 Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
 [Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
 
+##### E-R4 · Registry детекторів
+
+HTTP-форми, version strings jobs/worker input, `protocol_id`, `input_ref_id`,
+байти артефактів і сторінок для Swing і FVG не змінились; це закріплено
+golden-тестом від `46f8e6b`. Backend обирає правило через закритий registry
+`domain/event_source.py` + `StudyRule` у `study_job_contract.py`, а не через
+перевірки конкретних типів. Одна зміна поведінки (R51-03): вичерпання
+`study_pending_limit` у native run тепер для **будь-якого** правила
+завершується як output limit, так само як інші межі виводу; раніше так
+було лише для FVG. Новий детектор: доменний модуль, запис у `DETECTORS`,
+`StudyRule` і модель запиту в union `NativeStudyRequest`.
+[Receipt](../07-Implementation/E-R4-EVENT-SOURCE.md).
+
 #### STUDY-ANALYTICS-01 · Описова статистика Streamed Event Study
 
 `GET /api/v2/research/streamed/history/{run_id}/statistics` читає завершений

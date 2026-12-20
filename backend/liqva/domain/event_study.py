@@ -6,8 +6,8 @@ from dataclasses import asdict, dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Literal
 
-from liqva.domain.features import BarRecord, BarRef, FeatureResult, FeatureSeriesRef
-from liqva.domain.fvg import FvgResult, FvgSeriesRef, FvgZone
+from liqva.domain.event_source import EventResult, EventSeries, detector_for
+from liqva.domain.features import BarRecord, BarRef
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
@@ -23,7 +23,7 @@ MAX_STREAM_ANCHORS = 1024
 MAX_STREAM_RESULTS = 4096
 QUANTUM = Decimal("0.000000000001")
 Cohort = Literal["event", "control"]
-StudyFeature = FeatureResult | FvgResult
+StudyFeature = EventResult
 
 
 def _wire(value: object) -> object:
@@ -45,7 +45,7 @@ def _rounded(value: Decimal) -> Decimal:
 
 @dataclass(frozen=True)
 class StudyProtocol:
-    series: FeatureSeriesRef | FvgSeriesRef
+    series: EventSeries
     range: TimeRange
     horizons_us: tuple[int, ...]
     max_delay_us: int
@@ -54,9 +54,12 @@ class StudyProtocol:
     basis: Literal["completed-close"] = "completed-close"
 
     def __post_init__(self) -> None:
+        try:
+            detector_for(self.series)
+        except ValueError:
+            raise ValueError("invalid_study_protocol") from None
         if (
-            not isinstance(self.series, (FeatureSeriesRef, FvgSeriesRef))
-            or not isinstance(self.range, TimeRange)
+            not isinstance(self.range, TimeRange)
             or not isinstance(self.horizons_us, tuple)
             or not 1 <= len(self.horizons_us) <= MAX_HORIZONS
             or any(type(h) is not int or not 0 < h <= MAX_TIME_US for h in self.horizons_us)
@@ -220,13 +223,12 @@ class StudyResult:
 def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
     previous = (-1, -1)
     tail_event, tail_count = -1, 0
-    fvg = isinstance(protocol.series, FvgSeriesRef)
-    right = protocol.series.spec.right if isinstance(protocol.series, FeatureSeriesRef) else 1
-    feature_type = FvgResult if fvg else FeatureResult
+    detector = detector_for(protocol.series)
+    _, right = detector.window(protocol.series.spec)
     for count, feature in enumerate(features, 1):
         if count > MAX_INPUT:
             raise ValueError("study_feature_limit")
-        if not isinstance(feature, feature_type) or feature.series != protocol.series:
+        if not isinstance(feature, detector.result_type) or feature.series != protocol.series:
             raise ValueError("study_feature_ref_mismatch")
         available = feature.available_at_us
         if available is None:
@@ -239,8 +241,7 @@ def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterat
         if tail_count or key <= previous:
             raise ValueError("study_feature_order")
         previous = key
-        detected = isinstance(feature.value, FvgZone if fvg else Decimal)
-        if detected and protocol.range.contains(available):
+        if detector.detected(feature.value) and protocol.range.contains(available):
             yield Anchor("event", feature.event_time_us, available, feature.input_refs)
 
 

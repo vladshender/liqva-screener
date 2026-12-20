@@ -11,8 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from liqva.domain.completed_bars import BarRequest, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import BarSeriesRef, FeatureSeriesRef, SwingSpec
-from liqva.domain.fvg import FvgDirection, FvgSeriesRef, FvgSpec
+from liqva.domain.features import SWING_ALGORITHM, BarSeriesRef, FeatureSeriesRef, SwingSpec
+from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgDirection, FvgSeriesRef, FvgSpec
 from liqva.domain.v2 import TimeRange
 
 JOB_DDL = (
@@ -133,9 +133,59 @@ class FvgStudyRequest(StudyParameters):
         )
 
 
+# The HTTP body union is static for OpenAPI; add a new rule's request model here too.
 NativeStudyRequest = StreamedStudyRequest | FvgStudyRequest
 NATIVE_STREAM_JOB = "native-streamed-study-job-v1"
 NATIVE_FVG_STREAM_JOB = "native-fvg-streamed-study-job-v1"
+NATIVE_INPUT_VERSION = "native-study-stream-worker-input-v1"
+NATIVE_FVG_INPUT_VERSION = "native-fvg-study-stream-worker-input-v1"
+
+
+@dataclass(frozen=True)
+class StudyRule:
+    """Frozen wire identities of one native streamed detector rule.
+
+    Version strings bind persisted jobs and staged worker inputs to the rule; they never
+    change for an existing rule. `source_files` must be in every run's retained source.
+    """
+
+    algorithm: str
+    request: type[StreamedStudyRequest] | type[FvgStudyRequest]
+    job_version: str
+    input_version: str
+    source_files: tuple[str, ...] = ()
+
+
+STUDY_RULES = (
+    StudyRule(SWING_ALGORITHM, StreamedStudyRequest, NATIVE_STREAM_JOB, NATIVE_INPUT_VERSION),
+    StudyRule(
+        FVG_ALGORITHM,
+        FvgStudyRequest,
+        NATIVE_FVG_STREAM_JOB,
+        NATIVE_FVG_INPUT_VERSION,
+        ("backend/liqva/domain/fvg.py",),
+    ),
+)
+
+
+def study_rule(
+    *, algorithm: object = None, job_version: object = None, input_version: object = None
+) -> StudyRule:
+    """Exactly one selector; an unregistered value raises ValueError."""
+    for rule in STUDY_RULES:
+        if (algorithm, job_version, input_version) in (
+            (rule.algorithm, None, None),
+            (None, rule.job_version, None),
+            (None, None, rule.input_version),
+        ):
+            return rule
+    raise ValueError("unknown_study_rule")
+
+
+def request_rule(study: NativeStudyRequest) -> StudyRule:
+    return next(rule for rule in STUDY_RULES if type(study) is rule.request)
+
+
 STREAM_JOB = "streamed-study-job-v1"
 MAX_JOBS = 512
 MAX_JOB_BODY = 16 * 1024
@@ -190,9 +240,7 @@ class NativeStreamJob:
 
     def payload(self) -> dict[str, object]:
         return {
-            "version": NATIVE_FVG_STREAM_JOB
-            if isinstance(self.study, FvgStudyRequest)
-            else NATIVE_STREAM_JOB,
+            "version": request_rule(self.study).job_version,
             "study": self.study.model_dump(exclude_unset=True),
             "protocol_id": self.protocol_id,
             "input_ref_id": self.input_ref_id,
@@ -203,12 +251,11 @@ class NativeStreamJob:
     def parse(cls, value: dict[str, Any]) -> "NativeStreamJob":
         if set(value) != {"version", "study", "protocol_id", "input_ref_id", "source_sha256"}:
             raise ValueError("study_native_job_format")
-        if value["version"] == NATIVE_FVG_STREAM_JOB:
-            study: NativeStudyRequest = FvgStudyRequest.model_validate(value["study"])
-        elif value["version"] == NATIVE_STREAM_JOB:
-            study = StreamedStudyRequest.model_validate(value["study"])
-        else:
-            raise ValueError("study_native_job_format")
+        try:
+            rule = study_rule(job_version=value["version"])
+        except ValueError:
+            raise ValueError("study_native_job_format") from None
+        study: NativeStudyRequest = rule.request.model_validate(value["study"])
         if study.quality_sha256 is None or any(
             not isinstance(value[k], str) or re.fullmatch(pattern, value[k]) is None
             for k, pattern in (
@@ -230,7 +277,7 @@ StreamRequest = StreamJob | NativeStreamJob
 
 
 def parse_stream_request(value: dict[str, Any]) -> StreamRequest:
-    if value.get("version") in (NATIVE_STREAM_JOB, NATIVE_FVG_STREAM_JOB):
+    if value.get("version") in {rule.job_version for rule in STUDY_RULES}:
         return NativeStreamJob.parse(value)
     return StreamJob.parse(value)
 

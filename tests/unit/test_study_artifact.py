@@ -210,7 +210,7 @@ def test_fvg_worker_input_is_native_and_rule_version_bound():
         foreign = wire.NATIVE_FVG_INPUT_VERSION if model is legacy else wire.NATIVE_INPUT_VERSION
         with pytest.raises(ValueError, match="study_native_rule_version"):
             wire._prepared({**staged, "version": foreign}, sources)
-    with pytest.raises(ValueError, match="study_stream_fvg_requires_native"):
+    with pytest.raises(ValueError, match="study_stream_rule_requires_native"):
         wire.input_bytes(fvg, bars, 3, sources)
 
 
