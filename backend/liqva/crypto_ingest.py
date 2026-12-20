@@ -383,11 +383,19 @@ def metadata_bytes(root: Path) -> int:
     with os.scandir(root) as entries:
         for entry in entries:
             try:
-                if entry.is_file(follow_symlinks=False):
-                    total += entry.stat(follow_symlinks=False).st_size
+                # Same file test as tree_bytes (Path.is_file/stat follow links), so a
+                # top-level link is counted live here and never in the cached base.
+                if entry.is_file():
+                    total += entry.stat().st_size
             except FileNotFoundError:
                 pass  # Removed (e.g. a checkpointed -wal) between listing and stat.
     return total
+
+
+def subtree_bytes(root: Path) -> int:
+    """tree_bytes without the root's own top-level files, in one pass: nothing is
+    subtracted, so a file that grows during the walk cannot be undercounted."""
+    return sum(p.stat().st_size for p in root.rglob("*") if p.parent != root and p.is_file())
 
 
 def admit(root: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
@@ -504,7 +512,7 @@ def ingest(
             # are admitted once the incoming days and event-ID range are known.
             # Count the root once without its top-level files; every later check adds their
             # live size (both ledgers' WAL frames) and this writer's stage (LQA-R2-01).
-            base_used = tree_bytes(root) - metadata_bytes(root)
+            base_used = subtree_bytes(root)
 
             def used_now(stage: Path | None = None) -> int:
                 staged = tree_bytes(stage) if stage is not None else 0

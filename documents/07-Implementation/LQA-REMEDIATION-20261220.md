@@ -118,6 +118,14 @@ slices нижче. За рішенням PO 20.12.2026: одна push, один 
 | LQA-R2-01 | admission рахує живий розмір **усіх** файлів верхнього рівня root, тобто обох SQLite ledger (ingest і historical sync) з WAL/SHM, lock і маркерів; каталоги ревізій — один раз, stage — живцем | `test_every_admission_counts_the_live_root_including_metadata`: між admission росте `sync.sqlite3-wal` (8 240 B, як у review); `used` == фактичний root на кожному виклику, тобто поріг не обходиться |
 | LQA-R2-04 | стан «запуск не знайдено» має пріоритет над кешованим статусом: заголовок «Запуск не знайдено», кнопка «Повернутися до форми», без «Скасувати»; intent і job link зберігаються до кліку | e2e `known job deep link …`: `running → 404` і `running → 410` у тій самій вкладці; POST = 0 |
 
+**Delta re-review №2 (`398e2ab`):** R2-04 закрито. R2-01: база рахувалась двома обходами
+(`tree_bytes − metadata_bytes`), і ріст sync WAL між ними занижував її на весь приріст. Тепер
+база — `subtree_bytes`: один обхід лише підкаталогів, без віднімання; файли верхнього рівня
+рахуються тільки живцем. `metadata_bytes` перевіряє файли так само, як `tree_bytes`
+(`is_file`/`stat` з переходом за посиланням), тож symlink верхнього рівня теж рахується лише
+живцем. Тести: ріст WAL посеред першого обходу (RED на `398e2ab`) і
+`subtree_bytes + metadata_bytes == tree_bytes`.
+
 Зауваження review п. 8 (scheduled path при horizon, коротшому за крок бару) — поведінка
 задокументована: path завжди йде до scheduled end-close, тобто ті самі бари, що `return_ratio`.
 

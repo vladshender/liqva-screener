@@ -699,6 +699,24 @@ def test_every_admission_counts_the_live_root_including_metadata(
             wal.write(b"\0" * 8240)
 
     monkeypatch.setattr(module, "admit", record)
+
+    # Delta review 2: the sync WAL can also grow in the middle of the first count.
+    def grow_after(name: str) -> None:
+        inner = getattr(module, name)
+        calls = [0]
+
+        def walk(path: Path) -> int:
+            size = inner(path)
+            calls[0] += 1
+            if calls[0] == 1 and path == root:
+                with open(path / "sync.sqlite3-wal", "ab") as wal:
+                    wal.write(b"\0" * 8240)
+            return size
+
+        monkeypatch.setattr(module, name, walk)
+
+    for name in ("tree_bytes", "subtree_bytes"):
+        grow_after(name)
     day = "2025-01-04"
     ingest(source(tmp_path, _day_lines(day, 2000, 3), period=day, name=day), root)
     assert len(seen) >= 3
@@ -725,3 +743,15 @@ def test_footer_range_rejects_partially_unusable_statistics(tmp_path):
         assert groups == [("7", "7"), (second.strip("'"),) * 2]  # Two row groups.
     assert footer_range(db, tmp_path, {"path": "good.parquet"}) == (7, 9)
     assert footer_range(db, tmp_path, {"path": "bad.parquet"}) is None
+
+
+def test_root_byte_counts_partition_the_tree(tmp_path: Path) -> None:
+    from liqva.crypto_ingest import metadata_bytes, subtree_bytes, tree_bytes
+
+    (tmp_path / "rev" / "deep").mkdir(parents=True)
+    (tmp_path / "rev" / "a.parquet").write_bytes(b"1" * 7)
+    (tmp_path / "rev" / "deep" / "b.parquet").write_bytes(b"2" * 11)
+    (tmp_path / "crypto-v2.sqlite3").write_bytes(b"3" * 13)
+    (tmp_path / "sync.sqlite3-wal").write_bytes(b"4" * 17)
+    assert subtree_bytes(tmp_path) == 18 and metadata_bytes(tmp_path) == 30
+    assert subtree_bytes(tmp_path) + metadata_bytes(tmp_path) == tree_bytes(tmp_path)
