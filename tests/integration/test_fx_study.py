@@ -386,6 +386,36 @@ def test_tick_study_api_prefers_separate_pinned_series_and_retains_replay(tmp_pa
         replay_from_source(tmp_path, service.fx_root, run)
 
 
+def test_history_summary_rejects_mismatched_job_request(tmp_path, monkeypatch):
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        body = payload(tmp_path, service.fx_root)
+        proof = client.post(API + "/preflight", json=body, headers=headers).json()["data"]
+        identifier = start(
+            client, service, headers, body | {"quality_sha256": proof["quality_sha256"]}, "native"
+        )
+        with service.store.db() as db:
+            (raw,) = db.execute(
+                "SELECT body_json FROM study_jobs WHERE run_id=?", (identifier,)
+            ).fetchone()
+            job = json.loads(raw)
+            job["study"]["side"] = "low"
+            db.execute(
+                "UPDATE study_jobs SET body_json=? WHERE run_id=?", (canonical(job), identifier)
+            )
+
+        response = client.get(f"{API}/history")
+        assert response.status_code == 200, response.text
+        (record,) = response.json()["data"]["runs"]
+        assert record["id"] == identifier and record["mode"] == "native"
+        assert record["summary"] is None
+        response = client.get(f"{API}/history/{identifier}")
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "study_unavailable"
+        with pytest.raises(ValueError, match="^study_stream_job_run_mismatch$"):
+            study_history.StudyHistory(service.store).show_streamed(identifier)
+
+
 def test_history_summary_isolated_from_manifest_and_artifact_damage(tmp_path, monkeypatch):
     with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
         headers = login(client)

@@ -380,7 +380,12 @@ def _list_runs(
                 path = next(path for path in paths if path.endswith("/run.json"))
                 try:
                     manifest, raw = _read(root, path, STREAM_FILES["run.json"])
-                    if sha(raw) == row["manifest_sha256"]:
+                    execution = manifest.get("execution")
+                    if (
+                        sha(raw) == row["manifest_sha256"]
+                        and isinstance(execution, dict)
+                        and execution.get("request") == request.payload()
+                    ):
                         row["summary"] = _stream_summary(request, manifest)
                 except (OSError, ValueError, RecursionError):
                     # Listing reports only what can be read safely from this manifest.
