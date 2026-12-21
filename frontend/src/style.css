@@ -152,6 +152,9 @@
 .study-form h4 { border-top: 1px solid var(--border); padding-top: 12px; }
 .study-rule { padding: 8px 12px; color: var(--accent); background: var(--raised); border-radius: 8px; }
 .study-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 14px; }
+.study-period-note { grid-column: 1 / -1; }
+.study-source-label { margin-block: 10px 4px; }
+.study-form .research-warning button, .study-preflight .research-warning button { margin: 6px 8px 0 0; }
 .study-form label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); }
 .study-form input[readonly] { background: var(--raised); }
 .study-side { display: grid; min-width: 0; gap: 14px; }

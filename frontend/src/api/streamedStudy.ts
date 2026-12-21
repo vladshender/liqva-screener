@@ -1,8 +1,11 @@
-import { integer, object, request } from './client';
+import { integer, object, request, text } from './client';
 import { array, hash, nativeInstrumentId, nativeSeriesId, one, pattern, shape, uuid } from './native';
-import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort } from './research';
+import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort, studyTimeframe } from './research';
 import { parseStreamedSpec, specRule, type StreamedSpec } from './studyRules';
-import { parseFvgStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
+import { parseFvgStudyBody, parseFxStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
+
+import { fxFamily, fxInstrument, fxSeriesRef, parseFxProfile } from './fxSeries';
+import { fxEdges } from './fxGrid';
 
 export const MAX_STUDY_BARS = 20_480;
 const MAX_OUTCOMES = 4096;
@@ -23,6 +26,11 @@ const mode = one('native', 'synthetic');
 
 export function streamedBody(v: unknown) {
   const raw = object(v);
+  if ('series_family' in raw) {
+    const {series_family, baseline, ...base} = raw;
+    return {...parseFxStudyBody(base, 'rule' in base), series_family: fxFamily(series_family),
+      ...('baseline' in raw ? {baseline: one(true)(baseline)} : {})};
+  }
   const {baseline, ...base} = raw;
   const body = 'rule' in base ? parseFvgStudyBody(base, MAX_STUDY_BARS) : parseStudyBody(base, MAX_STUDY_BARS, true);
   return {...body, ...('baseline' in raw ? {baseline: one(true)(baseline)} : {})};
@@ -30,6 +38,7 @@ export function streamedBody(v: unknown) {
 export type StreamedBody = ReturnType<typeof streamedBody>;
 export const proofRefs = { protocol_id: protocolId, input_ref_id: inputId, source_record_sha256: hash };
 export const parseProofRefs = shape(proofRefs);
+export const parseFxProofRefs = shape({...proofRefs, source_record_sha256: one(null)});
 export type StudyProofRefs = ReturnType<typeof parseProofRefs>;
 const preflightCommon = {
   mode: one('native'),
@@ -38,8 +47,13 @@ const preflightCommon = {
   message: one(null),
   fx_evidence: one(null),
 };
-export function parseStreamedPreflight(value: unknown) {
+export function parseStreamedPreflight(value: unknown, fxRequest?: boolean) {
   const data = object(unwrapStudy(value));
+  if (data.quality_scope === FX_SCOPE) return parseFxPreflight(data);
+  if (data.available === false && typeof data.message === 'string' &&
+    (fxRequest === true || (fxRequest === undefined && typeof data.reason === 'string' && data.reason.startsWith('fx_')))) {
+    return parseFxRefusal(data);
+  }
   if (data.available === true) return shape({
     ...preflightCommon, available: one(true), reason: one(null), quality_scope: one('published-source-complete'),
     quality_sha256: hash, ...proofRefs,
@@ -49,6 +63,48 @@ export function parseStreamedPreflight(value: unknown) {
     protocol_id: one(null), input_ref_id: one(null), source_record_sha256: one(null),
     reason: pattern(/^[a-z][a-z_]{0,127}$/),
   })(data);
+}
+
+const FX_SCOPE = 'fx-session-bar-coverage';
+const FX_AVAILABILITY = 'fx-completed-bars-with-release-lag';
+const FX_QUALITY = 'fx-study-bar-admission-v1';
+const FX_LAG = '2460000000';
+const evidenceRange = {
+  ...fxSeriesRef, start_us: time, end_us: time, timeframe_s: studyTimeframe,
+};
+const parseFxEvidence = (v: unknown) => {
+  const evidence = shape({
+    ...evidenceRange, family: fxFamily, release_lag_us: one(FX_LAG),
+    gap_rule: one('fx-gap-rule-v1'), market_calendar: one('fx-market-calendar-v1'),
+    study_policy: one(FX_QUALITY), profile: (p: unknown) => p,
+    session_bars: bounded(MAX_STUDY_BARS), usable_bars: bounded(MAX_STUDY_BARS),
+    partial_bars: bounded(MAX_STUDY_BARS), gap_affected_detection_windows: bounded(MAX_STUDY_BARS),
+  })(v);
+  const {session_bars: session, usable_bars: usable, partial_bars: partial} = evidence;
+  if (session === 0 || partial > usable || usable > session || 100 * usable < 90 * session ||
+    BigInt(evidence.start_us) >= BigInt(evidence.end_us)) fail();
+  return {...evidence, profile: parseFxProfile(evidence.profile, evidence.family)};
+};
+export type FxEvidence = ReturnType<typeof parseFxEvidence>;
+function parseFxPreflight(data: unknown) {
+  return shape({...preflightCommon, available: one(true), reason: one(null), quality_scope: one(FX_SCOPE),
+    availability: one(FX_AVAILABILITY), quality_sha256: hash, ...proofRefs, source_record_sha256: one(null),
+    fx_evidence: parseFxEvidence,
+  })(data);
+}
+function parseFxRefusal(data: unknown) {
+  return shape({...preflightCommon, available: one(false), quality_scope: one(null), quality_sha256: one(null),
+    protocol_id: one(null), input_ref_id: one(null), source_record_sha256: one(null),
+    reason: pattern(/^[a-z][a-z_]{0,127}$/), message: v => {
+      const message = text(v);
+      return message.trim() && message.length <= 512 ? message : fail();
+    },
+  })(data);
+}
+function fxEvidenceMatches(evidence: FxEvidence, body: StreamedBody) {
+  const fields: Record<string, unknown> = body;
+  return evidence.family === fields.series_family &&
+    Object.keys(evidenceRange).every(key => evidence[key as keyof typeof evidenceRange] === fields[key]);
 }
 
 export function parseStreamedJob(value: unknown, id?: string) {
@@ -103,7 +159,7 @@ export function matchesStudyRule(body: StreamedBody, spec: StreamedSpec): boolea
 }
 
 // Same availability grid and integer slot selection as domain/study_baseline.py.
-function baselineTimes(protocol: StreamedDetail['protocol']): string[] {
+function baselineTimes(protocol: ReturnType<typeof parseCryptoStreamedDetail>['protocol']): string[] {
   if (!protocol.baseline) return [];
   const {range, horizons_us, max_delay_us, series: {bars}} = protocol;
   const step = BigInt(bars.timeframe_s) * 1_000_000n;
@@ -119,7 +175,7 @@ function baselineTimes(protocol: StreamedDetail['protocol']): string[] {
   return Array.from({length: count}, (_, i) => String(first + BigInt(i) * steps / BigInt(count - 1) * step));
 }
 
-export function parseStreamedDetail(value: unknown, id: string) {
+function parseCryptoStreamedDetail(value: unknown, id: string) {
   const data = object(unwrapStudy(value));
   const run = record(data.record);
   const native = run.mode === 'native';
@@ -167,7 +223,92 @@ export function parseStreamedDetail(value: unknown, id: string) {
   if (cells.size !== horizons_us.length * (baseline ? 3 : 2) || total !== detail.outcome_count) fail();
   return detail;
 }
+export function parseStreamedDetail(value: unknown, id: string) {
+  const data = object(unwrapStudy(value));
+  return data.quality_scope === FX_SCOPE ? parseFxDetail(data, id) : parseCryptoStreamedDetail(value, id);
+}
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
+
+const fxDataset = shape({...fxSeriesRef, instrument_id: nativeInstrumentId, pin_id: one(null), instrument: fxInstrument});
+const fxProtocol = (v: unknown) => parseStudyProtocol(fxDataset, parseStreamedSpec, v, true);
+function fxProtocolEdges(protocol: ReturnType<typeof fxProtocol>) {
+  return fxEdges({start: BigInt(protocol.range.start_us), end: BigInt(protocol.range.end_us)},
+    protocol.series.bars.timeframe_s);
+}
+
+function fxBaselineTimes(protocol: ReturnType<typeof fxProtocol>, edges: bigint[]): string[] {
+  if (!protocol.baseline) return [];
+  const {series: {bars}, horizons_us, max_delay_us} = protocol;
+  const closed = bars.quality.spans.filter(s => s.coverage === 'excluded');
+  const step = BigInt(bars.timeframe_s) * 1_000_000n;
+  const lag = BigInt(bars.lag_us);
+  const window = BigInt(horizons_us.at(-1)!) + 2n * BigInt(max_delay_us);
+  const slots: bigint[] = [];
+  let span = 0;
+  for (let i = 1; i < edges.length; i++) {
+    const close = edges[i] + lag;
+    if (close + window >= edges.at(-1)!) break;
+    while (span < closed.length && BigInt(closed[span].range.end_us) <= edges[i - 1]) span++;
+    if (span < closed.length && BigInt(closed[span].range.start_us) <= edges[i - 1]) continue;
+    if (!slots.length || close >= slots.at(-1)! + window + step) slots.push(close);
+  }
+  const capacity = Math.min(256, Math.floor(MAX_OUTCOMES / (4 * horizons_us.length)));
+  if (slots.length <= capacity) return slots.map(String);
+  return Array.from({length: capacity}, (_, i) =>
+    String(slots[Math.floor(i * (slots.length - 1) / (capacity - 1))]));
+}
+
+function parseFxDetail(data: unknown, id: string) {
+  const detail = shape({
+    record, protocol: fxProtocol, protocol_id: protocolId, input_ref_id: inputId,
+    outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 24),
+    algorithm: one('completed-close-event-study-v1'), numeric_profile: one('decimal100-half-even-scale12-mean-of-rounded-v1'),
+    interpretation: one('descriptive-price-return'), availability: one(FX_AVAILABILITY),
+    executor: one('built-in-native-streamed-study-executor-v1'), quality_scope: one(FX_SCOPE),
+    source_record_sha256: one(null), prepared_bars_sha256: hash, fx_evidence: parseFxEvidence,
+  })(data);
+  const {record: run, protocol, fx_evidence: evidence} = detail;
+  const {range, series: {bars, spec}, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = protocol;
+  const {dataset} = bars;
+  if (run.id !== uuid(id) || run.parent_id === run.id || run.mode !== 'native' || bars.lag_us !== FX_LAG ||
+    bars.quality.profile_id !== FX_QUALITY || evidence.profile.symbol !== dataset.instrument.symbol) fail();
+  if (run.summary && (run.summary.market !== 'fx' || run.summary.symbol !== dataset.instrument.symbol ||
+    run.summary.series_family !== evidence.family || run.summary.timeframe_s !== bars.timeframe_s)) fail();
+  const path = path_barriers === undefined ? {} : {path: Object.fromEntries(
+    Object.entries(path_barriers).filter(([, bps]) => bps !== null))};
+  const body = streamedBody({...range, series_id: dataset.series_id, revision_id: dataset.revision_id,
+    manifest_sha256: dataset.manifest_sha256, series_family: evidence.family, timeframe_s: bars.timeframe_s,
+    ...specRule(spec).body(spec), controls_us, horizons_us, max_delay_us, overlap, ...path, ...(baseline ? {baseline} : {})});
+  if (!fxEvidenceMatches(evidence, body)) fail();
+  const edges = fxProtocolEdges(protocol);
+  const edgeIndices = new Map(edges.map((edge, index) => [edge, index]));
+  let previous = 0, usable = 0, closed = 0;
+  for (const span of bars.quality.spans) {
+    const start = edgeIndices.get(BigInt(span.range.start_us));
+    const end = edgeIndices.get(BigInt(span.range.end_us));
+    if (start === undefined || end === undefined || start < previous ||
+      span.coverage === 'unknown' || span.evidence_id !== FX_QUALITY) return fail();
+    previous = end;
+    if (span.coverage === 'complete') usable += end - start;
+    else closed += end - start;
+  }
+  if (usable !== evidence.usable_bars || evidence.session_bars + closed !== edges.length - 1 ||
+    evidence.gap_affected_detection_windows >= edges.length) fail();
+  const baselineCount = fxBaselineTimes(protocol, edges).length;
+  const cells = new Set<string>();
+  let total = 0;
+  for (const s of detail.summaries) {
+    const key = s.cohort + s.horizon_us;
+    if (cells.has(key) || !horizons_us.includes(s.horizon_us) ||
+      (s.cohort === 'control' && Number(s.anchors) !== controls_us.length) ||
+      (s.cohort === 'baseline' && (!baseline || Number(s.anchors) !== baselineCount)) ||
+      Object.values(s.censored_reasons).reduce((sum, n) => sum + Number(n), 0) !== Number(s.censored)) fail();
+    cells.add(key);
+    total += Number(s.anchors);
+  }
+  if (cells.size !== horizons_us.length * (baseline ? 3 : 2) || total !== detail.outcome_count) fail();
+  return detail;
+}
 
 const statisticRatio = pattern(/^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$/);
 const evidenceFlag = (v: unknown) => typeof v === 'boolean' ? v : fail();
@@ -278,6 +419,21 @@ function checkEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpe
   }
 }
 
+function checkFxEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpec, lag: string, edges: bigint[]) {
+  const [left, right] = specRule(spec).window(spec);
+  const first = edges.indexOf(BigInt(row.event_time_us)) - left;
+  const lagUs = BigInt(lag);
+  const confirmed = edges[first + left + right + 1];
+  if (first < 0 || confirmed === undefined || row.input_refs.length !== left + right + 1 ||
+    BigInt(row.available_at_us) !== confirmed + lagUs ||
+    (row.start && BigInt(row.start.available_at_us) < BigInt(row.available_at_us))) fail();
+  for (const [index, ref] of row.input_refs.entries()) {
+    if (ref.coverage !== 'complete' || BigInt(ref.start_us) !== edges[first + index] ||
+      BigInt(ref.end_us) !== edges[first + index + 1] ||
+      BigInt(ref.available_at_us) !== edges[first + index + 1] + lagUs) fail();
+  }
+}
+
 export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor: string | null, limit: number) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail();
   const artifact = detail.record.artifact_id;
@@ -292,14 +448,18 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
   if (page.artifact_id !== artifact || page.outcome_count !== detail.outcome_count || page.offset !== offset ||
     end > page.outcome_count || page.next_cursor !== next || (!page.rows.length && (cursor !== null || end < page.outcome_count))) fail();
   const {range, horizons_us, controls_us, series: {bars, spec}} = detail.protocol;
-  const baseline = new Set(baselineTimes(detail.protocol));
+  const fx = detail.quality_scope === FX_SCOPE ? detail.protocol : null;
+  const edges = fx ? fxProtocolEdges(fx) : [];
+  const baseline = new Set(detail.quality_scope === FX_SCOPE
+    ? fxBaselineTimes(detail.protocol, edges) : baselineTimes(detail.protocol));
   let bytes = 0;
   const keys = new Set<string>();
   for (const row of page.rows) {
     const key = [row.cohort, row.event_time_us, row.horizon_us].join(':');
     if (keys.has(key) || !horizons_us.includes(row.horizon_us) || BigInt(row.available_at_us) < BigInt(range.start_us) ||
       BigInt(row.available_at_us) >= BigInt(range.end_us)) fail();
-    if (row.cohort === 'event') checkEvent(row, spec, bars.lag_us, range.start_us);
+    if (row.cohort === 'event' && fx) checkFxEvent(row, spec, bars.lag_us, edges);
+    else if (row.cohort === 'event') checkEvent(row, spec, bars.lag_us, range.start_us);
     else {
       const validSlot = row.cohort === 'baseline' ? baseline.has(row.event_time_us) : controls_us.includes(row.event_time_us);
       if (!validSlot || row.event_time_us !== row.available_at_us || row.input_refs.length !== 0) fail();
@@ -320,7 +480,11 @@ const send = (path: string, signal: AbortSignal, body?: object, key?: string) =>
   request('/research/streamed' + path, signal, body, key, 'v2');
 export async function streamedPreflight(body: StreamedBody, signal: AbortSignal) {
   const parsed = streamedBody(body);
-  const value = parseStreamedPreflight(await send('/preflight', signal, parsed));
+  const fx = 'series_family' in parsed;
+  const value = parseStreamedPreflight(await send('/preflight', signal, parsed), fx);
+  if (value.available && (fx !== (value.fx_evidence !== null) ||
+    (value.fx_evidence && !fxEvidenceMatches(value.fx_evidence, parsed)))) fail();
+  if (!fx && value.message !== null) fail();
   if (value.available && parsed.quality_sha256 !== undefined && value.quality_sha256 !== parsed.quality_sha256) fail();
   return value;
 }

@@ -282,6 +282,7 @@ if (pilotRoot) {
       await page.getByRole('button', {name: 'Оновити історію'}).click();
       await expect(page.getByText('Загальне покриття даних не підтверджено.', {exact:false})).toBeVisible();
       await page.getByRole('button', {name: 'Налаштувати дослідження'}).click();
+      await page.getByRole('button', {name: 'Crypto', exact: true}).click();
       await page.getByLabel('Інструмент і версія даних').selectOption(qualified.body.revision_id);
       await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(qualified.body.controls_us.join(','));
       await page.getByRole('button', {name: 'Перевірити дані'}).click();

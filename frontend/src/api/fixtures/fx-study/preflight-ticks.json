@@ -1,0 +1,70 @@
+{
+  "data": {
+    "available": true,
+    "reason": null,
+    "quality_sha256": "fe55489f6a82e548db9e0baac48243d8d9dd5d8770cddf801669588448e79e22",
+    "source_record_sha256": null,
+    "protocol_id": "study-protocol_6a5c063b3fba42079f37de19ad343bc9c0dea35ed057ac7fc1fd59cea207ad60",
+    "input_ref_id": "study-input_fd582195aa6cf0c3fb1e90e6037cecabc00513db5c77d780f1cccef78fb39b14",
+    "mode": "native",
+    "quality_scope": "fx-session-bar-coverage",
+    "availability": "fx-completed-bars-with-release-lag",
+    "max_bars": 20480,
+    "message": null,
+    "fx_evidence": {
+      "family": "fx-ticks-bid-v1",
+      "gap_rule": "fx-gap-rule-v1",
+      "market_calendar": "fx-market-calendar-v1",
+      "study_policy": "fx-study-bar-admission-v1",
+      "series_id": "s2_e7817d693696a38eb22696bf39f0bb1f66602d8e0c034c85dd92038919b43701",
+      "revision_id": "8789b96e-e4fa-5732-8f2e-a5a0e188d334",
+      "manifest_sha256": "23ae7378b6b3933917b73a38d8524ede1fd729de52780c09faa70c2fe41724ff",
+      "start_us": "1736114400000000",
+      "end_us": "1736121600000000",
+      "timeframe_s": "60",
+      "release_lag_us": "2460000000",
+      "profile": {
+        "instrument": {
+          "identity_version": "instrument-v2",
+          "provider": "mt5",
+          "venue": "otc",
+          "asset_class": "forex",
+          "market": "forex",
+          "symbol": "EURUSD",
+          "base_currency": "EUR",
+          "quote_currency": "USD",
+          "settlement_currency": null
+        },
+        "event_kind": "quote",
+        "format": "mt5-ticks-csv-v1",
+        "server": "MetaQuotes-Demo",
+        "server_profile": {
+          "zone": "Europe/Athens",
+          "week_open": "server_midnight",
+          "tick_counts": true,
+          "verified": "documents/07-Implementation/FX-M1-01A.md"
+        },
+        "timebase": "tzdata-2025.2/IANA-2025b",
+        "digits": 5,
+        "precision": "ms",
+        "spread_policy": "retain_mark_nonpositive",
+        "family": "fx-ticks-bid-v1",
+        "symbol": "EURUSD",
+        "basis": "bid"
+      },
+      "session_bars": 120,
+      "usable_bars": 120,
+      "partial_bars": 0,
+      "gap_affected_detection_windows": 0
+    }
+  },
+  "meta": {
+    "request_id": "45a180e3-5215-44a5-b323-51deef2771cb",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}

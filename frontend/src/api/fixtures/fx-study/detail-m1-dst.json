@@ -1,0 +1,188 @@
+{
+  "data": {
+    "record": {
+      "id": "71b176fa-1df1-443d-ba3d-cf4b5c379118",
+      "created_us": "1797882105611319",
+      "parent_id": null,
+      "mode": "native",
+      "artifact_id": "streamed-study-artifact-v1_fb6e7139f426e29fcbd626e9ce7e029cd6537759050e204ed733691f3df9aa6b",
+      "artifact_manifest_sha256": "6bfe0e5cb4a0627d382155d0a2467de5e1264e7498496de9e9c62e9f6b900435",
+      "artifact_content_sha256": "441e129cc6a538cd8bd4a81d0526b0a677edecf581a8143d12840b72a9fe9774",
+      "summary": {
+        "market": "fx",
+        "symbol": "EURUSD",
+        "instrument_market": "forex",
+        "timeframe_s": "14400",
+        "series_family": "fx-m1-bid-v1"
+      }
+    },
+    "protocol": {
+      "baseline": true,
+      "basis": "completed-close",
+      "controls_us": [],
+      "horizons_us": [
+        "14400000000"
+      ],
+      "max_delay_us": "3600000000",
+      "overlap": "allow",
+      "path_barriers": {
+        "lower_bps": "5",
+        "upper_bps": "5"
+      },
+      "range": {
+        "end_us": "1741899600000000",
+        "start_us": "1741384800000000"
+      },
+      "series": {
+        "bars": {
+          "algorithm": "completed-agg-bars-v1",
+          "config_id": "bar-config2_6f068f423cc5ecc2bd12140c8d52c8224c6284e367ace81d95d5a41bd3b74c70",
+          "dataset": {
+            "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+            "manifest_sha256": "fa86ead4b50cd317751de39e6c375b4d7549b0f91aae663e02c2879222d1cbf1",
+            "pin_id": null,
+            "revision_id": "26556711-bf81-43db-a858-4ebbc7bae998",
+            "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+            "instrument": {
+              "symbol": "EURUSD",
+              "venue": "otc",
+              "market": "forex"
+            }
+          },
+          "lag_us": "2460000000",
+          "quality": {
+            "profile_id": "fx-study-bar-admission-v1",
+            "spans": [
+              {
+                "coverage": "excluded",
+                "evidence_id": "fx-study-bar-admission-v1",
+                "range": {
+                  "end_us": "1741554000000000",
+                  "start_us": "1741384800000000"
+                }
+              },
+              {
+                "coverage": "complete",
+                "evidence_id": "fx-study-bar-admission-v1",
+                "range": {
+                  "end_us": "1741899600000000",
+                  "start_us": "1741554000000000"
+                }
+              }
+            ]
+          },
+          "timeframe_s": "14400"
+        },
+        "spec": {
+          "algorithm": "strict-window-swing-v1",
+          "basis": "high-low",
+          "left": "1",
+          "right": "1",
+          "side": "high",
+          "tie_policy": "strict",
+          "timeframe_s": "14400"
+        }
+      }
+    },
+    "protocol_id": "study-protocol_92659167bc49bd56e6c8dd33509b5879a2eacc23e68f0e9ae914d26ebfbfa292",
+    "input_ref_id": "study-input_0bf0d78017c211ac097a9f8409c81a5b1a93c04c0eca1672dabc533dabca9862",
+    "outcome_count": 8,
+    "summaries": [
+      {
+        "anchors": 0,
+        "censored": 0,
+        "censored_reasons": {},
+        "cohort": "event",
+        "eligible": 0,
+        "excluded": 0,
+        "horizon_us": "14400000000",
+        "mean_denominator": 0,
+        "mean_return": null,
+        "overlap_rejected": 0
+      },
+      {
+        "anchors": 0,
+        "censored": 0,
+        "censored_reasons": {},
+        "cohort": "control",
+        "eligible": 0,
+        "excluded": 0,
+        "horizon_us": "14400000000",
+        "mean_denominator": 0,
+        "mean_return": null,
+        "overlap_rejected": 0
+      },
+      {
+        "anchors": 8,
+        "censored": 0,
+        "censored_reasons": {},
+        "cohort": "baseline",
+        "eligible": 8,
+        "excluded": 0,
+        "horizon_us": "14400000000",
+        "mean_denominator": 8,
+        "mean_return": "0.000007246925",
+        "overlap_rejected": 0
+      }
+    ],
+    "algorithm": "completed-close-event-study-v1",
+    "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+    "availability": "fx-completed-bars-with-release-lag",
+    "interpretation": "descriptive-price-return",
+    "executor": "built-in-native-streamed-study-executor-v1",
+    "quality_scope": "fx-session-bar-coverage",
+    "source_record_sha256": null,
+    "prepared_bars_sha256": "5bfb967eaf1c58665c726bd8cce54b445b6e30702d43139e2c92adfa70e4218a",
+    "fx_evidence": {
+      "end_us": "1741899600000000",
+      "family": "fx-m1-bid-v1",
+      "gap_affected_detection_windows": 0,
+      "gap_rule": "fx-gap-rule-v1",
+      "manifest_sha256": "fa86ead4b50cd317751de39e6c375b4d7549b0f91aae663e02c2879222d1cbf1",
+      "market_calendar": "fx-market-calendar-v1",
+      "partial_bars": 0,
+      "profile": {
+        "basis": "bid",
+        "digits": 5,
+        "family": "fx-m1-bid-v1",
+        "instrument": {
+          "asset_class": "forex",
+          "base_currency": "EUR",
+          "identity_version": "instrument-v2",
+          "market": "forex",
+          "provider": "mt5",
+          "quote_currency": "USD",
+          "settlement_currency": null,
+          "symbol": "EURUSD",
+          "venue": "otc"
+        },
+        "server": "MetaQuotes-Demo",
+        "server_profile": {
+          "tick_counts": true,
+          "verified": "documents/07-Implementation/FX-M1-01A.md",
+          "week_open": "server_midnight",
+          "zone": "Europe/Athens"
+        },
+        "symbol": "EURUSD",
+        "version": "mt5-m1-bars-csv-v1"
+      },
+      "release_lag_us": "2460000000",
+      "revision_id": "26556711-bf81-43db-a858-4ebbc7bae998",
+      "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+      "session_bars": 24,
+      "start_us": "1741384800000000",
+      "study_policy": "fx-study-bar-admission-v1",
+      "timeframe_s": "14400",
+      "usable_bars": 24
+    }
+  },
+  "meta": {
+    "request_id": "69319ba1-c976-4de9-8eb6-cb303acea8a6",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}

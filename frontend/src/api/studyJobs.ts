@@ -21,13 +21,13 @@ export const parsePathRequest=(v:unknown)=>{
 };
 export type PathRequest=ReturnType<typeof parsePathRequest>;
 function parseBody<T extends ReturnType<typeof parseSwingBody> | ReturnType<typeof parseFvgBody>>(
-  v: unknown, maxBars: number, parse: (v: unknown) => T, allowPath = false,
+  v: unknown, maxBars: number, parse: (v: unknown) => T, allowPath = false, fx = false,
 ) {
   const raw=object(v),{quality_sha256,path,...base}=raw;
   if('path' in raw&&!allowPath)fail();
   const b=parse(base);
   const start=BigInt(b.start_us),end=BigInt(b.end_us),step=BigInt(b.timeframe_s)*1000000n;
-  if(start>=end||start%step||end%step||(end-start)/step>BigInt(maxBars)||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
+  if(start>=end||(!fx&&(start%step||end%step||(end-start)/step>BigInt(maxBars)))||BigInt(b.max_delay_us)>step||!b.horizons_us.length)fail();
   if('side' in b&&[b.left,b.right].some(x=>BigInt(x)<1n||BigInt(x)>128n))fail();
   for(const list of [b.horizons_us,b.controls_us])if(list.some((x,i)=>i>0&&BigInt(x)<=BigInt(list[i-1])))fail();
   if(b.horizons_us.some(x=>BigInt(x)===0n||BigInt(x)>end-start)||b.controls_us.some(x=>BigInt(x)<start||BigInt(x)>=end))fail();
@@ -35,6 +35,8 @@ function parseBody<T extends ReturnType<typeof parseSwingBody> | ReturnType<type
 }
 export const parseStudyBody = (v: unknown, maxBars: number, allowPath = false) => parseBody(v,maxBars,parseSwingBody,allowPath);
 export const parseFvgStudyBody = (v: unknown, maxBars: number) => parseBody(v,maxBars,parseFvgBody,true);
+export const parseFxStudyBody = (v: unknown, fvg: boolean) => fvg
+  ? parseBody(v, 0, parseFvgBody, true, true) : parseBody(v, 0, parseSwingBody, true, true);
 export const studyBody = (v: unknown) => parseStudyBody(v,4096);
 export type StudyBody=ReturnType<typeof studyBody>;
 // Accepted backend checks the same key before these pre-INSERT failures.

@@ -88,8 +88,8 @@ function touchLabel(touch: keyof typeof touches | null) {
   return touch === null ? '—' : touches[touch];
 }
 
-export function ObservationDetails({row, quote, withDate, openDetails, chartHref}: {
-  row: Outcome; quote: string; withDate: boolean; openDetails: () => void; chartHref?: string;
+export function ObservationDetails({row, quote, withDate, openDetails, chartHref, fx}: {
+  row: Outcome; quote: string; withDate: boolean; openDetails: () => void; chartHref?: string; fx?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -114,7 +114,8 @@ export function ObservationDetails({row, quote, withDate, openDetails, chartHref
     <h4>Точні дані</h4>
     {row.return_ratio !== null && <Copy label="Return ratio" value={row.return_ratio} />}
     <Copy label="Event UTC μs" value={row.event_time_us} /><Copy label="Available UTC μs" value={row.available_at_us} />
-    <Copy label="Horizon μs" value={row.horizon_us} />{row.reason && <Copy label="Reason code" value={row.reason} />}
+    <Copy label="Horizon μs" value={row.horizon_us} />
+    {row.reason&&!fx&&<Copy label="Reason code" value={row.reason} />}
     <details><summary>Початкова і кінцева свічки</summary>
       {(['start','end'] as const).map(k => <div key={k}><strong>{k === 'start' ? 'Початок' : 'Кінець'}</strong>
         {row[k] ? Object.entries(row[k]).map(([field,v]) => <Copy key={field} label={`${k} ${field}`} value={v} />) : <p>Свічка недоступна</p>}
