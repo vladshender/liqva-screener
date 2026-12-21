@@ -49,11 +49,17 @@ from liqva.study_job_contract import (
 if TYPE_CHECKING:
     from liqva.services.study_stream import VerifiedStage
 
-FORMAT = "completed-study-history-v1"
-STREAM_FORMAT = "completed-streamed-study-history-v1"
+FORMAT = "completed-study-history-v2"
+STREAM_FORMAT = "completed-streamed-study-history-v2"
 STREAM_DIRECTORY = "research-v2"
 MAX_PAYLOAD = 1024**2
-MAX_SOURCE = 512 * 1024
+MAX_SOURCE = 1024**2
+MAX_SOURCE_V1 = 512 * 1024
+SOURCE_LIMITS = {"completed-study-history-v1": MAX_SOURCE_V1, FORMAT: MAX_SOURCE}
+STREAM_SOURCE_LIMITS = {
+    "completed-streamed-study-history-v1": MAX_SOURCE_V1,
+    STREAM_FORMAT: MAX_SOURCE,
+}
 MAX_RUNS = 512
 MAX_ARTIFACTS = 1536
 MAX_PAGE = 100
@@ -239,6 +245,7 @@ def _matches(value: object, pattern: str) -> bool:
 
 
 def study_file_limit(path: str) -> int | None:
+    """Physical upper bound for backup paths; verified manifests select the versioned cap."""
     folder, _, rest = path.partition("/")
     if folder not in ("research-v1", STREAM_DIRECTORY):
         return None
@@ -248,6 +255,12 @@ def study_file_limit(path: str) -> int | None:
     if name not in files:
         raise ValueError("study_artifact_entry")
     return files[name]
+
+
+def _source_limit(version: object, limits: dict[str, int], error: str) -> int:
+    if not isinstance(version, str) or version not in limits:
+        raise ValueError(error)
+    return limits[version]
 
 
 def _read(root: Path, path: str, limit: int) -> tuple[dict[str, Any], bytes]:
@@ -396,8 +409,13 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
     if row["format"] != 1:
         raise ValueError("study_record_format")
     artifact_paths(row)
-    values = {}
+    values: dict[str, dict[str, Any]] = {}
     for name, maximum in FILES.items():
+        # The manifest is hash-checked before its version selects a source cap.
+        if name == "source.json":
+            maximum = _source_limit(
+                values["manifest.json"].get("format"), SOURCE_LIMITS, "study_manifest_mismatch"
+            )
         path = (directory or f"research-v1/{row['id']}") + "/" + name
         value, raw = _read(root, path, maximum)
         if sha(raw) != row[name.split(".")[0] + "_sha256"]:
@@ -410,7 +428,7 @@ def _verify(root: Path, row: dict[str, Any], *, directory: str | None = None) ->
     ):
         raise ValueError("study_source_format")
     expected = {
-        "format": FORMAT,
+        "format": manifest["format"],
         "run_id": row["id"],
         "created_us": str(row["created_us"]),
         "parent_run_id": row["parent_id"],
@@ -687,6 +705,8 @@ def _stream_manifest(
     artifact: dict[str, Any],
     profile: dict[str, Any],
     execution: dict[str, Any] | None = None,
+    *,
+    version: str,
 ) -> dict[str, Any]:
     if execution is None:
         check_fixture_protocol(artifact["protocol"])
@@ -698,7 +718,7 @@ def _stream_manifest(
     ):
         raise ValueError("study_stream_identity_mismatch")
     return {
-        "format": STREAM_FORMAT,
+        "format": version,
         "run_id": row["id"],
         "created_us": str(row["created_us"]),
         "parent_run_id": row["parent_id"],
@@ -797,7 +817,6 @@ def verify_job_manifest(root: Path, identifier: str, link: tuple[str, StreamRequ
     artifact = manifest.get("artifact")
     if (
         sha(raw) != checksum
-        or manifest.get("format") != STREAM_FORMAT
         or manifest.get("run_id") != identifier
         or not isinstance(execution, dict)
         or execution.get("job_id") != job_id
@@ -808,6 +827,7 @@ def verify_job_manifest(root: Path, identifier: str, link: tuple[str, StreamRequ
         or artifact.get("input_ref_id") != request.input_ref_id
     ):
         raise ValueError("study_stream_job_run_mismatch")
+    _source_limit(manifest.get("format"), STREAM_SOURCE_LIMITS, "study_stream_job_run_mismatch")
 
 
 def _verify_stream(
@@ -828,8 +848,13 @@ def _verify_stream(
         if any(entry.name not in {"artifact", "run.json", "source.json"} for entry in entries):
             raise ValueError("study_artifact_entry")
     manifest, raw = _read(root, base + "/run.json", MAX_PAYLOAD)
-    source, raw_source = _read(root, base + "/source.json", MAX_SOURCE)
-    if sha(raw) != row["manifest_sha256"] or sha(raw_source) != row["source_sha256"]:
+    if sha(raw) != row["manifest_sha256"]:
+        raise ValueError("study_stream_manifest_or_source_corrupt")
+    source_limit = _source_limit(
+        manifest.get("format"), STREAM_SOURCE_LIMITS, "study_stream_manifest_mismatch"
+    )
+    source, raw_source = _read(root, base + "/source.json", source_limit)
+    if sha(raw_source) != row["source_sha256"]:
         raise ValueError("study_stream_manifest_or_source_corrupt")
     execution = manifest.get("execution")
     transported = "execution" in manifest
@@ -862,7 +887,7 @@ def _verify_stream(
         raise ValueError("study_baseline_requires_native")
     if transported:
         _transport_execution(execution, artifact, Provenance(raw_source, canonical(profile)))
-    if manifest != _stream_manifest(row, artifact, profile, execution):
+    if manifest != _stream_manifest(row, artifact, profile, execution, version=manifest["format"]):
         raise ValueError("study_stream_manifest_mismatch")
     return {"record": _stream_record(row), "manifest": manifest}, page
 
@@ -1332,7 +1357,9 @@ class StudyHistory:
             "artifact_content_sha256": hashes[codec.OUTCOMES],
             "source_sha256": sha(provenance.source_json),
         }
-        manifest = _stream_manifest(row, artifact, json.loads(provenance.profile_json), execution)
+        manifest = _stream_manifest(
+            row, artifact, json.loads(provenance.profile_json), execution, version=STREAM_FORMAT
+        )
         blobs = {"run.json": canonical(manifest).encode(), "source.json": provenance.source_json}
         row["manifest_sha256"] = sha(blobs["run.json"])
         if len(blobs["run.json"]) > MAX_PAYLOAD or len(blobs["source.json"]) > MAX_SOURCE:

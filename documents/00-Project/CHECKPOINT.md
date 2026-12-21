@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### STUDY-SOURCE-01 · локальний кандидат · 21.12.2026
+
+`feat/study-source-01` від `origin/main=385dc9c`. Нові Study маніфести v2
+зберігають до 1 MiB вихідного коду. Старі записи v1 читаються на місці.
+Windows PR-профіль, цільові тести та перевірки репозиторію пройшли.
+[Receipt і перевірки](../07-Implementation/STUDY-SOURCE-01.md).
+Наступний крок — незалежний R2 review Claude на локальному коміті.
+
 #### E-R4 · registry детекторів Event Study · 20.12.2026
 
 Гілка `feat/e-r4-event-source` від merge PR #51 `46f8e6b`. R0 `2a96575`

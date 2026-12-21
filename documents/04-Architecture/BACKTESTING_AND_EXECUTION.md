@@ -110,7 +110,8 @@ FK graph, включно з `study_jobs.run_id`. Parent може належат�
 підтримуваного формату і проходить повну перевірку.
 
 Run лежить у `research-v2/<UUID>/`. Canonical `run.json` формату
-`completed-streamed-study-history-v1` фіксує UUID, час у microseconds, parent,
+`completed-streamed-study-history-v1` або `completed-streamed-study-history-v2`
+фіксує UUID, час у microseconds, parent,
 повний codec manifest із protocol/input identity і exact summaries, SHA-256
 усіх трьох codec files та provenance. `source.json` містить bounded source/lock
 snapshot. Run manifest SHA-256 і source SHA-256 зберігаються в SQLite. Підкаталог
@@ -119,7 +120,11 @@ snapshot. Run manifest SHA-256 і source SHA-256 зберігаються в SQL
 
 Під чинним Store owner і heavy slot admission рахує обидва формати та incomplete
 і crash-orphan каталоги. Межі становлять 512 run/staging directories,
-1536 artifact files, 1 MiB для run manifest і 512 KiB для source snapshot.
+1536 artifact files і 1 MiB для run manifest. Для `source.json` версія v1
+зберігає межу 512 KiB, а v2 приймає до 1 MiB включно. Нові записи мають
+маніфест `completed-streamed-study-history-v2` або `completed-study-history-v2`
+для формату з `output.json`. Версію для читання визначає перевірений маніфест.
+Поточні рядки SQLite і каталоги обох форматів сумісні з v1 та v2 маніфестами.
 Окремо враховуються codec підкаталог, пікові bytes, SQLite/WAL reservation
 і глобальний Store disk budget. Exclusive stage на тому самому volume отримує
 chunked exact copies із SHA-256 і fsync. Після перевірки stage публікується
