@@ -66,6 +66,69 @@ def sizes(root):
     return {"files": len(files), "bytes": sum(p.stat().st_size for p in files)}
 
 
+@pytest.mark.parametrize("streamed", [False, True], ids=["legacy-layout", "streamed-layout"])
+def test_source_limit_is_versioned_and_retains_exact_bytes(small, monkeypatch, streamed):
+    fixture, store, history = small
+    layout = h.STREAM_DIRECTORY if streamed else "research-v1"
+    stem = "completed-streamed-study-history" if streamed else "completed-study-history"
+    evidence = fixture.provenance if streamed else h.example_provenance()
+    result = example_result()
+    show = history.show_streamed if streamed else history.show
+
+    def save(provenance, *, parent=None):
+        if streamed:
+            return history.save_streamed_fixture(
+                replace(fixture, provenance=provenance), parent_run_id=parent
+            )
+        return history.save(result, provenance, parent_run_id=parent)
+
+    def sized(limit):
+        sources = json.loads(evidence.source_json)
+        profile = json.loads(evidence.profile_json)
+        source_file = "backend/liqva/__init__.py"
+        sources[source_file] += "\n# "
+        sources[source_file] += "x" * (limit - len(canonical(sources).encode()))
+        profile["source_hashes"][source_file] = h.sha(sources[source_file].encode())
+        source_json = canonical(sources).encode()
+        assert len(source_json) == limit
+        return h.Provenance(source_json, canonical(profile))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(h, "STREAM_FORMAT" if streamed else "FORMAT", stem + "-v1")
+        old = save(sized(512 * 1024))
+        with pytest.raises(ValueError, match="study_artifact_byte_limit"):
+            save(sized(512 * 1024 + 1))
+    old_dir = store.root / layout / old["id"]
+    old_bytes = {p: p.read_bytes() for p in old_dir.rglob("*") if p.is_file()}
+    assert show(old["id"])["manifest"]["format"] == stem + "-v1"
+
+    limit = 1024**2
+    expanded = sized(limit)
+    new = save(expanded, parent=old["id"])
+    new_dir = store.root / layout / new["id"]
+    assert show(new["id"])["manifest"]["format"] == stem + "-v2"
+    assert (new_dir / "source.json").read_bytes() == expanded.source_json
+    assert {p: p.read_bytes() for p in old_bytes} == old_bytes
+    assert show(old["id"])["manifest"]["format"] == stem + "-v1"
+    if streamed:
+        assert concatenate(history, old["id"]) == concatenate(history, new["id"])
+        assert (new_dir / "artifact" / codec.OUTCOMES).read_bytes() == (
+            fixture.directory / codec.OUTCOMES
+        ).read_bytes()
+    else:
+        assert (new_dir / "output.json").read_bytes() == canonical(result.payload()).encode()
+        assert (old_dir / "output.json").read_bytes() == (new_dir / "output.json").read_bytes()
+
+    before = sorted((store.root / layout).iterdir())
+    with pytest.raises(ValueError, match="study_(source|artifact)_byte_limit"):
+        save(sized(limit + 1))
+    assert sorted((store.root / layout).iterdir()) == before
+    assert not store.heavy.locked()
+    (new_dir / "source.json").write_bytes(sized(limit + 1).source_json)
+    with pytest.raises(ValueError, match="study_artifact_byte_limit"):
+        show(new["id"])
+
+
 def test_large_mixed_backup_a_reopens_and_restores_without_market_bytes(tmp_path):
     source = tmp_path / "staged-input"
     start = perf_counter()
