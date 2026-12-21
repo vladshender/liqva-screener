@@ -24,7 +24,7 @@ function syntheticDetail() {
       quality: {...bars.quality, profile_id: revision_id}}}},
     algorithm, numeric_profile, protocol_id, input_ref_id, outcome_count: outcomes.length, summaries,
     interpretation: 'descriptive-price-return', availability: 'synthetic', executor: null,
-    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null,
+    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null, fx_evidence: null,
   };
 }
 
@@ -74,6 +74,21 @@ describe('streamed Research DTOs', () => {
       bearish: [3, 3, 0, '-0.011433172303'],
       empty: [0, 0, 0, null],
     }[name]);
+  });
+
+  it('requires null FX evidence on a saved crypto result', () => {
+    const {detail: current} = fvg.bullish;
+    const id = current.data.record.id;
+    expect(parseStreamedDetail(current, id).fx_evidence).toBeNull();
+
+    const missing = structuredClone(current);
+    Reflect.deleteProperty(missing.data, 'fx_evidence');
+    expect(() => parseStreamedDetail(missing, id)).toThrow('invalid_response');
+    const fx = {series_family: 'fx-m1-bid-v1'};
+    expect(() => parseStreamedDetail({...current, data: {...current.data, fx_evidence: fx}}, id))
+      .toThrow('invalid_response');
+    expect(() => parseStreamedDetail({...current, data: {...current.data,
+      quality_scope: 'fx-session-bar-coverage', fx_evidence: fx}}, id)).toThrow('invalid_response');
   });
 
   it('rejects mixed specs and corrupt FVG reference/confirmation times', () => {

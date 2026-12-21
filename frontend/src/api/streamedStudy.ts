@@ -130,6 +130,7 @@ export function parseStreamedDetail(value: unknown, id: string) {
     executor: native ? one('built-in-native-streamed-study-executor-v1') : one(null, 'built-in-streamed-study-executor-v1'),
     quality_scope: native ? one('published-source-complete') : one('synthetic-fixture'),
     source_record_sha256: native ? hash : one(null), prepared_bars_sha256: native ? hash : nullable(hash),
+    fx_evidence: one(null),
   })(data);
   if (run.id !== uuid(id) || run.parent_id === run.id) fail();
   const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = detail.protocol;
