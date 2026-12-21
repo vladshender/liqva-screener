@@ -95,7 +95,7 @@ test('busy admission and malformed response retain one exact pending intent with
   await panel.getByRole('button',{name:'Переглянути план'}).click();
   const start=panel.getByRole('button',{name:'Підтвердити й запустити один цикл'});
   await start.evaluate((b:HTMLButtonElement)=>{b.click();b.click();});
-  const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});await expect(retry).toBeEnabled();
+  const retry=panel.getByRole('button',{name:'Повторити той самий запит'});await expect(retry).toBeEnabled();
   expect(state.posts).toHaveLength(1);await expect(panel.getByRole('article',{name:'Поточне оновлення'})).toHaveCount(0);
   await retry.click();await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(2);expect(state.posts[0]).toEqual(state.posts[1]);
   state.config.config.fingerprint='c'.repeat(64);await retry.click();await expect(retry).toBeDisabled();expect(state.posts).toHaveLength(2);
@@ -104,7 +104,7 @@ test('busy admission and malformed response retain one exact pending intent with
 test('malformed mutation success remains uncertain after reload; no implicit POST or replacement',async({page})=>{
   const {state,panel}=await setup(page);state.malformed=true;
   await panel.getByRole('button',{name:'Переглянути план'}).click();await panel.getByRole('button',{name:'Підтвердити й запустити один цикл'}).click();
-  const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});await expect(retry).toBeEnabled();
+  const retry=panel.getByRole('button',{name:'Повторити той самий запит'});await expect(retry).toBeEnabled();
   await page.reload();await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
   state.malformed=false;await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();expect(state.posts[1]).toEqual(state.posts[0]);
 });

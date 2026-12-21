@@ -192,14 +192,17 @@ export async function pairs(spot: Series, perp: Series, start: string, end: stri
   return { data, meta };
 }
 export const revisionRecovery = 'Revision недоступна. Повторний імпорт у цей store не відновлює її. Зупиніть launcher, збережіть старий store без змін і запустіть окремий новий LIQVA_DATA_ROOT; імпортуйте перевірене справне джерело. Старі revision IDs та історія не переносяться. Див. README: «Недоступна revision». Повний restore — DEV-13.';
-export function errorLabel(error: unknown): string {
+export function errorLabel(error: unknown, includeCode = true): string {
   if (error instanceof ApiError) {
+    if (error.status === 429) return error.retryAfter > 0
+      ? `Сервер зайнятий, повторіть через ${error.retryAfter} с.`
+      : 'Сервер зайнятий. Повторіть запит пізніше.';
     const labels: Record<string, string> = { session_required: 'Сесію втрачено. Перезапустіть локальний launcher і відкрийте нове bootstrap-посилання.',
-      capacity_busy: 'Аналітичний worker зайнятий. Повторіть запит після звільнення worker.', revision_unavailable: revisionRecovery,
+      capacity_busy: 'Сервер зайнятий. Повторіть запит пізніше.', revision_unavailable: revisionRecovery,
       numeric_out_of_domain: 'Точний CVD перевищує підтримуваний числовий діапазон. Це числова помилка, а не відсутність ринкових даних.',
       invalid_parameters: 'Перевірте межі UTC, TF та вибрані джерела.', csrf_forbidden: 'Сесію змінено. Оновіть сторінку.',
       job_busy: 'Черга імпорту заповнена.', query_cancelled: 'Запит скасовано або перевищено час очікування.' };
-    return labels[error.code] ?? `Операція не виконана (${error.code}).`;
+    return labels[error.code] ?? (includeCode ? `Операція не виконана (${error.code}).` : 'Операція не виконана.');
   }
   return error instanceof Error && error.name === 'TimeoutError' ? 'Сервер не відповів вчасно. Повторіть запит.' : 'Помилка з’єднання або некоректна відповідь сервера.';
 }

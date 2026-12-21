@@ -33,7 +33,9 @@ function MarketCard({ market, source, options, choose, state, selected, setSelec
       <button onClick={goData}>Перейти до Даних →</button></div>}
     {source && <>
       {state.loading && <div role="status" className="inspector-state"><span className="activity" aria-hidden="true">● ● ●</span> Завантаження {marketName(market)}… Метрики з’являться після відповіді.</div>}
-      {state.error && <div className="inspector-state warning"><p role="alert">{state.error}{state.code && <span className="error-code"> Код: {state.code}</span>}</p><button onClick={goData}>Перейти до Даних →</button></div>}
+      {state.error && <div className="inspector-state warning"><p role="alert">{state.error}</p>
+        {state.code && <details><summary>Технічні деталі</summary><code>{state.code}</code></details>}
+        <button onClick={goData}>Перейти до Даних →</button></div>}
       {!state.loading && !state.error && !state.rows.length && <div className="inspector-state"><p>У відповіді немає барів для вибраного UTC інтервалу.</p><button onClick={goData}>Перейти до Даних →</button></div>}
       {hasRows && <>
         <p className={`quality-summary ${counts.unavailable ? 'warning' : ''}`}>Недоступні {counts.unavailable} · невідомі {counts.unknown} · виключені {counts.excluded}</p>
@@ -87,7 +89,7 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
           if (!c.signal.aborted) setPanels(p => ({ ...p, [market]: { rows: result.data, loading: false, error: '', code: '', config: result.meta.config_hash ?? '', key: queryKey } }));
         } catch (e) { if (!c.signal.aborted) {
           if (e instanceof api.ApiError && e.status === 429) setRetryAt(t => Math.max(t, Date.now() + e.retryAfter * 1000));
-          setPanels(p => ({ ...p, [market]: { ...blank(queryKey), error: api.errorLabel(e), code: e instanceof api.ApiError ? e.code : '' } }));
+          setPanels(p => ({ ...p, [market]: { ...blank(queryKey), error: api.errorLabel(e, false), code: e instanceof api.ApiError ? e.code : '' } }));
         } }
       }
       if (paired && spot && perp && !api.compatible(spot, perp) && !c.signal.aborted) setPairError('Несумісні instruments / feeds / profiles. Панелі працюють незалежно.');
@@ -130,7 +132,7 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
       <button disabled={!!retryAt || Object.values(currentPanels).some(p => p.loading) || pairLoading || Object.values(currentPanels).some(p => p.code === 'revision_unavailable')} onClick={() => setRun(r => r + 1)}>Повторити запит</button>
     </div>
     {validation && <p role="alert" className="error">{validation}</p>}
-    {!!retryAt && <p className="warning" role="status">Очікування Retry-After перед повторним запитом.</p>}
+    {!!retryAt && <p className="warning" role="status">Сервер зайнятий. Дочекайтеся, поки кнопка повтору стане доступною.</p>}
     <div className="view-controls"><div className="toggles"><label><input type="checkbox" checked={paired} onChange={e => setOptions({ ...options, paired: e.target.checked })} />Парне порівняння</label>
       <label><input type="checkbox" checked={sync} onChange={e => setOptions({ ...options, sync: e.target.checked })} />Зв’язати pan/zoom</label>
       <label><input type="checkbox" checked={kyiv} onChange={e => setOptions({ ...options, kyiv: e.target.checked })} />Час Києва</label></div>
@@ -149,7 +151,7 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
           <p className="mono break">Spot Δ {pair.spot.delta_base ?? '—'} · CVD {pair.spot.cvd_base ?? '—'} {spot?.instrument.base_currency} | Perpetual Δ {pair.perp.delta_base ?? '—'} · CVD {pair.perp.cvd_base ?? '—'} {perp?.instrument.base_currency}</p>}</>}</div>
       {pair && pairResult && <details><summary>Маска та ревізії</summary><p>{qualityLabel[pair.shared_coverage]}</p><p className="mono break">Spot {pairResult.meta.spot_revision_id} · {pairResult.meta.spot_config_hash}<br />Perp {pairResult.meta.perp_revision_id} · {pairResult.meta.perp_config_hash}<br />Mask {pairResult.meta.mask_version}</p><p>Причини Spot: {pair.spot.quality_reasons.join(', ') || '—'} · Perpetual: {pair.perp.quality_reasons.join(', ') || '—'}</p></details>}
     </article>}
-    <p className="inspector-capability">API графіків: імпортовані legacy-серії BTCUSDT. Нативні ревізії можна переглянути в каталозі «Дані». FX-графіки очікують підключення історичних Bid/Ask котирувань. Volume, Delta та CVD доступні для криптовалютних виконань із перевіреним покриттям.</p>
+    <p className="inspector-capability">Тут доступні раніше імпортовані серії BTCUSDT. Інші версії історичних серій можна переглянути в каталозі «Дані». FX-графіки очікують підключення історичних Bid/Ask котирувань. Volume, Delta та CVD доступні для криптовалютних виконань із перевіреним покриттям.</p>
     <details className="query-details"><summary>UTC запит / datasets</summary><p className="mono break">Активний інтервал: [{utc(query.start)}, {utc(query.end)}) · {query.tf} · CVD UTC-day</p><button onClick={() => refresh().catch(e => setValidation(api.errorLabel(e)))}>Оновити datasets</button></details>
   </section>;
 }

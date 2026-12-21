@@ -17,7 +17,7 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
   await panel.getByRole('button',{name:'Переглянути план'}).click();
   const start=panel.getByRole('button',{name:'Підтвердити й запустити один цикл'});
   await start.evaluate((button:HTMLButtonElement)=>{button.click();button.click();});
-  const retry=panel.getByRole('button',{name:'Відновити спробу з тим самим ключем'});
+  const retry=panel.getByRole('button',{name:'Повторити той самий запит'});
   await expect(retry).toBeVisible();expect(posts).toHaveLength(1);
   await page.reload();await expect(retry).toBeEnabled();expect(posts).toHaveLength(1);
   await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();
@@ -31,7 +31,7 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
   await panel.getByText('Звіт, точні значення та причини').click();
   await expect(panel.getByText('Результат циклу: bounded',{exact:false})).toBeVisible();
   await expect(panel.getByText('verified · спроб 0',{exact:false})).toBeVisible();
-  await panel.getByRole('button',{name:'Оновити native metadata'}).click();expect(posts).toHaveLength(2);
+  await panel.getByRole('button',{name:'Оновити список історичних серій'}).click();expect(posts).toHaveLength(2);
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!).operation_id)).toBe(id);
   // A new explicit key starts the next cycle. Cancel while its real source gate is held.
   unlinkSync(process.env.LIQVA_SYNC_RELEASE!);

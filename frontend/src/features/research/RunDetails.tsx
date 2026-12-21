@@ -28,7 +28,7 @@ export function RunDetails({value, href, select, dialog}: {
       <dt>Basis / overlap</dt><dd>{p.basis} / {p.overlap}</dd><dt>Max delay / lag / μs</dt><dd className="mono">{p.max_delay_us} / {bars.lag_us}</dd>
       <dt>Якість</dt><dd>{bars.quality.profile_id} · latest-final-not-point-in-time</dd>
     </dl></div><div><h4>Зафіксований input</h4><Copy label="Series ID" value={bars.dataset.series_id} />
-      <details><summary>Controls / точні UTC та межі</summary>{p.controls_us.length ? p.controls_us.map(t => <Copy key={t} label="Control UTC μs" value={t} />) : <p>Контрольні anchors не задано.</p>}
+      <details><summary>Задані точки · точні UTC та межі</summary>{p.controls_us.length ? p.controls_us.map(t => <Copy key={t} label="Control UTC μs" value={t} />) : <p>Контрольні anchors не задано.</p>}
         <Copy label="Range start μs" value={p.range.start_us} /><Copy label="Range end μs" value={p.range.end_us} /></details></div></div>
     <h4>Описові середні та denominators</h4>
     <p className="muted research-caption">Censored включає excluded та overlap rejected; ці підмножини не додаються повторно. Mean — збережений ratio.</p>

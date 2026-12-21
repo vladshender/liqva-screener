@@ -41,7 +41,7 @@ function Details({data, selection, openChart}: {data: native.NativeDataset; sele
   const partitions = Object.entries(m.partitions), sources = Object.entries(m.sources);
   const {days, rows} = history(m);
   const observed = observedUtc(m.observed_at_us);
-  return <section className="native-details" aria-label="Деталі native ревізії">
+  return <section className="native-details" aria-label="Деталі версії історичної серії">
     <h4>{i.instrument.symbol} · Binance {market(i.instrument.market)}</h4>
     <p className="muted">aggTrade · {dateRange(days)} UTC</p>
     <dl className="version-facts">
@@ -101,9 +101,9 @@ export function NativeData({refreshToken, chartSeries, openChart}:{refreshToken:
     <section className="data-card" aria-labelledby="native-title">
       <h3 id="native-title">Історичні серії</h3>
       <p className="muted">Активні версії у сховищі історичних даних</p>
-    {busy&&<p role="status">Завантаження native metadata…</p>}{error&&<p role="alert" className="warning">{error}</p>}
-    {status?.state==='unconfigured'&&<p className="empty">Native сховище не налаштовано. Увімкніть його в налаштуваннях запуску сервера.</p>}
-    {status?.state==='unavailable'&&<p className="warning">Native сховище зараз недоступне.</p>}{status?.state==='corrupt'&&<p className="warning">Metadata native сховища пошкоджені або несумісні.</p>}
+    {busy&&<p role="status">Завантаження опису історичних серій…</p>}{error&&<p role="alert" className="warning">{error}</p>}
+    {status?.state==='unconfigured'&&<p className="empty">Локальне сховище історичних даних не налаштовано. Увімкніть його в налаштуваннях запуску сервера.</p>}
+    {status?.state==='unavailable'&&<p className="warning">Локальне сховище історичних даних зараз недоступне. Збережені дані не змінено.</p>}{status?.state==='corrupt'&&<p className="warning">Опис історичних серій у сховищі пошкоджено або він несумісний.</p>}
       {datasets && rows && <>
         <div className="catalog-tools">
           <label>Ринок на цій сторінці <select value={marketFilter} onChange={event=>setMarketFilter(event.target.value)}>

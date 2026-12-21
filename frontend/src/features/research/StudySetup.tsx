@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {ApiError,errorLabel} from '../../api/client';
+import {ApiError} from '../../api/client';
 import {nativeDatasets,nativePin,uuid,type NativeDataset} from '../../api/native';
 import {FVG_RULE} from '../../api/research';
 import * as api from '../../api/studyJobs';
 import * as streamed from '../../api/streamedStudy';
+import {requestFailure} from './LoadFailure';
 import {clearIntent,readIntent,saveIntent,studyFormat,type NativeStudyIntent,type StudyFormat,type StudyIntent} from './studyIntent';
 
 const jobLabels: Record<string, string> = {
@@ -14,6 +15,24 @@ const jobLabels: Record<string, string> = {
 export type JobResult = {id: string; format: StudyFormat; expected?: NativeStudyIntent};
 type Job = api.StudyJob & {mode?: 'native' | 'synthetic'};
 
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const timeframeLabels: Record<string, string> = {
+  '60': '1 хв', '300': '5 хв', '900': '15 хв', '3600': '1 год', '14400': '4 год',
+  [SECONDS_PER_DAY]: '1 день',
+};
+const periodPlural = new Intl.PluralRules('uk');
+const barLimit = new Intl.NumberFormat('uk').format(streamed.MAX_STUDY_BARS);
+
+function timeframePeriod(timeframe: string) {
+  const seconds = Number(timeframe);
+  const daily = seconds === SECONDS_PER_DAY;
+  const days = streamed.MAX_STUDY_BARS * seconds / SECONDS_PER_DAY;
+  const period = Math.floor(daily ? days / 365 : days);
+  const forms = daily ? {one: 'рік', few: 'роки'} : {one: 'день', few: 'дні'};
+  const plural = periodPlural.select(period);
+  const unit = plural === 'one' || plural === 'few' ? forms[plural] : daily ? 'років' : 'днів';
+  return `До ${barLimit} свічок: при ${timeframeLabels[timeframe]} ≈ ${period} ${unit}.${daily ? ' Межі періоду — 00:00 UTC.' : ''}`;
+}
 
 // Percent with up to two decimals → basis points; an invalid value invalidates the form.
 const bps = (value: string, max: number) => {
@@ -31,9 +50,9 @@ const pathRequest = (f: {path: string; upper: string; lower: string}) => {
   return {path: {...(upper ? {upper_bps: upper} : {}), ...(lower ? {lower_bps: lower} : {})}};
 };
 
-export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyPanel:ReactNode}) {
+export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode)=>ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
-  const [job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
+  const [job,setJob]=useState<Job|null>(null),[error,setError]=useState<ReturnType<typeof requestFailure>|null>(null),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
   const [fields,setFields]=useState({start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',left:'1',right:'1',rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'reject',path:'',upper:'',lower:'',baseline:''});
   const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
@@ -46,19 +65,19 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
   // LQA-R2-04: a confirmed 404/410 for a known job id (e.g. pruned by ledger retention).
   const [missing,setMissing]=useState(false);
   const [capacity,setCapacity]=useState<streamed.StudyCapacity|null>(null);
-  const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(errorLabel(e));};
-  const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Browser intent не збережено. POST заблоковано; відновіть запис вкладки.');throw e;}};
+  const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(requestFailure(e));};
+  const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Не вдалося зберегти відомості про запуск у вкладці. Наступні запити на запуск заблоковано, щоб уникнути дубля.');throw e;}};
   useEffect(()=>{alive.current=true;try{
     const saved=readIntent(sessionStorage);setIntent(saved);
     const params=new URLSearchParams(location.search),raw=params.get('job');
     const format=params.has('job_format')?'streamed':'legacy';
     if(params.has('job_format')&&(raw===null||params.getAll('job_format').length!==1||params.get('job_format')!=='streamed'))throw Error('job_context_conflict');
     if(raw!==null){uuid(raw);if(params.getAll('job').length!==1||saved&&(saved.job_id!==raw||studyFormat(saved)!==format))throw Error('job_context_conflict');setKnownJob({id:raw,format});setOpen(true);}
-  }catch{setStorageError('Пошкоджений browser intent або некоректний/конфліктний job link. Автоматичного POST немає; збережіть запис вкладки для recovery.');}
+  }catch{setStorageError('Збережені параметри пошкоджено або посилання на запуск некоректне чи суперечить їм. Автоматично нічого не надіслано. Збережіть дані вкладки для відновлення.');}
     return()=>{alive.current=false;gate.current?.abort();preflight.current?.abort();};},[]);
   useEffect(()=>{if(!open)return;const c=new AbortController();nativeDatasets({limit:5,after},c.signal).then(p=>{if(!c.signal.aborted){setDatasets(p.items);setNext(p.next_after);}}).catch(e=>{if(!c.signal.aborted)fail(e);});return()=>c.abort();},[open,after]);
   // Informational only: an unavailable count never blocks the form.
-  useEffect(()=>{if(!open)return;const c=new AbortController();streamed.streamedCapacity(c.signal).then(v=>{if(!c.signal.aborted)setCapacity(v);}).catch(()=>{if(!c.signal.aborted)setCapacity(null);});return()=>c.abort();},[open,job?.job_id,job?.state]);
+  useEffect(()=>{if(!historyVisible)return;const c=new AbortController();streamed.streamedCapacity(c.signal).then(v=>{if(!c.signal.aborted)setCapacity(v);}).catch(()=>{if(!c.signal.aborted)setCapacity(null);});return()=>c.abort();},[historyVisible,job?.job_id,job?.state]);
   const frozen=intent?.body;
   const selectedRule=frozen?('direction' in frozen?frozen.direction:frozen.side):fields.rule;
   const fvg=selectedRule==='bullish'||selectedRule==='bearish';
@@ -87,12 +106,12 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     const poll=async()=>{if(c.signal.aborted)return;if(gate.current){timer=setTimeout(poll,1000);return;}
       gate.current=c;setBusy(true);let done=false;
       try{const status=format==='streamed'?streamed.streamedStatus:api.studyStatus;
-        const value=await status(id,c.signal);if(!c.signal.aborted){accept(value);setMissing(false);done=api.terminal(value);setError('');}}
+        const value=await status(id,c.signal);if(!c.signal.aborted){accept(value);setMissing(false);done=api.terminal(value);setError(null);}}
       catch(e){if(!c.signal.aborted){fail(e);if(e instanceof ApiError&&[401,404,410].includes(e.status))done=true;
         if(e instanceof ApiError&&[404,410].includes(e.status))setMissing(true);}}finally{if(gate.current===c)gate.current=null;if(!c.signal.aborted){setBusy(false);if(!done)timer=setTimeout(poll,2000);}}};
     void poll();return()=>{c.abort();clearTimeout(timer);if(gate.current===c)gate.current=null;};
   },[id,format,reconnect,storageError]);
-  const check=async()=>{if(!body||gate.current||storageError)return;preflight.current?.abort();const c=new AbortController();preflight.current=c;const gen=++generation.current,b=body;setPermit(null);setError('');
+  const check=async()=>{if(!body||gate.current||storageError)return;preflight.current?.abort();const c=new AbortController();preflight.current=c;const gen=++generation.current,b=body;setPermit(null);setError(null);
     setChecking(true);
     try{const proof=await streamed.streamedPreflight(b,c.signal);if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),proof});}
     catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}
@@ -109,7 +128,7 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
       attempt={version:'study-intent-streamed-v1',body:{...body,quality_sha256},
         proof:{protocol_id,input_ref_id,source_record_sha256},key:crypto.randomUUID(),job_id:null};
     }
-    const c=new AbortController();gate.current=c;setBusy(true);setError('');setRejection(false);
+    const c=new AbortController();gate.current=c;setBusy(true);setError(null);setRejection(false);
     try{persist(attempt);
       const value=attempt.version==='study-intent-streamed-v1'
         ? await streamed.streamedStart(attempt.body,attempt.key,c.signal)
@@ -120,36 +139,40 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
     }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e);}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
   const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownJob)return;
     try{clearIntent(sessionStorage,intent);
-      invalidate();setIntent(null);setRejection(false);setInput(null);setError('');setOpen(true);
-    }catch{setStorageError('Не вдалося очистити rejected intent. Новий POST заблоковано; frozen body/key збережено в поточному контексті.');}};
+      invalidate();setIntent(null);setRejection(false);setInput(null);setError(null);setOpen(true);
+    }catch{setStorageError('Не вдалося очистити параметри відхиленого запуску. Нова спроба заблокована. Попередній запит збережено в цій вкладці.');}};
   // Leaves a terminal or confirmed-missing job: clears the intent and the job link, never POSTs.
   const leaveJob=()=>{if(gate.current)return;try{
     clearIntent(sessionStorage,intent);const url=new URL(location.href);
     url.searchParams.delete('job');url.searchParams.delete('job_format');
     history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownJob(null);setJob(null);setMissing(false);
-    notified.current='';invalidate();setError('');setOpen(true);
-  }catch{setStorageError('Не вдалося очистити terminal intent.');}};
+    notified.current='';invalidate();setError(null);setOpen(true);
+  }catch{setStorageError('Не вдалося очистити збережені відомості про завершений запуск.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
     try{const cancelJob=format==='streamed'?streamed.streamedCancel:api.studyCancel;
       const value=await cancelJob(id,c.signal);if(!c.signal.aborted)accept(value);}
     catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
   return <section className="study-setup" aria-label="Створення та історія">
     <div className="study-messages">
-    {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<p role="alert" className="error">{error} Збережений intent не означає, що серверне завдання зупинено.</p>}
-    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер однозначно відхилив POST до створення job. Можна явно повернутися до setup; потрібен новий preflight.':'Результат POST невідомий. Frozen body/key збережено; нову спробу не створюйте. Після reload цей самий intent можна явно перевірити повторно.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
+    {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<div><p role="alert" className="error">{error.message}
+      {(intent||id)&&' Збережені параметри не зупиняють дослідження на сервері.'}</p>
+      {error.code&&<details><summary>Технічні деталі</summary><code>{error.code}</code></details>}</div>}
+    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер відхилив запит до створення запуску. Поверніться до форми та перевірте дані перед новою спробою.':'Невідомо, чи сервер прийняв запуск. Не створюйте нову спробу. Повторіть збережений запит. Після оновлення сторінки він залишиться доступним. Автоматично запит не повторюється.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
       {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
-    {id&&<article className="research-message" aria-label="Study job"><h3>{missing ? 'Запуск не знайдено' : job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
+    {id&&<article className="research-message" aria-label="Стан запуску"><h3>{missing ? 'Запуск не знайдено' : job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
       <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id,...(format==='streamed'?{job_format:'streamed'}:{})})}>Посилання на стан запуску</a>
         {job&&!missing&&<p>{format==='legacy'?'Legacy':job.mode==='native'?'Native · Streamed':'Внутрішні синтетичні · Streamed'} · {job.state} · {job.stage}</p>}</details>
       {job&&!missing&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
-        {job.error_code&&<p className="mono">{job.error_code}</p>}
+        {job.error_code&&<details><summary>Технічні деталі</summary><code>{job.error_code}</code></details>}
         {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),true)}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
-        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={leaveJob}>Нова спроба з новим ключем</button>}
+        {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={leaveJob}>Нова спроба</button>}
       </>}
       {missing&&<><p>Сервер не знає цього запуску: його могли видалити автоочищенням журналу (невдалі спроби без результату, старші за 30 днів). Автоматичного повтору немає.</p>
         <button disabled={busy||!!storageError} onClick={leaveJob}>Повернутися до форми</button></>}<button disabled={busy} onClick={()=>setReconnect(n=>n+1)}>Оновити стан</button></article>}
-    {intent&&<details><summary>Збережені параметри та ключ запиту</summary><code className="study-frozen">{JSON.stringify(intent)}</code></details>}
+    {intent&&<details><summary>Технічні деталі збереженого запиту</summary>
+      {!id&&<p>Повтор використовує ті самі параметри й той самий ключ запиту.</p>}
+      <code className="study-frozen">{JSON.stringify(intent)}</code></details>}
     </div>
     <div className="study-layout">
       <section className="research-panel study-form" aria-label="Нове дослідження">
@@ -181,7 +204,11 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
         <h4>Період і параметри</h4>
         <div className="study-fields">
         {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}<input type="datetime-local" value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
-        <label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1 хв</option><option value="300">5 хв</option><option value="900">15 хв</option><option value="3600">1 год</option><option value="14400">4 год</option><option value="86400">1 день</option></select></label>
+        <div><label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)} aria-describedby="study-timeframe-period">
+          {Object.entries(timeframeLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
+          <p id="study-timeframe-period" className="muted">{timeframePeriod(fields.tf)}</p>
+        </div>
         <label>Час оцінки (хв, через кому)<input value={fields.horizons} onChange={e=>change('horizons',e.target.value)}/></label>
         </div>
         <label>Точки порівняння (UTC μs, необов’язково)<input value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label>
@@ -208,25 +235,31 @@ export function StudySetup({sessionLost,onResult,historyPanel}:{sessionLost:(e:u
           <strong>{permit.proof.available?'Перевірку пройдено':'Запуск недоступний'}</strong>
           <p>{permit.proof.available?'Повноту підтверджено лише для вибраного джерела та діапазону. Остання виправлена історія, без версій «на той момент».':permit.proof.reason==='native_coverage_unknown'?'Повноту вибраних даних не підтверджено.':permit.proof.reason==='native_store_unconfigured'?'Сховище історичних даних не налаштовано.':'Сервер не дозволив запуск для вибраних даних.'}</p>
           {!permit.proof.available&&<details><summary>Код причини</summary><code>{permit.proof.reason}</code></details>}</div>}
-        {capacity&&<CapacityNote capacity={capacity}/>}
+        {capacity&&<CapacityNote capacity={capacity} warningOnly />}
         <div className="study-actions">
           <button disabled={!body||busy||checking||!!intent||!!knownJob||!!storageError} onClick={check}>Перевірити дані</button>
           <button className="primary" disabled={!body||!permit?.proof.available||permit.body!==canonical||busy||!!intent||!!knownJob||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
         </div>
       </section>}
-      {historyPanel}
+      {historyPanel(capacity && <CapacityNote capacity={capacity} />)}
       </div>
     </div>
   </section>;
 }
 
-function CapacityNote({capacity}:{capacity:streamed.StudyCapacity}){
+function CapacityNote({capacity, warningOnly = false}:{capacity:streamed.StudyCapacity; warningOnly?:boolean}){
   const {jobs,runs,retention_days}=capacity;
   const near=(used:string,limit:string)=>BigInt(used)*10n>=BigInt(limit)*9n;
   const full=BigInt(jobs.used)>=BigInt(jobs.limit)&&jobs.prunable==='0';
-  return <div className="muted" role="note" aria-label="Місткість журналу досліджень">
-    <p>Запусків у журналі: {jobs.used} з {jobs.limit} · збережених результатів: {runs.used} з {runs.limit}.</p>
-    {(near(jobs.used,jobs.limit)||near(runs.used,runs.limit))&&<p>{full
+  const warn = near(jobs.used,jobs.limit)||near(runs.used,runs.limit);
+  if (warningOnly && !warn) return null;
+  return <div className="study-capacity" role="note" aria-label="Місткість журналу досліджень">
+    {!warningOnly&&<p className="muted">Запусків {jobs.used} з {jobs.limit} · результатів {runs.used} з {runs.limit}</p>}
+    {warn&&<p className="warning">{warningOnly
+      ? full
+        ? 'Журнал запусків заповнений · новий запуск може бути відхилено, деталі в історії запусків'
+        : 'Журнал майже заповнений · деталі в історії запусків'
+      : full
       ?`Журнал запусків заповнений. Невдалі, скасовані й перервані спроби без результату звільняють місце через ${retention_days} днів; збережені результати не видаляються.`
       :`Журнал майже заповнений. Коли місця не стане, буде прибрано невдалі, скасовані й перервані спроби без результату, старші за ${retention_days} днів (зараз ${jobs.prunable}). Збережені результати не видаляються.`}</p>}
   </div>;
