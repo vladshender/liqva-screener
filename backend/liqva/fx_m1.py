@@ -382,6 +382,10 @@ class FxBar:
     session_minutes: int
     present_minutes: int
     missing_minutes: int  # gap or not loaded: input for the consumer's tolerance policy
+    # When the bar's coverage became final. Classifying a missing run needs its end and the
+    # tick rate after it, which can lie past end_us: causal consumers must not use the bar
+    # before this time.
+    available_at_us: int
 
 
 @dataclass(frozen=True)
@@ -437,7 +441,33 @@ def _manifest(db: sqlite3.Connection, profile: Profile, source_order: int) -> tu
     ):
         hasher.update(",".join(map(str, row)).encode() + b"\n")
         rows += 1
+    # Source spans define what is loaded, so they are part of what a revision pins.
+    for row in db.execute(
+        "SELECT source_order,sha256,first_us,end_us FROM sources "
+        "WHERE series_id=? AND source_order<=? ORDER BY source_order",
+        [profile.series_id, source_order],
+    ):
+        hasher.update(("source," + ",".join(map(str, row))).encode() + b"\n")
     return hasher.hexdigest(), rows
+
+
+def _outside_sessions(profile: Profile, times: Sequence[int]) -> list[int]:
+    """Minutes with quotes where the market calendar or the server says it is closed."""
+    if not times:
+        return []
+    spans = sessions(profile, TimeRange(min(times), max(times) + MINUTE_US))
+    starts = [span.start_us for span in spans]
+    result = []
+    for value in times:
+        index = bisect_left(starts, value + 1) - 1
+        if index < 0 or not spans[index].start_us <= value < spans[index].end_us:
+            result.append(value)
+    return result
+
+
+def _price(value: int, digits: int) -> Decimal:
+    """Exact Decimal of an integer price in points, independent of the ambient context."""
+    return Decimal((0, tuple(int(c) for c in str(value)), -digits))
 
 
 def _read_source(path: Path) -> bytes:
@@ -456,6 +486,9 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
     data = _read_source(file)
     sha = hashlib.sha256(data).hexdigest()
     bars = decode(data, profile)
+    closed = _outside_sessions(profile, [bar.time_us for bar in bars])
+    if closed:
+        raise ValueError(f"fx_m1_quotes_in_closed_session:{closed[0]}")
     root.mkdir(parents=True, exist_ok=True)
     with owner(root), closing(_connect(root, write=True)) as db:
         series_id = profile.series_id
@@ -599,21 +632,24 @@ class Reader:
 
     def _statuses(
         self, revision: Revision, interval: TimeRange
-    ) -> tuple[dict[int, M1Bar], dict[int, str]]:
+    ) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
         """Per session minute of the whole sessions touching interval (GAP_RULE).
 
         complete: bar present; not_loaded: outside imported sources; quiet: missing inside
         the rollover window, or plausible as no ticks at the local rate; gap: otherwise.
+        Also returns, per missing minute, when its status became final.
         """
-        if interval.start_us % MINUTE_US or interval.end_us % MINUTE_US:
+        if (
+            interval.start_us % MINUTE_US
+            or interval.end_us % MINUTE_US
+            or not 0 < interval.end_us - interval.start_us <= MAX_RANGE_US
+        ):
             raise ValueError("fx_bar_bounds")
         context = _context(revision.profile, interval)
-        if not context:
-            return {}, {}
-        present = {
-            bar.time_us: bar
-            for bar in self.minutes(revision, TimeRange(context[0].start_us, context[-1].end_us))
-        }
+        low = min([interval.start_us, *(s.start_us for s in context)])
+        high = max([interval.end_us, *(s.end_us for s in context)])
+        present = {bar.time_us: bar for bar in self.minutes(revision, TimeRange(low, high))}
+        final: dict[int, int] = {}
         loaded = self.loaded(revision)
         status: dict[int, str] = {}
         for span in context:
@@ -649,16 +685,20 @@ class Reader:
                     quiet = _in_rollover(run[0], end) or _plausible(
                         revision.profile, run, [before, after]
                     )
+                    known = end
+                    if not _in_rollover(run[0], end):
+                        known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
                     for missing in run:
                         status[missing] = "quiet" if quiet else "gap"
+                        final[missing] = known
                     run = []
         if set(present) - set(status):
-            raise ValueError("fx_m1_minutes_outside_session")
-        return present, status
+            raise ValueError("fx_m1_quotes_in_closed_session")
+        return present, status, final
 
     def quality(self, revision: Revision, interval: TimeRange) -> list[tuple[TimeRange, str]]:
-        """Minute spans: complete, quiet, gap, not_loaded or declared_closed."""
-        _, status = self._statuses(revision, interval)
+        """Retrospective minute spans: complete, quiet, gap, not_loaded or declared_closed."""
+        _, status, _ = self._statuses(revision, interval)
         result: list[tuple[TimeRange, str]] = []
         for minute in range(interval.start_us, interval.end_us, MINUTE_US):
             kind = status.get(minute, "declared_closed")
@@ -677,8 +717,8 @@ class Reader:
         unknown: a gap or data that is not loaded.
         """
         grid = buckets(interval, timeframe_s)
-        scale = Decimal(10) ** revision.profile.digits
-        present, status = self._statuses(revision, interval)
+        digits = revision.profile.digits
+        present, status, final = self._statuses(revision, interval)
         context = _context(revision.profile, interval)
         times = sorted(present)
         result = []
@@ -711,7 +751,7 @@ class Reader:
                 bucket.end_us,
                 coverage,
                 reasons,
-                *((Decimal(v) / scale for v in price) if price else (None,) * 4),
+                *((_price(v, digits) for v in price) if price else (None,) * 4),
             )
             result.append(
                 FxBar(
@@ -721,6 +761,7 @@ class Reader:
                     len(minutes),
                     len(inside),
                     sum(status[m] in ("gap", "not_loaded") for m in minutes),
+                    max([bucket.end_us, *(final.get(m, 0) for m in minutes)]),
                 )
             )
         return result
@@ -764,6 +805,16 @@ def verify(root: Path) -> dict[str, object]:
                 continue
             if _manifest(db, profile, order) != (manifest, rows):
                 failures.append(f"{revision_id}:manifest")
+        for series_id, payload in db.execute("SELECT series_id, profile_json FROM series"):
+            data = json.loads(payload)
+            profile = Profile(data["symbol"], data["server"], data["digits"], data["version"])
+            times = [
+                row[0]
+                for row in db.execute("SELECT time_us FROM bars WHERE series_id=?", [series_id])
+            ]
+            closed = _outside_sessions(profile, times)
+            if closed:
+                failures.append(f"{series_id}:quotes_in_closed_session:{len(closed)}")
         invalid = db.execute(
             "SELECT COUNT(*) FROM bars WHERE NOT (0 < low AND low <= open AND low <= close "
             "AND open <= high AND close <= high AND tick_count >= 1 AND spread >= 0 "

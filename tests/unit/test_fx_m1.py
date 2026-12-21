@@ -407,3 +407,82 @@ def test_cli_receipts(tmp_path, capsys):
         "status": "failed",
         "reason": "mt5_header_mismatch",
     }
+
+
+# R2 review (PR #54) regressions.
+
+
+@pytest.mark.parametrize("after,expected", [(1, "no_ticks_flat"), (50, "gap")])
+def test_coverage_that_depends_on_later_ticks_says_when_it_is_known(tmp_path, after, expected):
+    # Same prefix, different future: the classification may change, but the bar says it
+    # was not final until the tick rate after the run was seen.
+    data = csv(WEEK, 600, {300}, ticks=lambda i: 1 if i < 301 else after)
+    bars = completed(tmp_path, data, TimeRange(at(299), at(302)), 60)
+    assert kinds(bars) == ["complete", expected, "complete"]
+    assert bars[1].available_at_us == at(301) + fx_m1.NEIGHBOUR_MINUTES * MIN
+    assert bars[0].available_at_us == bars[0].bar.end_us
+    assert bars[2].available_at_us == bars[2].bar.end_us
+    # Inside rollover the run's end is enough.
+    early = completed(tmp_path / "x", csv(WEEK, 60, {3}), TimeRange(at(3), at(4)), 60)
+    assert early[0].available_at_us == at(4)
+
+
+def test_manifest_pins_source_spans(tmp_path):
+    root = tmp_path / "store"
+    fx_m1.ingest(root, write(tmp_path, "a.csv", csv(WEEK, 30)), EURUSD)
+    db = sqlite3.connect(root / fx_m1.DATABASE)
+    db.execute("DROP TRIGGER sources_immutable_UPDATE")
+    db.execute("UPDATE sources SET first_us=first_us+60000000")
+    db.commit()
+    db.close()
+    report = fx_m1.verify(root)
+    assert report["pass"] is False and report["failures"][0].endswith(":manifest")
+
+
+def test_quotes_in_closed_market_time_are_refused(tmp_path):
+    christmas = datetime(2025, 12, 25, 12)  # server time, inside the closed FX day
+    data = (fx_m1.HEADER + "\r\n" + row(christmas) + "\r\n").encode()
+    with pytest.raises(ValueError, match="fx_m1_quotes_in_closed_session"):
+        fx_m1.ingest(tmp_path / "store", write(tmp_path, "x.csv", data), EURUSD)
+    assert not (tmp_path / "store" / fx_m1.DATABASE).exists()
+    # A store written under another calendar: verify and any read of that time say so.
+    root = tmp_path / "store2"
+    result = fx_m1.ingest(root, write(tmp_path, "a.csv", csv(datetime(2025, 12, 22), 30)), EURUSD)
+    db = sqlite3.connect(root / fx_m1.DATABASE)
+    db.execute(
+        "INSERT INTO bars SELECT series_id, ?, open, high, low, close, tick_count, spread, "
+        "source_order FROM bars LIMIT 1",
+        [us(2025, 12, 25, 10)],
+    )
+    db.commit()
+    db.close()
+    assert any("quotes_in_closed_session:1" in f for f in fx_m1.verify(root)["failures"])
+    with fx_m1.reader(root) as rd:
+        revision = rd.revision(EURUSD.series_id, result["revision_id"])
+        with pytest.raises(ValueError, match="fx_m1_quotes_in_closed_session"):
+            rd.completed(revision, TimeRange(us(2025, 12, 25, 10), us(2025, 12, 25, 10, 1)), 60)
+
+
+def test_prices_are_exact_whatever_the_decimal_context(tmp_path):
+    from decimal import localcontext
+
+    with localcontext() as context:
+        context.prec = 3
+        bars = completed(tmp_path, csv(WEEK, 2), TimeRange(at(0), at(1)), 60)
+    assert (bars[0].bar.open, bars[0].bar.high, bars[0].bar.low, bars[0].bar.close) == (
+        Decimal("1.03500"),
+        Decimal("1.03504"),
+        Decimal("1.03497"),
+        Decimal("1.03501"),
+    )
+    assert str(bars[0].bar.open) == "1.03500"
+
+
+def test_quality_range_is_bounded(tmp_path):
+    root = tmp_path / "store"
+    result = fx_m1.ingest(root, write(tmp_path, "a.csv", csv(WEEK, 5)), EURUSD)
+    with fx_m1.reader(root) as rd:
+        revision = rd.revision(EURUSD.series_id, result["revision_id"])
+        too_long = TimeRange(us(2025, 1, 1), us(2025, 1, 1) + fx_m1.MAX_RANGE_US + MIN)
+        with pytest.raises(ValueError, match="fx_bar_bounds"):
+            rd.quality(revision, too_long)
