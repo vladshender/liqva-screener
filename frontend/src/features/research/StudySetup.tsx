@@ -136,7 +136,8 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
     catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
   return <section className="study-setup" aria-label="Створення та історія">
     <div className="study-messages">
-    {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<div><p role="alert" className="error">{error.message} Збережені параметри не зупиняють дослідження на сервері.</p>
+    {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<div><p role="alert" className="error">{error.message}
+      {(intent||id)&&' Збережені параметри не зупиняють дослідження на сервері.'}</p>
       {error.code&&<details><summary>Технічні деталі</summary><code>{error.code}</code></details>}</div>}
     {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер відхилив запит до створення запуску. Поверніться до форми та перевірте дані перед новою спробою.':'Невідомо, чи сервер прийняв запуск. Не створюйте нову спробу. Повторіть збережений запит. Після оновлення сторінки він залишиться доступним. Автоматично запит не повторюється.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
       {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
@@ -232,7 +233,11 @@ function CapacityNote({capacity, warningOnly = false}:{capacity:streamed.StudyCa
   if (warningOnly && !warn) return null;
   return <div className="study-capacity" role="note" aria-label="Місткість журналу досліджень">
     {!warningOnly&&<p className="muted">Запусків {jobs.used} з {jobs.limit} · результатів {runs.used} з {runs.limit}</p>}
-    {warn&&<p className="warning">{full
+    {warn&&<p className="warning">{warningOnly
+      ? full
+        ? 'Журнал запусків заповнений · новий запуск може бути відхилено, деталі в історії запусків'
+        : 'Журнал майже заповнений · деталі в історії запусків'
+      : full
       ?`Журнал запусків заповнений. Невдалі, скасовані й перервані спроби без результату звільняють місце через ${retention_days} днів; збережені результати не видаляються.`
       :`Журнал майже заповнений. Коли місця не стане, буде прибрано невдалі, скасовані й перервані спроби без результату, старші за ${retention_days} днів (зараз ${jobs.prunable}). Збережені результати не видаляються.`}</p>}
   </div>;

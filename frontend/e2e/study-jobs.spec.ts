@@ -123,8 +123,10 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(eventWhisker).toHaveCount(1);
   await expect(eventWhisker).toHaveClass(/insufficient/);
   expect(await eventWhisker.evaluate(el => getComputedStyle(el, '::before').borderTopStyle)).toBe('dashed');
-  await expect(plot.locator('.research-mean-row').filter({hasText: 'Контрольні точки'}).locator('.research-whisker')).toHaveCount(0);
-  await readabilityEvidence(page, 'research-statistics');
+  const controlRow = plot.locator('.research-mean-row').filter({hasText: 'Контрольні точки'});
+  await expect(controlRow).toHaveCount(1);
+  await expect(controlRow.locator('.research-whisker')).toHaveCount(0);
+  await readabilityEvidence(page, 'delta-research-statistics', [1024]);
   await page.getByRole('tab', {name: /Спостереження/}).click();
   await expect(page.getByText(/Систематична точка ·/)).toBeVisible();
 });
@@ -137,7 +139,13 @@ test('history and launch show the ledger warning at 90% and at capacity', async 
   })}));
   const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
   const label = {name: 'Місткість журналу досліджень'};
-  for (const [count, warning] of [['460', ''], ['461', 'Журнал майже заповнений'], ['512', 'Журнал запусків заповнений']]) {
+  for (const [count, warning, launchWarning] of [
+    ['460', '', ''],
+    ['461', 'Журнал майже заповнений',
+      'Журнал майже заповнений · деталі в історії запусків'],
+    ['512', 'Журнал запусків заповнений',
+      'Журнал запусків заповнений · новий запуск може бути відхилено, деталі в історії запусків'],
+  ]) {
     used = count;
     await page.goto('/?view=research');
     const historyNote = history.getByRole('note', label);
@@ -146,7 +154,9 @@ test('history and launch show the ledger warning at 90% and at capacity', async 
     const launchNote = page.locator('.study-preflight').getByRole('note', label);
     if (warning) {
       await expect(historyNote).toContainText(warning);
-      await expect(launchNote).toContainText(warning);
+      await expect(historyNote).toContainText('30 днів');
+      await expect(historyNote).toContainText(/збережені результати не видаляються/i);
+      await expect(launchNote).toHaveText(launchWarning);
     } else {
       await expect(historyNote).not.toContainText('заповнений');
       await expect(launchNote).toHaveCount(0);
@@ -207,7 +217,7 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   await expect(overlap).toHaveValue('reject');
   const ledger = page.getByRole('note', {name: 'Місткість журналу досліджень'});
   await expect(ledger).toHaveCount(2);
-  await expect(ledger.first()).toContainText('старші за 30 днів (зараз 9)');
+  await expect(ledger.first()).toHaveText('Журнал майже заповнений · деталі в історії запусків');
   await expect(ledger.last()).toContainText('Запусків 470 з 512 · результатів 12 з 512');
   await expect(ledger.last()).toContainText('старші за 30 днів (зараз 9)');
   await readabilityEvidence(page, 'research-history');
@@ -347,10 +357,13 @@ test('unresolved legacy intent retries only its original API and opens the origi
 
 test('setup preflight intent uncertainty reload cancel/commit result and explicit new attempt', {tag: '@smoke'},async({page})=>{
   await mockShell(page);
-  let eligible=false,state='running',posts:any[]=[],preflights=0;
+  let eligible=false,preflightOffline=true,state='running',posts:any[]=[],preflights=0;
   const job=()=>({... (state==='cancel_requested'?stages.cancel_response.data:stages.running_response.data),job_id:jobId,mode:'native',state,stage:state,error_code:state==='interrupted'?'process_interrupted':null,run_id:state==='succeeded'?fixture.child.data.record.id:null});
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
-  await page.route('**'+stream+'/preflight',route=>{preflights++;return route.fulfill({json:admitted(eligible)});});
+  await page.route('**'+stream+'/preflight',route=>{
+    preflights++;
+    return preflightOffline ? route.abort('failed') : route.fulfill({json:admitted(eligible)});
+  });
   await page.route('**'+stream+'/jobs',async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});if(posts.length===1)return route.abort('failed');await route.fulfill({status:202,json:{meta:fixture.availability.meta,data:job()}});});
   await page.route('**'+stream+'/jobs/'+jobId,route=>route.fulfill({json:{meta:fixture.availability.meta,data:job()}}));
   await page.route('**'+stream+'/jobs/'+jobId+'/cancel',route=>{state='cancel_requested';return route.fulfill({json:{meta:fixture.availability.meta,data:job()}});});
@@ -363,6 +376,12 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.goto('/?view=research');
   await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  const connectionError = 'Помилка з’єднання або некоректна відповідь сервера.';
+  const savedContext = 'Збережені параметри не зупиняють дослідження на сервері.';
+  await page.getByRole('button',{name:'Перевірити дані'}).click();
+  await expect(page.getByRole('alert')).toHaveText(connectionError);
+  expect(posts).toHaveLength(0);
+  preflightOffline=false;
   await page.getByRole('button',{name:'Перевірити дані'}).click();
   await expect(page.getByText('Повноту вибраних даних не підтверджено.',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();expect(posts).toHaveLength(0);
@@ -373,6 +392,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Запустити дослідження',exact:true}).dblclick();
   await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeVisible();expect(posts).toHaveLength(1);
+  await expect(page.getByRole('alert')).toHaveText(connectionError + ' ' + savedContext);
   await expect(page.getByText(/Невідомо, чи сервер прийняв запуск\. Не створюйте нову спробу/)).toContainText('Автоматично запит не повторюється.');
   const savedRequest = page.getByText('Технічні деталі збереженого запиту', {exact: true});
   await savedRequest.click();
@@ -396,7 +416,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await expect(page.getByText('0 записів')).toBeVisible();
   expect(pageRequests).toBe(2);
   if(evidence)await page.screenshot({path:resolve(evidence,'job-result.png'),fullPage:true});
-  expect(posts).toHaveLength(2);expect(preflights).toBe(3);
+  expect(posts).toHaveLength(2);expect(preflights).toBe(4);
   await page.getByRole('button',{name:'← До історії'}).click();
   await page.getByRole('button',{name:'Нова спроба'}).click();
   // Reload restores GET-only context; it does not restore an implicit input choice.
@@ -620,6 +640,30 @@ test('path outcomes: barrier fields reach the frozen request and rows show MFE/M
   expect(preflights).toHaveLength(0);
   await page.getByLabel(/^Ціль, %/).fill('1.5');
   await page.getByLabel(/^Інвалідація, %/).fill('1');
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({width, height: 900});
+    for (const label of ['Шлях ціни: MFE/MAE і перше торкання', 'Систематичні точки (baseline)']) {
+      const checkbox = page.getByRole('checkbox', {name: label, exact: true});
+      await expect(checkbox).toHaveCSS('width', '18px');
+      await expect(checkbox).toHaveCSS('height', '18px');
+      expect(await checkbox.evaluate(input => {
+        const text = input.nextSibling!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const labelBounds = range.getBoundingClientRect();
+        const box = input.getBoundingClientRect();
+        return range.getClientRects().length === 1 &&
+          labelBounds.left >= box.right && labelBounds.top < box.bottom && labelBounds.bottom > box.top;
+      })).toBe(true);
+    }
+  }
+  const pricePath = page.getByRole('checkbox', {name: 'Шлях ціни: MFE/MAE і перше торкання', exact: true});
+  await pricePath.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(pricePath).toBeFocused();
+  await expect(pricePath).toHaveCSS('outline-width', '2px');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await readabilityEvidence(page, 'delta-research-setup', [1440, 1024]);
   await check.click();
   await expect.poll(() => preflights.length).toBe(1);
   expect(preflights[0]).toEqual({...run.body, path: barriers});
