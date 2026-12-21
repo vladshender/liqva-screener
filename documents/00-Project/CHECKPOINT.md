@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-02b · локальний кандидат
+
+`feat/fx-m1-02b`, код `0fc3552` від `feat/fx-m1-02a=2280473`.
+Study приймає окрему закріплену тикову Bid-серію за спільною політикою FX-покриття.
+Січнева звірка підтвердила 103 придатні хвилини з тіків у розриві M1.
+[Receipt і перевірки](../07-Implementation/FX-M1-02B.md). Наступний крок — незалежний R2.
+
 #### FX-M1-02a · локальний кандидат
 
 `feat/fx-m1-02a`, код `f75ef9c` від `origin/main=6d9dee1`. Реалізовано
