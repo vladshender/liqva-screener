@@ -43,11 +43,11 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
         expected={jobResult?.id === runId && jobResult.format === 'streamed' ? jobResult.expected : undefined} /> :
         <SavedResult key={'legacy:' + runId} id={runId} href={href} select={select} sessionLost={sessionLost} />)}
     <div hidden={!!runId} className="research-workbench">
-    <StudySetup sessionLost={sessionLost} onResult={onJobResult} historyPanel={<section className="research-panel research-history" aria-label="Історія запусків">
-    <div className="section-heading"><h3>Історія запусків</h3><button onClick={() => { if (after !== null) setCursors([null]); else history.retry(); available.retry(); }}>Оновити історію</button></div>
+    <StudySetup sessionLost={sessionLost} onResult={onJobResult} historyVisible={!runId} historyPanel={capacity => <section className="research-panel research-history" aria-label="Історія запусків">
+    <div className="section-heading"><div><h3>Історія запусків</h3>{capacity}</div><button onClick={() => { if (after !== null) setCursors([null]); else history.retry(); available.retry(); }}>Оновити історію</button></div>
     <div className="observation-filters" role="group" aria-label="Формат історії">
-      <button aria-pressed={format === 'streamed'} onClick={() => chooseHistory('streamed')}>Streamed</button>
-      <button aria-pressed={format === 'legacy'} onClick={() => chooseHistory('legacy')}>Раніші запуски (Legacy)</button>
+      <button aria-pressed={format === 'streamed'} onClick={() => chooseHistory('streamed')}>Поточний формат</button>
+      <button aria-pressed={format === 'legacy'} onClick={() => chooseHistory('legacy')}>Раніші запуски</button>
     </div>
     <div className="research-availability">
       {available.error ? <LoadFailure error={available.error} retry={available.retry} /> : available.data ? <p>
@@ -61,7 +61,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
         <div className="research-scroll" tabIndex={0} aria-label="Історія запусків, таблиця"><table className="research-table"><caption className="sr-only">Збережені Event Study</caption><thead><tr><th scope="col">Створено (UTC)</th><th scope="col">Результат</th></tr></thead><tbody>
           {history.data.runs.map(row => <tr key={row.id}>
             <th scope="row"><time dateTime={utc(row.created_us)}>{readableUtc(row.created_us)}</time><small className="mono">{row.id.slice(0, 8)}…{row.id.slice(-4)}</small></th>
-            <td>{'mode' in row && <small>{row.mode === 'native' ? 'Native Crypto' : 'Внутрішні синтетичні дані'}</small>}
+            <td>{'mode' in row && <small>{row.mode === 'native' ? 'Історичні криптодані' : 'Внутрішні синтетичні дані'}</small>}
               <a className="research-action-link" href={href(row.id, format)} aria-label={`Відкрити результат запуску ${row.id}`} onClick={e => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); select(row.id, format); }
               }}>Відкрити →</a>

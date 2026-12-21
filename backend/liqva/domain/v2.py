@@ -243,7 +243,7 @@ class Instrument:
         else:
             valid = (
                 self.asset_class == "forex"
-                and self.provider == "dukascopy"
+                and self.provider in ("dukascopy", "mt5")
                 and self.venue == "otc"
                 and self.market == MarketType.FOREX
                 and FX.get(self.symbol) == (self.base_currency, self.quote_currency)
@@ -266,9 +266,9 @@ class Instrument:
         )
 
     @classmethod
-    def forex(cls, symbol: str) -> "Instrument":
+    def forex(cls, symbol: str, provider: str = "dukascopy") -> "Instrument":
         base, quote = FX.get(symbol, ("", ""))
-        return cls("dukascopy", "otc", "forex", MarketType.FOREX, symbol, base, quote, None)
+        return cls(provider, "otc", "forex", MarketType.FOREX, symbol, base, quote, None)
 
     def payload(self) -> dict[str, object]:
         return {"identity_version": "instrument-v2", **asdict(self)}

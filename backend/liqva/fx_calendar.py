@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import lru_cache
 from importlib.resources import files
 from zoneinfo import ZoneInfo
 
@@ -13,17 +14,29 @@ TZ_PROVENANCE = "tzdata-2025.2/IANA-2025b"
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def local_us(wall: datetime, zone: str, *, fold: int | None = None) -> int:
-    if (
-        wall.tzinfo is not None
-        or zone not in ("Europe/London", "America/New_York")
-        or (fold is not None and (type(fold) is not int or fold not in (0, 1)))
-    ):
+# Europe/Athens: EET with EU summer-time rules, the MT5 MetaQuotes-Demo server clock
+# (verified 21.12.2026 against US release spikes in March and April 2025).
+ZONES = ("Europe/London", "America/New_York", "Europe/Athens")
+
+
+@lru_cache(maxsize=len(ZONES))
+def zone_info(zone: str) -> ZoneInfo:
+    if zone not in ZONES:
         raise ValueError("invalid_session_time")
     if tzdata.__version__ != "2025.2" or tzdata.IANA_VERSION != "2025b":
         raise ValueError("timezone_pin_mismatch")
     with files("tzdata.zoneinfo").joinpath(zone).open("rb") as handle:
-        tz = ZoneInfo.from_file(handle, key=zone)
+        return ZoneInfo.from_file(handle, key=zone)
+
+
+def local_us(wall: datetime, zone: str, *, fold: int | None = None) -> int:
+    if (
+        wall.tzinfo is not None
+        or zone not in ZONES
+        or (fold is not None and (type(fold) is not int or fold not in (0, 1)))
+    ):
+        raise ValueError("invalid_session_time")
+    tz = zone_info(zone)
     candidates = {}
     for choice in (0, 1):
         utc = wall.replace(tzinfo=tz, fold=choice).astimezone(timezone.utc)

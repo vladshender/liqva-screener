@@ -11,13 +11,13 @@ import { coverageName, cursorKeyTarget } from './presentation';
 
 interface Links { goData: () => void; goLegacy: () => void }
 function InspectorLinks({ goData, goLegacy }: Links) {
-  return <div className="toolbar"><button onClick={goData}>До Даних</button><button onClick={goLegacy}>Legacy Inspector</button></div>;
+  return <div className="toolbar"><button onClick={goData}>До Даних</button><button onClick={goLegacy}>Графіки імпортованих серій</button></div>;
 }
 
 export function InvalidNativeInspector(links: Links) {
   return <section className="lab">
-    <header className="inspector-heading"><h2>Графік нативної серії</h2><InspectorLinks {...links} /></header>
-    <p className="inspector-state warning" role="alert">Посилання має містити точну native серію, ревізію й допустиме UTC-вікно.</p>
+    <header className="inspector-heading"><h2>Графік історичної серії</h2><InspectorLinks {...links} /></header>
+    <p className="inspector-state warning" role="alert">Посилання має вказувати історичну серію, її версію та допустимий діапазон UTC.</p>
   </section>;
 }
 
@@ -25,13 +25,20 @@ const unavailableRevision = (error: unknown) => error instanceof ApiError && [40
 function chartError(error: unknown) {
   if (unavailableRevision(error)) return 'Вибрана ревізія недоступна в цій серії. Виберіть ревізію в Даних.';
   if (error instanceof ApiError) {
-    if (error.status === 429) return 'Аналітичне читання зайняте. Повторіть після Retry-After.';
+    if (error.status === 429) return errorLabel(error);
     if (error.status === 413) return 'Діапазон перевищує ліміт читання. Скоротіть UTC-вікно.';
-    if (error.status === 503) return 'Native сховище зараз недоступне.';
+    if (error.status === 503) return 'Локальне сховище історичних даних зараз недоступне. Збережені дані не змінено.';
     if (error.status === 409 && error.code !== 'query_cancelled') return 'Не вдалося прочитати дані вибраної ревізії.';
   }
   if (error instanceof Error && error.message === 'response_identity_mismatch') return 'Відповідь має іншу ідентичність ревізії або маніфесту.';
   return errorLabel(error);
+}
+
+function ChartFailure({error}: {error: unknown}) {
+  return <div className="inspector-state warning">
+    <p role="alert">{chartError(error)}</p>
+    {error instanceof ApiError && <details><summary>Технічні деталі</summary><code>{error.code}</code></details>}
+  </div>;
 }
 
 export function NativeInspector({ reference, range, expected, setRange, ...links }: Links & {
@@ -53,10 +60,10 @@ export function NativeInspector({ reference, range, expected, setRange, ...links
   const dataset = expected ?? (lookup && 'data' in lookup ? lookup.data : null);
   const instrument = dataset?.manifest.identity.instrument;
   return <section className="lab" aria-labelledby="native-chart-title">
-    <header className="inspector-heading"><div><h2 id="native-chart-title">{instrument ? `${instrument.symbol} · ${instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}` : 'Графік нативної серії'}</h2>
+    <header className="inspector-heading"><div><h2 id="native-chart-title">{instrument ? `${instrument.symbol} · ${instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}` : 'Графік історичної серії'}</h2>
       <p>Історичний графік · Binance AGG</p></div><InspectorLinks {...links} /></header>
     {dataset ? <NativeWindow dataset={dataset} range={range} setRange={setRange} /> :
-      lookup && 'error' in lookup ? <div className="inspector-state warning"><p role="alert">{chartError(lookup.error)}</p>
+      lookup && 'error' in lookup ? <div><ChartFailure error={lookup.error} />
         {!unavailableRevision(lookup.error) && <button onClick={() => { setLookup(null); setAttempt(n => n + 1); }}>Повторити запит</button>}</div>
       : <p className="inspector-state" role="status">Завантаження вибраної ревізії…</p>}
   </section>;
@@ -117,7 +124,7 @@ function NativeWindow({ dataset, range, setRange }: { dataset: NativeDataset; ra
       {validation && <p role="alert" className="error">{validation}</p>}
     </form>
     {!current ? <p className="inspector-state" role="status">Читання завершених свічок…</p> :
-      'error' in current ? <p className="inspector-state warning" role="alert">{chartError(current.error)} {current.error instanceof ApiError && <code>{current.error.code}</code>}</p> :
+      'error' in current ? <ChartFailure error={current.error} /> :
       <NativeValues key={key} response={current.result} />}
   </>;
 }

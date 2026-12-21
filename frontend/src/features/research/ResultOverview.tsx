@@ -1,10 +1,10 @@
 import type { StudyResult } from '../../api/research';
-import { displayTime, horizon, percentage, ratioUnits, readableUtc, reasonLabel, studyRule, utc } from './presentation';
+import { displayTime, horizon, percentage, readableUtc, reasonLabel, studyRule, utc } from './presentation';
+import { returnAxis, ReturnScale, ReturnTrack } from './ReturnTrack';
 
 export type Outcome = StudyResult['output']['outcomes'][number];
 type Summary = StudyResult['output']['summaries'][number];
 export const cohortLabel = {event: 'Після події', control: 'Задані точки', baseline: 'Систематичні точки'};
-const magnitude = (units: bigint) => units < 0n ? -units : units;
 
 export function ResultOverview({value, openDetails, openObservations}: {
   value: StudyResult; openDetails: () => void; openObservations: () => void;
@@ -83,24 +83,7 @@ export function ResultLimits({value}: {value: StudyResult}) {
 }
 
 function ReturnComparison({horizons, summaries, showControls}: {horizons: string[]; summaries: Summary[]; showControls: boolean}) {
-  const max = summaries.reduce((largest, row) => {
-    const size = row.mean_return === null ? 0n : magnitude(ratioUnits(row.mean_return));
-    return size > largest ? size : largest;
-  }, 0n);
-  const step = max === 0n ? 0n : 10n ** BigInt((max.toString().length - 1));
-  const edge = step ? (max + 2n * step - 1n) / (2n * step) * (2n * step) : 0n;
-  const ticks = edge ? [-edge, -edge / 2n, 0n, edge / 2n, edge] : [0n];
-  const tick = (val: bigint) => {
-    const digits = magnitude(val).toString().padStart(13, '0');
-    return percentage(`${val < 0n ? '-' : ''}${digits.slice(0,-12)}.${digits.slice(-12)}`);
-  };
-  const axisLabel = (val: bigint) => {
-    const full = tick(val);
-    if (full.length <= 12) return full;
-    const digits = magnitude(val).toString();
-    const fraction = digits.slice(1, 3).replace(/0+$/, '');
-    return `${val < 0n ? '−' : '+'}${digits[0]}${fraction ? ',' + fraction : ''}e${digits.length - 11}%`;
-  };
+  const edge = returnAxis(summaries.map(row => row.mean_return));
   const hasReturns = summaries.some(row => row.mean_return !== null);
   return <section className="research-panel research-comparison" aria-label="Порівняння подій і контролю">
     <h3>Середня зміна ціни, %</h3>
@@ -115,23 +98,15 @@ function ReturnComparison({horizons, summaries, showControls}: {horizons: string
         </colgroup>
         <thead><tr><th scope="col">Через</th><th scope="col">Вибірка</th>
           {hasReturns && <th scope="col" className="research-scale-cell"><span className="sr-only">Шкала зміни</span>
-            <div className="research-scale" data-zero={edge === 0n} aria-hidden="true">{ticks.map(val => <span key={String(val)} title={tick(val)}>{axisLabel(val)}</span>)}</div>
+            <ReturnScale edge={edge} />
           </th>}
           <th scope="col">Середнє</th><th scope="col">Оцінено</th></tr></thead>
         {horizons.map(time => {
           const rows = summaries.filter(row => row.horizon_us === time).sort((a,b) => Number(a.cohort === 'control') - Number(b.cohort === 'control'));
           return <tbody key={time}>{rows.map((row,i) => {
-            const units = row.mean_return === null ? null : ratioUnits(row.mean_return);
-            const left = units === null || !edge ? 5000n : ((units + edge) * 5000n / edge);
-            const position = Number(left) / 100;
             return <tr key={row.cohort}>{i === 0 && <th scope="rowgroup" rowSpan={rows.length}>{horizon(time)}</th>}
               <th scope="row"><span className={`research-cohort ${row.cohort}`}>{cohortLabel[row.cohort]}</span></th>
-              {hasReturns && <td className="research-scale-cell"><div className="research-track" aria-hidden="true">
-                {units !== null && <>
-                  <span className={`research-stem ${row.cohort}`} style={{left: `${Math.min(50, position)}%`, width: `${Math.abs(position - 50)}%`}} />
-                  <span className={`research-dot ${row.cohort}`} style={{left: `${position}%`}} />
-                </>}
-              </div></td>}
+              {hasReturns && <td className="research-scale-cell"><ReturnTrack edge={edge} cohort={row.cohort} mean={row.mean_return} /></td>}
               <td className="research-return">{percentage(row.mean_return)}</td>
               <td title={`${row.eligible} з ${row.anchors} враховано · ${row.censored} без результату`} className="mono">
                 <span aria-hidden="true">{row.eligible} / {row.anchors}</span>
