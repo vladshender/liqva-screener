@@ -18,3 +18,18 @@ def baseline_slots(
     if count == 1:
         return (first,)
     return tuple(first + (i * steps // (count - 1)) * step for i in range(count))
+
+
+def spaced_slots(
+    closes: tuple[int, ...], end: int, window: int, step: int, capacity: int
+) -> tuple[int, ...]:
+    """Space FX baseline starts on real closes with non-overlapping outcome windows."""
+    slots: list[int] = []
+    for close in closes:
+        if close + window >= end:
+            break
+        if not slots or close >= slots[-1] + window + step:
+            slots.append(close)
+    if len(slots) <= capacity:
+        return tuple(slots)
+    return tuple(slots[i * (len(slots) - 1) // (capacity - 1)] for i in range(capacity))

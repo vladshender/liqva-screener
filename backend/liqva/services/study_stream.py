@@ -260,7 +260,11 @@ def _verify_completed(
         raise ValueError("study_stream_artifact_ref")
     if receipt != wire.receipt_bytes(raw, artifact):
         raise ValueError("study_stream_receipt_mismatch")
-    current = wire.source_evidence(native=True) if native else wire.source_evidence()
+    current = (
+        wire.source_evidence(native=True, fx=protocol.series.bars.fx)
+        if native
+        else wire.source_evidence()
+    )
     if current != sources:
         raise ValueError("study_stream_source_changed")
     check()
@@ -375,6 +379,7 @@ def run_owned(
     expected_sources: Provenance | None = None,
     hook: Callable[[str], None] = lambda _: None,
     native: bool = False,
+    fx: bool = False,
 ) -> T:
     batch = wire.batch_size(batch)
     if store.writer.closed or not store.heavy.locked():
@@ -398,7 +403,7 @@ def run_owned(
     lifetime = None
     child = None
     try:
-        sources = wire.source_evidence(native=True) if native else wire.source_evidence()
+        sources = wire.source_evidence(native=True, fx=fx) if native else wire.source_evidence()
         if expected_sources is not None and sources != expected_sources:
             raise ValueError("study_stream_source_changed")
         protocol, bars = prepare(stage / wire.BARS, check)

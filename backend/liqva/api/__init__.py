@@ -85,6 +85,8 @@ def error_response(
     code: str,
     status: int | None = None,
     details: list[dict[str, str]] | None = None,
+    *,
+    message: str | None = None,
 ) -> JSONResponse:
     status = status or next((s for s, codes in ERRORS.items() if code in codes), 500)
     assert status is not None
@@ -94,7 +96,7 @@ def error_response(
         {
             "error": {
                 "code": code,
-                "message": code.replace("_", " "),
+                "message": message or code.replace("_", " "),
                 "details": details or [],
                 "request_id": request.state.request_id,
             }

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, Query, Request
 from pydantic import Field
 from starlette.responses import JSONResponse
 
+from liqva import fx_study
 from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty, Envelope, ErrorResponse, IntegerText, StrictModel
 from liqva.api.research import Job, result, service
@@ -37,9 +38,34 @@ class StreamedPreflight(StrictModel):
     protocol_id: str | None = None
     input_ref_id: str | None = None
     mode: Literal["native"] = "native"
-    quality_scope: Literal["published-source-complete"] | None = None
-    availability: Literal["latest-final-not-point-in-time"] = "latest-final-not-point-in-time"
+    quality_scope: Literal["published-source-complete", "fx-session-bar-coverage"] | None = None
+    availability: Literal[
+        "latest-final-not-point-in-time", "fx-completed-bars-with-release-lag"
+    ] = "latest-final-not-point-in-time"
     max_bars: int = MAX_NATIVE_BARS
+    message: str | None = None
+    fx_evidence: dict[str, Any] | None = None
+
+
+class FxCoverage(StrictModel):
+    start_us: IntegerText
+    end_us: IntegerText
+    loaded_minutes: IntegerText
+    observed_minutes: IntegerText
+
+
+class FxSeries(StrictModel):
+    series_family: Literal["fx-m1-bid-v1"]
+    series_id: str
+    revision_id: str
+    manifest_sha256: str
+    profile: dict[str, Any]
+    coverage: FxCoverage
+    volume_unavailable_reason: Literal["fx_quote_bars_no_executed_volume"]
+
+
+class FxSeriesList(StrictModel):
+    series: list[FxSeries]
 
 
 class Run(StrictModel):
@@ -72,6 +98,7 @@ class Detail(StrictModel):
     quality_scope: str
     source_record_sha256: str | None
     prepared_bars_sha256: str | None
+    fx_evidence: dict[str, Any] | None = None
 
 
 class Page(StrictModel):
@@ -175,6 +202,18 @@ def history_error(exc: Exception) -> StorageError:
     )
 
 
+@router.get("/fx-series", response_model=Envelope[FxSeriesList])
+def fx_series(request: Request) -> dict[str, object]:
+    query_fields(request, set())
+    try:
+        series = fx_study.list_series(service(request).fx_root)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        if str(exc) != "fx_m1_store_missing":
+            raise StorageError("study_unavailable") from None
+        series = []
+    return result(request, {"series": series})
+
+
 @router.post("/preflight", response_model=Envelope[StreamedPreflight])
 def preflight(request: Request, body: NativeStudyRequest) -> dict[str, object]:
     query_fields(request, set())
@@ -192,6 +231,8 @@ def start(
         raise StorageError("invalid_parameters")
     try:
         return result(request, service(request).start_native(idempotency_key, body))
+    except fx_study.StartError as exc:
+        return error_response(request, str(exc), status=409, message=exc.message)
     except StorageError as exc:
         if str(exc) in {"disk_capacity", "disk_free_floor"}:
             return error_response(request, str(exc), status=409)
@@ -271,12 +312,14 @@ def show(request: Request, run_id: str) -> dict[str, object]:
     dataset = protocol["series"]["bars"]["dataset"]
     executor = manifest["provenance"].get("executor")
     mode: Mode = "native" if executor == NATIVE_STREAM_EXECUTOR else "synthetic"
+    provenance = json.loads(dataset["provenance_json"])
+    fx_evidence = provenance.get("fx_study") if mode == "native" else None
     source_record = (
-        json.loads(dataset["provenance_json"])["source_qualification"]["record_sha256"]
-        if mode == "native"
+        provenance["source_qualification"]["record_sha256"]
+        if mode == "native" and fx_evidence is None
         else None
     )
-    # Retained dataset provenance embeds the qualification record and its local partition paths.
+    # Crypto provenance includes local partition paths.
     identity = json.loads(dataset.pop("identity_json"))
     del dataset["provenance_json"]
     instrument = identity.get("instrument", {})
@@ -294,13 +337,20 @@ def show(request: Request, run_id: str) -> dict[str, object]:
             "summaries": artifact["summaries"],
             "algorithm": artifact["algorithm"],
             "numeric_profile": artifact["numeric_profile"],
-            "availability": "latest-final-not-point-in-time" if mode == "native" else "synthetic",
+            "availability": "fx-completed-bars-with-release-lag"
+            if fx_evidence is not None
+            else "latest-final-not-point-in-time"
+            if mode == "native"
+            else "synthetic",
             "executor": executor,
-            "quality_scope": "published-source-complete"
+            "quality_scope": "fx-session-bar-coverage"
+            if fx_evidence is not None
+            else "published-source-complete"
             if mode == "native"
             else "synthetic-fixture",
             "source_record_sha256": source_record,
             "prepared_bars_sha256": manifest.get("execution", {}).get("bars", {}).get("sha256"),
+            "fx_evidence": fx_evidence,
         },
     )
 

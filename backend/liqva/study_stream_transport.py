@@ -14,10 +14,12 @@ from typing import Any
 from liqva import study_artifact as codec
 from liqva.domain.event_source import detector_for
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import SWING_ALGORITHM, BarRecord
+from liqva.domain.features import FX_STUDY_QUALITY, SWING_ALGORITHM, BarRecord
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_inputs
 from liqva.study_history import (
     FIXTURE_QUALITY,
+    FX_STREAM_CALENDAR,
+    FX_STREAM_QUALITY,
     NATIVE_STREAM_QUALITY,
     NATIVE_STREAM_EXECUTOR,
     QUALIFIED_EXECUTOR_FILES,
@@ -70,16 +72,26 @@ SOURCE_FILES = STREAM_SOURCE_FILES + (
     "backend/liqva/backup.py",
 )
 NATIVE_SOURCE_FILES = tuple(dict.fromkeys((*SOURCE_FILES, *QUALIFIED_EXECUTOR_FILES)))
+FX_ONLY_FILES = (
+    "backend/liqva/fx_study.py",
+    "backend/liqva/fx_m1.py",
+    "backend/liqva/fx_calendar.py",
+)
+FX_SOURCE_FILES = (*NATIVE_SOURCE_FILES, *FX_ONLY_FILES)
 DECIMAL_TEXT = re.compile(r"-?[0-9]{1,40}(?:\.[0-9]{1,38})?")
 
 
-def source_evidence(*, native: bool = False) -> Provenance:
-    snapshot = _snapshot(NATIVE_SOURCE_FILES if native else SOURCE_FILES, not native)
+def source_evidence(*, native: bool = False, fx: bool = False) -> Provenance:
+    snapshot = _snapshot(
+        FX_SOURCE_FILES if fx else NATIVE_SOURCE_FILES if native else SOURCE_FILES, not native
+    )
     profile = json.loads(snapshot.profile_json)
     profile.update(
         executor=NATIVE_STREAM_EXECUTOR if native else "built-in-streamed-study-executor-v1",
         quality_spec=NATIVE_STREAM_QUALITY if native else FIXTURE_QUALITY,
     )
+    if fx:
+        profile.update(quality_spec=FX_STREAM_QUALITY, calendar_cost_engine=FX_STREAM_CALENDAR)
     return replace(snapshot, profile_json=codec._encoded(profile).decode("ascii"))
 
 
@@ -203,7 +215,14 @@ def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol
             raise ValueError("study_native_rule_version") from None
         if rule.input_version != version:
             raise ValueError("study_native_rule_version")
-        if count != (protocol.range.end_us - protocol.range.start_us) // protocol.series.bars.step:
+        series = protocol.series.bars
+        if series.fx:
+            from liqva.fx_m1 import buckets
+
+            expected_count = len(buckets(protocol.range, series.timeframe_s))
+        else:
+            expected_count = (protocol.range.end_us - protocol.range.start_us) // series.step
+        if count != expected_count:
             raise ValueError("study_native_bars_count")
     else:
         protocol, _, _ = transport_inputs(count)
@@ -255,7 +274,8 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
         raise ValueError("study_stream_prepared_input_mismatch")
     value = codec._decode(raw)
     native = value.get("version") in NATIVE_INPUT_VERSIONS
-    sources = source_evidence(native=True) if native else source_evidence()
+    fx = native and value["protocol"]["series"]["bars"]["quality"]["profile_id"] == FX_STUDY_QUALITY
+    sources = source_evidence(native=True, fx=fx) if native else source_evidence()
     protocol, bars, batch = _prepared(value, sources)
     try:
         with (
@@ -278,7 +298,7 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
             raise SystemExit(OUTPUT_LIMIT_EXIT) from None
         raise
     artifact = codec.verify_artifact(directory / ARTIFACT, check=check)
-    current = source_evidence(native=True) if native else source_evidence()
+    current = source_evidence(native=True, fx=fx) if native else source_evidence()
     if current != sources or read_bytes(directory, INPUT, MAX_METADATA) != raw:
         raise ValueError("study_stream_inputs_changed")
     check()
