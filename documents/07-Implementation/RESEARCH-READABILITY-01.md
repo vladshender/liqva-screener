@@ -30,7 +30,7 @@
 
 `npm test` — **261 passed**. Build і `git diff --check` пройшли. Playwright для `study-jobs`, `lab` і `native-inspector` — **28 passed**, після уточнення розміщення підписів ще **2 passed** у повторі форми й статистики. Офлайн-синхронізація також пройшла. Перший браузерний запуск через npm зупинився до тестів, повтор використав Playwright CLI зі штатним ізольованим smoke-сервером. Перша перевірка геометрії виявила пріоритет стилю форми над стилем чекбокса, після виправлення перевірка пройшла.
 
-[Форма 1440](../../tmp/research-readability/screenshots/delta-research-setup-1440.png) · [Форма 1024](../../tmp/research-readability/screenshots/delta-research-setup-1024.png) · [Статистика 1024](../../tmp/research-readability/screenshots/delta-research-statistics-1024.png).
+Форма 1440: `tmp/research-readability/screenshots/delta-research-setup-1440.png` · Форма 1024: `tmp/research-readability/screenshots/delta-research-setup-1024.png` · Статистика 1024: `tmp/research-readability/screenshots/delta-research-statistics-1024.png`.
 
 **STOP для delta-перевірки Claude.**
 
@@ -40,4 +40,4 @@
 
 Vitest **261 passed**, build і `git diff --check` пройшли. Playwright `study-jobs` і `research` **25 passed**, real offline sync **1 passed**. Перший прогін виявив, що новий асерт шукав заголовок у згорнутому блоці. Після перенесення асерту за відкриття блоку обидва spec пройшли. **STOP для delta-перевірки Claude.**
 
-[Форма · 1 год](../../tmp/research-readability/screenshots/delta2-study-timeframe-hour-1440.png) · [Форма · 1 день](../../tmp/research-readability/screenshots/delta2-study-timeframe-day-1440.png) · [Статистика · 1024](../../tmp/research-readability/screenshots/delta2-study-statistics-1024.png).
+Форма · 1 год: `tmp/research-readability/screenshots/delta2-study-timeframe-hour-1440.png` · Форма · 1 день: `tmp/research-readability/screenshots/delta2-study-timeframe-day-1440.png` · Статистика · 1024: `tmp/research-readability/screenshots/delta2-study-statistics-1024.png`.
