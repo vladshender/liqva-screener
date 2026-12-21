@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readabilityEvidence } from './readabilityEvidence';
 
 test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
@@ -606,9 +607,10 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
     } else await route.continue();
   });
   await page.getByRole('button', { name: 'Повторити запит' }).click();
-  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('worker зайнятий');
+  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('Сервер зайнятий, повторіть через 2 с.');
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeDisabled();
   await expect(page.getByTestId('chart-spot')).toBeVisible();
+  await readabilityEvidence(page, 'market-charts-busy');
   await page.getByRole('button', { name: 'Повторити запит' }).click();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
@@ -634,7 +636,10 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
     else await route.continue();
   });
   await page.getByRole('button', { name: 'Повторити запит' }).click();
-  await expect(page.getByTestId('market-usd_m_perpetual').getByRole('alert')).toContainText('internal_error');
+  const failedMarket = page.getByTestId('market-usd_m_perpetual');
+  await expect(failedMarket.getByRole('alert')).toContainText('Операція не виконана.');
+  await failedMarket.getByText('Технічні деталі', {exact: true}).click();
+  await expect(failedMarket.locator('details[open] code')).toHaveText('internal_error');
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.screenshot({ path: resolve(evidence, 'ui-1-request-error.png'), fullPage: true });

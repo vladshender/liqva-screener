@@ -31,7 +31,7 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
   await panel.getByText('Звіт, точні значення та причини').click();
   await expect(panel.getByText('Результат циклу: bounded',{exact:false})).toBeVisible();
   await expect(panel.getByText('verified · спроб 0',{exact:false})).toBeVisible();
-  await panel.getByRole('button',{name:'Оновити native metadata'}).click();expect(posts).toHaveLength(2);
+  await panel.getByRole('button',{name:'Оновити список історичних серій'}).click();expect(posts).toHaveLength(2);
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!).operation_id)).toBe(id);
   // A new explicit key starts the next cycle. Cancel while its real source gate is held.
   unlinkSync(process.env.LIQVA_SYNC_RELEASE!);

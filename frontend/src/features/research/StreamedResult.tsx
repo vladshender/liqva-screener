@@ -6,6 +6,7 @@ import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
 import { ObservationDetails, ObservationRows } from './Observations';
 import { ResultTabs } from './ResultTabs';
+import { returnAxis, ReturnScale, ReturnTrack } from './ReturnTrack';
 import { RunRuleDetails } from './RunDetails';
 import { horizon, percentage, readableUtc, studyRule, utc } from './presentation';
 import { useRead } from './read';
@@ -28,7 +29,7 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
     dataset.revision_id !== expected.body.revision_id || dataset.manifest_sha256 !== expected.body.manifest_sha256);
   return <section className="research-result" aria-label="Результат Event Study" data-run-id={mismatched ? undefined : detail?.record.id}>
     {detail && !mismatched ? <StreamedDetails detail={detail} href={href} select={select} back={back} sessionLost={sessionLost} /> : <>
-      <div className="section-heading"><h2>Збережений результат Streamed</h2><button onClick={back}>← До історії</button></div>
+      <div className="section-heading"><h2>Збережений результат</h2><button onClick={back}>← До історії</button></div>
       {mismatched ? <p role="alert" className="error">Джерело або протокол результату відрізняються від підтверджених перед запуском.</p> :
         result.error ? <LoadFailure error={result.error} retry={result.retry} /> : <p role="status">Завантаження вибраного результату…</p>}
     </>}
@@ -49,12 +50,12 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
   const openDetails = () => dialog.current?.showModal();
   return <>
     <header className="research-hero">
-      <div className="research-result-top"><span>Дослідження / <strong>Event Study · Streamed</strong></span>
+      <div className="research-result-top"><span>Дослідження / <strong>Event Study</strong></span>
         <span className="muted">Збережено <time dateTime={utc(record.created_us)}>{readableUtc(record.created_us)}</time> UTC</span>
         <button onClick={back}>← До історії</button></div>
       <div className="research-context">
         <strong>{instrument.symbol}</strong><span className="research-chip">{instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}</span>
-        <span className="research-chip">{record.mode === 'native' ? 'Native Crypto' : 'Внутрішні синтетичні дані'}</span>
+        <span className="research-chip">{record.mode === 'native' ? 'Історичні криптодані' : 'Внутрішні синтетичні дані'}</span>
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
         <span>Свічки {horizon(String(BigInt(bars.timeframe_s) * 1_000_000n))}</span>
         {protocol.path_barriers && <span className="research-chip">Шлях ціни{barrierText(protocol.path_barriers)}</span>}
@@ -121,6 +122,7 @@ function StreamedStatisticsPanel({detail, read}: {
     {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
       <TrialStrip data={data} />
       {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
+      {data.cells.some(cell => cell.mean_return !== null) && <MeanPlot cells={data.cells} />}
       <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
         <table className="research-table"><thead><tr>
           {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Кластери', 'Цензуровано', 'Виключено', 'Перетини',
@@ -187,6 +189,21 @@ const differenceReasons = {
   insufficient_clusters: 'Інтервал недоступний: менше 2 незалежних кластерів',
   resample_missing_cohort: 'Інтервал недоступний: у частині повторів бракує однієї з груп',
 } as const;
+
+function MeanPlot({cells}: {cells: StreamedStatistics['cells']}) {
+  const edge = returnAxis(cells.flatMap(cell => [cell.mean_return, cell.mean_ci_low, cell.mean_ci_high]));
+  // The table below exposes the exact same means, interval bounds and evidence flags.
+  return <div className="research-mean-plot" aria-hidden="true">
+    <strong>Середня зміна ціни</strong>
+    <ReturnScale edge={edge} />
+    {cells.map(cell => <div className="research-mean-row" key={cell.cohort + cell.horizon_us}>
+      <span className={`research-cohort ${cell.cohort}`}>{cohortLabels[cell.cohort]} · {horizon(cell.horizon_us)}</span>
+      <ReturnTrack edge={edge} cohort={cell.cohort} mean={cell.mean_return}
+        interval={cell.mean_ci_low !== null && cell.mean_ci_high !== null
+          ? {low: cell.mean_ci_low, high: cell.mean_ci_high, insufficient: cell.insufficient_evidence} : undefined} />
+    </div>)}
+  </div>;
+}
 
 function Insufficient() {
   return <span className="research-evidence" title="Менше 30 незалежних кластерів або оцінених точок">Мало даних</span>;

@@ -169,7 +169,9 @@ Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`; прийнята version **L
 | Inspector | `7339e546-090b-808c-8009-0395cd7d629a` | UI-R01 light chart; UI-R02 hierarchy |
 | 1280 / 1024 | `7339e546-090b-808c-8009-0396f187473b` / `7339e546-090b-808c-8009-0396f4da4c36` | Adjacent / stacked-scroll patterns |
 
-Foundation: bg `#FAFBF8`, paper `#FFFFFF`, ink `#1D241F`, muted `#626D65`, line `#D9DFD8`, grid `#ECEFE9`, soft `#F0F3ED`, green `#2C6A49`, red `#A34745`, blue `#436D92`, amber `#795B23`; state backgrounds `#F8F2E5/#EDF4ED/#FAEEEB`, primary hover `#34473A`. Spacing 4/8/12/16/24/32/40/48; type 12/14/16/20/28/32. Body/table14, controls40, focus2, radius0–4, separators1px. Inter Tight / IBM Plex Mono require local licensed Ukrainian glyph assets and notices; absent assets → documented offline system fallback. No runtime CDN/theme switcher.
+Чинна основа Paper Research V2 використовує фон `#F5F7F6`, поверхню `#FFFFFF`, текст `#182F35`, другорядний текст `#526A70`, акцент `#17666B` і рамку контролів `#7E9294`. Фокус 2 px, контроли 40 px, `--radius-sm: 8px`, панелі 12 px і чипи 7 px. У браузері використовуються Segoe UI та Consolas з офлайн-резервами. [Повні фактичні токени V2](../03-PRD/UX_UI_DESIGN.md#paper-research-v2).
+
+Набір `LiqvaResearchV2` і дошка F0 «Foundations V2» (`47acae3f-8aa1-8068-8009-20a1305f3041`) доступні на сторінці [Penpot · Liqva — UX-D01 · Trader-first](https://design.penpot.app/?screen=workspace&team-id=3db45ae8-1dfd-81ce-8009-003ac78d991e&file-id=e7ca6b81-c0d3-8029-8009-003ba4fb8f8e&page-id=6d39acad-5ffd-8091-8009-19911c602ef8). Посилання на v1.1 вище фіксують походження UI-R01/UI-R02.
 
 ##### Послідовність поставок
 

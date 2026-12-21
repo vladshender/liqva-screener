@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readabilityEvidence } from './readabilityEvidence';
 const fixture = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
 const syncFixture = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
@@ -74,7 +75,7 @@ test('native metadata selection, pages, old pin and unavailable states', async (
   await expect(series).toHaveCount(5);
   await series.first().press('Enter');
   await expect(series.first()).toHaveAttribute('aria-pressed','true');
-  const detail=page.getByRole('region',{name:'Деталі native ревізії'});
+  const detail=page.getByRole('region',{name:'Деталі версії історичної серії'});
   await expect(detail).toContainText('Покриття невідоме');
   await expect(detail).toContainText('цілісність не перевірено');
   await expect(table.getByRole('columnheader',{name:'Для досліджень'})).toBeVisible();
@@ -127,8 +128,9 @@ test('native metadata selection, pages, old pin and unavailable states', async (
   await expect(page.getByRole('alert')).toContainText('Іншу ревізію не підставлено');
   await expect(detail).toHaveCount(0);
   missingRevision='';
-  for(const [state, message] of [['unconfigured','Native сховище не налаштовано'],['unavailable','Native сховище зараз недоступне'],['corrupt','Metadata native сховища пошкоджені']]) {
+  for(const [state, message] of [['unconfigured','Локальне сховище історичних даних не налаштовано'],['unavailable','Локальне сховище історичних даних зараз недоступне'],['corrupt','Опис історичних серій у сховищі пошкоджено']]) {
     storeState=state; await refresh.click(); await expect(page.getByText(message)).toBeVisible();
+    if (state === 'unavailable') await readabilityEvidence(page, 'data-store-unavailable');
   }
   storeState='metadata_readable';empty=true; await refresh.click();
   await expect(page.getByText('На цій сторінці немає історичних серій.')).toBeVisible();

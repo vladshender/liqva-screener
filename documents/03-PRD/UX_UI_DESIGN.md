@@ -1,8 +1,21 @@
 #### UX / інформаційна архітектура та Trading Journal v2
 
-28.11.2026. **Paper Research v1.1 — current, PO approved.** Світлий фон #FAFBF8, white panels, ink #1D241F, muted green/red/blue; body/table14px, controls40px, focus2px, radius0–4, desktop sidebar192px і1024top navigation/stack/scroll. [Canonical UI plan / provenance / frame refs](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md), [UI-R01 implementation/verification](../07-Implementation/UI-R01.md). Inter Tight/IBM Plex Mono у design; product UI-R01 використовує offline Segoe UI/Consolas/system fallback через відсутні licensed source assets, font-identical rendering не заявлено.
+##### Paper Research V2
 
-D3.2/neutral dark, M1 frames10–16 і UI-1 screenshots — **historical baseline** у saved Penpot version Before Research Lab redesign · 2026-11-28. Historical receipts не перегенеровуються. Current canvas Paper Research — target; UI-R01 реалізує foundation, повна Data/Inspector hierarchy належить UI-R02; решта views ще не implemented.
+Фактичні токени в [`:root` style.css](../../frontend/src/style.css) використовують світлу бірюзову палітру та системні шрифти офлайн. Їм відповідають набір `LiqvaResearchV2` і дошка F0 «Foundations V2» (`47acae3f-8aa1-8068-8009-20a1305f3041`) на сторінці [Penpot · Liqva — UX-D01 · Trader-first](https://design.penpot.app/?screen=workspace&team-id=3db45ae8-1dfd-81ce-8009-003ac78d991e&file-id=e7ca6b81-c0d3-8029-8009-003ba4fb8f8e&page-id=6d39acad-5ffd-8091-8009-19911c602ef8).
+
+| Призначення | Фактичні значення |
+|---|---|
+| Фон, поверхня, піднятий блок | `#F5F7F6`, `#FFFFFF`, `#ECF2F1` |
+| Текст, другорядний текст, текст на акценті | `#182F35`, `#526A70`, `#FFFFFF` |
+| Декоративна межа, сітка, рамка контролів | `#D2DFDF`, `#E5EEEE`, `#7E9294` |
+| Акцент, наведення, активний фон | `#17666B`, `#105358`, `#E4F1EF` |
+| Позитивний, негативний, попереджувальний стани | `#147458 / #EEF6F4`, `#AA2638 / #FBEAEB`, `#794519 / #FFF5E5` |
+| Відступи й розміри тексту | 4/8/12/16/24/32/40/48 px і 12/14/16/20/28/32 px |
+| Контроли й поверхні | Висота контролів 40 px, фокус 2 px, межі 1 px, `--radius-sm: 8px`, панелі 12 px, чипи 7 px |
+| Шрифти | Segoe UI / system-ui, Consolas / Liberation Mono |
+
+Paper Research v1.1, D3.2, M1 і їхні скриншоти залишаються історичною основою. [Походження дизайну й посилання на дошки](../05-Roadmap-Backlog/UI_IMPLEMENTATION_PLAN.md#provenance-та-прийнятий-дизайн).
 
 #### Навігація без зайвих екранів
 
@@ -28,8 +41,9 @@ Market Inspector retains four panes candles/Volume/Delta/CVD лише для sup
 «Відкрити графік». Inspector показує один повноширинний графік OHLC,
 Volume, Delta і CVD. Початкове 30-хвилинне UTC-вікно починається опівночі
 першої дати з маніфесту. URL зберігає точну серію, ревізію, діапазон і TF.
-Reload, Back і Forward відновлюють це посилання. «До Даних» та
-«Legacy Inspector» доступні з кожного стану. Legacy зберігає вибрані ринки
+Оновлення сторінки та навігація «Назад» і «Вперед» відновлюють це посилання.
+«До Даних» та «Графіки імпортованих серій» доступні з кожного стану.
+Графіки імпортованих серій зберігають вибрані ринки
 й парний режим читання як окремий робочий сценарій.
 
 Покриття перевіряється для вибраного вікна. Невідоме покриття, виключений

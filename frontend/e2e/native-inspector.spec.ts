@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NativeBars } from '../src/api/nativeBars';
+import { readabilityEvidence } from './readabilityEvidence';
 
 // Captured from authenticated 01A routes against tiny synthetic Stores.
 const fixture = JSON.parse(readFileSync(resolve('src/api/nativeBars.fixture.json'), 'utf8'));
@@ -141,7 +142,7 @@ test('1440 · old pin, exact native data, mouse/keyboard and URL history', {tag:
   await expect(chart).toHaveAttribute('data-slots', '30');
   await page.goForward();
   await expect(page).toHaveURL(emptyURL);
-  await page.getByRole('button', { name: 'Legacy Inspector', exact: true }).click();
+  await page.getByRole('button', { name: 'Графіки імпортованих серій', exact: true }).click();
   await expect(legacyPair).not.toBeChecked();
   await expect.poll(() => reads.legacy).toBe(3);
   await page.goBack();
@@ -162,7 +163,10 @@ test('1024 · active revision, busy retry, unavailable states and unknown metric
   await page.goto('/');
   await page.getByRole('table').getByRole('button', { name: /BTCUSDT/ }).click();
   await page.getByRole('button', { name: 'Відкрити графік', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('capacity_busy');
+  await expect(page.getByRole('alert')).toContainText('Сервер зайнятий, повторіть через 2 с.');
+  await page.getByText('Технічні деталі', {exact: true}).click();
+  await expect(page.locator('details[open] code')).toHaveText(codes[429]);
+  await page.getByText('Технічні деталі', {exact: true}).click();
   const retry = page.getByRole('button', { name: 'Повторити запит', exact: true });
   await expect(retry).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Застосувати', exact: true })).toBeDisabled();
@@ -170,7 +174,13 @@ test('1024 · active revision, busy retry, unavailable states and unknown metric
   for (const status of [409, 413, 503]) {
     fault = status;
     await retry.click();
-    await expect(page.getByRole('alert')).toContainText(codes[status]);
+    const message = {409: 'Не вдалося прочитати дані', 413: 'Діапазон перевищує ліміт',
+      503: 'Локальне сховище історичних даних зараз недоступне.'}[status];
+    await expect(page.getByRole('alert')).toContainText(message!);
+    await page.getByText('Технічні деталі', {exact: true}).click();
+    await expect(page.locator('details[open] code')).toHaveText(codes[status]);
+    await page.getByText('Технічні деталі', {exact: true}).click();
+    if (status === 503) await readabilityEvidence(page, 'inspector-store-unavailable');
   }
   fault = 0;
   await retry.click();
@@ -209,7 +219,7 @@ test('ignores a superseded read and rejects invalid and foreign URL identities',
   const good = new URL(page.url()), malformed = new URL(good);
   malformed.searchParams.append('native_revision', 'duplicate');
   await page.goto(malformed.toString());
-  await expect(page.getByRole('alert')).toContainText('Посилання має містити точну native серію');
+  await expect(page.getByRole('alert')).toContainText('Посилання має вказувати історичну серію');
   good.searchParams.set('native_series', 's2_' + '0'.repeat(64));
   await page.goto(good.toString());
   await expect(page.getByRole('alert')).toContainText('Вибрана ревізія недоступна в цій серії');

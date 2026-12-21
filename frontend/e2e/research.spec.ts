@@ -53,8 +53,9 @@ async function screenshot(page: Page, name: string) {
 
 test('captured backend empty history and unconfigured availability; unknown stays distinct', async ({page}) => {
   await login(page); await researchButton(page).click();
+  const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
   await expect(page.getByText('Збережених досліджень ще немає.', {exact: true})).toBeVisible();
-  await expect(page.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toBeVisible();
+  await expect(history.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toBeVisible();
   await expect(researchButton(page)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', {name: /Run|Create|Почати|Запустити/})).toHaveCount(0);
   await screenshot(page, 'research-empty-1440');
@@ -76,7 +77,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
     await route.fulfill({json: payload});
   });
   await login(page); await researchButton(page).click();
-  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
+  await page.getByRole('button', {name: 'Раніші запуски'}).click();
   await expect(page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})).toBeVisible();
   const historyRow = page.getByRole('row').filter({has: page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})});
   await expect(historyRow.locator('small')).toHaveText(`${child.slice(0, 8)}…${child.slice(-4)}`);
@@ -307,7 +308,7 @@ test('bounded keyset pages, refresh and local outcome pagination', async ({page}
     return route.fulfill({json: scaled});
   });
   await login(page); await researchButton(page).click();
-  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
+  await page.getByRole('button', {name: 'Раніші запуски'}).click();
   await expect(page.locator('.research-table').first().locator('tbody tr')).toHaveCount(25);
   await page.getByRole('button', {name: 'Наступна історія'}).click();
   await expect(page.locator('.research-table').first().locator('tbody tr')).toHaveCount(1);
@@ -348,7 +349,7 @@ test('invalid run, selected loading, late response, missing/corrupt/invalid resu
   });
   await login(page); await page.goto('/?view=research&run=../../private');
   await expect(page.getByRole('alert')).toContainText('Некоректний UUID'); expect(detailRequests).toBe(0);
-  await page.getByRole('button', {name: 'Раніші запуски (Legacy)'}).click();
+  await page.getByRole('button', {name: 'Раніші запуски'}).click();
   await page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true}).click(); await oldRequested;
   await expect(page.getByText('Завантаження вибраного результату…', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: '← До історії'}).click();
@@ -356,9 +357,13 @@ test('invalid run, selected loading, late response, missing/corrupt/invalid resu
   await expect(page.getByText('Синтетичні дані · Описові результати', {exact: true})).toBeVisible();
   release(); await oldCompleted; await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', parent);
   holdChild = false;
-  for (const [code, label] of [['not_found', 'не знайдено'], ['study_unavailable', 'недоступний чи пошкоджений'], ['invalid', 'invalid_response']]) {
+  for (const [code, label] of [['not_found', 'не знайдено'], ['study_unavailable', 'недоступні чи пошкоджені'], ['invalid', 'Відповідь сервера має неправильний формат']]) {
     fault = code; await page.reload();
     await expect(page.getByRole('alert')).toContainText(label);
+    if (code === 'invalid') {
+      await page.getByText('Технічні деталі', {exact: true}).click();
+      await expect(page.locator('details[open] code')).toHaveText('invalid_response');
+    }
     await expect(page.getByTestId('study-outcome')).toHaveCount(0);
     await screenshot(page, 'research-error-' + code);
   }

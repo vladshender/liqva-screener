@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readabilityEvidence } from './readabilityEvidence';
 
 // Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
 // HTTP mocks are test-only. No production fixture registration or research job execution.
@@ -117,8 +118,40 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(page.getByText('Інтервал недоступний: у частині повторів бракує однієї з груп').first()).toBeVisible();
   const flags = await page.getByText('Мало даних', {exact: true}).count();
   expect(flags).toBeGreaterThanOrEqual(3);  // every insufficient cell, plus comparisons
+  const plot = page.locator('.research-mean-plot');
+  const eventWhisker = plot.locator('.research-mean-row').filter({hasText: 'Події'}).locator('.research-whisker');
+  await expect(eventWhisker).toHaveCount(1);
+  await expect(eventWhisker).toHaveClass(/insufficient/);
+  expect(await eventWhisker.evaluate(el => getComputedStyle(el, '::before').borderTopStyle)).toBe('dashed');
+  await expect(plot.locator('.research-mean-row').filter({hasText: 'Контрольні точки'}).locator('.research-whisker')).toHaveCount(0);
+  await readabilityEvidence(page, 'research-statistics');
   await page.getByRole('tab', {name: /Спостереження/}).click();
   await expect(page.getByText(/Систематична точка ·/)).toBeVisible();
+});
+
+test('history and launch show the ledger warning at 90% and at capacity', async ({page}) => {
+  await mockShell(page);
+  let used = '460';
+  await page.route('**' + stream + '/capacity', route => route.fulfill({json: wire({
+    jobs: {used, limit: '512', prunable: '0'}, runs: {used: '12', limit: '512'}, retention_days: '30',
+  })}));
+  const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
+  const label = {name: 'Місткість журналу досліджень'};
+  for (const [count, warning] of [['460', ''], ['461', 'Журнал майже заповнений'], ['512', 'Журнал запусків заповнений']]) {
+    used = count;
+    await page.goto('/?view=research');
+    const historyNote = history.getByRole('note', label);
+    await expect(historyNote).toContainText(`Запусків ${used} з 512 · результатів 12 з 512`);
+    await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+    const launchNote = page.locator('.study-preflight').getByRole('note', label);
+    if (warning) {
+      await expect(historyNote).toContainText(warning);
+      await expect(launchNote).toContainText(warning);
+    } else {
+      await expect(historyNote).not.toContainText('заповнений');
+      await expect(launchNote).toHaveCount(0);
+    }
+  }
 });
 
 test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
@@ -153,6 +186,10 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   });
   await page.route('**' + stream + '/jobs/' + run.job.data.job_id, route => route.fulfill({json: run.terminal}));
   await page.goto('/?view=research');
+  const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
+  await expect(history.getByRole('note', {name: 'Місткість журналу досліджень'})).toContainText('Запусків 470 з 512 · результатів 12 з 512');
+  await expect(history.getByRole('note', {name: 'Місткість журналу досліджень'})).toContainText('старші за 30 днів (зараз 9)');
+  await expect(page.getByRole('button', {name: 'Запустити дослідження', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
   const rule = page.getByLabel('Вбудоване правило');
   await rule.selectOption('bullish');
@@ -169,8 +206,11 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   await page.getByText('Додаткові параметри').click();
   await expect(overlap).toHaveValue('reject');
   const ledger = page.getByRole('note', {name: 'Місткість журналу досліджень'});
-  await expect(ledger).toContainText('Запусків у журналі: 470 з 512 · збережених результатів: 12 з 512.');
-  await expect(ledger).toContainText('старші за 30 днів (зараз 9)');
+  await expect(ledger).toHaveCount(2);
+  await expect(ledger.first()).toContainText('старші за 30 днів (зараз 9)');
+  await expect(ledger.last()).toContainText('Запусків 470 з 512 · результатів 12 з 512');
+  await expect(ledger.last()).toContainText('старші за 30 днів (зараз 9)');
+  await readabilityEvidence(page, 'research-history');
   await expect(dependence).toHaveCount(0);
   await overlap.selectOption(run.body.overlap);
   await expect(dependence).toBeVisible();
@@ -272,7 +312,7 @@ test('saved FVG shows marker, confirmation, refs, empty statistics and the exact
   await expect(page.getByTestId('native-market')).toContainText('3/3 перевірено');
   sourceAvailable = false;
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('Native сховище зараз недоступне.');
+  await expect(page.getByRole('alert')).toContainText('Локальне сховище історичних даних зараз недоступне.');
   expect(sourceRequests).toEqual([revisionPath, revisionPath + '/bars', revisionPath]);
   await page.goto('/?view=research');
   await openRun(fvg.empty.detail.data.record.id);
@@ -333,26 +373,32 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Запустити дослідження',exact:true}).dblclick();
   await expect(page.getByRole('button',{name:'Повторити той самий запит'})).toBeVisible();expect(posts).toHaveLength(1);
+  await expect(page.getByText(/Невідомо, чи сервер прийняв запуск\. Не створюйте нову спробу/)).toContainText('Автоматично запит не повторюється.');
+  const savedRequest = page.getByText('Технічні деталі збереженого запиту', {exact: true});
+  await savedRequest.click();
+  await expect(page.getByText('Повтор використовує ті самі параметри й той самий ключ запиту.')).toBeVisible();
+  await savedRequest.click();
+  await readabilityEvidence(page, 'research-unknown-start');
   await page.reload();expect(posts).toHaveLength(1);await page.getByRole('button',{name:'Повторити той самий запит'}).click();
-  await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження триває');expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
+  await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Дослідження триває');expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
   await page.getByRole('navigation').getByRole('button',{name:'Дані',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Дослідження',exact:true}).click();
   await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeEnabled();
   if(evidence)await page.screenshot({path:resolve(evidence,'job-active.png'),fullPage:true});
-  await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('Скасування запитано');
-  state='committing';await expect(page.getByRole('button',{name:'Оновити стан'})).toBeEnabled();await page.getByRole('button',{name:'Оновити стан'}).click();await expect(page.getByRole('article',{name:'Study job'})).toContainText('Збереження результату');
+  await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Скасування запитано');
+  state='committing';await expect(page.getByRole('button',{name:'Оновити стан'})).toBeEnabled();await page.getByRole('button',{name:'Оновити стан'}).click();await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Збереження результату');
   await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeDisabled();
   state='succeeded';await expect(page.getByRole('button',{name:'Оновити стан'})).toBeEnabled();await page.getByRole('button',{name:'Оновити стан'}).click();await expect(page.locator('.research-result')).toHaveAttribute('data-run-id', fixture.child.data.record.id);
   await expect(page.getByRole('table')).toContainText('Недоступно');
   expect(pageRequests).toBe(0);
   await page.getByRole('tab',{name:/Спостереження/}).click();
-  await expect(page.getByRole('alert')).toContainText('недоступний чи пошкоджений');
+  await expect(page.getByRole('alert')).toContainText('недоступні чи пошкоджені');
   await page.getByRole('button',{name:'Повторити запит'}).click();
   await expect(page.getByText('0 записів')).toBeVisible();
   expect(pageRequests).toBe(2);
   if(evidence)await page.screenshot({path:resolve(evidence,'job-result.png'),fullPage:true});
   expect(posts).toHaveLength(2);expect(preflights).toBe(3);
   await page.getByRole('button',{name:'← До історії'}).click();
-  await page.getByRole('button',{name:'Нова спроба з новим ключем'}).click();
+  await page.getByRole('button',{name:'Нова спроба'}).click();
   // Reload restores GET-only context; it does not restore an implicit input choice.
   await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
@@ -374,7 +420,9 @@ for(const code of ['study_unavailable','revision_conflict'])test(`definitive ${c
   const posts:any[]=[];
   await rejectedSetup(page,async route=>{posts.push({body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']});await route.fulfill({status:409,json:{error:{code}}});});
   const back=page.getByRole('button',{name:'Повернутися до форми',exact:true});
-  await expect(back).toBeEnabled();await page.reload();await expect(back).toHaveCount(0);expect(posts).toHaveLength(1);
+  await expect(back).toBeEnabled();
+  await expect(page.getByText(/Сервер відхилив запит до створення запуску/)).toContainText('перевірте дані перед новою спробою');
+  await page.reload();await expect(back).toHaveCount(0);expect(posts).toHaveLength(1);
   await page.getByRole('button',{name:'Повторити той самий запит'}).click();await expect(back).toBeEnabled();expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
   await back.click();await expect(page.getByLabel('Інструмент і версія даних',{exact:true})).toBeEnabled();
   expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
@@ -405,7 +453,7 @@ test('definitive rejection discard storage failure remains visible and blocks ne
   const back=page.getByRole('button',{name:'Повернутися до форми',exact:true});await expect(back).toBeEnabled();
   const saved=await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'));
   await page.evaluate(()=>{Storage.prototype.removeItem=()=>{throw Error('storage denied');};});await back.click();
-  await expect(page.getByRole('alert').filter({hasText:'Не вдалося очистити rejected intent'})).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'Не вдалося очистити параметри відхиленого запуску.'})).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBe(saved);expect(posts).toBe(1);
 });
 
@@ -417,7 +465,7 @@ test('late preflight cannot authorize changed form; storage failure and corrupt 
   await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити дані'}).click();await request;await page.getByLabel('Свічок до події',{exact:true}).fill('3');release();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
-  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('quota');};});await page.getByRole('button',{name:'Запустити дослідження',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Browser intent'})).toBeVisible();expect(posts).toBe(0);
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('quota');};});await page.getByRole('button',{name:'Запустити дослідження',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Не вдалося зберегти відомості про запуск у вкладці.'})).toBeVisible();expect(posts).toBe(0);
   await page.evaluate(()=>{sessionStorage.clear();});
 });
 
@@ -426,13 +474,15 @@ test('known job deep link interrupted/missing/session and corrupt storage never 
   await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
   const status=(state:string)=>({json:{meta:fixture.availability.meta,data:{job_id:jobId,state,stage:state,created_us:'1735689600000000',updated_us:'1735689600000000',error_code:state==='interrupted'?'process_interrupted':null,run_id:null}}});
   await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'||mode==='running'?status(mode):{status:mode==='session_required'?401:mode==='gone'?410:404,json:{error:{code:mode}}}));
-  await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження перервано');
-  mode='not_found';await page.reload();await expect(page.getByRole('alert').first()).toContainText('not_found');
+  await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Дослідження перервано');
+  mode='not_found';await page.reload();await expect(page.getByRole('alert').first()).toContainText('Запуск не знайдено.');
+  await page.getByText('Технічні деталі', {exact: true}).click();
+  await expect(page.locator('details[open] code')).toHaveText('not_found');
   // LQA-R2-04: a confirmed-missing job (e.g. pruned) offers an explicit way back, never a POST.
-  const job=page.getByRole('article',{name:'Study job'});
+  const job=page.getByRole('article',{name:'Стан запуску'});
   await expect(job).toContainText('Сервер не знає цього запуску');
   await job.getByRole('button',{name:'Повернутися до форми'}).click();
-  await expect(page.getByRole('article',{name:'Study job'})).toHaveCount(0);
+  await expect(page.getByRole('article',{name:'Стан запуску'})).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('job')).toBe(false);
   const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
   await page.evaluate(([body,key,id])=>sessionStorage.setItem('liqva.study-intent.v1',JSON.stringify({version:'study-intent-v1',body,key,job_id:id})),[qualified.frozen_body,jobId,jobId]);
@@ -456,7 +506,7 @@ test('known job deep link interrupted/missing/session and corrupt storage never 
   }
   mode='session_required';await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
   await page.evaluate(()=>sessionStorage.setItem('liqva.study-intent.v1','{broken'));
-  await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);
+  await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Збережені параметри пошкоджено');expect(posts).toBe(0);
 });
 
 test('saved streamed statistics retry and keep late reads out of the next run', {tag: '@smoke'}, async ({page}) => {
@@ -516,7 +566,7 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
     await expect(page.getByText('Завантаження спостережень…')).toBeVisible();
     await page.getByRole('button', {name: '← До історії'}).click();
     await page.getByRole('link', {name: 'Відкрити результат запуску '+parent}).click();
-    await expect(page.getByRole('alert')).toContainText('артефакт недоступний');
+    await expect(page.getByRole('alert')).toContainText('файли недоступні');
     await page.getByRole('button', {name: 'Повторити запит'}).click();
     await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
     await expect(page.getByRole('cell', {name: 'Недоступно', exact: true}).first()).toBeVisible();
