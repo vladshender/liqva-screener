@@ -44,6 +44,14 @@
 *.db
 *.parquet
 *.zip
+# Public repository: market data exports stay outside Git; tiny synthetic fixtures live in tests/.
+*.csv
+*.tsv
+!/tests/**/*.csv
+*.bi5
+*.duckdb
+*.hst
+*.hcc
 *.log
 # Toolchain and generated output
 .venv*/
