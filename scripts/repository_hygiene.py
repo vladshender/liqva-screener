@@ -28,7 +28,7 @@ FORBIDDEN_ROOTS = (
     "documents/06-data-evidence/",
 )
 SECRET = re.compile(
-    rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{32,}|AKIA[A-Z0-9]{16}|-{5}BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-{5})"
+    rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9_-]{32,}|AKIA[A-Z0-9]{16}|-{5}BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-{5})"
 )
 
 
@@ -69,7 +69,21 @@ def prohibited(path: str) -> bool:
             part == ".env" or part.startswith(".env.") or part.endswith(".local") for part in parts
         )
         or Path(normalized).suffix
-        in (".parquet", ".zip", ".sqlite", ".sqlite3", ".db", ".key", ".pem")
+        in (
+            ".parquet",
+            ".zip",
+            ".sqlite",
+            ".sqlite3",
+            ".db",
+            ".key",
+            ".pem",
+            # Public repository (21.12.2026): market data exports never enter Git.
+            ".bi5",
+            ".duckdb",
+            ".hst",
+            ".hcc",
+        )
+        or (Path(normalized).suffix in (".csv", ".tsv") and not normalized.startswith("tests/"))
     )
 
 
@@ -210,6 +224,11 @@ def main() -> None:
         "frontend/node_modules/example/index.js",
         "frontend/dist/index.html",
         "settings.local",
+        "EURUSD_M1_202501020000_202501312359.csv",
+        "exports/GBPUSD.tsv",
+        "fx/EURUSD/00h_ticks.bi5",
+        "research.duckdb",
+        "history/EURUSD.hcc",
     ]
     ignored = set(git("check-ignore", "--stdin", input="\n".join(probes) + "\n").splitlines())
     ignore_failures = sorted(set(probes) - ignored)
