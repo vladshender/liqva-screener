@@ -783,6 +783,9 @@ def test_streamed_ledger_cross_mode_http_and_corrupt_version(tmp_path, monkeypat
         job = terminal(service, service.start_streamed_fixture("same", size=80, batch=11))
         assert job["state"] == "succeeded"
         prefix = "/api/v2/research"
+        (record,) = client.get(prefix + "/streamed/history").json()["data"]["runs"]
+        assert record["id"] == job["run_id"] and record["mode"] == "synthetic"
+        assert record["summary"] is None
         assert client.get(f"{prefix}/jobs/{job['job_id']}", headers=headers).status_code == 404
         assert (
             client.post(

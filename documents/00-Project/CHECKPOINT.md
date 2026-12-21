@@ -1,5 +1,11 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-01c L0 · підсумок запуску в історії Study
+
+Гілка `feat/fx-m1-01c-l0` від `73dec16`. Read-time `Run.summary`
+для FX і crypto та строгий парсер. [Receipt з перевірками й замірами](../07-Implementation/FX-M1-01C-L0.md).
+**STOP перед R1 delta review.** PO дозволив один PR. L1 після приймання L0.
+
 #### FX-M1-02b · передача після R2
 
 `feat/fx-m1-02b`, код `0fc3552`, інтегрована база `origin/main=a637748` після PR #57.

@@ -348,8 +348,17 @@ def scenario(tmp, patch):
             ).json()["data"]
             == terminal
         )
-        modes = {run["mode"] for run in read(http, BASE + "/history")["runs"]}
-        assert modes == {"native", "synthetic"}
+        records = {run["mode"]: run for run in read(http, BASE + "/history")["runs"]}
+        assert records.keys() == {"native", "synthetic"}
+        assert records["native"] == detail["record"]
+        assert records["native"]["summary"] == {
+            "market": "crypto",
+            "symbol": "BTCUSDT",
+            "instrument_market": "spot",
+            "timeframe_s": request["timeframe_s"],
+            "series_family": None,
+        }
+        assert records["synthetic"]["summary"] is None
         assert (
             http.post(preflight, json=request, headers=headers).json()["data"]["reason"]
             == "native_store_unconfigured"

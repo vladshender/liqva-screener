@@ -201,7 +201,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
           "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
-          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "protocol": {
           "basis": "completed-close",
@@ -566,7 +567,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
           "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
-          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "profile": "streamed-study-descriptive-v1",
         "outcome_count": 6,
@@ -714,7 +716,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
           "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
-          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "protocol": {
           "basis": "completed-close",
@@ -996,7 +999,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
           "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
-          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "profile": "streamed-study-descriptive-v1",
         "outcome_count": 4,
@@ -1119,7 +1123,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
           "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
-          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "protocol": {
           "basis": "completed-close",
@@ -1248,7 +1253,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
           "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
-          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         "profile": "streamed-study-descriptive-v1",
         "outcome_count": 0,
@@ -1597,7 +1603,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_1bc4d75e2b16347f473a71669c5b42cb7743069c6d1b96b46b17369f40e52356",
           "artifact_manifest_sha256": "fd46cc53e4c1551d0c8c7287395d0d9d0e97d3ef536065e6698b9a8f879078bb",
-          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f"
+          "artifact_content_sha256": "490cccff2c6a39237f165ef7624162263f033ff62e5d5e6a1769a2cc08c6988f",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         {
           "id": "337c1567-7b06-4827-9c32-d09b79281be0",
@@ -1606,7 +1613,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_6563f9a68064fe97a80ace1e2c993905101089fb3b965b035b892a798c647aed",
           "artifact_manifest_sha256": "7e3162015ef83cec7768417bd5f8f4803c537531f44e77ad16a579b4bd25b80f",
-          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385"
+          "artifact_content_sha256": "50946b345cccc0699482c25826b8799bdc260a02aa95ca2e1b5a4ddd0b711385",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         },
         {
           "id": "4614d24c-3212-4c9e-a941-b41ebf131b90",
@@ -1615,7 +1623,8 @@
           "mode": "native",
           "artifact_id": "streamed-study-artifact-v1_437f429948fef08b2449b0a317ecb43a4462e549fe28705ef5cced913eb078f4",
           "artifact_manifest_sha256": "ecb4cc056c6b181439c9c2b1dd2020328ceb8547e5d6687dd6facda7ec088db0",
-          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "artifact_content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "summary": {"market": "crypto", "symbol": "BTCUSDT", "instrument_market": "spot", "timeframe_s": "60", "series_family": null}
         }
       ],
       "next_after": null

@@ -17,7 +17,7 @@ function syntheticSwing() {
   const record = fixture.child.data.record;
   return {
     record: {id: record.id, created_us: record.created_us, parent_id: null, mode: 'synthetic',
-      artifact_id: artifact, artifact_content_sha256: hash, artifact_manifest_sha256: hash},
+      artifact_id: artifact, artifact_content_sha256: hash, artifact_manifest_sha256: hash, summary: null},
     protocol: {...protocol, series: {spec, bars: {...bars,
       dataset: {...dataset, revision_id, instrument: {symbol, venue, market}},
       quality: {...bars.quality, profile_id: revision_id}}}},

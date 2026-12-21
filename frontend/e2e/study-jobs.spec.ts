@@ -54,7 +54,7 @@ function resultFor(body: any, id = child) {
     ({horizon_us, cohort, anchors: 0, eligible: 0, censored: 0, excluded: 0, overlap_rejected: 0,
       mean_denominator: 0, mean_return: null, censored_reasons: {}})));
   return {record: {id, parent_id: null, mode: 'native', artifact_id: artifact, created_us: fixture.child.data.record.created_us,
-      artifact_manifest_sha256: hash, artifact_content_sha256: hash},
+      artifact_manifest_sha256: hash, artifact_content_sha256: hash, summary: null},
     ...proof, algorithm, numeric_profile, interpretation: 'descriptive-price-return', availability: 'latest-final-not-point-in-time',
     executor: 'built-in-native-streamed-study-executor-v1', quality_scope: 'published-source-complete', prepared_bars_sha256: hash,
     protocol: {...protocol, controls_us: body.controls_us, range: {start_us: body.start_us, end_us: body.end_us}}, outcome_count: 0, summaries};

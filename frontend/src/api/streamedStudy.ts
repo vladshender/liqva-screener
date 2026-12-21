@@ -57,9 +57,22 @@ export function parseStreamedJob(value: unknown, id?: string) {
   return {...job, mode: mode(kind)};
 }
 
+const summary = shape({
+  market: one('fx', 'crypto'),
+  symbol: pattern(/^[A-Z]{6,12}$/),
+  instrument_market: one('forex', 'spot', 'usd_m_perpetual'),
+  timeframe_s: integer,
+  series_family: nullable(one('fx-ticks-bid-v1', 'fx-m1-bid-v1')),
+});
 const record = shape({
   id: uuid, created_us: time, parent_id: nullable(uuid), mode, artifact_id: artifactId,
   artifact_manifest_sha256: hash, artifact_content_sha256: hash,
+  summary: nullable(value => {
+    const parsed = summary(value);
+    const fx = parsed.market === 'fx';
+    if (fx !== (parsed.series_family !== null) || fx !== (parsed.instrument_market === 'forex')) fail();
+    return parsed;
+  }),
 });
 export function parseStreamedHistory(value: unknown, after: string | null, limit: number) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail();
