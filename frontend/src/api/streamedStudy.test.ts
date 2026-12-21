@@ -24,7 +24,7 @@ function syntheticDetail() {
       quality: {...bars.quality, profile_id: revision_id}}}},
     algorithm, numeric_profile, protocol_id, input_ref_id, outcome_count: outcomes.length, summaries,
     interpretation: 'descriptive-price-return', availability: 'synthetic', executor: null,
-    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null,
+    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null, fx_evidence: null,
   };
 }
 
@@ -74,6 +74,21 @@ describe('streamed Research DTOs', () => {
       bearish: [3, 3, 0, '-0.011433172303'],
       empty: [0, 0, 0, null],
     }[name]);
+  });
+
+  it('requires null FX evidence on a saved crypto result', () => {
+    const {detail: current} = fvg.bullish;
+    const id = current.data.record.id;
+    expect(parseStreamedDetail(current, id).fx_evidence).toBeNull();
+
+    const missing = structuredClone(current);
+    Reflect.deleteProperty(missing.data, 'fx_evidence');
+    expect(() => parseStreamedDetail(missing, id)).toThrow('invalid_response');
+    const fx = {series_family: 'fx-m1-bid-v1'};
+    expect(() => parseStreamedDetail({...current, data: {...current.data, fx_evidence: fx}}, id))
+      .toThrow('invalid_response');
+    expect(() => parseStreamedDetail({...current, data: {...current.data,
+      quality_scope: 'fx-session-bar-coverage', fx_evidence: fx}}, id)).toThrow('invalid_response');
   });
 
   it('rejects mixed specs and corrupt FVG reference/confirmation times', () => {
@@ -131,11 +146,31 @@ describe('streamed Research DTOs', () => {
   it('keeps unavailable states separate and requires complete native proof for admission', () => {
     const base = {mode: 'native', availability: 'latest-final-not-point-in-time', max_bars: 20480,
       available: false, reason: 'native_store_unconfigured', quality_scope: null, quality_sha256: null,
-      protocol_id: null, input_ref_id: null, source_record_sha256: null};
+      protocol_id: null, input_ref_id: null, source_record_sha256: null, message: null, fx_evidence: null};
     expect(parseStreamedPreflight(wrap(base)).available).toBe(false);
     expect(() => parseStreamedPreflight(wrap({...base, mode: 'synthetic'}))).toThrow('invalid_response');
     expect(() => parseStreamedPreflight(wrap({...base, available: true, reason: null}))).toThrow('invalid_response');
   });
+
+  it.each([fvg.bullish.preflight, fvg.unavailable])(
+    'requires null message and FX evidence in crypto preflight (%#)',
+    current => {
+      expect(parseStreamedPreflight(current)).toMatchObject({
+        available: current.data.available, message: null, fx_evidence: null,
+      });
+
+      for (const [key, invalid] of [
+        ['message', 'Недостатньо даних'],
+        ['fx_evidence', {family: 'fx-m1-bid-v1'}],
+      ] as const) {
+        const missing = structuredClone(current);
+        Reflect.deleteProperty(missing.data, key);
+        expect(() => parseStreamedPreflight(missing)).toThrow('invalid_response');
+        expect(() => parseStreamedPreflight({...current, data: {...current.data, [key]: invalid}}))
+          .toThrow('invalid_response');
+      }
+    },
+  );
 
   it('admits at most 20480 native bars and keeps pre-existing intent on the legacy contract', () => {
     const body = qualified.frozen_body;

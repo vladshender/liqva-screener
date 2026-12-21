@@ -35,6 +35,7 @@ const artifact = 'streamed-study-artifact-v1_' + hash;
 const proof = {protocol_id: 'study-protocol_' + hash, input_ref_id: 'study-input_' + hash, source_record_sha256: hash};
 const admitted = (available = true) => wire({
   mode: 'native', max_bars: 20480, availability: 'latest-final-not-point-in-time',
+  message: null, fx_evidence: null,
   available, reason: available ? null : 'native_coverage_unknown', quality_scope: available ? 'published-source-complete' : null,
   quality_sha256: available ? hash : null,
   ...Object.fromEntries(Object.entries(proof).map(([k, v]) => [k, available ? v : null])),
@@ -56,7 +57,8 @@ function resultFor(body: any, id = child) {
   return {record: {id, parent_id: null, mode: 'native', artifact_id: artifact, created_us: fixture.child.data.record.created_us,
       artifact_manifest_sha256: hash, artifact_content_sha256: hash, summary: null},
     ...proof, algorithm, numeric_profile, interpretation: 'descriptive-price-return', availability: 'latest-final-not-point-in-time',
-    executor: 'built-in-native-streamed-study-executor-v1', quality_scope: 'published-source-complete', prepared_bars_sha256: hash,
+    executor: 'built-in-native-streamed-study-executor-v1', quality_scope: 'published-source-complete',
+    prepared_bars_sha256: hash, fx_evidence: null,
     protocol: {...protocol, controls_us: body.controls_us, range: {start_us: body.start_us, end_us: body.end_us}}, outcome_count: 0, summaries};
 }
 

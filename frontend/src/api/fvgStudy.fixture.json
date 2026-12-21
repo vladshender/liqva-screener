@@ -138,7 +138,9 @@
         "mode": "native",
         "quality_scope": "published-source-complete",
         "availability": "latest-final-not-point-in-time",
-        "max_bars": 20480
+        "max_bars": 20480,
+        "message": null,
+        "fx_evidence": null
       },
       "meta": {
         "request_id": "5b8815c1-3d33-4539-a9ab-b9b7f5f5a39b",
@@ -295,7 +297,8 @@
         "executor": "built-in-native-streamed-study-executor-v1",
         "quality_scope": "published-source-complete",
         "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
-        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b"
+        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b",
+        "fx_evidence": null
       },
       "meta": {
         "request_id": "4594caf8-4bfc-4538-a1df-8ae7b896db15",
@@ -695,7 +698,9 @@
         "mode": "native",
         "quality_scope": "published-source-complete",
         "availability": "latest-final-not-point-in-time",
-        "max_bars": 20480
+        "max_bars": 20480,
+        "message": null,
+        "fx_evidence": null
       },
       "meta": {
         "request_id": "56d72973-c0ad-4fe3-b06e-5809b6ff3947",
@@ -808,7 +813,8 @@
         "executor": "built-in-native-streamed-study-executor-v1",
         "quality_scope": "published-source-complete",
         "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
-        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b"
+        "prepared_bars_sha256": "a2c58708fa77c9a673a3801e3cec1ffa7f4692ba7a29896aa6ab839358b8e91b",
+        "fx_evidence": null
       },
       "meta": {
         "request_id": "33a07335-a8e5-43e7-baa0-d4297057d83c",
@@ -1213,7 +1219,8 @@
         "executor": "built-in-native-streamed-study-executor-v1",
         "quality_scope": "published-source-complete",
         "source_record_sha256": "0c2667e21e236ea060f895d6c33b7293059fbef3072e3510e18afcb368e956ac",
-        "prepared_bars_sha256": "8ca873a9e71d2b4aa2cde1488c99bd3b14ce9b5038fa9ea0053038a357a21542"
+        "prepared_bars_sha256": "8ca873a9e71d2b4aa2cde1488c99bd3b14ce9b5038fa9ea0053038a357a21542",
+        "fx_evidence": null
       },
       "meta": {
         "request_id": "1647eac0-cca6-4f1f-ba5f-84dd647c755b",
@@ -1650,7 +1657,9 @@
       "mode": "native",
       "quality_scope": null,
       "availability": "latest-final-not-point-in-time",
-      "max_bars": 20480
+      "max_bars": 20480,
+      "message": null,
+      "fx_evidence": null
     },
     "meta": {
       "request_id": "87990ac7-aadb-4e7c-8d0e-960175673541",

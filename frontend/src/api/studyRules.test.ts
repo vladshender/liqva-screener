@@ -23,7 +23,7 @@ function syntheticSwing() {
       quality: {...bars.quality, profile_id: revision_id}}}},
     algorithm, numeric_profile, protocol_id, input_ref_id, outcome_count: outcomes.length, summaries,
     interpretation: 'descriptive-price-return', availability: 'synthetic', executor: null,
-    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null,
+    quality_scope: 'synthetic-fixture', source_record_sha256: null, prepared_bars_sha256: null, fx_evidence: null,
   };
 }
 

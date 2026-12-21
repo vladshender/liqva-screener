@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### STUDY-DETAIL-HOTFIX-01 · збережені результати Study
+
+Гілка `fix/study-detail-fx-evidence` від `8c6eeac`. [Receipt з перевірками й межами](../07-Implementation/STUDY-DETAIL-HOTFIX-01.md).
+**STOP перед R1 review.**
+
 #### FX-M1-01c L0 · підсумок запуску в історії Study
 
 Гілка `feat/fx-m1-01c-l0` від `73dec16`. Read-time `Run.summary`
