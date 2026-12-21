@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-02a · локальний кандидат
+
+`feat/fx-m1-02a`, код `f75ef9c` від `origin/main=6d9dee1`. Реалізовано
+імпорт тикових Bid/Ask, ревізії з `verify`, точні Bid/Ask/Mid бари і звірку
+з M1 Bid. Локальна звірка EURUSD і результати тестів у [receipt](../07-Implementation/FX-M1-02A.md).
+Наступний крок — незалежний R2 review локальної ревізії.
+
 #### STUDY-SOURCE-01 · локальний кандидат · 21.12.2026
 
 `feat/study-source-01` від `origin/main=385dc9c`. Нові Study маніфести v2
