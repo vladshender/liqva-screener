@@ -96,7 +96,10 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
     if command[1:3] == ["-m", "pytest"]:
         if platform_name == "win32":
             if command[-len(WINDOWS_PR_TESTS) :] == list(WINDOWS_PR_TESTS):
-                return 480
+                # main ran this set in 372s (CI, 19.12.2026); E3-pre added ~10% locally
+                # (247s -> 272s) and one PR run did not finish in 480s. 600s keeps the
+                # whole Windows job inside its 15-minute workflow limit.
+                return 600
             if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
                 return 870
             if command[-1:] == [STREAM_TRANSPORT_TEST]:
@@ -106,8 +109,9 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
                 # 02B2 adds the real worker, paged reopen and mixed Backup A restore.
                 return 150
             if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
-                # CI01 measured 218s for this partition after isolating transport.
-                return 240
+                # CI01 measured 218s for this partition after isolating transport; main
+                # ran it in 215s (19.12.2026) and E3-pre's tests pushed it past 240s.
+                return 360
     return 180
 
 
