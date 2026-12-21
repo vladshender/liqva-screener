@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-01c L1 · локальний кандидат
+
+`feat/fx-m1-01c-l1` від `4417166`, код `cd38523`.
+[Receipt з перевірками та скріншотами](../07-Implementation/FX-M1-01C-L1.md).
+**STOP для R1 review Tech Lead і звірки дизайну.** CI очікує дозволу PO
+на push і PR.
+
 #### STUDY-DETAIL-HOTFIX-01 · збережені результати Study
 
 Гілка `fix/study-detail-fx-evidence` від `8c6eeac`. [Receipt з перевірками й межами](../07-Implementation/STUDY-DETAIL-HOTFIX-01.md).
