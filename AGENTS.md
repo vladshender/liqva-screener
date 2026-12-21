@@ -6,10 +6,13 @@
 
 Gitroot=`app`, current docs=`documents`, archive/research=`../research` не build dependency. Читай `documents/README.md`, `documents/DEVELOPMENT_HANDOFF.md`, `documents/00-Project/CHECKPOINT.md`, потім AC конкретногоPIVissue в `documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md`. СтаріDEVreceipts/90-History/frozenresearch не є активною чергою. NewPOdecision → PRD/Scope → ADR/specializedcontract → roadmap. Не вгадуй відсутні результати, не reread все дослідження без claim.
 
+Затверджені PO рішення й плани (FX-M1 A→B, публічний repo тощо): `../research/operations/PO_APPROVED_DECISIONS.md` — прочитай перед launch/PR, нове рішення PO допиши туди.
+
 Current pivot task Work дозволяє docs/AGENTS/research/isolatedPoC, **не productcode/commit/push/merge**. Нова реалізація тільки VSCode після independent Final Audit і directlaunch; firstPIV-01. Перед будь-якими змінами перевірGit/CWD/concurrentchanges. Зберегти documentation diff, originals і rollback data; не переписувати чужу незавершену роботу.
 
 #### Invariants
 
+- **Repo публічний (PO21.12.2026).** Усю історію, PR і CI logs бачить будь-хто. Не комітити секрети/токени/`.env`, ринкові дані будь-якого джерела (MT5/Dukascopy/HistData/Binance; `.csv` поза `tests/`, `.bi5`, `.parquet`, `.zip`, `.sqlite`, `.duckdb`, `.hst`, `.hcc`), персональні дані (email, особисті шляхи, акаунти брокера). Fixtures лише маленькі синтетичні в `tests/`. Перед commit — `git diff --cached --stat`; сумнів → спитати PO. `scripts/repository_hygiene.py` це перевіряє.
 - One writer/shared heavy slot; release лише після actual worker exit/native close. File stage/validate/fsync/rename + oneSQLiteactivepointer/jobsucceededtransaction; old або new snapshot. Immutable files/sharedreferences/pins; facts regression/conflicts не silentlyoverwrite, інші дати збережені.
 - Instrument/venue/market/eventkind/feed/profile/spec identities окремі. Rawcount≠aggcount; FX bid/askquotes≠executed volume/Delta/CVD/Footprint. ScopedBTClegacy mask не переносити наETH/SOL/newprofiles.
 - ExactDecimalcontext100/checkedscales, int64UTCus/originalprecision; JSONexactstrings. SQLdecimaldivision/JSNumber не authoritative math. Profilestimebasesexplicit; missing/excluded≠zero; nofuturejoin; completedbars/confirmationlag/available_at.
