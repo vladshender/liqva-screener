@@ -33,3 +33,11 @@
 [Форма 1440](../../tmp/research-readability/screenshots/delta-research-setup-1440.png) · [Форма 1024](../../tmp/research-readability/screenshots/delta-research-setup-1024.png) · [Статистика 1024](../../tmp/research-readability/screenshots/delta-research-statistics-1024.png).
 
 **STOP для delta-перевірки Claude.**
+
+##### Delta 2 · таблиця B
+
+База `daa9f21`, той самий worktree. Streamed-статистика та заголовок точних параметрів використовують «Задані точки». Підказка таймфрейму пов’язана із select через `aria-describedby`. Вона перетворює `MAX_STUDY_BARS × TF` на цілі дні або, для денних свічок, наближені роки по 365 днів. Для денних свічок показано межу 00:00 UTC. Фільтр систематичних точок відкладено до окремої зміни API outcomes і курсора.
+
+Vitest **261 passed**, build і `git diff --check` пройшли. Playwright `study-jobs` і `research` **25 passed**, real offline sync **1 passed**. Перший прогін виявив, що новий асерт шукав заголовок у згорнутому блоці. Після перенесення асерту за відкриття блоку обидва spec пройшли. **STOP для delta-перевірки Claude.**
+
+[Форма · 1 год](../../tmp/research-readability/screenshots/delta2-study-timeframe-hour-1440.png) · [Форма · 1 день](../../tmp/research-readability/screenshots/delta2-study-timeframe-day-1440.png) · [Статистика · 1024](../../tmp/research-readability/screenshots/delta2-study-statistics-1024.png).

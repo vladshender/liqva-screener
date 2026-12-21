@@ -15,6 +15,24 @@ const jobLabels: Record<string, string> = {
 export type JobResult = {id: string; format: StudyFormat; expected?: NativeStudyIntent};
 type Job = api.StudyJob & {mode?: 'native' | 'synthetic'};
 
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const timeframeLabels: Record<string, string> = {
+  '60': '1 хв', '300': '5 хв', '900': '15 хв', '3600': '1 год', '14400': '4 год',
+  [SECONDS_PER_DAY]: '1 день',
+};
+const periodPlural = new Intl.PluralRules('uk');
+const barLimit = new Intl.NumberFormat('uk').format(streamed.MAX_STUDY_BARS);
+
+function timeframePeriod(timeframe: string) {
+  const seconds = Number(timeframe);
+  const daily = seconds === SECONDS_PER_DAY;
+  const days = streamed.MAX_STUDY_BARS * seconds / SECONDS_PER_DAY;
+  const period = Math.floor(daily ? days / 365 : days);
+  const forms = daily ? {one: 'рік', few: 'роки'} : {one: 'день', few: 'дні'};
+  const plural = periodPlural.select(period);
+  const unit = plural === 'one' || plural === 'few' ? forms[plural] : daily ? 'років' : 'днів';
+  return `До ${barLimit} свічок: при ${timeframeLabels[timeframe]} ≈ ${period} ${unit}.${daily ? ' Межі періоду — 00:00 UTC.' : ''}`;
+}
 
 // Percent with up to two decimals → basis points; an invalid value invalidates the form.
 const bps = (value: string, max: number) => {
@@ -186,7 +204,11 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
         <h4>Період і параметри</h4>
         <div className="study-fields">
         {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}<input type="datetime-local" value={fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
-        <label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)}><option value="60">1 хв</option><option value="300">5 хв</option><option value="900">15 хв</option><option value="3600">1 год</option><option value="14400">4 год</option><option value="86400">1 день</option></select></label>
+        <div><label>Таймфрейм свічок <select value={fields.tf} onChange={e=>change('tf',e.target.value)} aria-describedby="study-timeframe-period">
+          {Object.entries(timeframeLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
+          <p id="study-timeframe-period" className="muted">{timeframePeriod(fields.tf)}</p>
+        </div>
         <label>Час оцінки (хв, через кому)<input value={fields.horizons} onChange={e=>change('horizons',e.target.value)}/></label>
         </div>
         <label>Точки порівняння (UTC μs, необов’язково)<input value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label>

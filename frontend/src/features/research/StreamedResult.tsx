@@ -146,15 +146,15 @@ function StreamedStatisticsPanel({detail, read}: {
         95% інтервал — кластерний bootstrap (2000 повторів) по групах точок, чиї вікна оцінки перетинаються; це міра
         невизначеності середнього, а не прогноз. «Мало даних» — менше 30 незалежних кластерів або оцінених точок.</p>
       {data.comparisons.length > 0 && <>
-        <h4>{detail.protocol.baseline ? 'Порівняння когорт' : 'Порівняння з контрольними точками'}</h4>
-        <p className="muted">Описова різниця середніх змін ціни між подіями й {detail.protocol.baseline ? 'точками порівняння' : 'контролем'}.</p>
+        <h4>{detail.protocol.baseline ? 'Порівняння когорт' : 'Порівняння із заданими точками'}</h4>
+        <p className="muted">Описова різниця середніх змін ціни між подіями й {detail.protocol.baseline ? 'точками порівняння' : 'заданими точками'}.</p>
         <ul className="research-comparisons">{data.comparisons.map(comparison => {
           const baseline = 'comparison_cohort' in comparison;
           const cohort = baseline ? 'baseline' : 'control';
           const count = baseline ? comparison.baseline_eligible : comparison.control_eligible;
           const {difference_ci_low: low, difference_ci_high: high, difference_ci_reason: reason} = comparison;
           return <li key={cohort + comparison.horizon_us}>
-            {horizon(comparison.horizon_us)} · Події − {cohortLabels[cohort].toLowerCase()}:{' '}
+            {horizon(comparison.horizon_us)} · Події − {cohortLabels[cohort].toLowerCase()}{baseline ? ': ' : ' · '}
             <strong title={comparison.mean_difference}>{points(comparison.mean_difference)}</strong>
             {' '}· події n={comparison.event_eligible}, {cohortLabels[cohort].toLowerCase()} n={count}
             {comparison.insufficient_evidence && <> <Insufficient /></>}
@@ -229,7 +229,7 @@ function TrialStrip({data}: {data: StreamedStatistics}) {
 }
 
 const PAGE_SIZE = 10;
-const cohortLabels = {event: 'Події', control: 'Контрольні точки', baseline: 'Систематичні точки'};
+const cohortLabels = {event: 'Події', control: 'Задані точки', baseline: 'Систематичні точки'};
 const inspectorTimeframes = {'60': '1m', '300': '5m', '900': '15m', '3600': '1h', '14400': '4h', '86400': '1d'} as const;
 function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   detail: StreamedDetail; withDate: boolean; openDetails: () => void; sessionLost: (error: unknown) => void;

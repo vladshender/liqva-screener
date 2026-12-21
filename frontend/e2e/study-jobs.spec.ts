@@ -108,7 +108,10 @@ test('saved baseline labels the systematic cohort in statistics and observations
 
   await page.goto('/?view=research&run_format=streamed&run=' + raw.record.id);
   await expect(page.getByRole('rowheader', {name: 'Систематичні точки'})).toBeVisible();
-  await expect(page.getByText(/контрольні точки n=1/)).toBeVisible();
+  const controlComparison = page.getByRole('listitem').filter({hasText: 'Події − задані точки ·'});
+  await expect(controlComparison).toBeVisible();
+  await expect(controlComparison).toContainText('задані точки n=1');
+  await expect(page.getByRole('rowheader', {name: /Задані точки/})).toBeVisible();
   await expect(page.getByText(/систематичні точки n=5/)).toBeVisible();
   // Stage C: uncertainty is never shown without its evidence flag and trial context.
   await expect(page.getByText('Дослідницький режим')).toBeVisible();
@@ -123,7 +126,7 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(eventWhisker).toHaveCount(1);
   await expect(eventWhisker).toHaveClass(/insufficient/);
   expect(await eventWhisker.evaluate(el => getComputedStyle(el, '::before').borderTopStyle)).toBe('dashed');
-  const controlRow = plot.locator('.research-mean-row').filter({hasText: 'Контрольні точки'});
+  const controlRow = plot.locator('.research-mean-row').filter({hasText: 'Задані точки'});
   await expect(controlRow).toHaveCount(1);
   await expect(controlRow.locator('.research-whisker')).toHaveCount(0);
   await readabilityEvidence(page, 'delta-research-statistics', [1024]);
@@ -162,6 +165,20 @@ test('history and launch show the ledger warning at 90% and at capacity', async 
       await expect(launchNote).toHaveCount(0);
     }
   }
+});
+
+test('timeframe shows the rounded bar-limit period and UTC day boundary', async ({page}) => {
+  await mockFvg(page);
+  await page.goto('/?view=research');
+  await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  const select = page.getByRole('combobox', {name: 'Таймфрейм свічок', exact: true});
+  await expect(select).toHaveAccessibleDescription(/До 20\s480 свічок: при 1 хв ≈ 14 днів\.$/);
+  await select.selectOption('3600');
+  await expect(select).toHaveAccessibleDescription(/До 20\s480 свічок: при 1 год ≈ 853 дні\.$/);
+  await readabilityEvidence(page, 'delta2-study-timeframe-hour', [1440]);
+  await select.selectOption('86400');
+  await expect(select).toHaveAccessibleDescription(/До 20\s480 свічок: при 1 день ≈ 56 років\. Межі періоду — 00:00 UTC\.$/);
+  await readabilityEvidence(page, 'delta2-study-timeframe-day', [1440]);
 });
 
 test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
@@ -264,6 +281,9 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   expect(posts).toEqual([posts[0], posts[0]]);
   expect(preflights).toHaveLength(4);
   await expect(page.getByTitle('-0.006278107006')).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Порівняння із заданими точками'})).toBeVisible();
+  await expect(page.getByText('Описова різниця середніх змін ціни між подіями й заданими точками.')).toBeVisible();
+  await readabilityEvidence(page, 'delta2-study-statistics', [1024]);
 });
 
 test('saved FVG shows marker, confirmation, refs, empty statistics and the exact Inspector context', {tag: '@smoke'}, async ({page}) => {
@@ -590,7 +610,7 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
     await page.getByRole('button', {name: 'Повторити запит'}).click();
     await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
     await expect(page.getByRole('cell', {name: 'Недоступно', exact: true}).first()).toBeVisible();
-    await expect(page.getByText('Порівняння з контрольними точками')).toHaveCount(0);
+    await expect(page.getByText('Порівняння із заданими точками')).toHaveCount(0);
     await page.getByRole('tab', {name: /Спостереження/}).click();
     await expect(page.getByText('0 записів')).toBeVisible();
   } finally { release(); }

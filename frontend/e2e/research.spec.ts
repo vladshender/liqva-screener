@@ -98,6 +98,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', {name: 'Закрити дані запуску'})).toBeFocused();
   await dialog.getByText('Точний протокол і підсумки', {exact: true}).click();
+  await expect(dialog.getByText('Задані точки · точні UTC та межі', {exact: true})).toBeVisible();
   await expect(dialog.getByRole('table')).toContainText('0.000000000000');
   // Exercise keyboard navigation before the browser's queued close notification.
   const closeEvent = await dialog.evaluateHandle(element => ({
