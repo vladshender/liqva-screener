@@ -35,6 +35,7 @@ const artifact = 'streamed-study-artifact-v1_' + hash;
 const proof = {protocol_id: 'study-protocol_' + hash, input_ref_id: 'study-input_' + hash, source_record_sha256: hash};
 const admitted = (available = true) => wire({
   mode: 'native', max_bars: 20480, availability: 'latest-final-not-point-in-time',
+  message: null, fx_evidence: null,
   available, reason: available ? null : 'native_coverage_unknown', quality_scope: available ? 'published-source-complete' : null,
   quality_sha256: available ? hash : null,
   ...Object.fromEntries(Object.entries(proof).map(([k, v]) => [k, available ? v : null])),

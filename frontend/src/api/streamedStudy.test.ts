@@ -146,11 +146,31 @@ describe('streamed Research DTOs', () => {
   it('keeps unavailable states separate and requires complete native proof for admission', () => {
     const base = {mode: 'native', availability: 'latest-final-not-point-in-time', max_bars: 20480,
       available: false, reason: 'native_store_unconfigured', quality_scope: null, quality_sha256: null,
-      protocol_id: null, input_ref_id: null, source_record_sha256: null};
+      protocol_id: null, input_ref_id: null, source_record_sha256: null, message: null, fx_evidence: null};
     expect(parseStreamedPreflight(wrap(base)).available).toBe(false);
     expect(() => parseStreamedPreflight(wrap({...base, mode: 'synthetic'}))).toThrow('invalid_response');
     expect(() => parseStreamedPreflight(wrap({...base, available: true, reason: null}))).toThrow('invalid_response');
   });
+
+  it.each([fvg.bullish.preflight, fvg.unavailable])(
+    'requires null message and FX evidence in crypto preflight (%#)',
+    current => {
+      expect(parseStreamedPreflight(current)).toMatchObject({
+        available: current.data.available, message: null, fx_evidence: null,
+      });
+
+      for (const [key, invalid] of [
+        ['message', 'Недостатньо даних'],
+        ['fx_evidence', {family: 'fx-m1-bid-v1'}],
+      ] as const) {
+        const missing = structuredClone(current);
+        Reflect.deleteProperty(missing.data, key);
+        expect(() => parseStreamedPreflight(missing)).toThrow('invalid_response');
+        expect(() => parseStreamedPreflight({...current, data: {...current.data, [key]: invalid}}))
+          .toThrow('invalid_response');
+      }
+    },
+  );
 
   it('admits at most 20480 native bars and keeps pre-existing intent on the legacy contract', () => {
     const body = qualified.frozen_body;

@@ -35,6 +35,8 @@ const preflightCommon = {
   mode: one('native'),
   availability: one('latest-final-not-point-in-time'),
   max_bars: (v: unknown) => v === MAX_STUDY_BARS ? MAX_STUDY_BARS : fail(),
+  message: one(null),
+  fx_evidence: one(null),
 };
 export function parseStreamedPreflight(value: unknown) {
   const data = object(unwrapStudy(value));
