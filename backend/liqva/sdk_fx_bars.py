@@ -94,7 +94,7 @@ class FXCompletedBar:
 
 
 @dataclass
-class _Slot:
+class FXPriceSlot:
     first: int | None = None
     high: int = 0
     low: int = 0
@@ -103,7 +103,11 @@ class _Slot:
     count: int = 0
     quarantined: int = 0
 
-    def add(self, stamp: int, price: int) -> None:
+    min_spread: int | None = None
+    max_spread: int | None = None
+    nonpositive_spread_count: int = 0
+
+    def add(self, stamp: int, price: int, spread: int | None) -> None:
         if self.last_time_us is not None and stamp < self.last_time_us:
             raise ValueError("fx_bar_valid_time_order")
         if self.first is None:
@@ -112,6 +116,21 @@ class _Slot:
         self.low = min(self.low, price)
         self.last, self.last_time_us = price, stamp
         self.count += 1
+        if spread is not None:
+            self.min_spread = spread if self.min_spread is None else min(self.min_spread, spread)
+            self.max_spread = spread if self.max_spread is None else max(self.max_spread, spread)
+            self.nonpositive_spread_count += spread <= 0
+
+    def prices(self, price_scale: int) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+        assert self.first is not None
+        with localcontext() as ctx:
+            ctx.prec = 100
+            return (
+                Decimal(self.first).scaleb(-price_scale),
+                Decimal(self.high).scaleb(-price_scale),
+                Decimal(self.low).scaleb(-price_scale),
+                Decimal(self.last).scaleb(-price_scale),
+            )
 
 
 def _timed_facts(stream: FXBatchStream) -> Iterator[tuple[int, int, int, bool]]:
@@ -124,6 +143,35 @@ def _timed_facts(stream: FXBatchStream) -> Iterator[tuple[int, int, int, bool]]:
         raise ValueError("incomplete_fx_bar_input")
 
 
+def fx_quote_slots(
+    facts: Iterator[tuple[int, int, int, bool]],
+    bounds: TimeRange,
+    request: FXBarRequest,
+    *,
+    check: Callable[[], None],
+    spread: bool = False,
+) -> Iterator[tuple[int, int, FXPriceSlot]]:
+    """Shared exact quote arithmetic, independent of source and coverage policy."""
+    fact = next(facts, None)
+    step = request.step
+    basis = request.basis
+    for start in range(bounds.start_us, bounds.end_us, step):
+        check()
+        end = start + step
+        slot = FXPriceSlot()
+        while fact is not None and fact[0] < end:
+            stamp, bid, ask, valid = fact
+            if stamp < start:
+                raise ValueError("fx_bar_record_in_finalized_slot")
+            if valid:
+                price = bid if basis == "bid" else ask if basis == "ask" else (bid + ask) * 5
+                slot.add(stamp, price, ask - bid if spread else None)
+            else:
+                slot.quarantined += 1
+            fact = next(facts, None)
+        yield start, end, slot
+
+
 def _aggregate_bars(
     facts: Iterator[tuple[int, int, int, bool]],
     bounds: TimeRange,
@@ -134,31 +182,15 @@ def _aggregate_bars(
     check: Callable[[], None],
     quality: QualityPolicy | None = None,
 ) -> Iterator[FXCompletedBar]:
-    """Shared arithmetic. Only isolated tests supply declared fixture coverage."""
-    fact = next(facts, None)
-    step = request.step
-    basis = request.basis
-    for start in range(bounds.start_us, bounds.end_us, step):
-        check()
-        end = start + step
-        slot = _Slot()
-        while fact is not None and fact[0] < end:
-            stamp, bid, ask, valid = fact
-            if stamp < start:
-                raise ValueError("fx_bar_record_in_finalized_slot")
-            if valid:
-                price = bid if basis == "bid" else ask if basis == "ask" else (bid + ask) * 5
-                slot.add(stamp, price)
-            else:
-                slot.quarantined += 1
-            fact = next(facts, None)
+    """Apply the PIV-04 coverage policy to the shared quote arithmetic."""
+    for start, end, slot in fx_quote_slots(facts, bounds, request, check=check):
         yield _finish_bar(start, end, slot, request, calendar, price_scale, quality)
 
 
 def _finish_bar(
     start: int,
     end: int,
-    slot: _Slot,
+    slot: FXPriceSlot,
     request: FXBarRequest,
     calendar: Calendar,
     price_scale: int,
@@ -187,15 +219,7 @@ def _finish_bar(
         status, reason = "complete", ""
     prices: tuple[Decimal | None, Decimal | None, Decimal | None, Decimal | None]
     if status == "complete":
-        assert slot.first is not None
-        with localcontext() as ctx:
-            ctx.prec = 100
-            prices = (
-                Decimal(slot.first).scaleb(-price_scale),
-                Decimal(slot.high).scaleb(-price_scale),
-                Decimal(slot.low).scaleb(-price_scale),
-                Decimal(slot.last).scaleb(-price_scale),
-            )
+        prices = slot.prices(price_scale)
     else:
         prices = (None, None, None, None)
     return FXCompletedBar(
