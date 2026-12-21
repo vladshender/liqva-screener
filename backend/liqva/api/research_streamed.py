@@ -68,6 +68,14 @@ class FxSeriesList(StrictModel):
     series: list[FxSeries]
 
 
+class RunSummary(StrictModel):
+    market: Literal["fx", "crypto"]
+    symbol: Annotated[str, Field(pattern=r"^[A-Z]{6,12}$")]
+    instrument_market: Literal["forex", "spot", "usd_m_perpetual"]
+    timeframe_s: IntegerText
+    series_family: FXSeriesFamily | None
+
+
 class Run(StrictModel):
     id: str
     created_us: str
@@ -76,6 +84,7 @@ class Run(StrictModel):
     artifact_id: str
     artifact_manifest_sha256: str
     artifact_content_sha256: str
+    summary: RunSummary | None
 
 
 class Runs(StrictModel):
@@ -188,6 +197,7 @@ def run_record(row: dict[str, Any], mode: Mode) -> dict[str, Any]:
         "artifact_id": row["artifact_id"],
         "artifact_manifest_sha256": row["artifact_manifest_sha256"],
         "artifact_content_sha256": row["artifact_content_sha256"],
+        "summary": row["summary"],
     }
 
 
@@ -303,7 +313,9 @@ def history(
 def show(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     try:
-        value = StudyHistory(service(request).store).show_streamed(require_uuid(run_id))
+        value = StudyHistory(service(request).store).show_streamed(
+            require_uuid(run_id), include_summary=True
+        )
     except (ValueError, OSError, sqlite3.Error) as exc:
         raise history_error(exc) from None
     manifest = value["manifest"]

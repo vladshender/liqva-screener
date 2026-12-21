@@ -8,10 +8,11 @@ import sys
 
 import pytest
 
-from liqva import fx_m1, fx_study, study_artifact
+from liqva import fx_m1, fx_study, study_artifact, study_history
 from liqva.domain import Coverage
 from liqva.domain.features import FX_STUDY_LAG_US
 from liqva.domain.v2 import NATIVE_TIMEFRAMES, TimeRange
+from liqva.storage import canonical
 from liqva.study_history import MAX_SOURCE, STREAM_DIRECTORY
 from liqva.study_job_contract import StreamedStudyRequest
 from tests.integration.test_study_jobs import client_at, login
@@ -78,6 +79,15 @@ def test_fx_study_exact_http_outcomes_and_pinned_reproduction(tmp_path, monkeypa
         body["quality_sha256"] = preflight["quality_sha256"]
         first = start(client, service, headers, body, "first")
         detail = client.get(f"{API}/history/{first}").json()["data"]
+        (record,) = client.get(f"{API}/history").json()["data"]["runs"]
+        assert record == detail["record"]
+        assert record["summary"] == {
+            "market": "fx",
+            "symbol": "EURUSD",
+            "instrument_market": "forex",
+            "timeframe_s": "60",
+            "series_family": "fx-m1-bid-v1",
+        }
         assert detail["fx_evidence"] == evidence
         assert detail["quality_scope"] == "fx-session-bar-coverage"
         rows = client.get(f"{API}/history/{first}/outcomes", params={"limit": 100}).json()["data"][
@@ -361,7 +371,90 @@ def test_tick_study_api_prefers_separate_pinned_series_and_retains_replay(tmp_pa
         body["quality_sha256"] = preflight["quality_sha256"]
         run_id = start(client, service, headers, body, "tick-derived")
         detail = client.get(f"{API}/history/{run_id}").json()["data"]
+        (record,) = client.get(f"{API}/history").json()["data"]["runs"]
+        assert record == detail["record"]
+        assert record["summary"] == {
+            "market": "fx",
+            "symbol": "EURUSD",
+            "instrument_market": "forex",
+            "timeframe_s": "60",
+            "series_family": "fx-ticks-bid-v1",
+        }
         assert detail["fx_evidence"] == preflight["fx_evidence"]
         run = service.store.root / STREAM_DIRECTORY / run_id
         assert "backend/liqva/fx_ticks.py" in json.loads((run / "source.json").read_bytes())
         replay_from_source(tmp_path, service.fx_root, run)
+
+
+def test_history_summary_isolated_from_manifest_and_artifact_damage(tmp_path, monkeypatch):
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        body = payload(tmp_path, service.fx_root)
+        proof = client.post(API + "/preflight", json=body, headers=headers).json()["data"]
+        identifier = start(
+            client, service, headers, body | {"quality_sha256": proof["quality_sha256"]}, "native"
+        )
+        history = study_history.StudyHistory(service.store)
+        fixture = study_history.prepare_streamed_fixture(tmp_path / "fixture", size=80)
+        unlinked = history.save_streamed_fixture(fixture)["id"]
+        run = service.store.root / STREAM_DIRECTORY / identifier
+        manifest = run / "run.json"
+        original = manifest.read_bytes()
+
+        def summaries():
+            response = client.get(f"{API}/history")
+            assert response.status_code == 200, response.text
+            return {row["id"]: row["summary"] for row in response.json()["data"]["runs"]}
+
+        def assert_unavailable():
+            response = client.get(f"{API}/history/{identifier}")
+            assert response.status_code == 409
+            assert response.json()["error"]["code"] == "study_unavailable"
+
+        original_summaries = summaries()
+        assert original_summaries.keys() == {identifier, unlinked}
+        assert original_summaries[identifier]["market"] == "fx"
+        assert original_summaries[unlinked] is None
+        # Listing requires neither source.json nor the outcomes file.
+        source = run / "source.json"
+        outcomes = run / "artifact" / study_artifact.OUTCOMES
+        source_bytes, outcome_bytes = source.read_bytes(), outcomes.read_bytes()
+        source.unlink()
+        outcomes.unlink()
+        assert summaries() == original_summaries
+        assert_unavailable()
+        source.write_bytes(source_bytes)
+        outcomes.write_bytes(outcome_bytes)
+        assert client.get(f"{API}/history/{identifier}").status_code == 200
+
+        altered = json.loads(original)
+        altered["created_us"] = "1"
+        cap = study_history.STREAM_FILES["run.json"]
+        for damaged in (canonical(altered).encode(), original[:-1], b" " * (cap + 1), None):
+            if damaged is None:
+                manifest.unlink()
+            else:
+                manifest.write_bytes(damaged)
+            assert summaries() == {identifier: None, unlinked: None}
+            assert_unavailable()
+
+        # Even a manifest whose bytes match the ledger can lack a usable identity.
+        dataset = altered["artifact"]["protocol"]["series"]["bars"]["dataset"]
+        identity = json.loads(dataset.pop("identity_json"))
+        for identity_json in (
+            None,
+            "[",
+            canonical({"instrument": identity["instrument"] | {"market": "spot"}}),
+        ):
+            if identity_json is not None:
+                dataset["identity_json"] = identity_json
+            raw = canonical(altered).encode()
+            manifest.write_bytes(raw)
+            with service.store.db() as db:
+                db.execute("DROP TRIGGER study_runs_no_update")
+                db.execute(
+                    "UPDATE study_runs SET manifest_sha256=? WHERE id=?",
+                    (study_history.sha(raw), identifier),
+                )
+                db.execute(study_history.TRIGGERS["study_runs_no_update"])
+            assert summaries() == {identifier: None, unlinked: None}

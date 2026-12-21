@@ -370,10 +370,21 @@ def _list_runs(
         ]
         links = streamed_links(db) if include_mode else {}
     for row in rows:
-        artifact_paths(row)
+        paths = artifact_paths(row)
         if include_mode:
             link = links.get(row["id"])
-            row["mode"] = "native" if link and isinstance(link[1], NativeStreamJob) else "synthetic"
+            request = link[1] if link else None
+            row["mode"] = "native" if isinstance(request, NativeStreamJob) else "synthetic"
+            row["summary"] = None
+            if isinstance(request, NativeStreamJob):
+                path = next(path for path in paths if path.endswith("/run.json"))
+                try:
+                    manifest, raw = _read(root, path, STREAM_FILES["run.json"])
+                    if sha(raw) == row["manifest_sha256"]:
+                        row["summary"] = _stream_summary(request, manifest)
+                except (OSError, ValueError, RecursionError):
+                    # Listing reports only what can be read safely from this manifest.
+                    pass
     return rows
 
 
@@ -700,6 +711,35 @@ def _capacity(
 
 def _stream_record(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in row.items() if key not in {"result_id", "output_sha256"}}
+
+
+def _stream_summary(
+    request: StreamRequest | None, manifest: dict[str, Any]
+) -> dict[str, str | None] | None:
+    if not isinstance(request, NativeStreamJob):
+        return None
+    try:
+        dataset = manifest["artifact"]["protocol"]["series"]["bars"]["dataset"]
+        instrument = json.loads(dataset["identity_json"])["instrument"]
+        symbol, instrument_market = instrument["symbol"], instrument["market"]
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return None
+    if not _matches(symbol, "[A-Z]{6,12}") or instrument_market not in (
+        "forex",
+        "spot",
+        "usd_m_perpetual",
+    ):
+        return None
+    family = request.study.series_family
+    if (family is not None) != (instrument_market == "forex"):
+        return None
+    return {
+        "market": "fx" if family is not None else "crypto",
+        "symbol": symbol,
+        "instrument_market": instrument_market,
+        "timeframe_s": request.study.timeframe_s,
+        "series_family": family,
+    }
 
 
 def _stream_checksums(artifact: dict[str, Any]) -> dict[str, str]:
@@ -1437,21 +1477,27 @@ class StudyHistory:
     def list_streamed(
         self, *, after: str | None = None, limit: int = 25, include_mode: bool = False
     ) -> list[dict[str, Any]]:
-        """Catalog committed metadata in one query; show/page additionally verify all files."""
+        """Catalog committed runs; public rows include a bounded manifest summary."""
         return [
             _stream_record(row)
             for row in _list_runs(self.store.root, 2, after, limit, include_mode=include_mode)
         ]
 
-    def show_streamed(self, identifier: str) -> dict[str, Any]:
-        return self._read_streamed(identifier)
+    def show_streamed(self, identifier: str, *, include_summary: bool = False) -> dict[str, Any]:
+        return self._read_streamed(identifier, include_summary=include_summary)
 
     def _read_streamed(
-        self, identifier: str, *, collect: codec.ReturnCollector | None = None
+        self,
+        identifier: str,
+        *,
+        collect: codec.ReturnCollector | None = None,
+        include_summary: bool = False,
     ) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)
         result, _ = _verify_stream(self.store.root, row, collect=collect)
-        self._check_streamed_link(identifier, result["manifest"])
+        request = self._check_streamed_link(identifier, result["manifest"])
+        if include_summary:
+            result["record"]["summary"] = _stream_summary(request, result["manifest"])
         return result
 
     def statistics_streamed(
@@ -1467,7 +1513,7 @@ class StudyHistory:
                 ReturnObservation(key, start, end, ratio)
             )
 
-        value = self._read_streamed(identifier, collect=collect)
+        value = self._read_streamed(identifier, collect=collect, include_summary=True)
         artifact = value["manifest"]["artifact"]
         executor = value["manifest"]["provenance"].get("executor")
         family, rank, on_revision = (
@@ -1489,10 +1535,12 @@ class StudyHistory:
             "trials_on_revision": on_revision,
         }
 
-    def _check_streamed_link(self, identifier: str, manifest: dict[str, Any]) -> None:
+    def _check_streamed_link(
+        self, identifier: str, manifest: dict[str, Any]
+    ) -> StreamRequest | None:
         execution = manifest.get("execution")
         if execution is None:
-            return
+            return None
         with metadata(self.store.root) as db:
             if not db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_jobs'"
@@ -1508,6 +1556,7 @@ class StudyHistory:
             request = checked_job(row[0], row[1], row[2], row[3], row[4], 2)
             if request is None or request.payload() != execution["request"]:
                 raise ValueError("study_stream_job_run_mismatch")
+            return request
 
     def verify_streamed(self, identifier: str) -> dict[str, str]:
         self.show_streamed(identifier)

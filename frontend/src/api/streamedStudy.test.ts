@@ -18,7 +18,7 @@ function syntheticDetail() {
   const revision_id = 'streamed-study-fixture-v1';
   return {
     record: {id, created_us: fixture.child.data.record.created_us, parent_id: null, mode: 'synthetic',
-      artifact_id: artifact, artifact_content_sha256: hash, artifact_manifest_sha256: hash},
+      artifact_id: artifact, artifact_content_sha256: hash, artifact_manifest_sha256: hash, summary: null},
     protocol: {...protocol, series: {spec, bars: {...bars,
       dataset: {...dataset, revision_id, instrument: {symbol, venue, market}},
       quality: {...bars.quality, profile_id: revision_id}}}},
@@ -158,6 +158,33 @@ describe('streamed Research DTOs', () => {
     expect(() => parseStreamedHistory(wrap({runs: [data.record], next_after: null}), id, 25)).toThrow('invalid_response');
     expect(() => parseStreamedHistory(wrap({runs: [data.record], next_after: id}), null, 25)).toThrow('invalid_response');
     expect(parseStreamedHistory(wrap({runs: [data.record], next_after: id}), null, 1).runs).toHaveLength(1);
+  });
+
+  it('accepts null and consistent FX and crypto run summaries', () => {
+    const row = syntheticDetail().record;
+    const fx = {market: 'fx', symbol: 'EURUSD', instrument_market: 'forex',
+      timeframe_s: '60', series_family: 'fx-ticks-bid-v1'};
+    const crypto = {market: 'crypto', symbol: 'BTCUSDT', instrument_market: 'usd_m_perpetual',
+      timeframe_s: '300', series_family: null};
+    for (const summary of [null, fx, {...fx, series_family: 'fx-m1-bid-v1'}, crypto]) {
+      const record = {...row, mode: summary === null ? 'synthetic' : 'native', summary};
+      expect(parseStreamedHistory(wrap({runs: [record], next_after: null}), null, 25).runs).toEqual([record]);
+    }
+    expect(parseStreamedDetail(fvg.bullish.detail, fvg.bullish.detail.data.record.id).record.summary)
+      .toEqual({...crypto, instrument_market: 'spot', timeframe_s: '60'});
+  });
+
+  it('rejects invalid or inconsistent run summaries', () => {
+    const row = syntheticDetail().record;
+    const fx = {market: 'fx', symbol: 'EURUSD', instrument_market: 'forex',
+      timeframe_s: '60', series_family: 'fx-m1-bid-v1'};
+    const parse = (summary: unknown) =>
+      parseStreamedHistory(wrap({runs: [{...row, mode: 'native', summary}], next_after: null}), null, 25);
+    for (const summary of [
+      {...fx, extra: true}, {...fx, series_family: 'unknown'}, {...fx, market: 'crypto'},
+      {...fx, series_family: null}, {...fx, instrument_market: 'spot'},
+      {...fx, symbol: 'eurusd'}, {...fx, timeframe_s: '1.5'}, undefined,
+    ]) expect(() => parse(summary)).toThrow('invalid_response');
   });
 
   it('binds rows and next cursor to artifact, count, offset and canonical byte cap', () => {
