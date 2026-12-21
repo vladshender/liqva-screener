@@ -25,6 +25,7 @@ class BI5Profile:
         if (
             not isinstance(self.instrument, Instrument)
             or self.instrument.market != MarketType.FOREX
+            or self.instrument.provider != "dukascopy"  # BI5 is Dukascopy's format only
             or self.time_profile not in (TimeProfile.BI5_HOUR, TimeProfile.BI5_DAY)
             or not isinstance(self.time_profile, TimeProfile)
             or type(self.price_scale) is not int
