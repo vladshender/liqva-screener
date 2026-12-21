@@ -1,5 +1,12 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-01b · локальний кандидат · 21.12.2026
+
+`feat/fx-m1-01b`, код `0b9a0cf`. Закріплені FX M1 Bid ревізії доступні
+для Swing/FVG Study з перевіркою покриття та побайтовим відтворенням.
+Delta review PR #54 — **NEEDS FIX** через момент підтвердження rollover.
+Наступний крок для 01b — незалежний R2 Claude. [Перевірки й межі](../07-Implementation/FX-M1-01B.md).
+
 #### STUDY-SOURCE-01 · локальний кандидат · 21.12.2026
 
 `feat/study-source-01` від `origin/main=385dc9c`. Нові Study маніфести v2
