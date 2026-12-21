@@ -19,7 +19,7 @@ from liqva.services import statistics_cache
 from liqva.storage import StorageError
 from liqva.study_artifact import FORMAT, MAX_PAGE_BYTES, MAX_PAGE_ROWS, PageCursor
 from liqva.study_history import MAX_RUNS, NATIVE_STREAM_EXECUTOR, StudyHistory
-from liqva.study_job_contract import MAX_NATIVE_BARS, NativeStudyRequest
+from liqva.study_job_contract import FXSeriesFamily, MAX_NATIVE_BARS, NativeStudyRequest
 
 router = APIRouter(prefix="/api/v2/research/streamed", responses={503: {"model": ErrorResponse}})
 Mode = Literal["native", "synthetic"]
@@ -55,7 +55,7 @@ class FxCoverage(StrictModel):
 
 
 class FxSeries(StrictModel):
-    series_family: Literal["fx-m1-bid-v1"]
+    series_family: FXSeriesFamily
     series_id: str
     revision_id: str
     manifest_sha256: str

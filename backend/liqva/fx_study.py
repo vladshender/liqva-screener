@@ -1,4 +1,4 @@
-"""Pinned FX M1 input and the Study consumer's coverage policy."""
+"""Pinned FX Bid input and the Study consumer's coverage policy."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from liqva import fx_m1
+from liqva import fx_m1, fx_ticks
 from liqva.crypto_ingest import safe_directory
 from liqva.domain import Coverage
 from liqva.domain.completed_bars import CompletedBar, QualityPolicy, QualitySpan
@@ -50,6 +50,16 @@ class Prepared:
 
 
 def list_series(root: Path) -> list[dict[str, Any]]:
+    result = list(fx_ticks.active_study_series(root))
+    try:
+        result.extend(_list_m1(root))
+    except ValueError as exc:
+        if str(exc) != "fx_m1_store_missing":
+            raise
+    return result
+
+
+def _list_m1(root: Path) -> list[dict[str, Any]]:
     with fx_m1.reader(safe_directory(root)) as reader:
         result = []
         for entry in reader.series():
@@ -114,7 +124,7 @@ def _quality(bars: tuple[CompletedBar, ...]) -> QualityPolicy:
 
 def _identity(body: NativeStudyRequest) -> dict[str, object]:
     return {
-        "family": fx_m1.FAMILY,
+        "family": body.series_family,
         "gap_rule": fx_m1.GAP_RULE,
         "market_calendar": fx_m1.MARKET_CALENDAR,
         "study_policy": FX_STUDY_QUALITY,
@@ -138,13 +148,26 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
     if body.required_features:
         raise ValueError(fx_m1.NO_VOLUME)
     bounds = body.bounds
-    with fx_m1.reader(safe_directory(root)) as reader:
-        revision = reader.revision(body.series_id, body.revision_id)
-        if revision.manifest_sha256 != body.manifest_sha256:
-            raise ValueError("fx_m1_manifest_mismatch")
-        reader.check_manifest(revision)
-        check()
-        source = reader.completed(revision, bounds, int(body.timeframe_s), study=True)
+    if body.series_family == fx_ticks.FAMILY:
+        if body.revision_id != fx_ticks.study_revision_id(body.manifest_sha256):
+            raise ValueError("fx_ticks_revision_mismatch")
+        with fx_ticks.reader(root, fx_ticks.REVISION_PREFIX + body.manifest_sha256) as ticks:
+            profile = ticks.profile
+            if body.series_id != fx_ticks.study_series_id(profile):
+                raise ValueError("fx_ticks_profile_mismatch")
+            identity = fx_ticks.study_profile(profile)
+            check()
+            source = ticks.completed(bounds, int(body.timeframe_s), study=True, check=check)
+    else:
+        with fx_m1.reader(safe_directory(root)) as reader:
+            revision = reader.revision(body.series_id, body.revision_id)
+            if revision.manifest_sha256 != body.manifest_sha256:
+                raise ValueError("fx_m1_manifest_mismatch")
+            profile = revision.profile
+            identity = profile.payload()
+            reader.check_manifest(revision)
+            check()
+            source = reader.completed(revision, bounds, int(body.timeframe_s), study=True)
     check()
     bars = tuple(_completed(item, bounds) for item in source)
     session = sum(item.session_minutes > 0 for item in source)
@@ -152,10 +175,9 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
     if not session or 100 * usable < MIN_COVERAGE * session:
         raise CoverageError(usable, session)
     quality = _quality(bars)
-    profile = revision.profile
     evidence: dict[str, Any] = {
         **_identity(body),
-        "profile": profile.payload(),
+        "profile": identity,
         "session_bars": session,
         "usable_bars": usable,
         "partial_bars": sum(item.bar.reasons == "fx_partial_observed_extrema" for item in bars),
@@ -166,7 +188,7 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
         body.series_id,
         body.revision_id,
         body.manifest_sha256,
-        canonical(profile.payload()),
+        canonical(identity),
         canonical({"fx_study": evidence}),
     )
     series = body.protocol(ref, quality).series
@@ -190,6 +212,14 @@ def verify_protocol(body: NativeStudyRequest, protocol: StudyProtocol) -> None:
     identity = json.loads(ref.identity_json)
     proof = json.loads(ref.provenance_json)["fx_study"]
     profile = fx_m1.Profile(identity["symbol"], identity["server"], identity["digits"])
+    if body.series_family == fx_ticks.FAMILY:
+        expected_profile = fx_ticks.study_profile(profile)
+        expected_series = fx_ticks.study_series_id(profile)
+        if body.revision_id != fx_ticks.study_revision_id(body.manifest_sha256):
+            raise ValueError("fx_study_execution_proof")
+    else:
+        expected_profile = profile.payload()
+        expected_series = profile.series_id
     counts = ("session_bars", "usable_bars", "partial_bars", "gap_affected_detection_windows")
     size = body.bar_count()
     if (
@@ -203,8 +233,8 @@ def verify_protocol(body: NativeStudyRequest, protocol: StudyProtocol) -> None:
         or not proof["partial_bars"] <= proof["usable_bars"] <= proof["session_bars"]
         or 100 * proof["usable_bars"] < MIN_COVERAGE * proof["session_bars"]
         or proof["profile"] != identity
-        or profile.payload() != identity
-        or profile.series_id != body.series_id
+        or expected_profile != identity
+        or expected_series != body.series_id
         or ref.series_id != body.series_id
         or ref.instrument_id != profile.instrument.id
         or ref.revision_id != body.revision_id

@@ -1,9 +1,10 @@
 """MT5 quote storage and historical comparison with pinned variant A Bid bars."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import asdict, dataclass
 from decimal import Decimal
+from itertools import chain
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import sqlite3
 import stat
 from struct import Struct
 from typing import Literal
+from uuid import NAMESPACE_URL, uuid5
 
 from liqva import fx_m1
 from liqva.crypto_ingest import safe_directory
@@ -25,6 +27,9 @@ from liqva.storage import canonical
 
 STORE = "fx-ticks-store-v1"
 DATABASE = "fx-ticks.sqlite3"
+FAMILY = "fx-ticks-bid-v1"
+MINUTE = fx_m1.MINUTE_US
+REVISION_PREFIX = "fx_tick_revision_"
 FIELDS = "stamp, ordinal, bid, ask, flags"
 BATCH = 4096
 ROW = Struct(">qqqqB")
@@ -221,6 +226,27 @@ def _check_overlap(db: sqlite3.Connection, series: str, start: int, end: int) ->
             stop = hi + 1
 
 
+def _check_sessions(
+    profile: fx_m1.Profile, bounds: TimeRange, first_quote: Callable[[int, int], int | None]
+) -> None:
+    """Check only the closed spans; the callback reads the first quote in a half-open range."""
+    cursor = bounds.start_us
+    for session in fx_m1.sessions(profile, bounds):
+        if (
+            cursor < session.start_us
+            and (stamp := first_quote(cursor, session.start_us)) is not None
+        ):
+            raise ValueError(f"fx_m1_quotes_in_closed_session:{stamp}")
+        cursor = session.end_us
+    if cursor < bounds.end_us and (stamp := first_quote(cursor, bounds.end_us)) is not None:
+        raise ValueError(f"fx_m1_quotes_in_closed_session:{stamp}")
+
+
+def _first_stamp(db: sqlite3.Connection, query: str, params: tuple[object, ...]) -> int | None:
+    row = db.execute(query, params).fetchone()
+    return int(row[0]) if row else None
+
+
 def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
     """Publish all new facts, one immutable manifest and the active pointer atomically."""
     with _database(_root(root), write=True) as db, db:
@@ -231,6 +257,15 @@ def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
         _check_format(db)
         sha, size, facts = _stage(db, file, profile)
         start, end = int(facts.first_us), int(facts.last_us)
+        _check_sessions(
+            profile,
+            TimeRange(start, end + 1000),
+            lambda lo, hi: _first_stamp(
+                db,
+                "SELECT stamp FROM incoming WHERE stamp>=? AND stamp<? ORDER BY stamp LIMIT 1",
+                (lo, hi),
+            ),
+        )
         series = _series_id(profile)
         profile_wire = canonical(_profile_payload(profile))
         db.execute("INSERT OR IGNORE INTO series VALUES(?,?)", (series, profile_wire))
@@ -289,9 +324,7 @@ def _check_format(db: sqlite3.Connection) -> None:
         raise ValueError("fx_ticks_store_format")
 
 
-def _verify_series(
-    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int
-) -> tuple[fx_m1.Profile, int]:
+def _load_profile(series: str, profile_wire: str) -> fx_m1.Profile:
     try:
         profile_data = json.loads(profile_wire)
         profile = fx_m1.Profile.mt5(profile_data["instrument"]["symbol"], profile_data["server"])
@@ -299,6 +332,66 @@ def _verify_series(
         raise ValueError("fx_ticks_profile_mismatch") from None
     if series != _series_id(profile) or profile_wire != canonical(_profile_payload(profile)):
         raise ValueError("fx_ticks_profile_mismatch")
+    return profile
+
+
+def study_profile(profile: fx_m1.Profile) -> dict[str, object]:
+    return {**_profile_payload(profile), "family": FAMILY, "symbol": profile.symbol, "basis": "bid"}
+
+
+def study_series_id(profile: fx_m1.Profile) -> str:
+    return digest("s2", study_profile(profile))
+
+
+def study_revision_id(manifest_sha: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"{FAMILY}:{manifest_sha}"))
+
+
+def active_study_series(root: Path) -> Iterator[dict[str, object]]:
+    root = _root(root)
+    if not (root / DATABASE).is_file():
+        return
+    with _database(root) as db:
+        _check_format(db)
+        for series, seq, revision, wire in db.execute(
+            "SELECT s.id,a.seq,r.id,s.profile FROM active a "
+            "JOIN series s ON s.id=a.series_id JOIN revisions r ON r.seq=a.seq ORDER BY s.id"
+        ):
+            profile = _load_profile(series, wire)
+            loaded = _minute_spans(_source_spans(db, series, seq), inward=True)
+            if not loaded:
+                continue
+            observed = sum(
+                db.execute(
+                    "SELECT COUNT(DISTINCT stamp / ?) FROM ticks "
+                    "WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=?",
+                    (MINUTE, series, span.start_us, span.end_us, seq),
+                ).fetchone()[0]
+                for span in loaded
+            )
+            manifest = revision.removeprefix(REVISION_PREFIX)
+            yield {
+                "series_family": FAMILY,
+                "series_id": study_series_id(profile),
+                "revision_id": study_revision_id(manifest),
+                "manifest_sha256": manifest,
+                "profile": study_profile(profile),
+                "coverage": {
+                    "start_us": str(loaded[0].start_us),
+                    "end_us": str(loaded[-1].end_us),
+                    "loaded_minutes": str(
+                        sum((span.end_us - span.start_us) // MINUTE for span in loaded)
+                    ),
+                    "observed_minutes": str(observed),
+                },
+                "volume_unavailable_reason": fx_m1.NO_VOLUME,
+            }
+
+
+def _verify_series(
+    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int
+) -> tuple[fx_m1.Profile, int]:
+    profile = _load_profile(series, profile_wire)
     parent = None
     count = 0
     owned_rows = dict(
@@ -405,14 +498,95 @@ class Reader:
             raise ValueError("fx_ticks_revision_missing")
         self._seq, self._series, wire = row
         self.profile, _ = _verify_series(db, self._series, wire, through=self._seq)
-        # The selected source can be earlier than its parent, or extend either edge.
-        start, end = db.execute(
-            "SELECT MIN(first_us), MAX(last_us) FROM revisions WHERE series_id=? AND seq<=?",
-            (self._series, self._seq),
-        ).fetchone()
-        minute = fx_m1.MINUTE_US
-        self.bounds = TimeRange(start // minute * minute, (end // minute + 1) * minute)
+        self.spans = _source_spans(db, self._series, self._seq)
+        self.observed = _minute_spans(self.spans, inward=False)
+        self.loaded = _minute_spans(self.spans, inward=True)
+        self.bounds = TimeRange(self.observed[0].start_us, self.observed[-1].end_us)
         self.revision = revision
+
+    def _facts(self, bounds: TimeRange) -> Iterator[tuple[int, int, int, bool]]:
+        for stamp, bid, ask in self._db.execute(
+            "SELECT stamp,bid,ask FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
+            "AND seq<=? ORDER BY stamp,ordinal",
+            (self._series, bounds.start_us, bounds.end_us, self._seq),
+        ):
+            yield stamp, bid, ask, True
+
+    def check_sessions(self) -> None:
+        # Legacy 02a revisions can contain closed-time quotes. They remain auditable,
+        # but never enter the admission rules used by Study.
+        for span in self.spans:
+            _check_sessions(
+                self.profile,
+                span,
+                lambda lo, hi: _first_stamp(
+                    self._db,
+                    "SELECT stamp FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
+                    "AND seq<=? ORDER BY stamp LIMIT 1",
+                    (self._series, lo, hi, self._seq),
+                ),
+            )
+
+    def _minutes(self, interval: TimeRange, check: Callable[[], None]) -> Iterator[fx_m1.M1Bar]:
+        for span in self.spans:
+            start = max(interval.start_us, (span.start_us + MINUTE - 1) // MINUTE * MINUTE)
+            end = min(interval.end_us, span.end_us // MINUTE * MINUTE)
+            if start >= end:
+                continue
+            bounds = TimeRange(start, end)
+            # A predecessor in the same observed span keeps Bid-change counts stable
+            # when the requested start moves. There is no carry across unloaded spans.
+            prior = self._db.execute(
+                "SELECT bid FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=? "
+                "ORDER BY stamp DESC,ordinal DESC LIMIT 1",
+                (self._series, span.start_us, start, self._seq),
+            ).fetchone()
+            request = FXBarRequest(bounds, 60, "bid", end)
+            for minute, _, slot in fx_quote_slots(
+                self._facts(bounds),
+                bounds,
+                request,
+                check=check,
+                spread=True,
+                previous_bid=prior[0] if prior else None,
+            ):
+                if slot.first is not None:
+                    assert slot.min_spread is not None
+                    yield fx_m1.M1Bar(
+                        minute,
+                        slot.first,
+                        slot.high,
+                        slot.low,
+                        slot.last,
+                        slot.bid_changes,
+                        slot.min_spread,
+                    )
+
+    def quality(self, interval: TimeRange) -> list[tuple[TimeRange, str]]:
+        self.check_sessions()
+        _, status, _ = fx_m1.minute_statuses(
+            self.profile, interval, self.loaded, lambda bounds: self._minutes(bounds, lambda: None)
+        )
+        return fx_m1.minute_quality(interval, status)
+
+    def completed(
+        self,
+        interval: TimeRange,
+        timeframe_s: int,
+        *,
+        study: bool = False,
+        check: Callable[[], None] = lambda: None,
+    ) -> list[fx_m1.FxBar]:
+        self.check_sessions()
+        return fx_m1.completed_bids(
+            self.profile,
+            interval,
+            timeframe_s,
+            *fx_m1.minute_statuses(
+                self.profile, interval, self.loaded, lambda bounds: self._minutes(bounds, check)
+            ),
+            study=study,
+        )
 
     def completed_bars(self, request: FXBarRequest) -> Iterator[ObservedBar]:
         bounds = request.scan_range
@@ -423,17 +597,11 @@ class Reader:
         end = min(bounds.end_us, (self.bounds.end_us + step - 1) // step * step)
         if start >= end:
             return
-        facts = (
-            (stamp, bid, ask, True)
-            for stamp, bid, ask in self._db.execute(
-                "SELECT stamp,bid,ask FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
-                "AND seq<=? ORDER BY stamp,ordinal",
-                (self._series, start, end, self._seq),
-            )
-        )
+        bounds = TimeRange(start, end)
+        facts = self._facts(bounds)
         scale = self.profile.digits + (request.basis == "mid")
         for bucket, close, slot in fx_quote_slots(
-            facts, TimeRange(start, end), request, check=lambda: None, spread=True
+            facts, bounds, request, check=lambda: None, spread=True
         ):
             if slot.count:
                 assert slot.min_spread is not None and slot.max_spread is not None
@@ -458,25 +626,91 @@ def reader(root: Path, revision: str) -> Iterator[Reader]:
         yield Reader(db, revision)
 
 
+def _union(spans: Iterable[TimeRange]) -> list[TimeRange]:
+    result: list[TimeRange] = []
+    for span in spans:
+        if result and span.start_us <= result[-1].end_us:
+            previous = result.pop()
+            span = TimeRange(previous.start_us, max(previous.end_us, span.end_us))
+        result.append(span)
+    return result
+
+
+def _source_spans(db: sqlite3.Connection, series: str, seq: int) -> list[TimeRange]:
+    return _union(
+        TimeRange(start, last + 1000)
+        for start, last in db.execute(
+            "SELECT first_us,last_us FROM revisions WHERE series_id=? AND seq<=? ORDER BY first_us",
+            (series, seq),
+        )
+    )
+
+
+def _minute_spans(spans: list[TimeRange], *, inward: bool) -> list[TimeRange]:
+    """Study needs a whole observed minute. Reconciliation may diagnose edge minutes."""
+    result = []
+    for span in spans:
+        lo = (span.start_us + (MINUTE - 1 if inward else 0)) // MINUTE * MINUTE
+        hi = (span.end_us + (0 if inward else MINUTE - 1)) // MINUTE * MINUTE
+        if lo < hi:
+            result.append(TimeRange(lo, hi))
+    return _union(result)
+
+
+def _intersection(left: list[TimeRange], right: list[TimeRange]) -> Iterator[TimeRange]:
+    a, b = iter(left), iter(right)
+    one, two = next(a, None), next(b, None)
+    while one and two:
+        lo, hi = max(one.start_us, two.start_us), min(one.end_us, two.end_us)
+        if lo < hi:
+            yield TimeRange(lo, hi)
+        if one.end_us <= two.end_us:
+            one = next(a, None)
+        else:
+            two = next(b, None)
+
+
+def _extend_run(runs: list[TimeRange], minute: int) -> None:
+    first = runs.pop().start_us if runs and runs[-1].end_us == minute else minute
+    runs.append(TimeRange(first, minute + MINUTE))
+
+
+def _intervals(runs: list[TimeRange]) -> list[dict[str, str]]:
+    return [
+        {
+            "start_utc": fx_m1._utc(span.start_us).isoformat().replace("+00:00", "Z"),
+            "end_utc_exclusive": fx_m1._utc(span.end_us).isoformat().replace("+00:00", "Z"),
+        }
+        for span in runs
+    ]
+
+
 def reconcile(ticks: Reader, m1: fx_m1.Reader, series: str, revision: str) -> dict[str, object]:
-    """Compare the union of observed UTC minutes, reporting exact point deltas."""
+    """Compare observed UTC minutes only where both revisions have loaded source spans."""
     pinned = m1.revision(series, revision)
     if ticks.profile != pinned.profile:
         raise ValueError("fx_ticks_m1_profile_mismatch")
     m1.check_manifest(pinned)
-    reference = m1.minutes(pinned, ticks.bounds)
+    spans = list(_intersection(ticks.observed, m1.loaded(pinned)))
+    reference = chain.from_iterable(m1.minutes(pinned, span) for span in spans)
+    observed = chain.from_iterable(
+        ticks.completed_bars(FXBarRequest(span, 60, "bid", span.end_us)) for span in spans
+    )
     expected = next(reference, None)
     compared = different = tick_only = m1_only = max_points = nonpositive_minutes = 0
+    tick_runs: list[TimeRange] = []
+    m1_runs: list[TimeRange] = []
     per_field = dict.fromkeys(("open", "high", "low", "close"), 0)
-    request = FXBarRequest(ticks.bounds, 60, "bid", ticks.bounds.end_us)
     unit = 10**ticks.profile.digits
-    for bar in ticks.completed_bars(request):
+    for bar in observed:
         nonpositive_minutes += bar.nonpositive_spread_count > 0
         while expected is not None and expected.time_us < bar.start_us:
             m1_only += 1
+            _extend_run(m1_runs, expected.time_us)
             expected = next(reference, None)
         if expected is None or expected.time_us > bar.start_us:
             tick_only += 1
+            _extend_run(tick_runs, bar.start_us)
             continue
         compared += 1
         maximum = 0
@@ -488,7 +722,9 @@ def reconcile(ticks: Reader, m1: fx_m1.Reader, series: str, revision: str) -> di
         different += maximum != 0
         max_points = max(max_points, maximum)
         expected = next(reference, None)
-    m1_only += (expected is not None) + sum(1 for _ in reference)
+    for remaining in chain((expected,) if expected is not None else (), reference):
+        m1_only += 1
+        _extend_run(m1_runs, remaining.time_us)
     return {
         "tick_revision": ticks.revision,
         "m1_revision": pinned.revision_id,
@@ -497,6 +733,8 @@ def reconcile(ticks: Reader, m1: fx_m1.Reader, series: str, revision: str) -> di
         "different_minutes": different,
         "ticks_only_minutes": tick_only,
         "m1_only_minutes": m1_only,
+        "ticks_only_intervals": _intervals(tick_runs),
+        "m1_only_intervals": _intervals(m1_runs),
         "nonpositive_spread_minutes": nonpositive_minutes,
         "max_difference_points": max_points if compared else None,
         "different_ohlc_fields": per_field,

@@ -77,7 +77,16 @@ FX_ONLY_FILES = (
     "backend/liqva/fx_m1.py",
     "backend/liqva/fx_calendar.py",
 )
-FX_SOURCE_FILES = (*NATIVE_SOURCE_FILES, *FX_ONLY_FILES)
+FX_LEGACY_SOURCE_FILES = (*NATIVE_SOURCE_FILES, *FX_ONLY_FILES)
+FX_TICK_SOURCE_FILES = (
+    "backend/liqva/fx_ticks.py",
+    "backend/liqva/fx_ticks_csv.py",
+    "backend/liqva/sdk_fx_bars.py",
+    "backend/liqva/sdk_fx.py",
+    "backend/liqva/fx_store.py",
+    "backend/liqva/fx.py",
+)
+FX_SOURCE_FILES = (*FX_LEGACY_SOURCE_FILES, *FX_TICK_SOURCE_FILES)
 DECIMAL_TEXT = re.compile(r"-?[0-9]{1,40}(?:\.[0-9]{1,38})?")
 
 

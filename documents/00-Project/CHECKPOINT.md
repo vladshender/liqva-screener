@@ -1,5 +1,13 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-M1-02b · передача після R2
+
+`feat/fx-m1-02b`, код `0fc3552`, інтегрована база `origin/main=a637748` після PR #57.
+Study приймає окрему закріплену тикову Bid-серію за спільною політикою FX-покриття.
+Січнева звірка підтвердила 103 придатні хвилини з тіків у розриві M1.
+[Receipt і перевірки](../07-Implementation/FX-M1-02B.md). R2 Claude на `f86cb81` — PASS with P3.
+Статус CI і перелік P3 — в PR 02b.
+
 #### FX-M1-02a · локальний кандидат
 
 `feat/fx-m1-02a`, код `f75ef9c` від `origin/main=6d9dee1`. Реалізовано
