@@ -35,11 +35,20 @@ def row(wall: datetime, i: int = 0, *, digits: int = 5, ticks: int = 3, vol: int
     return f"{wall:%Y.%m.%d}\t{wall:%H:%M}:00\t{p(o)}\t{p(h)}\t{p(lo)}\t{p(c)}\t{ticks}\t{vol}\t12"
 
 
-def csv(start: datetime, minutes: int, skip=(), *, newline: str = "\r\n", offset: int = 0) -> bytes:
+def csv(
+    start: datetime,
+    minutes: int,
+    skip=(),
+    *,
+    newline: str = "\r\n",
+    offset: int = 0,
+    ticks=3,
+) -> bytes:
     lines = [fx_m1.HEADER]
     for i in range(minutes):
         if i not in skip:
-            lines.append(row(start + timedelta(minutes=i), i + offset))
+            count = ticks(i) if callable(ticks) else ticks
+            lines.append(row(start + timedelta(minutes=i), i + offset, ticks=count))
     return (newline.join(lines) + newline).encode()
 
 
@@ -181,7 +190,12 @@ def test_ingest_unchanged_overlap_conflict_and_immutability(tmp_path):
         with pytest.raises(sqlite3.DatabaseError, match="fx_m1_immutable"):
             db.execute(statement)
     db.close()
-    assert fx_m1.verify(root) == {"pass": True, "revisions": 2, "failures": []}
+    assert fx_m1.verify(root) == {
+        "pass": True,
+        "revisions": 2,
+        "failures": [],
+        "quality_rules": [fx_m1.GAP_RULE, fx_m1.MARKET_CALENDAR],
+    }
 
 
 def test_verify_detects_tampering(tmp_path):
@@ -206,42 +220,108 @@ def test_store_refuses_hardlinked_database_and_relative_root(tmp_path):
         fx_m1.verify(Path("relative"))
 
 
-def completed(tmp_path, data: bytes, interval: TimeRange, timeframe: int) -> list[fx_m1.FxBar]:
+def completed(
+    tmp_path, data: bytes, interval: TimeRange, timeframe: int, profile=EURUSD
+) -> list[fx_m1.FxBar]:
     root = tmp_path / "store"
-    result = fx_m1.ingest(root, write(tmp_path, "w.csv", data), EURUSD)
+    result = fx_m1.ingest(root, write(tmp_path, "w.csv", data), profile)
     with fx_m1.reader(root) as rd:
-        revision = rd.revision(EURUSD.series_id, result["revision_id"])
+        revision = rd.revision(profile.series_id, result["revision_id"])
         return rd.completed(revision, interval, timeframe)
 
 
-def test_quiet_minutes_keep_bars_complete_and_long_holes_are_gaps(tmp_path):
-    # Minute 0 (rollover) and the week's last minute have no ticks: normal, not lost data.
-    skip = {0, 30, *range(200, 216), *range(300, 315)}
-    bars = completed(
-        tmp_path,
-        csv(WEEK, WEEK_MINUTES, skip),
-        TimeRange(us(2025, 1, 5, 22), us(2025, 1, 6, 2)),
-        3600,
+def kinds(bars: list[fx_m1.FxBar]) -> list[str]:
+    return [b.bar.reasons or "complete" for b in bars]
+
+
+# Minutes after the session opens (Sunday 22:00 UTC = 17:00 New York, week of WEEK).
+def at(minute: int) -> int:
+    return us(2025, 1, 5, 22) + minute * MIN
+
+
+def test_rollover_minutes_are_quiet_and_bar_fields(tmp_path):
+    # 17:00-17:25 New York has no ticks: rollover, normal on any provider.
+    bars = completed(tmp_path, csv(WEEK, 120, range(25)), TimeRange(at(0), at(120)), 3600)
+    assert kinds(bars) == ["complete", "complete"]
+    assert (bars[0].present_minutes, bars[0].session_minutes, bars[0].missing_minutes) == (
+        35,
+        60,
+        0,
     )
-    assert [b.bar.coverage for b in bars] == [
-        Coverage.COMPLETE,
-        Coverage.COMPLETE,
-        Coverage.COMPLETE,
-        Coverage.UNKNOWN,
-    ]
-    assert bars[3].bar.reasons == "gap" and bars[3].bar.close is None  # 16-minute hole
-    assert bars[0].present_minutes == 58 and bars[0].session_minutes == 60
-    assert bars[0].bar.open == Decimal("1.03501")  # first traded minute, not the quiet one
-    assert bars[0].tick_count == 58 * 3 and bars[0].min_spread_points == 12
+    assert bars[0].bar.open == Decimal("1.03503")  # first traded minute (i=25), not a quiet one
+    assert bars[0].tick_count == 35 * 3 and bars[0].min_spread_points == 12
     assert bars[0].bar.volume_base is None and bars[0].bar.delta_base is None
-    # 15 missing minutes (300..314) stay quiet: hour 5 (minutes 300..359) is complete.
-    later = completed(
-        tmp_path / "x",
-        csv(WEEK, WEEK_MINUTES, skip),
-        TimeRange(us(2025, 1, 6, 3), us(2025, 1, 6, 4)),
-        3600,
+
+
+def test_rollover_window_edge(tmp_path):
+    # Busy market (50 ticks/min). A run ending at 17:30 New York is inside the window;
+    # one minute later it is outside and, at that rate, lost data.
+    inside = completed(
+        tmp_path, csv(WEEK, 60, range(25, 30), ticks=50), TimeRange(at(0), at(60)), 3600
     )
-    assert later[0].bar.coverage == Coverage.COMPLETE
+    outside = completed(
+        tmp_path / "x", csv(WEEK, 60, range(26, 31), ticks=50), TimeRange(at(0), at(60)), 3600
+    )
+    assert (kinds(inside), kinds(outside)) == (["complete"], ["gap"])
+
+
+@pytest.mark.parametrize(
+    "ticks,run,expected",
+    [
+        (1, 13, "complete"),  # 1 tick/min: 13 empty minutes are plausible (13 <= 13.8155)
+        (1, 14, "gap"),
+        (3, 4, "complete"),  # 12 <= 13.8155
+        (3, 5, "gap"),
+        (50, 1, "gap"),  # a busy market does not go silent for a minute: lost data
+        (lambda i: 13 + i % 2, 1, "complete"),  # 13.5 ticks/min: 13.5 <= 13.8155
+        (lambda i: 1 if i < 300 else 50, 5, "gap"),  # quiet before, busy after: the higher rate
+    ],
+)
+def test_missing_runs_outside_rollover_follow_the_local_tick_rate(tmp_path, ticks, run, expected):
+    skip = range(300, 300 + run)  # 03:00 UTC, Asian session
+    bars = completed(tmp_path, csv(WEEK, 600, skip, ticks=ticks), TimeRange(at(300), at(360)), 3600)
+    assert kinds(bars) == [expected]
+
+
+def test_quality_does_not_depend_on_where_the_request_starts(tmp_path):
+    # A 5-minute run at 3 ticks/min is a gap; asking only for its tail must not shrink it.
+    data = csv(WEEK, 600, range(300, 305))
+    bars = completed(tmp_path, data, TimeRange(at(302), at(306)), 60)
+    assert kinds(bars) == ["gap", "gap", "gap", "complete"]
+    hour = completed(tmp_path / "x", data, TimeRange(at(300), at(360)), 3600)
+    assert (hour[0].missing_minutes, hour[0].present_minutes, hour[0].bar.close) == (5, 55, None)
+
+
+def test_server_without_tick_counts_and_market_week_open(tmp_path, monkeypatch):
+    monkeypatch.setitem(
+        fx_m1.SERVERS, "Test-Server", fx_m1.Server("Europe/Athens", "market", False, "test")
+    )
+    profile = fx_m1.Profile("EURUSD", "Test-Server", 5)
+    assert profile.series_id != EURUSD.series_id
+    # Without tick counts, a missing minute outside rollover cannot be shown to be quiet.
+    bars = completed(
+        tmp_path, csv(WEEK, 600, {300}, ticks=1), TimeRange(at(300), at(360)), 3600, profile
+    )
+    assert kinds(bars) == ["gap"]
+    # Week open "market": 17:00 New York even while the server clock is an hour behind.
+    week = fx_m1.sessions(profile, TimeRange(us(2025, 3, 8), us(2025, 3, 16)))
+    assert week == (TimeRange(us(2025, 3, 9, 21), us(2025, 3, 14, 21)),)
+    with pytest.raises(ValueError, match="unsupported_fx_server"):
+        fx_m1.Server("Europe/Athens", "other", True, "test")
+
+
+def test_market_closures_christmas_and_new_year(tmp_path):
+    week = fx_m1.sessions(EURUSD, TimeRange(us(2025, 12, 20), us(2026, 1, 3)))
+    assert week == (
+        TimeRange(us(2025, 12, 21, 22), us(2025, 12, 24, 22)),
+        TimeRange(us(2025, 12, 25, 22), us(2025, 12, 26, 22)),
+        TimeRange(us(2025, 12, 28, 22), us(2025, 12, 31, 22)),
+        TimeRange(us(2026, 1, 1, 22), us(2026, 1, 2, 22)),
+    )
+    # Server Thursday 25.12 has no bars: the FX day is closed, not a gap.
+    data = csv(datetime(2025, 12, 22), 5 * 1440 - 1, range(3 * 1440, 4 * 1440))
+    days = completed(tmp_path, data, TimeRange(us(2025, 12, 21, 22), us(2025, 12, 26, 22)), 86400)
+    assert kinds(days) == ["complete", "complete", "complete", "declared_closed", "complete"]
 
 
 def test_one_minute_bars_flat_fill_quiet_minutes_and_skip_before_first_tick(tmp_path):
@@ -253,6 +333,9 @@ def test_one_minute_bars_flat_fill_quiet_minutes_and_skip_before_first_tick(tmp_
     assert kinds[4] == (Coverage.RECOVERED, "no_ticks_flat")
     assert bars[4].bar.open == bars[4].bar.close == bars[3].bar.close and bars[4].tick_count == 0
     assert all(k == (Coverage.COMPLETE, "") for k in kinds[1:4] + kinds[5:])
+    # The flat price comes from the session, even when the request starts after it.
+    alone = completed(tmp_path / "x", csv(WEEK, 10, {0, 4}), TimeRange(at(4), at(5)), 60)
+    assert alone[0].bar.coverage == Coverage.RECOVERED and alone[0].bar.close == bars[3].bar.close
 
 
 def test_closed_weekend_and_not_loaded(tmp_path):

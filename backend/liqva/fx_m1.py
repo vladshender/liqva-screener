@@ -7,9 +7,11 @@ verified per server; the broker session is checked against New York 17:00.
 
 from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
+from bisect import bisect_left
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
 import os
@@ -30,8 +32,9 @@ FAMILY = "fx-m1-bid-v1"
 STORE = "fx-m1-store-v1"
 DATABASE = "fx-m1.sqlite3"
 HEADER = "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>"
-# Server clock per MT5 server, verified against data before it is listed here.
-SERVER_ZONES = {"MetaQuotes-Demo": "Europe/Athens"}
+# Data quality is read-time and versioned: changing a rule never rewrites stored bars.
+GAP_RULE = "fx-gap-rule-v1"
+MARKET_CALENDAR = "fx-market-calendar-v1"
 MINUTE_US = 60_000_000
 HOUR_US = 60 * MINUTE_US
 MAX_FILE = 32 * 1024**2
@@ -41,10 +44,17 @@ MAX_RANGE_US = 400 * 86_400_000_000
 UTC_TIMEFRAMES = (60, 300, 900, 3_600)
 SESSION_TIMEFRAMES = (14_400, 86_400)  # anchored to the FX day, New York 17:00
 NO_VOLUME = "fx_quote_bars_no_executed_volume"
-# MT5 writes no bar for a minute without ticks (rollover, Friday's last minute). A missing
-# run up to this length inside the session and inside loaded coverage means "no ticks";
-# longer runs are gaps. Tuned on MetaQuotes-Demo EURUSD 2025: quiet runs 1-2 min, holes 55+.
-QUIET_MAX_MINUTES = 15
+# Market layer (any provider): daily rollover around 17:00 New York, when liquidity
+# providers pause and minutes without ticks are normal; full market closures, as the FX day
+# that ends 17:00 New York on these dates.
+ROLLOVER_WINDOW_MINUTES = (-10, 30)
+CLOSED_FX_DAYS = ((12, 25), (1, 1))
+# Outside rollover a missing run is "no ticks" only if that is plausible at the local tick
+# rate: expected ticks lambda*k <= ln(10^6), i.e. P(no tick) >= 1e-6. Exact: 13.8155.
+PLAUSIBLE_TICKS = Fraction(138_155, 10_000)
+NEIGHBOUR_MINUTES = 10
+# A source covers the session edge if its first/last bar is this close to it.
+EDGE_TOLERANCE_MINUTES = 30
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS series(series_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL)",
@@ -75,6 +85,30 @@ DDL = (
 
 
 @dataclass(frozen=True)
+class Server:
+    """Provider layer: one record per server, verified on its data before it is listed."""
+
+    zone: str
+    week_open: str  # "server_midnight": the later of market open and server Monday 00:00
+    tick_counts: bool  # whether bars carry tick counts for the plausibility test
+    verified: str  # receipt of the time-zone, week-edge and holiday check
+
+    def __post_init__(self) -> None:
+        if self.week_open not in ("market", "server_midnight") or not self.verified:
+            raise ValueError("unsupported_fx_server")
+
+
+SERVERS = {
+    "MetaQuotes-Demo": Server(
+        "Europe/Athens",
+        "server_midnight",
+        True,
+        "documents/07-Implementation/FX-M1-01A.md",
+    ),
+}
+
+
+@dataclass(frozen=True)
 class Profile:
     symbol: str
     server: str
@@ -85,7 +119,7 @@ class Profile:
     def __post_init__(self) -> None:
         if (
             self.symbol not in FX
-            or self.server not in SERVER_ZONES
+            or self.server not in SERVERS
             or self.digits != (3 if self.symbol.endswith("JPY") else 5)
             or self.version != FORMAT
             or self.basis != "bid"
@@ -97,8 +131,12 @@ class Profile:
         return cls(symbol, server, 3 if symbol.endswith("JPY") else 5)
 
     @property
+    def source(self) -> Server:
+        return SERVERS[self.server]
+
+    @property
     def zone(self) -> str:
-        return SERVER_ZONES[self.server]
+        return self.source.zone
 
     @property
     def instrument(self) -> Instrument:
@@ -108,8 +146,7 @@ class Profile:
         return {
             "family": FAMILY,
             "instrument": self.instrument.payload(),
-            "server": self.server,
-            "server_zone": self.zone,
+            "server_profile": asdict(self.source),
             **asdict(self),
         }
 
@@ -193,50 +230,108 @@ def _utc(value: int) -> datetime:
     return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=value)
 
 
-def sessions(profile: Profile, interval: TimeRange) -> tuple[TimeRange, ...]:
-    """Broker trading weeks intersecting interval.
+def _ny(day: date, hour: int = 17) -> int:
+    return local_us(datetime(day.year, day.month, day.day, hour), "America/New_York")
 
-    Open is the later of Sunday 17:00 New York and the server's Monday 00:00 (the server
-    starts a week at its own midnight, an hour after the market while US and EU summer time
-    differ). Close is Friday 17:00 New York. Holidays are not declared: missing data shows
-    as a gap.
+
+def _closures(interval: TimeRange) -> list[TimeRange]:
+    years = range(_utc(interval.start_us).year - 1, _utc(interval.end_us).year + 2)
+    return [
+        TimeRange(_ny(date(year, month, day) - timedelta(days=1)), _ny(date(year, month, day)))
+        for year in years
+        for month, day in CLOSED_FX_DAYS
+    ]
+
+
+def sessions(profile: Profile, interval: TimeRange) -> tuple[TimeRange, ...]:
+    """Broker trading spans intersecting interval.
+
+    The week closes Friday 17:00 New York and opens Sunday 17:00 New York; a server with
+    week_open "server_midnight" opens at the later of that and its own Monday 00:00 (an
+    hour after the market while US and EU summer time differ). Market closures are cut out.
     """
-    ny = zone_info("America/New_York")
-    first = _utc(interval.start_us).astimezone(ny).date() - timedelta(days=7)
+    first = _utc(interval.start_us).astimezone(zone_info("America/New_York")).date()
+    first -= timedelta(days=7)
     sunday = first + timedelta(days=(6 - first.weekday()) % 7)
-    result = []
+    weeks = []
     while True:
-        monday = sunday + timedelta(days=1)
-        open_us = max(
-            local_us(datetime(sunday.year, sunday.month, sunday.day, 17), "America/New_York"),
-            local_us(datetime(monday.year, monday.month, monday.day), profile.zone),
-        )
-        friday = sunday + timedelta(days=5)
-        close_us = local_us(datetime(friday.year, friday.month, friday.day, 17), "America/New_York")
+        open_us = _ny(sunday)
+        if profile.source.week_open == "server_midnight":
+            monday = sunday + timedelta(days=1)
+            open_us = max(
+                open_us, local_us(datetime(monday.year, monday.month, monday.day), profile.zone)
+            )
         if open_us >= interval.end_us:
             break
-        start, end = max(open_us, interval.start_us), min(close_us, interval.end_us)
-        if start < end:
-            result.append(TimeRange(start, end))
+        weeks.append(TimeRange(open_us, _ny(sunday + timedelta(days=5))))
         sunday += timedelta(days=7)
+    closures = _closures(interval)
+    result = []
+    for week in weeks:
+        pieces = [(week.start_us, week.end_us)]
+        for closed in closures:
+            pieces = [
+                piece
+                for start, end in pieces
+                for piece in (
+                    (start, min(end, closed.start_us)),
+                    (max(start, closed.end_us), end),
+                )
+                if piece[0] < piece[1]
+            ]
+        for start, end in pieces:
+            start, end = max(start, interval.start_us), min(end, interval.end_us)
+            if start < end:
+                result.append(TimeRange(start, end))
     return tuple(result)
 
 
-def coverage(profile: Profile, first_us: int, end_us: int) -> tuple[int, int]:
-    """Span a source covers: its bars, stretched to a session edge within the quiet limit.
-
-    An export starting at Sunday's open or ending at Friday's close may lack the edge minute
-    only because it had no ticks; without this, that minute would stay "not loaded" forever.
-    """
-    quiet = QUIET_MAX_MINUTES * MINUTE_US
+def _context(profile: Profile, interval: TimeRange) -> tuple[TimeRange, ...]:
+    """Whole sessions touching interval: quality never depends on where a request starts."""
     week = 8 * 86_400_000_000
-    around = sessions(profile, TimeRange(max(0, first_us - week), end_us + week))
-    for span in around:
-        if span.start_us <= first_us < span.end_us and first_us - span.start_us <= quiet:
+    around = sessions(profile, TimeRange(max(0, interval.start_us - week), interval.end_us + week))
+    return tuple(s for s in around if s.start_us < interval.end_us and interval.start_us < s.end_us)
+
+
+def coverage(profile: Profile, first_us: int, end_us: int) -> tuple[int, int]:
+    """Span a source covers: its bars, stretched to a session edge it nearly reaches.
+
+    An export starting at the week's open or ending at its close may lack edge minutes only
+    because they had no ticks; the stretched minutes are still classified like any other.
+    """
+    tolerance = EDGE_TOLERANCE_MINUTES * MINUTE_US
+    for span in _context(profile, TimeRange(first_us, end_us)):
+        if span.start_us <= first_us < span.end_us and first_us - span.start_us <= tolerance:
             first_us = span.start_us
-        if span.start_us < end_us <= span.end_us and span.end_us - end_us <= quiet:
+        if span.start_us < end_us <= span.end_us and span.end_us - end_us <= tolerance:
             end_us = span.end_us
     return first_us, end_us
+
+
+def _in_rollover(start_us: int, end_us: int) -> bool:
+    day = _utc(start_us).astimezone(zone_info("America/New_York")).date()
+    low, high = ROLLOVER_WINDOW_MINUTES
+    for offset in (-1, 0, 1):
+        anchor = _ny(day + timedelta(days=offset))
+        if anchor + low * MINUTE_US <= start_us and end_us <= anchor + high * MINUTE_US:
+            return True
+    return False
+
+
+def _plausible(profile: Profile, run: list[int], neighbours: list[list[M1Bar]]) -> bool:
+    """Is a run of k missing minutes plausible as "no ticks" at the local tick rate?
+
+    The rate is the higher mean tick count of the neighbour minutes before and after the run
+    (when in doubt, a gap),
+    within its session and loaded data. Without tick counts or neighbours: not plausible.
+    """
+    if not profile.source.tick_counts:
+        return False
+    sides = [side for side in neighbours if side]
+    if not sides:
+        return False
+    rate = max(Fraction(sum(b.tick_count for b in side), len(side)) for side in sides)
+    return rate * len(run) <= PLAUSIBLE_TICKS
 
 
 def _fx_day_starts(start_us: int, end_us: int) -> list[int]:
@@ -286,6 +381,7 @@ class FxBar:
     min_spread_points: int | None
     session_minutes: int
     present_minutes: int
+    missing_minutes: int  # gap or not loaded: input for the consumer's tolerance policy
 
 
 @dataclass(frozen=True)
@@ -504,30 +600,58 @@ class Reader:
     def _statuses(
         self, revision: Revision, interval: TimeRange
     ) -> tuple[dict[int, M1Bar], dict[int, str]]:
-        """Per session minute: complete, quiet (no ticks), gap or not_loaded."""
+        """Per session minute of the whole sessions touching interval (GAP_RULE).
+
+        complete: bar present; not_loaded: outside imported sources; quiet: missing inside
+        the rollover window, or plausible as no ticks at the local rate; gap: otherwise.
+        """
         if interval.start_us % MINUTE_US or interval.end_us % MINUTE_US:
             raise ValueError("fx_bar_bounds")
-        present = {bar.time_us: bar for bar in self.minutes(revision, interval)}
+        context = _context(revision.profile, interval)
+        if not context:
+            return {}, {}
+        present = {
+            bar.time_us: bar
+            for bar in self.minutes(revision, TimeRange(context[0].start_us, context[-1].end_us))
+        }
         loaded = self.loaded(revision)
         status: dict[int, str] = {}
-        for span in sessions(revision.profile, interval):
-            run: list[int] = []
-
-            def flush() -> None:
-                for minute in run:
-                    status[minute] = "quiet" if len(run) <= QUIET_MAX_MINUTES else "gap"
-                run.clear()
-
+        for span in context:
+            pieces = [
+                TimeRange(max(s.start_us, span.start_us), min(s.end_us, span.end_us))
+                for s in loaded
+                if s.start_us < span.end_us and span.start_us < s.end_us
+            ]
             for minute in range(span.start_us, span.end_us, MINUTE_US):
-                if not any(s.start_us <= minute < s.end_us for s in loaded):
-                    flush()
-                    status[minute] = "not_loaded"
-                elif minute in present:
-                    flush()
-                    status[minute] = "complete"
-                else:
-                    run.append(minute)
-            flush()
+                status[minute] = "not_loaded"
+            for piece in pieces:
+                minutes = range(piece.start_us, piece.end_us, MINUTE_US)
+                run: list[int] = []
+                for index, minute in enumerate([*minutes, piece.end_us]):
+                    if minute < piece.end_us and minute not in present:
+                        run.append(minute)
+                        continue
+                    if minute < piece.end_us:
+                        status[minute] = "complete"
+                    if not run:
+                        continue
+                    before = [
+                        present[m]
+                        for m in range(run[0] - NEIGHBOUR_MINUTES * MINUTE_US, run[0], MINUTE_US)
+                        if m >= piece.start_us and m in present
+                    ]
+                    end = run[-1] + MINUTE_US
+                    after = [
+                        present[m]
+                        for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
+                        if m < piece.end_us and m in present
+                    ]
+                    quiet = _in_rollover(run[0], end) or _plausible(
+                        revision.profile, run, [before, after]
+                    )
+                    for missing in run:
+                        status[missing] = "quiet" if quiet else "gap"
+                    run = []
         if set(present) - set(status):
             raise ValueError("fx_m1_minutes_outside_session")
         return present, status
@@ -555,10 +679,8 @@ class Reader:
         grid = buckets(interval, timeframe_s)
         scale = Decimal(10) ** revision.profile.digits
         present, status = self._statuses(revision, interval)
-        session_of = {}
-        for number, span in enumerate(sessions(revision.profile, interval)):
-            session_of.update({m: number for m in range(span.start_us, span.end_us, MINUTE_US)})
-        last_close: dict[int, int] = {}
+        context = _context(revision.profile, interval)
+        times = sorted(present)
         result = []
         for bucket in grid:
             minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
@@ -579,14 +701,11 @@ class Reader:
                     min(b.low for b in inside),
                     inside[-1].close,
                 )
-            elif session_of[minutes[0]] in last_close:
-                close = last_close[session_of[minutes[0]]]
+            elif (close := _previous_close(context, times, present, minutes[0])) is not None:
                 coverage, reasons = Coverage.RECOVERED, "no_ticks_flat"
                 price = (close, close, close, close)
             else:
                 coverage, reasons = Coverage.EXCLUDED, "no_ticks"
-            if inside:
-                last_close[session_of[inside[-1].time_us]] = inside[-1].close
             bar = Bar(
                 bucket.start_us,
                 bucket.end_us,
@@ -601,9 +720,23 @@ class Reader:
                     min((b.spread for b in inside), default=None) if price else None,
                     len(minutes),
                     len(inside),
+                    sum(status[m] in ("gap", "not_loaded") for m in minutes),
                 )
             )
         return result
+
+
+def _previous_close(
+    context: Sequence[TimeRange], times: list[int], present: dict[int, M1Bar], minute: int
+) -> int | None:
+    """Close of the last traded minute before minute in the same session, if any."""
+    index = bisect_left(times, minute) - 1
+    if index < 0:
+        return None
+    for span in context:
+        if span.start_us <= minute < span.end_us:
+            return present[times[index]].close if times[index] >= span.start_us else None
+    return None
 
 
 @contextmanager
@@ -639,7 +772,12 @@ def verify(root: Path) -> dict[str, object]:
         ).fetchone()[0]
         if invalid:
             failures.append(f"bars:{invalid}")
-    return {"pass": not failures, "revisions": len(revisions), "failures": failures}
+    return {
+        "pass": not failures,
+        "revisions": len(revisions),
+        "failures": failures,
+        "quality_rules": [GAP_RULE, MARKET_CALENDAR],
+    }
 
 
 def summary(bars: Sequence[FxBar]) -> dict[str, int]:
@@ -661,7 +799,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     run.add_argument("--root", type=Path, required=True)
     run.add_argument("--file", type=Path, required=True)
     run.add_argument("--symbol", choices=sorted(FX), required=True)
-    run.add_argument("--server", choices=sorted(SERVER_ZONES), required=True)
+    run.add_argument("--server", choices=sorted(SERVERS), required=True)
     check = commands.add_parser("verify")
     check.add_argument("--root", type=Path, required=True)
     args = parser.parse_args(argv)
