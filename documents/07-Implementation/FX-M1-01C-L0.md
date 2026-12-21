@@ -61,3 +61,5 @@ PO дозволив push і один PR до `main`. Статус required CI з
 один раз після відкриття PR і фіксується при передачі. Наступний етап —
 R1 delta review коректності підсумку та `null`-випадків. L1 стартує
 після приймання L0 і merge.
+
+L0-R1-01 закрито в `9948a85246cae65094e574f9fd3e96a5d2c9a623`. Тест `test_history_summary_rejects_mismatched_job_request` перевіряє `null` у списку та чинний `409 study_unavailable` у detail за розбіжності запитів.
