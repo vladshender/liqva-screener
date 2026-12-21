@@ -715,6 +715,26 @@ def baseline_scenario(tmp, patch):
                 10**12,
             )
 
+        # B2-R2-01: both opt-ins in one native run, through HTTP detail, outcomes and statistics.
+        barriers = {"upper_bps": "150", "lower_bps": "100"}
+        _, job = start(swing | {"baseline": True, "path": barriers}, "both")
+        url = BASE + "/history/" + job["run_id"]
+        detail, page, stats = saved[url] = [
+            read(http, url + suffix) for suffix in ("", "/outcomes", "/statistics")
+        ]
+        assert detail["protocol"]["baseline"] is True
+        assert detail["protocol"]["path_barriers"] == barriers
+        assert {row["cohort"] for row in page["rows"]} == {"event", "control", "baseline"}
+        assert all(set(row["path"]) >= {"mfe_ratio", "mae_ratio", "touch"} for row in page["rows"])
+        baseline_rows = [row for row in page["rows"] if row["cohort"] == "baseline"]
+        assert len(baseline_rows) == 5
+        assert any(row["path"]["touch"] is not None for row in baseline_rows)
+        assert [c.get("comparison_cohort", "control") for c in stats["comparisons"]] == [
+            "control",
+            "baseline",
+        ]
+        assert stats["trials_in_snapshot"] == 2 and stats["trial_rank"] == 2
+
         post(LEGACY + "/preflight", swing | {"baseline": True}, status=422)
         post(LEGACY + "/jobs", swing | {"baseline": True}, "legacy", 422)
         post(BASE + "/jobs", {"size": 16, "batch": 8, "baseline": True}, "synthetic", 422)
@@ -737,7 +757,13 @@ def baseline_scenario(tmp, patch):
         for url, (detail, page, stats) in saved.items():
             assert read(http, url) == detail
             assert read(http, url + "/outcomes") == page
-            assert read(http, url + "/statistics") == stats | {"trials_on_revision": 2}
+            # Trial counts are read at viewing time; the restored ledger holds three runs.
+            counts = ("trials_in_snapshot", "trial_rank", "trials_on_revision")
+            restored_stats = read(http, url + "/statistics")
+            assert restored_stats["trials_on_revision"] == 3
+            assert {k: v for k, v in restored_stats.items() if k not in counts} == {
+                k: v for k, v in stats.items() if k not in counts
+            }
 
         # A previous-generation closure must fail even when the outer SHA matches.
         identifier = next(iter(saved)).rsplit("/", 1)[-1]
