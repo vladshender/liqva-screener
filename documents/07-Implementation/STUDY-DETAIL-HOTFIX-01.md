@@ -28,3 +28,22 @@ synthetic. Фікстури detail і Playwright-моки відтворюють
 
 Required CI запускається при відкритті PR. Статус одного запиту
 після публікації фіксується при передачі. Далі — R1 review.
+
+##### R1 · crypto preflight
+
+Код `c55cf7f53b86b5190524cdfac1edbcfb6dc677c5` у тому самому PR #60. Обидві форми crypto preflight
+вимагають `message: null` і `fx_evidence: null`. Регресійні тести
+покривають прийняття `null` і відхилення відсутнього або ненульового
+поля. Захоплені відповіді та e2e-моки оновлено.
+
+Один прохід TestClient із синтетичним native FX запуском підтвердив
+склад ключів `POST /jobs` (202), `GET /jobs/{id}` (200) та
+`GET /history` (200), включно з `Run.summary`. Відповідь 409
+`idempotency_conflict` містить `code`, `message`, `details` і
+`request_id`. Спільний HTTP-клієнт читає `error.code`, а
+`message` є текстом. Інших розбіжностей із полем, яке завжди
+дорівнює `null`, у перевірених відповідях не виявлено.
+
+Пройшли 267 Vitest, 25 Playwright у `research.spec.ts` і
+`study-jobs.spec.ts` та збірка. Offline sync сценарій harness також
+пройшов. Наступний крок — R1 delta review.
