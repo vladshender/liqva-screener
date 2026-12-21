@@ -11,7 +11,7 @@ import pytest
 from liqva import fx_m1, fx_study, study_artifact
 from liqva.domain import Coverage
 from liqva.domain.features import FX_STUDY_LAG_US
-from liqva.domain.v2 import TimeRange
+from liqva.domain.v2 import NATIVE_TIMEFRAMES, TimeRange
 from liqva.study_history import MAX_SOURCE, STREAM_DIRECTORY
 from liqva.study_job_contract import StreamedStudyRequest
 from tests.integration.test_study_jobs import client_at, login
@@ -266,6 +266,23 @@ def test_rollover_and_close_grid_are_causal_across_prefixes(tmp_path):
         for bucket in fx_m1.buckets(bounds, timeframe):
             assert fx_m1.close_at_or_after(bucket.start_us, timeframe) == bucket.start_us
             assert fx_m1.close_at_or_after(bucket.start_us + 1, timeframe) == bucket.end_us
+
+
+def test_study_lag_covers_every_timeframe_with_long_and_short_missing_runs(tmp_path):
+    count = 3 * 1440
+    missing = {*range(300, 420), *range(1430, 1470), *range(2870, 2980), *range(4200, 4205)}
+    root = tmp_path / "fx"
+    body = payload(tmp_path, root, count=count, skip=missing)
+    bounds = TimeRange(at(0), at(count))
+    with fx_m1.reader(root) as reader:
+        revision = reader.revision(EURUSD.series_id, body["revision_id"])
+        delays = {}
+        for timeframe in NATIVE_TIMEFRAMES:
+            bars = reader.completed(revision, bounds, timeframe, study=True)
+            assert bars
+            delays[timeframe] = max(bar.available_at_us - bar.bar.end_us for bar in bars)
+    assert delays[60] == 40 * MIN
+    assert all(0 <= delay <= FX_STUDY_LAG_US for delay in delays.values())
 
 
 @pytest.mark.parametrize("timeframe", [14_400, 86_400])

@@ -422,9 +422,53 @@ def test_coverage_that_depends_on_later_ticks_says_when_it_is_known(tmp_path, af
     assert bars[1].available_at_us == at(301) + fx_m1.NEIGHBOUR_MINUTES * MIN
     assert bars[0].available_at_us == bars[0].bar.end_us
     assert bars[2].available_at_us == bars[2].bar.end_us
-    # Inside rollover the run's end is enough.
+    # Inside rollover the minute confirming the run's end must close.
     early = completed(tmp_path / "x", csv(WEEK, 60, {3}), TimeRange(at(3), at(4)), 60)
-    assert early[0].available_at_us == at(4)
+    assert early[0].available_at_us == at(5)
+
+
+def test_rollover_right_edge_waits_for_a_completed_confirmation_minute(tmp_path):
+    bounds = TimeRange(at(29), at(30))
+    (ended,) = completed(tmp_path / "ended", csv(WEEK, 80, {29}, ticks=50), bounds, 60)
+    (extended,) = completed(tmp_path / "extended", csv(WEEK, 80, {29, 30}, ticks=50), bounds, 60)
+    # Both revisions have the same completed minutes through 17:30 New York.
+    assert ended.available_at_us > at(30) and extended.available_at_us > at(30)
+    assert (ended.bar.reasons, ended.available_at_us) == ("no_ticks_flat", at(31))
+    assert (extended.bar.reasons, extended.available_at_us) == ("gap", at(41))
+
+
+@pytest.mark.parametrize("length,reason", [(40, "no_ticks_flat"), (120, "gap")])
+def test_full_rollover_and_long_gap_share_the_latest_proof_time(tmp_path, length, reason):
+    first = 1440 - 10  # Monday 16:50 New York; the market is already open.
+    (bar,) = completed(
+        tmp_path,
+        csv(WEEK, 1600, range(first, first + length), ticks=50),
+        TimeRange(at(first), at(first + 1)),
+        60,
+    )
+    assert (bar.bar.reasons, bar.available_at_us) == (reason, at(first + 41))
+
+
+@pytest.mark.parametrize("ticks", [1, 50])
+def test_long_run_outside_rollover_is_a_gap_before_its_end(tmp_path, ticks):
+    (bar,) = completed(
+        tmp_path,
+        csv(WEEK, 600, range(300, 450), ticks=ticks),
+        TimeRange(at(300), at(301)),
+        60,
+    )
+    assert (bar.bar.reasons, bar.available_at_us) == ("gap", at(314))
+
+
+def test_rollover_run_confirmed_at_loaded_session_edge(tmp_path):
+    close = us(2025, 1, 10, 22)
+    (bar,) = completed(
+        tmp_path,
+        csv(datetime(2025, 1, 10, 23, 56), 3),
+        TimeRange(close - MIN, close),
+        60,
+    )
+    assert (bar.bar.reasons, bar.available_at_us) == ("no_ticks_flat", close)
 
 
 def test_manifest_pins_source_spans(tmp_path):

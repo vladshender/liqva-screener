@@ -12,7 +12,7 @@ from liqva.domain.v2 import NATIVE_TIMEFRAMES, digest, utc_us
 
 SWING_ALGORITHM = "strict-window-swing-v1"
 FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
-# Full rollover (40 minutes) plus the close of the minute confirming its end.
+# Conservative release lag: gap status is fixed within 41 minutes of the run's start.
 FX_STUDY_LAG_US = 41 * 60_000_000
 MAX_SIDE = 128
 

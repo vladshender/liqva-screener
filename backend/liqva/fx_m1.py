@@ -52,6 +52,8 @@ CLOSED_FX_DAYS = ((12, 25), (1, 1))
 # Outside rollover a missing run is "no ticks" only if that is plausible at the local tick
 # rate: expected ticks lambda*k <= ln(10^6), i.e. P(no tick) >= 1e-6. Exact: 13.8155.
 PLAUSIBLE_TICKS = Fraction(138_155, 10_000)
+# Every observed minute has at least one tick. Longer runs cannot pass plausibility.
+MAX_PLAUSIBLE_MINUTES = int(PLAUSIBLE_TICKS)
 NEIGHBOUR_MINUTES = 10
 # A source covers the session edge if its first/last bar is this close to it.
 EDGE_TOLERANCE_MINUTES = 30
@@ -308,14 +310,16 @@ def coverage(profile: Profile, first_us: int, end_us: int) -> tuple[int, int]:
     return first_us, end_us
 
 
-def _in_rollover(start_us: int, end_us: int) -> bool:
+def _rollover_limit(start_us: int) -> int:
+    """Latest possible quiet rollover end, or start_us outside the window."""
     day = _utc(start_us).astimezone(zone_info("America/New_York")).date()
     low, high = ROLLOVER_WINDOW_MINUTES
     for offset in (-1, 0, 1):
         anchor = _ny(day + timedelta(days=offset))
-        if anchor + low * MINUTE_US <= start_us and end_us <= anchor + high * MINUTE_US:
-            return True
-    return False
+        limit = anchor + high * MINUTE_US
+        if anchor + low * MINUTE_US <= start_us < limit:
+            return limit
+    return start_us
 
 
 def _plausible(profile: Profile, run: list[int], neighbours: list[list[M1Bar]]) -> bool:
@@ -652,7 +656,7 @@ class Reader:
         return spans
 
     def _statuses(
-        self, revision: Revision, interval: TimeRange, *, confirm_rollover_end: bool = False
+        self, revision: Revision, interval: TimeRange
     ) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
         """Per session minute of the whole sessions touching interval (GAP_RULE).
 
@@ -684,7 +688,7 @@ class Reader:
             for piece in pieces:
                 minutes = range(piece.start_us, piece.end_us, MINUTE_US)
                 run: list[int] = []
-                for index, minute in enumerate([*minutes, piece.end_us]):
+                for minute in [*minutes, piece.end_us]:
                     if minute < piece.end_us and minute not in present:
                         run.append(minute)
                         continue
@@ -692,24 +696,31 @@ class Reader:
                         status[minute] = "complete"
                     if not run:
                         continue
-                    before = [
-                        present[m]
-                        for m in range(run[0] - NEIGHBOUR_MINUTES * MINUTE_US, run[0], MINUTE_US)
-                        if m >= piece.start_us and m in present
-                    ]
+                    start = run[0]
                     end = run[-1] + MINUTE_US
-                    after = [
-                        present[m]
-                        for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
-                        if m < piece.end_us and m in present
-                    ]
-                    rollover = _in_rollover(run[0], end)
-                    quiet = rollover or _plausible(revision.profile, run, [before, after])
-                    known = end
-                    if not rollover:
-                        known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
-                    elif confirm_rollover_end:
+                    rollover_limit = _rollover_limit(start)
+                    last_quiet_end = max(rollover_limit, start + MAX_PLAUSIBLE_MINUTES * MINUTE_US)
+                    if end <= rollover_limit:
+                        quiet = True
                         known = min(piece.end_us, end + MINUTE_US)
+                    elif end > last_quiet_end:
+                        # This missing minute rules out both paths to quiet, even if the
+                        # outage continues. No subsequent tick rate can change the result.
+                        quiet = False
+                        known = last_quiet_end + MINUTE_US
+                    else:
+                        before = [
+                            present[m]
+                            for m in range(start - NEIGHBOUR_MINUTES * MINUTE_US, start, MINUTE_US)
+                            if m >= piece.start_us and m in present
+                        ]
+                        after = [
+                            present[m]
+                            for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
+                            if m < piece.end_us and m in present
+                        ]
+                        quiet = _plausible(revision.profile, run, [before, after])
+                        known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
                     for missing in run:
                         status[missing] = "quiet" if quiet else "gap"
                         final[missing] = known
@@ -739,11 +750,11 @@ class Reader:
         recovered: only quiet minutes, flat at the session's previous close;
         excluded: closed, or quiet before the session's first tick;
         unknown: a gap or data that is not loaded.
-        Study permits small interior gaps and requires the closing observation of a quiet run.
+        Study permits small interior gaps. Both modes use the same causal availability.
         """
         grid = buckets(interval, timeframe_s)
         digits = revision.profile.digits
-        present, status, final = self._statuses(revision, interval, confirm_rollover_end=study)
+        present, status, final = self._statuses(revision, interval)
         context = _context(revision.profile, interval)
         times = sorted(present)
         result = []
