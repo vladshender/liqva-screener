@@ -131,6 +131,8 @@ STREAM_SOURCE_FILES = SOURCE_FILES[1:] + (
 )
 NATIVE_STREAM_EXECUTOR = "built-in-native-streamed-study-executor-v1"
 NATIVE_STREAM_QUALITY = "pinned-source-only; latest-final-not-PIT"
+FX_STREAM_QUALITY = "pinned-fx-m1; completed-bar-release-lag"
+FX_STREAM_CALENDAR = "fx-market-calendar-v1; descriptive Bid prices"
 FIXTURE_QUALITY = "declared-input-refs; synthetic-only, not historical qualification"
 EXECUTOR_QUALITY = "built-in-study-executor-v1; pinned-input-evidence; latest-final-not-PIT"
 EXECUTOR_V1_FILES = tuple(p for p in SOURCE_FILES if p != "scripts/event_study_example.py") + (
@@ -527,7 +529,12 @@ def prepare_streamed_fixture(directory: Path, *, size: int = 1500) -> _StreamedF
 
 
 def _provenance(
-    value: Any, source: dict[str, Any], *, transported: bool = False, native: bool = False
+    value: Any,
+    source: dict[str, Any],
+    *,
+    transported: bool = False,
+    native: bool = False,
+    fx: bool = False,
 ) -> dict[str, Any]:
     expected = {
         "synthetic",
@@ -569,13 +576,16 @@ def _provenance(
         or value["dependency_lock_sha256"] != sha(source["requirements.lock"].encode())
         or value["quality_spec"]
         != (
-            NATIVE_STREAM_QUALITY
+            FX_STREAM_QUALITY
+            if fx
+            else NATIVE_STREAM_QUALITY
             if native
             else EXECUTOR_QUALITY
             if _executor_source(source)
             else FIXTURE_QUALITY
         )
-        or value["calendar_cost_engine"] != "not-applicable: crypto descriptive price labels"
+        or value["calendar_cost_engine"]
+        != (FX_STREAM_CALENDAR if fx else "not-applicable: crypto descriptive price labels")
         or value["reproduction"]
         != "retained-built-in-source-and-lock; environment/data not bundled"
         or not isinstance(value["python"], str)
@@ -734,6 +744,14 @@ def _native_execution_protocol(
     artifact: dict[str, Any], request: NativeStreamJob, source: dict[str, Any]
 ) -> StudyProtocol:
     protocol = codec._protocol(artifact["protocol"])
+    if request.study.fx:
+        from liqva.fx_study import verify_protocol
+
+        try:
+            verify_protocol(request.study, protocol)
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("fx_study_execution_proof") from None
+        return protocol
     series = protocol.series.bars
     ref = series.dataset
     proof = json.loads(ref.provenance_json).get("source_qualification", {})
@@ -859,6 +877,7 @@ def _verify_stream(
     execution = manifest.get("execution")
     transported = "execution" in manifest
     native = False
+    fx = False
     expected: tuple[str, ...] = STREAM_SOURCE_FILES
     required: tuple[str, ...] = ()
     if transported:
@@ -871,12 +890,16 @@ def _verify_stream(
         expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
         if isinstance(request, NativeStreamJob):
             required = _required_sources(request)
+            fx = request.study.fx
+            if fx:
+                expected = wire.FX_SOURCE_FILES
+                required += wire.FX_ONLY_FILES
     if not _source_files_match(source, expected, required) or any(
         not isinstance(v, str) for v in source.values()
     ):
         raise ValueError("study_source_format")
     profile = _provenance(
-        manifest.get("provenance"), source, transported=transported, native=native
+        manifest.get("provenance"), source, transported=transported, native=native, fx=fx
     )
     stage = root / base / "artifact"
     if limit is None:

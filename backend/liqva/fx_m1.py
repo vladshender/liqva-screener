@@ -356,6 +356,8 @@ def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
     if timeframe_s in UTC_TIMEFRAMES:
         if interval.start_us % step or interval.end_us % step:
             raise ValueError("fx_bar_bounds")
+        if (interval.end_us - interval.start_us) // step > MAX_OUTPUT_BARS:
+            raise ValueError("fx_bar_limit")
         edges = list(range(interval.start_us, interval.end_us + 1, step))
     elif timeframe_s in SESSION_TIMEFRAMES:
         days = _fx_day_starts(interval.start_us, interval.end_us)
@@ -372,6 +374,18 @@ def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
     if len(result) > MAX_OUTPUT_BARS:
         raise ValueError("fx_bar_limit")
     return result
+
+
+def close_at_or_after(value: int, timeframe_s: int) -> int:
+    """First grid boundary at or after value, including New York DST transitions."""
+    step = timeframe_s * 1_000_000
+    if timeframe_s in UTC_TIMEFRAMES:
+        return (value + step - 1) // step * step
+    days = _fx_day_starts(value, value)
+    previous, following = days[-2:]
+    if timeframe_s == 86_400:
+        return previous if value == previous else following
+    return min(previous + (value - previous + step - 1) // step * step, following)
 
 
 @dataclass(frozen=True)
@@ -616,6 +630,13 @@ class Reader:
         ):
             yield M1Bar(*row)
 
+    def check_manifest(self, revision: Revision) -> None:
+        if _manifest(self._db, revision.profile, revision.source_order) != (
+            revision.manifest_sha256,
+            revision.rows,
+        ):
+            raise ValueError("fx_m1_manifest_mismatch")
+
     def loaded(self, revision: Revision) -> list[TimeRange]:
         """Union of the source spans pinned by the revision: data outside it is not loaded."""
         spans: list[TimeRange] = []
@@ -631,7 +652,7 @@ class Reader:
         return spans
 
     def _statuses(
-        self, revision: Revision, interval: TimeRange
+        self, revision: Revision, interval: TimeRange, *, confirm_rollover_end: bool = False
     ) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
         """Per session minute of the whole sessions touching interval (GAP_RULE).
 
@@ -682,12 +703,13 @@ class Reader:
                         for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
                         if m < piece.end_us and m in present
                     ]
-                    quiet = _in_rollover(run[0], end) or _plausible(
-                        revision.profile, run, [before, after]
-                    )
+                    rollover = _in_rollover(run[0], end)
+                    quiet = rollover or _plausible(revision.profile, run, [before, after])
                     known = end
-                    if not _in_rollover(run[0], end):
+                    if not rollover:
                         known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
+                    elif confirm_rollover_end:
+                        known = min(piece.end_us, end + MINUTE_US)
                     for missing in run:
                         status[missing] = "quiet" if quiet else "gap"
                         final[missing] = known
@@ -708,17 +730,20 @@ class Reader:
                 result.append((TimeRange(minute, minute + MINUTE_US), kind))
         return result
 
-    def completed(self, revision: Revision, interval: TimeRange, timeframe_s: int) -> list[FxBar]:
+    def completed(
+        self, revision: Revision, interval: TimeRange, timeframe_s: int, *, study: bool = False
+    ) -> list[FxBar]:
         """Bid bars on the exact grid.
 
         complete: every session minute traded or quiet (quiet minutes do not move OHLC);
         recovered: only quiet minutes, flat at the session's previous close;
         excluded: closed, or quiet before the session's first tick;
         unknown: a gap or data that is not loaded.
+        Study permits small interior gaps and requires the closing observation of a quiet run.
         """
         grid = buckets(interval, timeframe_s)
         digits = revision.profile.digits
-        present, status, final = self._statuses(revision, interval)
+        present, status, final = self._statuses(revision, interval, confirm_rollover_end=study)
         context = _context(revision.profile, interval)
         times = sorted(present)
         result = []
@@ -726,15 +751,24 @@ class Reader:
             minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
             kinds = {status[m] for m in minutes}
             inside = [present[m] for m in minutes if m in present]
+            missing = sum(status[m] in ("gap", "not_loaded") for m in minutes)
+            partial = (
+                study
+                and 0 < missing <= len(minutes) // 200
+                and minutes[0] in present
+                and minutes[-1] in present
+                and "not_loaded" not in kinds
+            )
             price: tuple[int, int, int, int] | None = None
             if not minutes:
                 coverage, reasons = Coverage.EXCLUDED, "declared_closed"
             elif "not_loaded" in kinds:
                 coverage, reasons = Coverage.UNKNOWN, "not_loaded"
-            elif "gap" in kinds:
+            elif "gap" in kinds and not partial:
                 coverage, reasons = Coverage.UNKNOWN, "gap"
             elif inside:
-                coverage, reasons = Coverage.COMPLETE, ""
+                coverage = Coverage.COMPLETE
+                reasons = "fx_partial_observed_extrema" if partial else ""
                 price = (
                     inside[0].open,
                     max(b.high for b in inside),
@@ -760,7 +794,7 @@ class Reader:
                     min((b.spread for b in inside), default=None) if price else None,
                     len(minutes),
                     len(inside),
-                    sum(status[m] in ("gap", "not_loaded") for m in minutes),
+                    missing,
                     max([bucket.end_us, *(final.get(m, 0) for m in minutes)]),
                 )
             )

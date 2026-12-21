@@ -224,7 +224,7 @@ def _path(
             at is not None
             and (
                 not start.available_at_us < _uint(at) <= end.available_at_us
-                or (_uint(at) - start.available_at_us) % protocol.series.bars.step
+                or scheduled_close(_uint(at), protocol) != _uint(at)
             )
         )
     ):
@@ -286,8 +286,7 @@ def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
     available = _uint(value["available_at_us"])
     series = protocol.series.bars
     if (
-        start % series.step
-        or end != start + series.step
+        not series.valid_bounds(start, end)
         or available != end + series.lag_us
         or not protocol.range.contains(available)
         or series.quality.at(start, end)[0] != "complete"
@@ -302,7 +301,8 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
     left, right = detector_for(series).window(series.spec)
     if not isinstance(refs, list) or len(refs) != left + right + 1:
         raise ValueError("study_artifact_refs")
-    for index, value in enumerate(refs, -left):
+    parsed: list[BarRef] = []
+    for value in refs:
         if (
             not isinstance(value, dict)
             or set(value) != {"start_us", "end_us", "available_at_us", "coverage", "reasons"}
@@ -318,11 +318,14 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
             value["coverage"],
             value["reasons"],
         )
-        if ref.start_us != event + index * bars.step:
-            raise ValueError("study_artifact_refs")
-    if available != event + (right + 1) * bars.step + bars.lag_us:
+        parsed.append(ref)
+    if parsed[left].start_us != event or any(
+        a.end_us != b.start_us for a, b in zip(parsed, parsed[1:])
+    ):
+        raise ValueError("study_artifact_refs")
+    if available != parsed[-1].available_at_us:
         raise ValueError("study_artifact_confirmation")
-    if bars.quality.at(event - left * bars.step, available - bars.lag_us)[0] != "complete":
+    if bars.quality.at(parsed[0].start_us, parsed[-1].end_us)[0] != "complete":
         raise ValueError("study_artifact_refs_quality")
 
 

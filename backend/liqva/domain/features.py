@@ -11,6 +11,9 @@ from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.v2 import NATIVE_TIMEFRAMES, digest, utc_us
 
 SWING_ALGORITHM = "strict-window-swing-v1"
+FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
+# Full rollover (40 minutes) plus the close of the minute confirming its end.
+FX_STUDY_LAG_US = 41 * 60_000_000
 MAX_SIDE = 128
 
 
@@ -53,6 +56,24 @@ class BarSeriesRef:
     def step(self) -> int:
         return self.timeframe_s * 1_000_000
 
+    @property
+    def fx(self) -> bool:
+        return self.quality.profile_id == FX_STUDY_QUALITY
+
+    def close_at_or_after(self, value: int) -> int:
+        if self.fx:
+            from liqva.fx_m1 import close_at_or_after
+
+            return close_at_or_after(value, self.timeframe_s)
+        return max(1, (value + self.step - 1) // self.step) * self.step
+
+    def valid_bounds(self, start: int, end: int) -> bool:
+        if self.fx:
+            return (
+                self.close_at_or_after(start) == start and self.close_at_or_after(start + 1) == end
+            )
+        return start % self.step == 0 and end == start + self.step
+
 
 @dataclass(frozen=True)
 class BarRef:
@@ -68,8 +89,7 @@ class BarRef:
         utc_us(self.end_us, endpoint=True)
         utc_us(self.available_at_us, endpoint=True)
         if (
-            self.start_us % self.series.step
-            or self.end_us != self.start_us + self.series.step
+            not self.series.valid_bounds(self.start_us, self.end_us)
             or self.available_at_us != self.end_us + self.series.lag_us
         ):
             raise ValueError("bar_time_or_timeframe_mismatch")
@@ -193,7 +213,8 @@ class FeatureResult:
                 or self.available_at_us < max(r.available_at_us for r in self.input_refs)
                 or type(self.confirmation_lag_us) is not int
                 or self.confirmation_lag_us
-                != self.available_at_us - self.event_time_us - self.series.bars.step
+                != self.available_at_us
+                - next(r.end_us for r in self.input_refs if r.start_us == self.event_time_us)
             ):
                 raise ValueError("invalid_feature_availability")
         if self.value is not None and (
@@ -201,8 +222,7 @@ class FeatureResult:
             or self.input_refs[self.series.spec.left].start_us != self.event_time_us
             or any(r.coverage != "complete" for r in self.input_refs)
             or any(b.start_us != a.end_us for a, b in zip(self.input_refs, self.input_refs[1:]))
-            or self.confirmation_lag_us
-            != self.series.spec.right * self.series.bars.step + self.series.bars.lag_us
+            or self.available_at_us != self.input_refs[-1].available_at_us
         ):
             raise ValueError("ineligible_feature_value")
 

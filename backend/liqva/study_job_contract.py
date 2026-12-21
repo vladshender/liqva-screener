@@ -11,10 +11,17 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from liqva.domain.completed_bars import BarRequest, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import SWING_ALGORITHM, BarSeriesRef, FeatureSeriesRef, SwingSpec
+from liqva.domain.features import (
+    FX_STUDY_LAG_US,
+    FX_STUDY_QUALITY,
+    SWING_ALGORITHM,
+    BarSeriesRef,
+    FeatureSeriesRef,
+    SwingSpec,
+)
 from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgDirection, FvgSeriesRef, FvgSpec
 from liqva.domain.path_outcome import Barriers
-from liqva.domain.v2 import BASE_TIMEFRAMES, NATIVE_TIMEFRAMES, TimeRange
+from liqva.domain.v2 import BASE_TIMEFRAMES, NATIVE_TIMEFRAMES, TimeRange, digest
 
 JOB_DDL = (
     "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, body_json TEXT NOT NULL, "
@@ -67,6 +74,25 @@ class StudyParameters(BaseModel):
     quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     path: PathParameters | None = None
     baseline: StrictBool | None = None
+    series_family: Literal["fx-m1-bid-v1"] | None = None
+    required_features: (
+        Annotated[list[Literal["volume", "delta", "cvd"]], Field(max_length=3)] | None
+    ) = None
+
+    @property
+    def fx(self) -> bool:
+        return self.series_family == "fx-m1-bid-v1"
+
+    @property
+    def bounds(self) -> TimeRange:
+        return TimeRange(int(self.start_us), int(self.end_us))
+
+    def bar_count(self) -> int:
+        if self.fx:
+            from liqva.fx_m1 import buckets
+
+            return len(buckets(self.bounds, int(self.timeframe_s)))
+        return (self.bounds.end_us - self.bounds.start_us) // (int(self.timeframe_s) * 1_000_000)
 
     @model_validator(mode="after")
     def bounded(self) -> Self:
@@ -74,7 +100,7 @@ class StudyParameters(BaseModel):
 
         if str(UUID(self.revision_id)) != self.revision_id:
             raise ValueError("revision_uuid")
-        bounds = TimeRange(int(self.start_us), int(self.end_us))
+        bounds = self.bounds
         if int(self.timeframe_s) not in self.timeframes:
             raise ValueError("study_timeframe")
         if "path" in self.model_fields_set and not self.path_outcomes:
@@ -86,10 +112,10 @@ class StudyParameters(BaseModel):
         if self.path is not None:
             self.path.barriers()  # invalid_barrier_bps
         step = int(self.timeframe_s) * 1_000_000
-        if (
-            bounds.start_us % step
-            or bounds.end_us % step
-            or (bounds.end_us - bounds.start_us) // step > self.max_bars
+        if (self.fx and not self.path_outcomes) or (self.required_features and not self.fx):
+            raise ValueError("study_feature_unsupported")
+        if (not self.fx and (bounds.start_us % step or bounds.end_us % step)) or (
+            self.bar_count() > self.max_bars
         ):
             raise ValueError("study_bounds")
         horizons = tuple(map(int, self.horizons_us))
@@ -105,8 +131,15 @@ class StudyParameters(BaseModel):
         return self
 
     def bar_request(self) -> BarRequest:
-        bounds = TimeRange(int(self.start_us), int(self.end_us))
+        bounds = self.bounds
         return BarRequest(bounds, int(self.timeframe_s), bounds.end_us, bounds.start_us, "none")
+
+    def _bars(self, ref: DatasetRef, quality: QualityPolicy) -> BarSeriesRef:
+        if self.fx:
+            timeframe = int(self.timeframe_s)
+            config = digest("bar-config2", {"profile": FX_STUDY_QUALITY, "timeframe_s": timeframe})
+            return BarSeriesRef(ref, timeframe, FX_STUDY_LAG_US, config, quality)
+        return BarSeriesRef.from_request(ref, self.bar_request(), quality)
 
     def _protocol(
         self, series: FeatureSeriesRef | FvgSeriesRef, bounds: TimeRange
@@ -135,13 +168,12 @@ class StudyRequest(StudyParameters):
         return self
 
     def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
-        request = self.bar_request()
         return self._protocol(
             FeatureSeriesRef(
-                BarSeriesRef.from_request(ref, request, quality),
-                SwingSpec(request.timeframe_s, int(self.left), int(self.right), self.side),
+                self._bars(ref, quality),
+                SwingSpec(int(self.timeframe_s), int(self.left), int(self.right), self.side),
             ),
-            request.range,
+            self.bounds,
         )
 
 
@@ -159,13 +191,12 @@ class FvgStudyRequest(StudyParameters):
     direction: FvgDirection
 
     def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
-        request = self.bar_request()
         return self._protocol(
             FvgSeriesRef(
-                BarSeriesRef.from_request(ref, request, quality),
-                FvgSpec(request.timeframe_s, self.direction, self.rule),
+                self._bars(ref, quality),
+                FvgSpec(int(self.timeframe_s), self.direction, self.rule),
             ),
-            request.range,
+            self.bounds,
         )
 
 
@@ -312,8 +343,7 @@ class NativeStreamJob:
 
     @property
     def size(self) -> int:
-        request = self.study.bar_request()
-        return (request.range.end_us - request.range.start_us) // (request.timeframe_s * 1_000_000)
+        return self.study.bar_count()
 
 
 StreamRequest = StreamJob | NativeStreamJob

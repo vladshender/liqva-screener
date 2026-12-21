@@ -274,6 +274,8 @@ class StudyJobs:
     def _inspect_native(
         self, body: NativeStudyRequest, control: Control
     ) -> tuple[dict[str, Any], StudyProtocol | None]:
+        if body.fx:
+            return self._inspect_fx(body, control)
         if self.native_root is None:
             return {"available": False, "reason": "native_store_unconfigured"}, None
         request = body.bar_request()
@@ -307,6 +309,50 @@ class StudyJobs:
             if reason not in {"qualified_source_row_limit", "qualified_source_byte_limit"}:
                 reason = "native_revision_unavailable"
             return {"available": False, "reason": reason}, None
+
+    @property
+    def fx_root(self) -> Path:
+        return self.store.root / "fx-m1"
+
+    def _inspect_fx(
+        self, body: NativeStudyRequest, control: Control
+    ) -> tuple[dict[str, Any], StudyProtocol | None]:
+        from liqva import fx_study
+        from liqva.fx_m1 import NO_VOLUME
+
+        try:
+            prepared = fx_study.prepare(self.fx_root, body, control.check)
+        except fx_study.CoverageError as exc:
+            return {"available": False, "reason": str(exc), "message": exc.message}, None
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            control.check()
+            if str(exc) == NO_VOLUME:
+                return {
+                    "available": False,
+                    "reason": NO_VOLUME,
+                    "message": "Для котирувань FX немає даних про обсяг угод.",
+                }, None
+            return {
+                "available": False,
+                "reason": "fx_m1_revision_unavailable",
+                "message": "Ця ревізія даних FX недоступна.",
+            }, None
+        if body.quality_sha256 not in (None, prepared.quality_sha256):
+            return {
+                "available": False,
+                "reason": "native_evidence_changed",
+                "message": "Дані змінилися. Перевірте вибраний період ще раз.",
+            }, None
+        return {
+            "available": True,
+            "reason": None,
+            "quality_scope": "fx-session-bar-coverage",
+            "availability": "fx-completed-bars-with-release-lag",
+            "quality_sha256": prepared.quality_sha256,
+            "protocol_id": prepared.protocol.protocol_id,
+            "input_ref_id": prepared.protocol.input_ref_id,
+            "fx_evidence": prepared.evidence,
+        }, prepared.protocol
 
     def preflight_native(self, body: NativeStudyRequest) -> dict[str, Any]:
         if not self.store.heavy.acquire(blocking=False):
@@ -383,8 +429,12 @@ class StudyJobs:
                     if isinstance(body, NativeStudyRequest):
                         inspected, protocol = self._inspect_native(body, control)
                         if protocol is None or body.quality_sha256 != inspected["quality_sha256"]:
+                            if body.fx and inspected.get("message"):
+                                from liqva import fx_study
+
+                                raise fx_study.StartError(inspected["reason"], inspected["message"])
                             raise StorageError("study_unavailable")
-                        sources = wire.source_evidence(native=True)
+                        sources = wire.source_evidence(native=True, fx=body.fx)
                         request = NativeStreamJob(
                             body,
                             protocol.protocol_id,
@@ -738,6 +788,28 @@ class StudyJobs:
         self, request: NativeStreamJob, control: Control, path: Path, check: Callable[[], None]
     ) -> tuple[StudyProtocol, BarFile]:
         body = request.study
+        if body.fx:
+            from liqva import fx_study
+
+            prepared = fx_study.prepare(self.fx_root, body, check)
+            protocol = prepared.protocol
+            if (
+                prepared.quality_sha256 != body.quality_sha256
+                or protocol.protocol_id != request.protocol_id
+                or protocol.input_ref_id != request.input_ref_id
+            ):
+                raise ValueError("study_evidence_changed")
+            bars = stage_bars(
+                path,
+                (prepared.bars,),
+                check,
+                max_bars=MAX_NATIVE_BARS,
+                max_bytes=wire.MAX_BARS_BYTES,
+                sync=True,
+            )
+            if bars.count != request.size:
+                raise ValueError("study_input_incomplete")
+            return protocol, bars
         bar_request = body.bar_request()
         with self._reader(control) as reader:
             ref = self._ref(reader, body)
@@ -778,6 +850,7 @@ class StudyJobs:
         self.child = None
         committing = False
         native = isinstance(request, NativeStreamJob)
+        fx = isinstance(request, NativeStreamJob) and request.study.fx
         timed_out = Event()
 
         def deadline() -> None:
@@ -804,7 +877,9 @@ class StudyJobs:
                     _, current = self._inspect_native(request.study, control)
                     if current is None or current.protocol_id != request.protocol_id:
                         raise ValueError("study_evidence_changed")
-                source_now = wire.source_evidence(native=True) if native else wire.source_evidence()
+                source_now = (
+                    wire.source_evidence(native=True, fx=fx) if native else wire.source_evidence()
+                )
                 if source_now != sources:
                     raise ValueError("study_stream_source_changed")
                 with self.gate:
@@ -847,6 +922,7 @@ class StudyJobs:
                     expected_sources=sources,
                     hook=worker_hook,
                     native=True,
+                    fx=fx,
                 )
             else:
                 transport.run_fixture_owned(

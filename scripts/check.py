@@ -27,6 +27,7 @@ WINDOWS_PR_TESTS = (
     "tests/integration/test_dataset_pins.py",
     "tests/integration/test_foundation.py",
     "tests/integration/test_fx_store.py",
+    "tests/integration/test_fx_study.py",
     "tests/integration/test_historical_sync.py::test_fair_order_survives_actual_new_processes",
     "tests/integration/test_historical_sync.py::test_actual_sync_process_crash_sigint_and_restart",
     "tests/integration/test_historical_sync.py::test_actual_app_owner_blocks_headless_and_two_headless",

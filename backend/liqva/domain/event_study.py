@@ -101,6 +101,23 @@ class StudyProtocol:
         if not self.baseline:
             return ()
         bars = self.series.bars
+        if bars.fx:
+            from liqva.fx_m1 import buckets
+            from liqva.domain.study_baseline import spaced_slots
+
+            closed = [span.range for span in bars.quality.spans if span.coverage == "excluded"]
+            closes = tuple(
+                bucket.end_us + bars.lag_us
+                for bucket in buckets(self.range, bars.timeframe_s)
+                if not any(span.start_us <= bucket.start_us < span.end_us for span in closed)
+            )
+            return spaced_slots(
+                closes,
+                self.range.end_us,
+                self.horizons_us[-1] + 2 * self.max_delay_us,
+                bars.step,
+                min(256, MAX_STREAM_RESULTS // (4 * len(self.horizons_us))),
+            )
         return baseline_slots(
             self.range,
             bars.step,
@@ -302,7 +319,7 @@ class _Pending:
 
 def scheduled_close(target: int, protocol: StudyProtocol) -> int:
     bars = protocol.series.bars
-    return max(1, (target - bars.lag_us + bars.step - 1) // bars.step) * bars.step + bars.lag_us
+    return bars.close_at_or_after(max(1, target - bars.lag_us)) + bars.lag_us
 
 
 def reserve_anchor(
@@ -472,7 +489,7 @@ def _run_study(
                 bar = record.value.bar
                 reason = bar.coverage if bar.coverage != "complete" else record.unavailable_reason
                 if reason:
-                    finish(state, reason)
+                    finish(state, "excluded" if protocol.series.bars.fx else reason)
                     continue
                 endpoint = Endpoint(
                     bar.start_us, bar.end_us, available, checked_endpoint_price(bar.close)
@@ -491,7 +508,7 @@ def _run_study(
                     if available >= state.start.available_at_us + state.horizon:
                         finish(state, None, endpoint)
                         continue
-                state.expected = available + protocol.series.bars.step
+                state.expected = scheduled_close(available + 1, protocol)
                 remaining.append(state)
             pending = remaining
     # Exhaust and validate the feature stream even when bars are empty/shorter.
