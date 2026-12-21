@@ -139,13 +139,15 @@ test('C3 blocks an out-of-bounds or reversed period and fixes either boundary', 
   await expect(page.getByText('Кінець періоду має бути пізніше за початок.')).toBeVisible();
 });
 
-test('C3 shows loading and empty FX with explicit navigation choices', async ({page}) => {
+test('C3 shows loading and empty FX, refreshes the catalog and offers Crypto', async ({page}) => {
   await shell(page);
   let release!: () => void;
   const gate = new Promise<void>(r => {release=r;});
+  let catalogRequests = 0;
   await page.route('**'+stream+'/fx-series', async route => {
-    await gate;
-    await route.fulfill({json:wire({series:[]})});
+    const initialRequest = ++catalogRequests === 1;
+    if (initialRequest) await gate;
+    await route.fulfill({json:wire({series:initialRequest ? [] : options})});
   });
   await openForm(page);
   await expect(page.getByText('Завантажуємо список даних…')).toBeVisible();
@@ -153,13 +155,16 @@ test('C3 shows loading and empty FX with explicit navigation choices', async ({p
   await expect(verify(page)).toBeDisabled();
   await screenshot(page,'C3-loading');
   release();
-  await expect(page.getByText(/Щоб досліджувати FX/)).toBeVisible();
+  await expect(page.getByText('FX-даних ще немає. Імпорт у розділі «Дані» поки недоступний, його виконують окремим скриптом.',{exact:true})).toBeVisible();
   await expect(byName(page,'FX · валютні пари')).toHaveAttribute('aria-pressed','true');
   await screenshot(page,'C3-empty-catalog');
-  await byName(page,'Відкрити «Дані»').click();
-  await expect(page).toHaveURL(/[?&]view=data/);
-  await byName(page,'Дослідження').click();
-  await byName(page,'Налаштувати дослідження').click();
+  await expect(byName(page,'Перейти на Crypto')).toBeVisible();
+  await byName(page,'Оновити список даних').click();
+  await expect(page.getByLabel('Інструмент',{exact:true})).toHaveValue('EURUSD');
+  expect(catalogRequests).toBe(2);
+
+  await page.route('**'+stream+'/fx-series', route => route.fulfill({json:wire({series:[]})}));
+  await openForm(page);
   await byName(page,'Перейти на Crypto').click();
   await expect(page.getByLabel('Інструмент і версія даних',{exact:true})).toBeVisible();
 });

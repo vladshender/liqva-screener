@@ -52,7 +52,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
         expected={jobResult?.id === runId && jobResult.format === 'streamed' ? jobResult.expected : undefined} /> :
         <SavedResult key={'legacy:' + runId} id={runId} href={href} select={select} sessionLost={sessionLost} />)}
     <div hidden={!!runId} className="research-workbench">
-    <StudySetup goData={goData} sessionLost={sessionLost} onResult={onJobResult} historyVisible={!runId} historyPanel={capacity => <section className="research-panel research-history" aria-label="Історія запусків">
+    <StudySetup sessionLost={sessionLost} onResult={onJobResult} historyVisible={!runId} historyPanel={capacity => <section className="research-panel research-history" aria-label="Історія запусків">
     <div className="section-heading"><div><h3>Історія запусків</h3>{capacity}</div><button onClick={() => { if (after !== null) setCursors([null]); else history.retry(); available.retry(); }}>Оновити історію</button></div>
     <div className="observation-filters" role="group" aria-label="Формат історії">
       <button aria-pressed={format === 'streamed'} onClick={() => chooseHistory('streamed')}>Поточний формат</button>

@@ -62,7 +62,7 @@ const fxHorizon = (value: string) => {
 };
 const coverageRefusal = 'fx_study_insufficient_coverage';
 
-export function StudySetup({sessionLost,onResult,historyVisible,historyPanel,goData}:{goData:()=>void;sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode)=>ReactNode}) {
+export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode)=>ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState<ReturnType<typeof requestFailure>|null>(null),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
@@ -107,6 +107,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel,goD
     try{saveStudySource(sessionStorage,value);}catch{/* a preference failure does not change the frozen attempt */}
   };
   const invalidate=()=>{generation.current++;preflight.current?.abort();setPermit(null);setChecking(false);};
+  const refreshCatalog=()=>{invalidate();setError(null);reloadCatalog(n=>n+1);};
   useEffect(()=>{
     if(!open||!fx)return;
     const c=new AbortController();
@@ -301,8 +302,8 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel,goD
           {catalog===null&&!catalogFailed&&<p role="status">Завантажуємо список даних…</p>}
           {catalogFailed&&<button onClick={()=>{setError(null);reloadCatalog(n=>n+1);}}>Повторити завантаження каталогу</button>}
           {catalog?.length===0&&<div className="research-message">
-            <p>Щоб досліджувати FX, імпортуйте файли MT5 (хвилинні бари або тіки) у розділі «Дані». Crypto доступний і зараз.</p>
-            <button onClick={goData}>Відкрити «Дані»</button> <button onClick={()=>switchMarket('crypto')}>Перейти на Crypto</button>
+            <p>FX-даних ще немає. Імпорт у розділі «Дані» поки недоступний, його виконують окремим скриптом.</p>
+            <button onClick={refreshCatalog}>Оновити список даних</button> <button onClick={()=>switchMarket('crypto')}>Перейти на Crypto</button>
           </div>}
           <label>Інструмент <select aria-label="Інструмент" disabled={!symbols.length} value={symbol} onChange={e=>chooseSymbol(e.target.value)}>
             {!symbols.length&&<option value="">—</option>}
@@ -322,7 +323,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel,goD
                 <small className="study-frozen">Родина {item.series_family} · серія {item.series_id.slice(0,11)}… · ревізія {item.revision_id.slice(0,8)}… · маніфест {item.manifest_sha256.slice(0,8)}…</small>
               </span>
             </label>)}
-            <button onClick={()=>{invalidate();setError(null);reloadCatalog(n=>n+1);}}>Оновити список даних</button>
+            <button onClick={refreshCatalog}>Оновити список даних</button>
           </details>}
         </> : <>
         <label>Інструмент і версія даних <select aria-label="Інструмент і версія даних" value={input?.manifest.revision_id??''} onChange={e=>choose(datasets.find(d=>d.manifest.revision_id===e.target.value)??null)}><option value="">Виберіть збережену версію</option>
