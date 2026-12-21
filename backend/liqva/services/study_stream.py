@@ -291,6 +291,8 @@ def _wait(
             code = child.wait(timeout=0.05)
             if code == wire.OUTPUT_LIMIT_EXIT:
                 raise ValueError("study_result_limit")
+            if code == wire.PENDING_LIMIT_EXIT:
+                raise ValueError("study_pending_limit")
             if code != 0:
                 raise ValueError("study_stream_child_failed")
             return

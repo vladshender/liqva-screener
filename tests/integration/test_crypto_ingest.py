@@ -577,3 +577,181 @@ def test_product_overflow_and_low_ambient_decimal_context(tmp_path: Path) -> Non
             Decimal("123.00000001"),
             Decimal("0.12345678"),
         )
+
+
+def _day_lines(day: str, first: int, count: int) -> list[str]:
+    return [row(day, event_id=str(first + k), offset=7 + k) for k in range(count)]
+
+
+def _prior_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Records prior partitions that were fully hashed (and so scanned for conflicts)."""
+    import liqva.crypto_ingest as module
+
+    reads: list[str] = []
+    original = module.hash_source
+
+    def spy(handle, control, *limit):  # type: ignore[no-untyped-def]
+        if not limit:  # The archive itself is hashed with an explicit ZIP limit.
+            reads.append("/".join(Path(handle.name).parts[-2:]))
+        return original(handle, control, *limit)
+
+    monkeypatch.setattr(module, "hash_source", spy)
+    return reads
+
+
+def test_incremental_import_reads_only_conflict_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E2-A/LQA-01: unrelated prior days are neither hashed nor scanned; ranges are exact."""
+    root = tmp_path / "out"
+    for index in range(4):
+        day = f"2025-01-0{index + 1}"
+        ingest(source(tmp_path, _day_lines(day, 1000 + index * 100, 5), period=day, name=day), root)
+    reads = _prior_reads(monkeypatch)
+    fifth = source(tmp_path, _day_lines("2025-01-05", 1400, 5), period="2025-01-05", name="fifth")
+    ingest(fifth, root)
+    assert reads == []
+    manifest = active(root, fifth)
+    assert len(manifest["partitions"]) == 5
+    assert {frozenset(p) for p in manifest["partitions"].values()} == {
+        frozenset({"path", "sha256", "semantic_sha256", "rows", "coverage", "reasons"})
+    }
+    # Same day re-import (new event) reads exactly that day's partition.
+    extra = source(tmp_path, _day_lines("2025-01-03", 1250, 1), period="2025-01-03", name="extra")
+    ingest(extra, root)
+    assert reads == [manifest["partitions"]["2025-01-03"]["path"]]
+    # An ID inside another day's range is a candidate there: a changed payload still conflicts.
+    reads.clear()
+    before = active(root, extra)
+    bad = source(
+        tmp_path,
+        [row("2025-01-06", event_id="1102", price="999.1")],
+        period="2025-01-06",
+        name="bad",
+    )
+    with pytest.raises(ValueError, match="event_fact_conflict"):
+        ingest(bad, root)
+    assert reads == [before["partitions"]["2025-01-02"]["path"]]
+    assert active(root, extra) == before
+
+
+def test_partitions_without_footer_bounds_are_always_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import liqva.crypto_ingest as module
+
+    root, other = tmp_path / "out", tmp_path / "other"
+    days = [f"2025-01-0{i + 1}" for i in range(4)]
+    items = [
+        source(tmp_path, _day_lines(day, 1000 + i * 100, 3), period=day, name=day)
+        for i, day in enumerate(days)
+    ]
+    for item in items[:3]:
+        ingest(item, root)
+        ingest(item, other)
+    reads = _prior_reads(monkeypatch)
+    ingest(items[3], root)
+    assert reads == []
+    monkeypatch.setattr(module, "footer_range", lambda db, root, part: None)
+    ingest(items[3], other)
+    assert len(reads) == 3
+    assert read(root, active(root, items[3])) == read(other, active(other, items[3]))
+
+
+def test_n_day_backfill_admits_only_candidate_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old admission (zip*12 + all prior rows*1024) rejects this backfill near day 7."""
+    root, per_day = tmp_path / "out", 200
+    limits = Limits(spill_bytes=1536 * 1024)
+    reads = _prior_reads(monkeypatch)
+    for index in range(10):
+        day = f"2025-01-{index + 1:02d}"
+        item = source(
+            tmp_path, _day_lines(day, 10_000 + index * 1000, per_day), period=day, name=day
+        )
+        ingest(item, root, limits=limits)
+    assert reads == []
+    assert per_day * 9 * 1024 > limits.spill_bytes
+    assert sum(int(p["rows"]) for p in active(root, item)["partitions"].values()) == per_day * 10
+
+
+def test_every_admission_counts_the_live_root_including_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LQA-R2-01: the job row's WAL frames grow the root after the first count; each
+    admission must see the real total, not a cached one that stays under the cap."""
+    import liqva.crypto_ingest as module
+
+    root = tmp_path / "out"
+    days = [f"2025-01-0{i + 1}" for i in range(3)]
+    for i, day in enumerate(days):
+        ingest(source(tmp_path, _day_lines(day, 1000 + i * 100, 3), period=day, name=day), root)
+    seen: list[tuple[int, int]] = []
+    original = module.admit
+
+    def record(root_: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
+        seen.append((used if used is not None else -1, module.tree_bytes(root_)))
+        original(root_, projected, limits, used=used)
+        # A concurrent historical-sync progress write grows its own ledger WAL in the same
+        # root between admissions (delta review of LQA-R2-01).
+        with open(root_ / "sync.sqlite3-wal", "ab") as wal:
+            wal.write(b"\0" * 8240)
+
+    monkeypatch.setattr(module, "admit", record)
+
+    # Delta review 2: the sync WAL can also grow in the middle of the first count.
+    def grow_after(name: str) -> None:
+        inner = getattr(module, name)
+        calls = [0]
+
+        def walk(path: Path) -> int:
+            size = inner(path)
+            calls[0] += 1
+            if calls[0] == 1 and path == root:
+                with open(path / "sync.sqlite3-wal", "ab") as wal:
+                    wal.write(b"\0" * 8240)
+            return size
+
+        monkeypatch.setattr(module, name, walk)
+
+    for name in ("tree_bytes", "subtree_bytes"):
+        grow_after(name)
+    day = "2025-01-04"
+    ingest(source(tmp_path, _day_lines(day, 2000, 3), period=day, name=day), root)
+    assert len(seen) >= 3
+    assert all(used == actual for used, actual in seen), seen
+
+
+def test_footer_range_rejects_partially_unusable_statistics(tmp_path):
+    """LQA-R2-02: one row group with stats that do not cast makes the bounds unknown."""
+    import duckdb
+
+    from liqva.crypto_ingest import footer_range
+
+    db = duckdb.connect()
+    db.execute("SET threads=1")
+    for name, second in (("good", "'9'"), ("bad", "'n/a'")):
+        target = (tmp_path / f"{name}.parquet").as_posix()
+        db.execute(
+            f"COPY (SELECT CASE WHEN i < 2048 THEN '7' ELSE {second} END AS source_event_id "
+            f"FROM range(4096) r(i)) TO '{target}' (FORMAT parquet, ROW_GROUP_SIZE 2048)"
+        )
+        groups = db.execute(
+            "SELECT stats_min_value, stats_max_value FROM parquet_metadata(?)", [target]
+        ).fetchall()
+        assert groups == [("7", "7"), (second.strip("'"),) * 2]  # Two row groups.
+    assert footer_range(db, tmp_path, {"path": "good.parquet"}) == (7, 9)
+    assert footer_range(db, tmp_path, {"path": "bad.parquet"}) is None
+
+
+def test_root_byte_counts_partition_the_tree(tmp_path: Path) -> None:
+    from liqva.crypto_ingest import metadata_bytes, subtree_bytes, tree_bytes
+
+    (tmp_path / "rev" / "deep").mkdir(parents=True)
+    (tmp_path / "rev" / "a.parquet").write_bytes(b"1" * 7)
+    (tmp_path / "rev" / "deep" / "b.parquet").write_bytes(b"2" * 11)
+    (tmp_path / "crypto-v2.sqlite3").write_bytes(b"3" * 13)
+    (tmp_path / "sync.sqlite3-wal").write_bytes(b"4" * 17)
+    assert subtree_bytes(tmp_path) == 18 and metadata_bytes(tmp_path) == 30
+    assert subtree_bytes(tmp_path) + metadata_bytes(tmp_path) == tree_bytes(tmp_path)

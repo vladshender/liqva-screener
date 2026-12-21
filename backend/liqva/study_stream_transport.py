@@ -12,9 +12,9 @@ import time
 from typing import Any
 
 from liqva import study_artifact as codec
+from liqva.domain.event_source import detector_for
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import BarRecord, FeatureSeriesRef, iter_swings
-from liqva.domain.fvg import FvgSeriesRef, iter_fvgs
+from liqva.domain.features import SWING_ALGORITHM, BarRecord
 from liqva.study_fixture import MAX_TRANSPORT_BARS, transport_inputs
 from liqva.study_history import (
     FIXTURE_QUALITY,
@@ -27,13 +27,17 @@ from liqva.study_history import (
     run_id,
     sha,
 )
-from liqva.study_job_contract import MAX_NATIVE_BARS
+from liqva.study_job_contract import (
+    MAX_NATIVE_BARS,
+    NATIVE_FVG_INPUT_VERSION as NATIVE_FVG_INPUT_VERSION,
+    NATIVE_INPUT_VERSION as NATIVE_INPUT_VERSION,
+    STUDY_RULES,
+    study_rule,
+)
 from liqva.study_worker import BAR_DECIMALS, BarFile, MAX_LINE, decode_bar, encode_bar
 
 INPUT_VERSION = "study-stream-worker-input-v1"
-NATIVE_INPUT_VERSION = "native-study-stream-worker-input-v1"
-NATIVE_FVG_INPUT_VERSION = "native-fvg-study-stream-worker-input-v1"
-NATIVE_INPUT_VERSIONS = (NATIVE_INPUT_VERSION, NATIVE_FVG_INPUT_VERSION)
+NATIVE_INPUT_VERSIONS = tuple(rule.input_version for rule in STUDY_RULES)
 RECEIPT_VERSION = "study-stream-worker-receipt-v1"
 STAGE_ROOT = "research-worker-stream-v1"
 ARTIFACT = "artifact"
@@ -46,7 +50,10 @@ MAX_METADATA = 1024**2
 MAX_RECEIPT = 2048
 MAX_BATCH = 256
 OUTPUT_LIMIT_EXIT = 75
+PENDING_LIMIT_EXIT = 76
 OUTPUT_LIMIT_ERRORS = {"study_anchor_limit", "study_result_limit", "study_artifact_output_bytes"}
+# Native runs report every bounded-output exhaustion alike, whatever the rule (R51-03).
+NATIVE_LIMIT_ERRORS = OUTPUT_LIMIT_ERRORS | {"study_pending_limit"}
 STAGE_FILES = {INPUT: MAX_METADATA, BARS: MAX_BARS_BYTES, RECEIPT: MAX_RECEIPT, CANCEL: 0}
 ARTIFACT_FILES = {
     codec.OUTCOMES: codec.MAX_CONTENT_BYTES,
@@ -79,11 +86,13 @@ def source_evidence(*, native: bool = False) -> Provenance:
 def input_bytes(
     protocol: StudyProtocol, bars: BarFile, batch: int, sources: Provenance, *, native: bool = False
 ) -> bytes:
-    version = NATIVE_INPUT_VERSION if native else INPUT_VERSION
-    if isinstance(protocol.series, FvgSeriesRef):
-        if not native:
-            raise ValueError("study_stream_fvg_requires_native")
-        version = NATIVE_FVG_INPUT_VERSION
+    algorithm = protocol.series.spec.algorithm
+    if native:
+        version = study_rule(algorithm=algorithm).input_version
+    elif algorithm == SWING_ALGORITHM:  # The synthetic transport carries the Swing fixture.
+        version = INPUT_VERSION
+    else:
+        raise ValueError("study_stream_rule_requires_native")
     raw = codec._encoded(
         {
             "version": version,
@@ -188,7 +197,11 @@ def _prepared(value: dict[str, Any], sources: Provenance) -> tuple[StudyProtocol
         raise ValueError("study_stream_bars_identity")
     if native:
         protocol = codec._protocol(value["protocol"])
-        if (version == NATIVE_FVG_INPUT_VERSION) != isinstance(protocol.series, FvgSeriesRef):
+        try:
+            rule = study_rule(algorithm=protocol.series.spec.algorithm)
+        except ValueError:
+            raise ValueError("study_native_rule_version") from None
+        if rule.input_version != version:
             raise ValueError("study_native_rule_version")
         if count != (protocol.range.end_us - protocol.range.start_us) // protocol.series.bars.step:
             raise ValueError("study_native_bars_count")
@@ -250,11 +263,7 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
             closing(_records(directory, bars, protocol, check)) as features,
         ):
             series = protocol.series
-            detected = (
-                iter_swings(features, series, check=check)
-                if isinstance(series, FeatureSeriesRef)
-                else iter_fvgs(features, series, check=check)
-            )
+            detected = detector_for(series).results(features, series, check=check)
             codec.write_artifact(
                 directory / ARTIFACT,
                 batched(primary, batch),
@@ -263,10 +272,9 @@ def execute_stream(directory: Path, expected_input_sha256: str) -> None:
                 check=check,
             )
     except ValueError as exc:
-        if native and (
-            str(exc) in OUTPUT_LIMIT_ERRORS
-            or (isinstance(protocol.series, FvgSeriesRef) and str(exc) == "study_pending_limit")
-        ):
+        if native and protocol.baseline and str(exc) == "study_pending_limit":
+            raise SystemExit(PENDING_LIMIT_EXIT) from None
+        if native and str(exc) in NATIVE_LIMIT_ERRORS:
             raise SystemExit(OUTPUT_LIMIT_EXIT) from None
         raise
     artifact = codec.verify_artifact(directory / ARTIFACT, check=check)

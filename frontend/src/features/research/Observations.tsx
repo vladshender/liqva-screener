@@ -4,7 +4,7 @@ import type { Outcome } from './ResultOverview';
 import { displayTime, horizon, percentage, reasonLabel, utc } from './presentation';
 
 const PAGE_SIZE = 20;
-const labels = {all: 'Усі', event: 'Події', control: 'Задані точки'};
+const labels = {all: 'Усі', event: 'Події', control: 'Задані точки', baseline: 'Систематичні точки'};
 type Filter = keyof typeof labels;
 
 function closePrice(value: string | undefined) {
@@ -52,14 +52,18 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
   shown: Outcome[]; quote: string; withDate: boolean; selected: number; setSelected: (index: number) => void; fvg?: boolean;
 }) {
   const at = (time: string) => displayTime(time, withDate);
+  // E3-pre: path columns only for runs that asked for path outcomes.
+  const withPath = shown.some(row => row.path !== undefined);
+  const columns = withPath ? 8 : 6;
   return (
       shown.length > 0 ? <div className="research-scroll" tabIndex={0} aria-label="Спостереження та причини">
-        <table className="research-table observation-table">
+        <table className={withPath ? 'research-table observation-table with-path' : 'research-table observation-table'}>
           <thead><tr><th scope="col">{fvg ? 'Маркер / точка (UTC)' : 'Час точки (UTC)'}</th>
             <th scope="col">{fvg ? 'Підтвердження / доступність (UTC)' : 'Відомо з (UTC)'}</th><th scope="col">Через</th>
-            <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th><th scope="col">Стан</th></tr></thead>
+            <th scope="col">Ціна закриття, {quote}</th><th scope="col">Зміна</th>
+            {withPath && <><th scope="col">MFE / MAE</th><th scope="col">Перше торкання</th></>}<th scope="col">Стан</th></tr></thead>
           <tbody>{shown.map((row,i) => <Fragment key={i}>
-            {(i === 0 || shown[i-1].cohort !== row.cohort) && <tr className="observation-group"><th colSpan={6}>
+            {(i === 0 || shown[i-1].cohort !== row.cohort) && <tr className="observation-group"><th colSpan={columns}>
               <span className={`research-cohort ${row.cohort}`}>{labels[row.cohort]}</span></th></tr>}
             <tr data-testid="study-outcome" className={selected === i ? 'research-selected' : undefined}>
             <th scope="row"><button type="button" className="research-text-button" onClick={() => setSelected(i)}
@@ -68,7 +72,10 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
             </button></th>
             <td>{at(row.available_at_us)}</td><td>{horizon(row.horizon_us)}</td>
             <td className="mono">{closePrice(row.start?.price)} → {closePrice(row.end?.price)}</td>
-            <td className={`research-return ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</td>
+            <td className="research-return">{percentage(row.return_ratio)}</td>
+            {withPath && <><td className="mono">{row.path?.mfe_ratio == null ? '—' : <>
+              <span className="research-return">{percentage(row.path.mfe_ratio)}</span> / <span className="research-return">{percentage(row.path.mae_ratio)}</span></>}</td>
+              <td>{touchLabel(row.path?.touch ?? null)}</td></>}
             <td>{reasonLabel(row.reason)}</td>
           </tr></Fragment>)}</tbody>
         </table>
@@ -76,8 +83,9 @@ export function ObservationRows({shown, quote, withDate, selected, setSelected, 
   );
 }
 
-function returnTone(value: string | null) {
-  return value === null || !/[1-9]/.test(value) ? '' : value.startsWith('-') ? 'loss' : 'gain';
+const touches = {upper: 'Ціль', lower: 'Інвалідація', ambiguous: 'Неоднозначно (обидва в одному барі)', none: 'Не зачеплено'} as const;
+function touchLabel(touch: keyof typeof touches | null) {
+  return touch === null ? '—' : touches[touch];
 }
 
 export function ObservationDetails({row, quote, withDate, openDetails, chartHref}: {
@@ -88,8 +96,8 @@ export function ObservationDetails({row, quote, withDate, openDetails, chartHref
   const at = (time: string) => displayTime(time, withDate);
   return <aside className="research-panel observation-detail" aria-label="Обране спостереження">
     <h3>Обране спостереження</h3>
-    <p className="muted">{row.cohort === 'event' ? 'Подія' : 'Точка порівняння'} · {at(row.event_time_us)} UTC · {horizon(row.horizon_us)}</p>
-    <p className={`observation-change ${returnTone(row.return_ratio)}`}>{percentage(row.return_ratio)}</p>
+    <p className="muted">{row.cohort === 'event' ? 'Подія' : row.cohort === 'baseline' ? 'Систематична точка' : 'Точка порівняння'} · {at(row.event_time_us)} UTC · {horizon(row.horizon_us)}</p>
+    <p className="observation-change">{percentage(row.return_ratio)}</p>
     <p>{reasonLabel(row.reason)}</p>
     <ol className="observation-timeline">
       <li><span>{at(row.event_time_us)} UTC</span> {chartHref ? 'Маркер FVG · початок C2' : 'Час точки'}</li>

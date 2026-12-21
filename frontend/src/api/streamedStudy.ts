@@ -1,6 +1,7 @@
 import { integer, object, request } from './client';
 import { array, hash, nativeInstrumentId, nativeSeriesId, one, pattern, shape, uuid } from './native';
-import { FVG_RULE, parseFvgSpec, parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary } from './research';
+import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort } from './research';
+import { parseStreamedSpec, specRule, type StreamedSpec } from './studyRules';
 import { parseFvgStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
 
 export const MAX_STUDY_BARS = 20_480;
@@ -20,9 +21,12 @@ const inputId = pattern(/^study-input_[0-9a-f]{64}$/);
 const artifactId = pattern(/^streamed-study-artifact-v1_[0-9a-f]{64}$/);
 const mode = one('native', 'synthetic');
 
-export const streamedBody = (v: unknown) => 'rule' in object(v)
-  ? parseFvgStudyBody(v, MAX_STUDY_BARS)
-  : parseStudyBody(v, MAX_STUDY_BARS);
+export function streamedBody(v: unknown) {
+  const raw = object(v);
+  const {baseline, ...base} = raw;
+  const body = 'rule' in base ? parseFvgStudyBody(base, MAX_STUDY_BARS) : parseStudyBody(base, MAX_STUDY_BARS, true);
+  return {...body, ...('baseline' in raw ? {baseline: one(true)(baseline)} : {})};
+}
 export type StreamedBody = ReturnType<typeof streamedBody>;
 export const proofRefs = { protocol_id: protocolId, input_ref_id: inputId, source_record_sha256: hash };
 export const parseProofRefs = shape(proofRefs);
@@ -77,14 +81,27 @@ const dataset = (native: boolean) => shape({
   instrument_id: nativeInstrumentId, series_id: nativeSeriesId, revision_id: native ? uuid : fixtureRevision,
   manifest_sha256: hash, pin_id: nullable(uuid), instrument,
 });
-const streamedSpec = (v: unknown) => object(v).algorithm === FVG_RULE ? parseFvgSpec(v) : parseSwingSpec(v);
-type StudySpec = ReturnType<typeof streamedSpec>;
+export function matchesStudyRule(body: StreamedBody, spec: StreamedSpec): boolean {
+  const fields: Record<string, unknown> = body;
+  return spec.timeframe_s === body.timeframe_s &&
+    Object.entries(specRule(spec).body(spec)).every(([key, value]) => fields[key] === value);
+}
 
-export function matchesStudyRule(body: StreamedBody, spec: StudySpec): boolean {
-  if (spec.timeframe_s !== body.timeframe_s) return false;
-  return spec.algorithm === FVG_RULE
-    ? 'rule' in body && spec.direction === body.direction
-    : 'side' in body && spec.side === body.side && spec.left === body.left && spec.right === body.right;
+// Same availability grid and integer slot selection as domain/study_baseline.py.
+function baselineTimes(protocol: StreamedDetail['protocol']): string[] {
+  if (!protocol.baseline) return [];
+  const {range, horizons_us, max_delay_us, series: {bars}} = protocol;
+  const step = BigInt(bars.timeframe_s) * 1_000_000n;
+  const lag = BigInt(bars.lag_us);
+  const window = BigInt(horizons_us[horizons_us.length - 1]) + 2n * BigInt(max_delay_us);
+  const first = ((BigInt(range.start_us) + step - 1n) / step + 1n) * step + lag;
+  const cutoff = BigInt(range.end_us) - 1n - window;
+  if (cutoff < first) return [];
+  const steps = (cutoff - first) / step;
+  const spacing = (window + step - 1n) / step + 1n;
+  const count = Math.min(256, Math.floor(MAX_OUTCOMES / (4 * horizons_us.length)), Number(1n + steps / spacing));
+  if (count === 1) return [String(first)];
+  return Array.from({length: count}, (_, i) => String(first + BigInt(i) * steps / BigInt(count - 1) * step));
 }
 
 export function parseStreamedDetail(value: unknown, id: string) {
@@ -92,9 +109,9 @@ export function parseStreamedDetail(value: unknown, id: string) {
   const run = record(data.record);
   const native = run.mode === 'native';
   const detail = shape({
-    record, protocol: v => parseStudyProtocol(dataset(native), native ? streamedSpec : parseSwingSpec, v),
+    record, protocol: v => parseStudyProtocol<ReturnType<ReturnType<typeof dataset>>, StreamedSpec>(dataset(native), native ? parseStreamedSpec : parseSwingSpec, v, native),
     protocol_id: protocolId, input_ref_id: inputId,
-    outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 16),
+    outcome_count: bounded(MAX_OUTCOMES), summaries: array(v => parseStudySummary(v, count => String(bounded(1024)(count))), 24),
     algorithm: one('completed-close-event-study-v1'), numeric_profile: one('decimal100-half-even-scale12-mean-of-rounded-v1'),
     interpretation: one('descriptive-price-return'), availability: native ? one('latest-final-not-point-in-time') : one('synthetic'),
     executor: native ? one('built-in-native-streamed-study-executor-v1') : one(null, 'built-in-streamed-study-executor-v1'),
@@ -102,14 +119,16 @@ export function parseStreamedDetail(value: unknown, id: string) {
     source_record_sha256: native ? hash : one(null), prepared_bars_sha256: native ? hash : nullable(hash),
   })(data);
   if (run.id !== uuid(id) || run.parent_id === run.id) fail();
-  const {range, series, controls_us, horizons_us, max_delay_us, overlap} = detail.protocol;
+  const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = detail.protocol;
   const {bars, spec} = series;
+  if (path_barriers !== undefined && !native) fail();
+  const path = path_barriers === undefined ? {} : {path: Object.fromEntries(
+    Object.entries(path_barriers).filter(([, bps]) => bps !== null))};
   if (native) {
-    const rule = spec.algorithm === FVG_RULE ? {rule: FVG_RULE, direction: spec.direction}
-      : {left: spec.left, right: spec.right, side: spec.side};
+    const rule = specRule(spec).body(spec);
     streamedBody({...range, series_id: bars.dataset.series_id, revision_id: bars.dataset.revision_id,
       manifest_sha256: bars.dataset.manifest_sha256, timeframe_s: bars.timeframe_s, ...rule,
-      horizons_us, controls_us, max_delay_us, overlap});
+      horizons_us, controls_us, max_delay_us, overlap, ...path, ...(baseline ? {baseline} : {})});
     const spans = bars.quality.spans;
     const coversRange = spans.some(span => span.coverage === 'complete' &&
       BigInt(span.range.start_us) <= BigInt(range.start_us) && BigInt(span.range.end_us) >= BigInt(range.end_us));
@@ -118,70 +137,102 @@ export function parseStreamedDetail(value: unknown, id: string) {
         BigInt(span.range.start_us) < BigInt(range.end_us) && BigInt(span.range.end_us) > BigInt(range.start_us)))) fail();
   } else if (bars.quality.profile_id !== bars.dataset.revision_id) fail();
   const cells = new Set<string>();
+  const baselineCount = baselineTimes(detail.protocol).length;
   let total = 0;
   for (const s of detail.summaries) {
     const key = s.cohort + s.horizon_us;
     if (cells.has(key) || !horizons_us.includes(s.horizon_us)) fail();
     if (s.cohort === 'control' && Number(s.anchors) !== controls_us.length) fail();
+    if (s.cohort === 'baseline' && (!baseline || Number(s.anchors) !== baselineCount)) fail();
     if (Object.values(s.censored_reasons).reduce((sum, n) => sum + Number(n), 0) !== Number(s.censored)) fail();
     cells.add(key);
     total += Number(s.anchors);
   }
-  if (cells.size !== horizons_us.length * 2 || total !== detail.outcome_count) fail();
+  if (cells.size !== horizons_us.length * (baseline ? 3 : 2) || total !== detail.outcome_count) fail();
   return detail;
 }
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
 
 const statisticRatio = pattern(/^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$/);
+const evidenceFlag = (v: unknown) => typeof v === 'boolean' ? v : fail();
+const trialCount = nullable((v: unknown) => bounded(512)(v) || fail());
+const validInterval = (low: string | null, high: string | null, absent: boolean) => {
+  if (absent) return low === null && high === null;
+  return low !== null && high !== null && BigInt(low.replace('.', '')) <= BigInt(high.replace('.', ''));
+};
 const signShare = shape({count: bounded(1024), share: nullable(pattern(/^(0\.[0-9]{12}|1\.000000000000)$/))});
 const statisticsCell = shape({
-  cohort: one('event', 'control'), horizon_us: time,
+  cohort: studyCohort, horizon_us: time,
   anchors: bounded(1024), eligible: bounded(1024), censored: bounded(1024), excluded: bounded(1024),
   overlap_rejected: bounded(1024), positive: signShare, negative: signShare, zero: signShare,
   mean_return: nullable(statisticRatio), minimum_return: nullable(statisticRatio), maximum_return: nullable(statisticRatio),
   p25_return: nullable(statisticRatio), median_return: nullable(statisticRatio), p75_return: nullable(statisticRatio),
+  independent_clusters: bounded(1024), mean_ci_low: nullable(statisticRatio), mean_ci_high: nullable(statisticRatio),
+  insufficient_evidence: evidenceFlag,
 });
-const statisticsComparison = shape({
-  horizon_us: time, event_eligible: bounded(1024), control_eligible: bounded(1024), mean_difference: statisticRatio,
-});
+const statisticsDifference = {
+  horizon_us: time, event_eligible: bounded(1024), mean_difference: statisticRatio,
+  difference_ci_low: nullable(statisticRatio), difference_ci_high: nullable(statisticRatio),
+  difference_ci_reason: nullable(one('insufficient_clusters', 'resample_missing_cohort')),
+  insufficient_evidence: evidenceFlag,
+};
+const controlComparison = shape({...statisticsDifference, control_eligible: bounded(1024)});
+const baselineComparison = shape({...statisticsDifference, comparison_cohort: one('baseline'), baseline_eligible: bounded(1024)});
 export function parseStreamedStatistics(value: unknown, detail: StreamedDetail) {
   const data = shape({
     record, profile: one('streamed-study-descriptive-v1'), outcome_count: bounded(MAX_OUTCOMES),
-    cells: array(statisticsCell, 16), comparisons: array(statisticsComparison, 8),
+    statistics_profile: one('cluster-bootstrap-2000-p2.5-p97.5-min30-v1'),
+    trial_status: one('exploratory'), trials_in_snapshot: trialCount, trial_rank: trialCount, trials_on_revision: trialCount,
+    cells: array(statisticsCell, 24),
+    comparisons: array(v => 'comparison_cohort' in object(v) ? baselineComparison(v) : controlComparison(v), 16),
   })(unwrapStudy(value));
   const run = detail.record;
   if (data.record.id !== run.id || data.record.artifact_id !== run.artifact_id || data.record.mode !== run.mode ||
     data.record.artifact_manifest_sha256 !== run.artifact_manifest_sha256 ||
     data.record.artifact_content_sha256 !== run.artifact_content_sha256 || data.record.created_us !== run.created_us ||
     data.record.parent_id !== run.parent_id || data.outcome_count !== detail.outcome_count) fail();
+  const {trials_in_snapshot: family, trial_rank: rank, trials_on_revision: revision} = data;
+  if (run.mode === 'synthetic' && (family !== null || rank !== null || revision !== null)) fail();
+  if (run.mode === 'native' && (family === null || rank === null || revision === null || rank > family || family > revision)) fail();
 
   const summaries = new Map(detail.summaries.map(s => [s.cohort + s.horizon_us, s]));
-  const seen = new Set<string>();
+  const evidence = new Map<string, boolean>();
   for (const cell of data.cells) {
     const key = cell.cohort + cell.horizon_us;
     const summary = summaries.get(key);
-    if (!summary || seen.has(key) || cell.mean_return !== summary.mean_return ||
+    if (!summary || evidence.has(key) || cell.mean_return !== summary.mean_return ||
       (['anchors', 'eligible', 'censored', 'excluded', 'overlap_rejected'] as const).some(k => String(cell[k]) !== summary[k])) fail();
-    seen.add(key);
+    evidence.set(key, cell.insufficient_evidence);
     const signs = [cell.positive, cell.negative, cell.zero];
     const distribution = [cell.minimum_return, cell.p25_return, cell.median_return, cell.p75_return, cell.maximum_return];
     const empty = cell.eligible === 0;
+    const clusters = cell.independent_clusters;
+    if ((clusters === 0) !== empty || clusters > cell.eligible ||
+      cell.insufficient_evidence !== (clusters < 30 || cell.eligible < 30) ||
+      !validInterval(cell.mean_ci_low, cell.mean_ci_high, clusters < 2)) fail();
     if (signs.reduce((sum, sign) => sum + sign.count, 0) !== cell.eligible ||
       signs.some(sign => (sign.share === null) !== empty) ||
       [cell.mean_return, ...distribution].some(ratio => (ratio === null) !== empty)) fail();
   }
-  if (seen.size !== summaries.size) fail();
+  if (evidence.size !== summaries.size) fail();
 
   const compared = new Set<string>();
   for (const comparison of data.comparisons) {
-    const {horizon_us: h, event_eligible: events, control_eligible: controls} = comparison;
-    if (!events || !controls || compared.has(h) || summaries.get('event' + h)?.eligible !== String(events) ||
-      summaries.get('control' + h)?.eligible !== String(controls)) fail();
-    compared.add(h);
+    const {horizon_us: h, event_eligible: events} = comparison;
+    const baseline = 'comparison_cohort' in comparison;
+    const key = (baseline ? 'baseline' : 'control') + h;
+    const referenceCount = baseline ? comparison.baseline_eligible : comparison.control_eligible;
+    if (!events || !referenceCount || compared.has(key) || summaries.get('event' + h)?.eligible !== String(events) ||
+      summaries.get(key)?.eligible !== String(referenceCount)) fail();
+    if (comparison.insufficient_evidence !== (evidence.get('event' + h) || evidence.get(key)) ||
+      !validInterval(comparison.difference_ci_low, comparison.difference_ci_high, comparison.difference_ci_reason !== null)) fail();
+    compared.add(key);
   }
-  for (const h of detail.protocol.horizons_us) {
-    const bothEligible = Number(summaries.get('event' + h)?.eligible) > 0 && Number(summaries.get('control' + h)?.eligible) > 0;
-    if (compared.has(h) !== bothEligible) fail();
+  for (const summary of detail.summaries) {
+    if (summary.cohort === 'event') continue;
+    const h = summary.horizon_us;
+    const bothEligible = Number(summaries.get('event' + h)?.eligible) > 0 && Number(summary.eligible) > 0;
+    if (compared.has(summary.cohort + h) !== bothEligible) fail();
   }
   return data;
 }
@@ -192,14 +243,16 @@ function cursorOffset(cursor: string, artifact: string) {
   if (id !== artifact || Number(offset) > MAX_OUTCOMES) fail();
   return Number(offset);
 }
-function checkFvgEvent(row: ReturnType<typeof parseStudyOutcome>, timeframe: string, lag: string, rangeStart: string) {
-  const step = BigInt(timeframe) * 1_000_000n;
+// Mirrors backend study_artifact._refs for every rule's declared window.
+function checkEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpec, lag: string, rangeStart: string) {
+  const [left, right] = specRule(spec).window(spec);
+  const step = BigInt(spec.timeframe_s) * 1_000_000n;
   const marker = BigInt(row.event_time_us);
   const available = BigInt(row.available_at_us);
   const lagUs = BigInt(lag);
-  const first = marker - step;
-  if (row.input_refs.length !== 3 || first < BigInt(rangeStart) || first % step !== 0n ||
-    available !== marker + 2n * step + lagUs ||
+  const first = marker - BigInt(left) * step;
+  if (row.input_refs.length !== left + right + 1 || first < BigInt(rangeStart) || first % step !== 0n ||
+    available !== marker + BigInt(right + 1) * step + lagUs ||
     (row.start && BigInt(row.start.available_at_us) < available)) fail();
   for (const [index, ref] of row.input_refs.entries()) {
     const start = first + BigInt(index) * step;
@@ -223,17 +276,20 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
   if (page.artifact_id !== artifact || page.outcome_count !== detail.outcome_count || page.offset !== offset ||
     end > page.outcome_count || page.next_cursor !== next || (!page.rows.length && (cursor !== null || end < page.outcome_count))) fail();
   const {range, horizons_us, controls_us, series: {bars, spec}} = detail.protocol;
+  const baseline = new Set(baselineTimes(detail.protocol));
   let bytes = 0;
   const keys = new Set<string>();
   for (const row of page.rows) {
     const key = [row.cohort, row.event_time_us, row.horizon_us].join(':');
     if (keys.has(key) || !horizons_us.includes(row.horizon_us) || BigInt(row.available_at_us) < BigInt(range.start_us) ||
       BigInt(row.available_at_us) >= BigInt(range.end_us)) fail();
-    if (row.cohort === 'control') {
-      if (row.event_time_us !== row.available_at_us || !controls_us.includes(row.event_time_us) || row.input_refs.length !== 0) fail();
-    } else if (spec.algorithm === FVG_RULE) {
-      checkFvgEvent(row, spec.timeframe_s, bars.lag_us, range.start_us);
-    } else if (row.input_refs.length !== Number(spec.left) + Number(spec.right) + 1) fail();
+    if (row.cohort === 'event') checkEvent(row, spec, bars.lag_us, range.start_us);
+    else {
+      const validSlot = row.cohort === 'baseline' ? baseline.has(row.event_time_us) : controls_us.includes(row.event_time_us);
+      if (!validSlot || row.event_time_us !== row.available_at_us || row.input_refs.length !== 0) fail();
+    }
+    // A path is on every row of a run that asked for path outcomes, and on no other row.
+    if ((row.path !== undefined) !== (detail.protocol.path_barriers !== undefined)) fail();
     keys.add(key);
     // The retained canonical JSONL uses ASCII escapes and one LF per row.
     const length = JSON.stringify(row).replace(/[^\x20-\x7e]/g, '\\u0000').length + 1;
@@ -264,6 +320,17 @@ export async function streamedStatus(id: string, signal: AbortSignal) {
 }
 export async function streamedCancel(id: string, signal: AbortSignal) {
   return parseStreamedJob(await send('/jobs/' + uuid(id) + '/cancel', signal, {}), id);
+}
+export const parseStudyCapacity = (v: unknown) => {
+  const c = shape({jobs: shape({used: integer, limit: integer, prunable: integer}),
+    runs: shape({used: integer, limit: integer}), retention_days: integer})(unwrapStudy(v));
+  if (BigInt(c.jobs.prunable) > BigInt(c.jobs.used) || c.jobs.limit === '0' || c.runs.limit === '0') fail();
+  return c;
+};
+export type StudyCapacity = ReturnType<typeof parseStudyCapacity>;
+/** LQA-03: ledger usage for the form; read-only. */
+export async function streamedCapacity(signal: AbortSignal) {
+  return parseStudyCapacity(await send('/capacity', signal));
 }
 export async function streamedHistory(after: string | null, signal: AbortSignal) {
   const params = new URLSearchParams({limit: '25', ...(after === null ? {} : {after: uuid(after)})});

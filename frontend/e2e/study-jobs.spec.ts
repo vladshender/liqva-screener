@@ -61,7 +61,12 @@ function resultFor(body: any, id = child) {
 
 const statisticsFor = (detail: ReturnType<typeof resultFor>) => wire({
   record: detail.record, profile: 'streamed-study-descriptive-v1', outcome_count: 0, comparisons: [],
+  statistics_profile: 'cluster-bootstrap-2000-p2.5-p97.5-min30-v1', trial_status: 'exploratory',
+  trials_in_snapshot: detail.record.mode === 'native' ? 1 : null,
+  trial_rank: detail.record.mode === 'native' ? 1 : null,
+  trials_on_revision: detail.record.mode === 'native' ? 1 : null,
   cells: detail.summaries.map(({mean_denominator, censored_reasons, ...s}) => ({...s,
+    independent_clusters: 0, mean_ci_low: null, mean_ci_high: null, insufficient_evidence: true,
     positive: {count: 0, share: null}, negative: {count: 0, share: null}, zero: {count: 0, share: null},
     minimum_return: null, p25_return: null, median_return: null, p75_return: null, maximum_return: null})),
 });
@@ -78,9 +83,52 @@ async function mockFvg(page: Page) {
   }
 }
 
+test('saved baseline labels the systematic cohort in statistics and observations', {tag: '@smoke'}, async ({page}) => {
+  await mockFvg(page);
+  const {detail, statistics, outcomes} = fvg.bullish;
+  const raw = detail.data;
+  const url = '**' + stream + '/history/' + raw.record.id;
+  const outcome_count = raw.outcome_count + 5;
+  const baselineSummary = {...raw.summaries[1], cohort: 'baseline', anchors: 5, eligible: 5, mean_denominator: 5};
+  await page.route(url, route => route.fulfill({json: {...detail, data: {...raw, outcome_count,
+    protocol: {...raw.protocol, baseline: true}, summaries: [...raw.summaries, baselineSummary]}}}));
+  const {control_eligible, ...difference} = statistics.data.comparisons[0];
+  const control = statistics.data.cells[1];
+  await page.route(url + '/statistics', route => route.fulfill({json: {...statistics, data: {...statistics.data,
+    outcome_count, cells: [...statistics.data.cells, {...control, cohort: 'baseline', anchors: 5, eligible: 5,
+      positive: {...control.positive, count: 5}}],
+    comparisons: [statistics.data.comparisons[0], {...difference, comparison_cohort: 'baseline', baseline_eligible: 5}],
+  }}}));
+  expect(control_eligible).toBe(1);
+  const row = {...outcomes.data.rows.find(row => row.cohort === 'control')!, cohort: 'baseline'};
+  await page.route(url + '/outcomes?**', route => route.fulfill({json: {...outcomes, data: {...outcomes.data,
+    rows: [row], outcome_count, next_cursor: raw.record.artifact_id + ':1', content_bytes: JSON.stringify(row).length + 1,
+  }}}));
+
+  await page.goto('/?view=research&run_format=streamed&run=' + raw.record.id);
+  await expect(page.getByRole('rowheader', {name: 'Систематичні точки'})).toBeVisible();
+  await expect(page.getByText(/контрольні точки n=1/)).toBeVisible();
+  await expect(page.getByText(/систематичні точки n=5/)).toBeVisible();
+  // Stage C: uncertainty is never shown without its evidence flag and trial context.
+  await expect(page.getByText('Дослідницький режим')).toBeVisible();
+  await expect(page.getByText(/спроба 1 з 3 для цього правила й версії даних · 3 на версії даних/)).toBeVisible();
+  await expect(page.getByText(/^95%: −4,6537% … \+3,9607%$/)).toBeVisible();
+  await expect(page.getByText('Інтервал недоступний: менше 2 кластерів').first()).toBeVisible();
+  await expect(page.getByText('Інтервал недоступний: у частині повторів бракує однієї з груп').first()).toBeVisible();
+  const flags = await page.getByText('Мало даних', {exact: true}).count();
+  expect(flags).toBeGreaterThanOrEqual(3);  // every insufficient cell, plus comparisons
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await expect(page.getByText(/Систематична точка ·/)).toBeVisible();
+});
+
 test('FVG setup rechecks the selected rule and retries the exact frozen request', {tag: '@smoke'}, async ({page}) => {
   await mockFvg(page);
   const run = fvg.bullish;
+  // LQA-03: near-full ledger shows the retention note; saved results are never dropped.
+  await page.route('**' + stream + '/capacity', route => route.fulfill({json: {
+    data: {jobs: {used: '470', limit: '512', prunable: '9'}, runs: {used: '12', limit: '512'}, retention_days: '30'},
+    meta: {request_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8', series_id: null, revision_id: null,
+      config_hash: null, next_cursor: null, truncated: false, quality_summary: null}}}));
   const preflights: unknown[] = [];
   const posts: {body: unknown; key: string}[] = [];
   let releaseFirst!: () => void;
@@ -115,6 +163,17 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');
   await page.getByLabel('Час оцінки (хв, через кому)').fill('1');
   await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(run.body.controls_us[0]);
+  // LQA-07: independent observations by default; this fixture was frozen with overlap allowed.
+  const overlap = page.getByLabel('Перетин спостережень');
+  const dependence = page.getByRole('note').filter({hasText: 'Перетин дозволено'});
+  await page.getByText('Додаткові параметри').click();
+  await expect(overlap).toHaveValue('reject');
+  const ledger = page.getByRole('note', {name: 'Місткість журналу досліджень'});
+  await expect(ledger).toContainText('Запусків у журналі: 470 з 512 · збережених результатів: 12 з 512.');
+  await expect(ledger).toContainText('старші за 30 днів (зараз 9)');
+  await expect(dependence).toHaveCount(0);
+  await overlap.selectOption(run.body.overlap);
+  await expect(dependence).toBeVisible();
   const check = page.getByRole('button', {name: 'Перевірити дані'});
   const start = page.getByRole('button', {name: 'Запустити дослідження', exact: true});
   const from = page.getByLabel('Від (UTC)', {exact: true});
@@ -365,10 +424,37 @@ test('late preflight cannot authorize changed form; storage failure and corrupt 
 test('known job deep link interrupted/missing/session and corrupt storage never POST',async({page})=>{
   await mockShell(page);let mode='interrupted',posts=0;
   await page.route('**'+base+'/jobs',route=>{posts++;return route.abort();});
-  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'?{json:{meta:fixture.availability.meta,data:{job_id:jobId,state:'interrupted',stage:'interrupted',created_us:'1735689600000000',updated_us:'1735689600000000',error_code:'process_interrupted',run_id:null}}}:{status:mode==='session_required'?401:404,json:{error:{code:mode}}}));
+  const status=(state:string)=>({json:{meta:fixture.availability.meta,data:{job_id:jobId,state,stage:state,created_us:'1735689600000000',updated_us:'1735689600000000',error_code:state==='interrupted'?'process_interrupted':null,run_id:null}}});
+  await page.route('**'+base+'/jobs/'+jobId,route=>route.fulfill(mode==='interrupted'||mode==='running'?status(mode):{status:mode==='session_required'?401:mode==='gone'?410:404,json:{error:{code:mode}}}));
   await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('article',{name:'Study job'})).toContainText('Дослідження перервано');
   mode='not_found';await page.reload();await expect(page.getByRole('alert').first()).toContainText('not_found');
-  mode='session_required';await page.reload();await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
+  // LQA-R2-04: a confirmed-missing job (e.g. pruned) offers an explicit way back, never a POST.
+  const job=page.getByRole('article',{name:'Study job'});
+  await expect(job).toContainText('Сервер не знає цього запуску');
+  await job.getByRole('button',{name:'Повернутися до форми'}).click();
+  await expect(page.getByRole('article',{name:'Study job'})).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('job')).toBe(false);
+  const qualified=JSON.parse(readFileSync(resolve('src/api/qualifiedStudy.fixture.json'),'utf8'));
+  await page.evaluate(([body,key,id])=>sessionStorage.setItem('liqva.study-intent.v1',JSON.stringify({version:'study-intent-v1',body,key,job_id:id})),[qualified.frozen_body,jobId,jobId]);
+  await page.reload();await expect(job).toContainText('Сервер не знає цього запуску');
+  await job.getByRole('button',{name:'Повернутися до форми'}).click();
+  expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
+  await expect(page.getByRole('group',{name:'Дані та параметри'})).toBeEnabled();
+  // Delta review: a tab that already saw `running` and then gets 404/410 also offers the exit.
+  for(const gone of ['not_found','gone']){
+    await page.evaluate(([body,key,id])=>sessionStorage.setItem('liqva.study-intent.v1',JSON.stringify({version:'study-intent-v1',body,key,job_id:id})),[qualified.frozen_body,jobId,jobId]);
+    mode='running';await page.goto('/?view=research&job='+jobId);
+    await expect(job.getByRole('button',{name:'Скасувати дослідження'})).toBeVisible();
+    mode=gone;await job.getByRole('button',{name:'Оновити стан'}).click();
+    await expect(job).toContainText('Сервер не знає цього запуску');
+    await expect(job.getByRole('button',{name:'Скасувати дослідження'})).toHaveCount(0);
+    expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).not.toBeNull();
+    expect(new URL(page.url()).searchParams.get('job')).toBe(jobId);
+    await job.getByRole('button',{name:'Повернутися до форми'}).click();
+    expect(await page.evaluate(()=>sessionStorage.getItem('liqva.study-intent.v1'))).toBeNull();
+    expect(new URL(page.url()).searchParams.has('job')).toBe(false);
+  }
+  mode='session_required';await page.goto('/?view=research&job='+jobId);await expect(page.getByRole('heading',{name:'Потрібна локальна сесія'})).toBeVisible();
   await page.evaluate(()=>sessionStorage.setItem('liqva.study-intent.v1','{broken'));
   await page.goto('/?view=research');await expect(page.getByRole('alert')).toContainText('Пошкоджений browser intent');expect(posts).toBe(0);
 });
@@ -445,4 +531,83 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
   await expect(page.getByText('Немає оцінених змін ціни.')).toBeVisible();
   expect(attempts).toBe(2);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('path outcomes: barrier fields reach the frozen request and rows show MFE/MAE and first touch', async ({page}) => {
+  await mockFvg(page);
+  const run = fvg.bullish;
+  const barriers = {upper_bps: '150', lower_bps: '100'};
+  const preflights: any[] = [];
+  const posts: any[] = [];
+  await page.route('**' + stream + '/preflight', route => {preflights.push(route.request().postDataJSON()); return route.fulfill({json: run.preflight});});
+  await page.route('**' + stream + '/jobs', route => {posts.push(route.request().postDataJSON()); return route.fulfill({status: 202, json: run.job});});
+  await page.route('**' + stream + '/jobs/' + run.job.data.job_id, route => route.fulfill({json: run.terminal}));
+  const url = '**' + stream + '/history/' + run.detail.data.record.id;
+  const detail = structuredClone(run.detail);
+  detail.data.protocol.path_barriers = barriers;
+  await page.route(url, route => route.fulfill({json: detail}));
+  const outcomes = structuredClone(run.outcomes);
+  for (const row of outcomes.data.rows) row.path = row.reason === null
+    ? {mfe_ratio: '0.020000000000', mae_ratio: '-0.004000000000', touch: 'upper', touch_available_at_us: row.end.available_at_us, reason: null}
+    : {mfe_ratio: null, mae_ratio: null, touch: null, touch_available_at_us: null, reason: 'outcome_unavailable'};
+  outcomes.data.content_bytes = outcomes.data.rows.reduce((n: number, r: unknown) => n + JSON.stringify(r).length + 1, 0);
+  await page.route(url + '/outcomes?**', route => route.fulfill({json: outcomes}));
+  await page.goto('/?view=research');
+  await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByLabel('Вбудоване правило').selectOption('bullish');
+  await page.getByLabel('Інструмент і версія даних', {exact: true}).selectOption(run.body.revision_id);
+  await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');
+  await page.getByLabel('Час оцінки (хв, через кому)').fill('1');
+  await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(run.body.controls_us[0]);
+  await page.getByText('Додаткові параметри').click();
+  await page.getByLabel('Перетин спостережень').selectOption(run.body.overlap);
+  await page.getByLabel('Шлях ціни: MFE/MAE і перше торкання').check();
+  const check = page.getByRole('button', {name: 'Перевірити дані'});
+  for (const bad of ['0', '1.234', 'abc', '1000.01']) {
+    await page.getByLabel(/^Ціль, %/).fill(bad);
+    await expect(check).toBeDisabled();  // An invalid barrier is never a request.
+  }
+  expect(preflights).toHaveLength(0);
+  await page.getByLabel(/^Ціль, %/).fill('1.5');
+  await page.getByLabel(/^Інвалідація, %/).fill('1');
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(1);
+  expect(preflights[0]).toEqual({...run.body, path: barriers});
+  // B2: the baseline checkbox adds only the literal `true`; unchecking removes it again.
+  const baselineBox = page.getByLabel('Систематичні точки (baseline)');
+  await baselineBox.check();
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(2);
+  expect(preflights[1]).toEqual({...run.body, path: barriers, baseline: true});
+  await baselineBox.uncheck();
+  await check.click();
+  await expect.poll(() => preflights.length).toBe(3);
+  expect(preflights[2]).toEqual({...run.body, path: barriers});
+  await page.getByRole('button', {name: 'Запустити дослідження', exact: true}).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toEqual({...run.body, path: barriers, quality_sha256: run.preflight.data.quality_sha256});
+  await expect(page.getByRole('heading', {name: /FVG Bullish/})).toBeVisible();
+  await expect(page.getByText('Шлях ціни: ціль +1,5% · інвалідація −1%')).toBeVisible();
+  await expect(page.getByText(/Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки/)).toBeVisible();
+  await page.getByRole('tab', {name: /Спостереження/}).click();
+  await expect(page.getByRole('columnheader', {name: 'MFE / MAE'})).toBeVisible();
+  // Path tables: no word is broken inside a cell, and headers do not overlap, at any width.
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({width, height: 1000});
+    const cells = page.locator('.observation-table th, .observation-table td');
+    const broken = await cells.evaluateAll(nodes => nodes.filter(node => {
+      const style = getComputedStyle(node);
+      const probe = document.createElement('span');
+      probe.style.font = style.font;
+      probe.style.whiteSpace = 'nowrap';
+      document.body.append(probe);
+      const room = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const words = (node.textContent ?? '').split(/\s+/).filter(Boolean);
+      const tooWide = words.some(word => { probe.textContent = word; return probe.getBoundingClientRect().width > room + 1; });
+      probe.remove();
+      return tooWide;
+    }).map(node => node.textContent));
+    expect(broken).toEqual([]);
+  }
+  await expect(page.getByRole('cell', {name: 'Ціль', exact: true}).first()).toBeVisible();
 });

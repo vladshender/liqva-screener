@@ -139,7 +139,10 @@ def assert_unknown(bar, reason):
     )
 
 
-@pytest.mark.parametrize("tf,minutes", [("1m", 1), ("5m", 5), ("15m", 15)])
+@pytest.mark.parametrize(
+    "tf,minutes",
+    [("1m", 1), ("5m", 5), ("15m", 15), ("1h", 60), ("4h", 240), ("1d", 1440)],
+)
 def test_unqualified_nonzero_input_and_cutoff(tmp_path, monkeypatch, tf, minutes):
     owned, root, ref, _, proof, _ = fixture(tmp_path, monkeypatch)
     proof.unlink()
@@ -190,7 +193,8 @@ def test_rejects_bounds_parameters_and_scan_budgets_before_native_open(tmp_path,
     with client(owned, root) as (http, _, _):
         monkeypatch.setattr(sdk.duckdb, "connect", lambda *a, **k: pytest.fail("native opened"))
         for bad in (
-            {"tf": "1h"},
+            {"tf": "2h"},
+            {"tf": "1w"},
             {"as_of_us": str(MAX_TIME_US + 1)},
             {"from_us": "-1"},
             {"from_us": str(START + 6 * MINUTE)},

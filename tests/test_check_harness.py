@@ -96,12 +96,12 @@ def test_platform_pytest_budgets():
     )
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
-    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 480
+    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 600
     assert check.timeout_seconds(other, "linux") == 180
     assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 150
     assert (
         check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "linux")
-        == 240
+        == 360
     )
 
 

@@ -80,6 +80,45 @@ def reseal(stage, *, content=None, changes=None):
     return manifest
 
 
+@pytest.mark.parametrize("change", ["missing", "duplicate", "off_grid", "without_opt_in"])
+def test_baseline_decode_rejects_incomplete_or_unexpected_keys(tmp_path, change):
+    series, records = synthetic(12)
+    spec = replace(make_protocol(series, 12, horizons=2), baseline=True)
+    stage = tmp_path / "baseline"
+    original = artifact.write_artifact(stage, *inputs(records, series, 4), spec)
+    assert artifact.verify_artifact(stage) == original
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    first = spec.baseline_times()[0]
+    index = next(i for i, r in enumerate(rows) if r["cohort"] == "baseline")
+    protocol = original["protocol"].copy()
+    if change == "missing":
+        rows = [
+            r for r in rows if not (r["cohort"] == "baseline" and int(r["event_time_us"]) == first)
+        ]
+    elif change == "duplicate":
+        rows.append(rows[index])
+    elif change == "off_grid":
+        rows[index].update(event_time_us=str(first + 1), available_at_us=str(first + 1))
+    else:
+        del protocol["baseline"]
+    identity = (
+        spec.protocol_id if protocol.get("baseline") else replace(spec, baseline=None).protocol_id
+    )
+    reseal(
+        stage,
+        content=b"".join(map(line, rows)),
+        changes={"protocol": protocol, "protocol_id": identity},
+    )
+    error = {
+        "missing": "anchor_horizons",
+        "duplicate": "duplicate",
+        "off_grid": "baseline",
+        "without_opt_in": "row_key",
+    }
+    with pytest.raises(ValueError, match=f"study_artifact_{error[change]}"):
+        artifact.verify_artifact(stage)
+
+
 def test_large_deterministic_artifact_and_exact_page_concatenation(tmp_path):
     size = 20_482
     series, records = synthetic(size)
@@ -210,7 +249,7 @@ def test_fvg_worker_input_is_native_and_rule_version_bound():
         foreign = wire.NATIVE_FVG_INPUT_VERSION if model is legacy else wire.NATIVE_INPUT_VERSION
         with pytest.raises(ValueError, match="study_native_rule_version"):
             wire._prepared({**staged, "version": foreign}, sources)
-    with pytest.raises(ValueError, match="study_stream_fvg_requires_native"):
+    with pytest.raises(ValueError, match="study_stream_rule_requires_native"):
         wire.input_bytes(fvg, bars, 3, sources)
 
 
@@ -674,3 +713,52 @@ def test_scale_b_ci01_portable_stat_still_rejects_reparse_points(monkeypatch):
     info.st_file_attributes = 0x400
     with pytest.raises(ValueError, match="file_or_link"):
         artifact._regular(info)
+
+
+def test_path_and_baseline_together_verify_and_summarize(tmp_path):
+    """B2-R2-01: both opt-ins at once; every cohort carries a path, statistics read it."""
+    from decimal import Decimal
+
+    from liqva.domain.path_outcome import Barriers
+    from liqva.domain.study_statistics import ReturnObservation, summarize_returns
+
+    series, records = synthetic(70)
+    spec = replace(
+        make_protocol(series, 70, horizons=2, controls=(available(0),)),
+        path_barriers=Barriers(50, 50),
+        baseline=True,
+    )
+    assert {"path_barriers", "baseline"} <= set(spec.payload())
+    stage = tmp_path / "both"
+    observations = {}
+
+    def collect(key, horizon, start, end, ratio):
+        observations.setdefault((key[0], horizon), []).append(
+            ReturnObservation(key, start, end, ratio)
+        )
+
+    manifest = artifact.write_artifact(stage, *inputs(records, series, 16), spec)
+    assert artifact.verify_artifact(stage, collect=collect) == manifest
+    assert artifact._protocol(manifest["protocol"]) == spec
+    rows = [json.loads(raw) for raw in (stage / artifact.OUTCOMES).read_bytes().splitlines()]
+    assert {row["cohort"] for row in rows} == {"event", "control", "baseline"}
+    assert all(set(row["path"]) >= {"mfe_ratio", "mae_ratio", "touch"} for row in rows)
+    baseline = [row for row in rows if row["cohort"] == "baseline"]
+    assert {int(row["event_time_us"]) for row in baseline} == set(spec.baseline_times())
+    assert any(row["path"]["touch"] is not None for row in baseline)
+    cells, comparisons = summarize_returns(
+        manifest["summaries"], observations, manifest["content_sha256"]
+    )
+    assert {cell["cohort"] for cell in cells} == {"event", "control", "baseline"}
+    reference = [c.get("comparison_cohort", "control") for c in comparisons]
+    assert sorted(set(reference)) == ["baseline", "control"]
+    for cell in cells:
+        if cell["eligible"]:
+            assert Decimal(cell["minimum_return"]) <= Decimal(cell["maximum_return"])
+    # Removing a path from one baseline row is a decoding failure, not a quiet downgrade.
+    broken = rows[:]
+    index = rows.index(baseline[0])
+    broken[index] = {k: v for k, v in baseline[0].items() if k != "path"}
+    reseal(stage, content=b"".join(line(row) for row in broken))
+    with pytest.raises(ValueError):
+        artifact.verify_artifact(stage)

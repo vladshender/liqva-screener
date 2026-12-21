@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError, errorLabel, type TF } from '../../api/client';
+import { ApiError, errorLabel } from '../../api/client';
 import { nativeRevision, type NativeDataset, type NativeReference } from '../../api/native';
-import { nativeBars, nativeRange, type NativeBars, type NativeRange } from '../../api/nativeBars';
+import { nativeBars, nativeRange, type NativeBars, type NativeRange, type NativeTF } from '../../api/nativeBars';
 import { BarTable } from './BarTable';
 import { Chart } from './Chart';
 import { Exact } from './Exact';
@@ -107,8 +107,9 @@ function NativeWindow({ dataset, range, setRange }: { dataset: NativeDataset; ra
       <div className="toolbar">
         <div className="inspector-dates"><label>Від UTC<input type="datetime-local" value={from} min="1970-01-01T00:00" max="2099-12-31T23:59" onChange={e => setFrom(e.target.value)} /></label>
           <label>До UTC<input aria-label="До UTC (не включно)" type="datetime-local" value={to} min="1970-01-01T00:00" max="2100-01-01T00:00" onChange={e => setTo(e.target.value)} /></label></div>
-        <label><span className="sr-only">TF</span><select aria-label="TF" value={draftTF} onChange={e => setDraftTF(e.target.value as TF)}>
-          <option value="1m">1 хв</option><option value="5m">5 хв</option><option value="15m">15 хв</option></select></label>
+        <label><span className="sr-only">TF</span><select aria-label="TF" value={draftTF} onChange={e => setDraftTF(e.target.value as NativeTF)}>
+          <option value="1m">1 хв</option><option value="5m">5 хв</option><option value="15m">15 хв</option>
+          <option value="1h">1 год</option><option value="4h">4 год</option><option value="1d">1 день</option></select></label>
         <button className="primary" disabled={waiting}>Застосувати</button>
         {current && 'error' in current && !unavailableRevision(current.error) &&
           <button type="button" disabled={waiting} onClick={() => setAttempt(n => n + 1)}>Повторити запит</button>}

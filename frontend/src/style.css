@@ -2,6 +2,8 @@
   /* Paper Research V2. Offline system font fallback. */
   --bg: #f5f7f6; --surface: #FFFFFF; --text: #182f35; --muted: #526a70;
   --border: #d2dfdf; --grid: #e5eeee; --raised: #ecf2f1;
+  /* Control boundaries need >= 3:1 against white and the page (WCAG 1.4.11). */
+  --control-border: #7e9294;
   --positive: #147458; --negative: #aa2638; --accent: #17666b;
   --warning: #794519; --warning-bg: #fff5e5; --positive-bg: #eef6f4; --negative-bg: #fbeaeb;
   --active: #e4f1ef; --hover: #105358; --ink: #FFFFFF;
@@ -44,10 +46,13 @@
 .research-stat-grid, .research-observation-grid, .study-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .research-stat-grid { align-items: stretch; }
 .study-layout { grid-template-columns: minmax(0, 1.66fr) minmax(0, 1fr); }
+.research-observation-grid.wide { grid-template-columns: minmax(0, 1fr); }
+.research-disclaimer { margin: 0 0 4px; }
 .research-comparison .research-scroll { margin-top: 8px; }
 .research-scroll { max-width: 100%; overflow: auto; overscroll-behavior: contain; }
 .research-table { width: 100%; border-collapse: collapse; font: var(--type-14)/1.35 var(--font-body); }
-.research-table th, .research-table td { padding: 7px 9px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
+.research-table th, .research-table td { padding: 7px 9px; text-align: left; vertical-align: middle; overflow-wrap: normal; white-space: normal; }
+/* Words never break inside; a wide table scrolls in its own container. */
 .research-table th { font-weight: 500; }
 .research-table thead { background: var(--raised); color: var(--muted); font-size: var(--type-12); }
 .research-table tbody tr:nth-child(even), .research-selected { background: var(--positive-bg); }
@@ -76,8 +81,14 @@
 .research-cohort { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: var(--type-12); }
 .research-cohort::before { content: ''; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .research-cohort.control::before { background: transparent; border: 1px solid #9b5925; border-radius: 1px; }
+/* Baseline points: an outlined diamond, so the cohort is never told apart by colour alone. */
+.research-cohort.baseline::before { flex-basis: 7px; height: 7px; background: transparent; border: 2px solid var(--accent); border-radius: 0; transform: rotate(45deg); }
+.research-evidence { display: inline-block; margin-top: 2px; padding: 1px 6px; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); background: var(--warning-bg); font: 500 var(--type-12)/1.4 var(--font-body); white-space: nowrap; }
+.research-interval { display: block; min-width: 14ch; color: var(--muted); font: var(--type-12)/1.4 var(--font-body); white-space: normal; }
+.research-nowrap { white-space: nowrap; }
+.research-trials { margin: 8px 0 12px; padding: 7px 12px; border-left: 3px solid var(--accent); background: var(--raised); }
+.research-comparisons li { margin-bottom: 8px; }
 .research-return { font-weight: 650; font-family: var(--font-mono); }
-.research .gain { color: var(--positive); } .research .loss { color: var(--negative); }
 .research-chart-note, .research-chart-empty, .research-caption { margin-top: 10px; font-size: var(--type-12); }
 .research-chart-note { border-top: 1px solid var(--border); padding-top: 8px; }
 .research-method dl { display: grid; grid-template-columns: minmax(95px, .75fr) minmax(0,1fr); margin: 8px 0; font-size: var(--type-12); }
@@ -99,6 +110,9 @@
 .observation-table td, .observation-table th { padding-block: 5px; }
 .observation-table .research-text-button { min-height: 24px; }
 .observation-table .observation-group { background: var(--surface); }
+/* Path runs add two columns; the six-column widths above do not fit them. */
+.observation-table.with-path { table-layout: auto; }
+.observation-table.with-path th { width: auto; }
 .observation-detail .research-copy button { font-size: var(--type-12); }
 .observation-filters { display: flex; flex-wrap: wrap; gap: 3px; background: var(--raised); padding: 4px; border-radius: 8px; }
 .observation-filters button { background: transparent; border-color: transparent; font-size: var(--type-12); min-height: 28px; padding: 3px 10px; }
@@ -173,7 +187,7 @@ main { min-width: 0; flex: 1; }
 h1, h2, h3, p { margin: 0; } h2 { font-size: var(--type-20); font-weight: 500; } h3 { font-size: var(--type-16); font-weight: 500; }
 p { line-height: 1.5; } a { color: var(--accent); }
 button, input, select, summary { font: inherit; }
-button, input, select { min-height: 40px; border: var(--border-width) solid var(--border); border-radius: var(--radius-4); background: var(--surface); color: var(--text); padding: 8px 12px; max-width: 100%; }
+button, input, select { min-height: 40px; border: var(--border-width) solid var(--control-border); border-radius: var(--radius-4); background: var(--surface); color: var(--text); padding: 8px 12px; max-width: 100%; }
 button { cursor: pointer; } button:hover, summary:hover { background: var(--raised); } button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, .lab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }

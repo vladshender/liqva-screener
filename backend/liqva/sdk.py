@@ -171,10 +171,7 @@ class BatchStream:
             while rows := cursor.fetchmany(self.batch_rows):
                 self.reader.check()
                 batch = tuple(rows)
-                if (
-                    sum(len(canonical([str(v) for v in row]).encode()) for row in batch)
-                    > MAX_BATCH_BYTES
-                ):
+                if batch_wire_bytes(batch) > MAX_BATCH_BYTES:
                     raise ValueError("sdk_batch_byte_limit")
                 yield batch
         self.reader.check()
@@ -184,6 +181,20 @@ class BatchStream:
         self._rows.close()
         if self.status not in ("complete", "failed"):
             self.status = "incomplete"
+
+
+def batch_wire_bytes(batch: tuple[tuple[object, ...], ...]) -> int:
+    """Sum of `len(canonical([str(v) for v in row]).encode())` over the batch.
+
+    A JSON string of printable ASCII without quote or backslash is the text plus two
+    quotes, so a row of n >= 1 such values encodes to 1 + sum(len + 3) bytes and an empty
+    row to 2. Anything else takes the canonical encoder.
+    """
+    texts = [str(value) for row in batch for value in row]
+    joined = "".join(texts)
+    if joined.isascii() and joined.isprintable() and '"' not in joined and "\\" not in joined:
+        return len(joined) + 3 * len(texts) + sum(1 if row else 2 for row in batch)
+    return sum(len(canonical([str(v) for v in row]).encode()) for row in batch)
 
 
 class ResearchReader:

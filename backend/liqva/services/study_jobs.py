@@ -20,7 +20,7 @@ from liqva import study_stream_transport as wire
 from liqva.services import study_stream as transport
 from liqva.domain.completed_bars import NATIVE_QUALITY, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.event_study import StudyProtocol, _wire
+from liqva.domain.event_study import StudyProtocol
 from liqva.domain.v2 import TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.observability import event
@@ -49,7 +49,9 @@ from liqva.study_job_contract import (
     streamed_links,
     ACTIVE as ACTIVE,
     TERMINAL as TERMINAL,
+    JOB_RETENTION_US,
     MAX_JOBS,
+    PRUNABLE_JOBS,
     MAX_JOB_BODY,
     MAX_BARS,
     MAX_INPUT_BYTES,
@@ -115,6 +117,31 @@ class StudyJobs:
                 "('queued','running','cancel_requested','committing')",
                 (now(),),
             )
+
+    @staticmethod
+    def _ensure_slot(db: sqlite3.Connection) -> None:
+        if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] < MAX_JOBS:
+            return
+        # Only when full: idempotency replay of old keys survives as long as possible.
+        db.execute("DELETE " + PRUNABLE_JOBS, (now() - JOB_RETENTION_US,))
+        if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
+            raise StorageError("study_job_limit")
+
+    def capacity(self) -> dict[str, Any]:
+        """LQA-03 option D: what is used, what a full ledger may drop, and the limits."""
+        from liqva.study_history import MAX_RUNS
+
+        with self.store.db() as db:
+            jobs = db.execute("SELECT count(*) FROM study_jobs").fetchone()[0]
+            prunable = db.execute(
+                "SELECT count(*) " + PRUNABLE_JOBS, (now() - JOB_RETENTION_US,)
+            ).fetchone()[0]
+            runs = db.execute("SELECT count(*) FROM study_runs").fetchone()[0]
+        return {
+            "jobs": {"used": str(jobs), "limit": str(MAX_JOBS), "prunable": str(prunable)},
+            "runs": {"used": str(runs), "limit": str(MAX_RUNS)},
+            "retention_days": str(JOB_RETENTION_US // 86_400_000_000),
+        }
 
     @staticmethod
     def payload(row: dict[str, Any]) -> dict[str, Any]:
@@ -339,8 +366,7 @@ class StudyJobs:
                         if not matches:
                             raise StorageError("idempotency_conflict")
                         return self._job_payload(row, previous)
-                    if db.execute("SELECT count(*) FROM study_jobs").fetchone()[0] >= MAX_JOBS:
-                        raise StorageError("study_job_limit")
+                    self._ensure_slot(db)
             except (sqlite3.Error, ValueError):
                 self.persistence_failed = True
                 raise StorageError("study_ledger_unavailable") from None
@@ -492,7 +518,7 @@ class StudyJobs:
             checksum = hashlib.file_digest(handle, "sha256").hexdigest()
         metadata = {
             "version": INPUT_VERSION,
-            "protocol": _wire(asdict(protocol)),
+            "protocol": protocol.payload(),
             "bars_sha256": checksum,
         }
         raw = canonical(metadata).encode()
@@ -555,7 +581,7 @@ class StudyJobs:
             raise ValueError("study_child_hash")
         _output(output)
         if (
-            output["protocol"] != _wire(asdict(protocol))
+            output["protocol"] != protocol.payload()
             or output["protocol_id"] != protocol.protocol_id
             or output["input_ref_id"] != digest("study-input", asdict(protocol.series))
         ):
@@ -849,7 +875,7 @@ class StudyJobs:
                 if str(exc)
                 in {"study_evidence_changed", "study_stream_source_changed", "revision_conflict"}
                 else str(exc)
-                if str(exc) in {"study_input_limit", "study_result_limit"}
+                if str(exc) in {"study_input_limit", "study_result_limit", "study_pending_limit"}
                 else "study_validation_failed"
             )
             event("study_failed", stage="worker", operation_id=identifier, error=exc, reason=reason)

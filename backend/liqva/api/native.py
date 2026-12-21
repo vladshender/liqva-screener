@@ -283,7 +283,7 @@ def install(application: FastAPI) -> None:
         from_us: ChartTime,
         to_us: ChartTime,
         as_of_us: ChartTime,
-        tf: Literal["1m", "5m", "15m"],
+        tf: Literal["1m", "5m", "15m", "1h", "4h", "1d"],
     ) -> dict[str, object]:
         query_fields(request, {"from_us", "to_us", "as_of_us", "tf"})
         native_series_id(series_id)

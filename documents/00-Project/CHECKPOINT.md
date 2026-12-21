@@ -1,5 +1,15 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E-R4 · registry детекторів Event Study · 20.12.2026
+
+Гілка `feat/e-r4-event-source` від merge PR #51 `46f8e6b`. R0 `2a96575`
+(відновлення mojibake 03A + guard кодування), checkpoint A `f6fbe2a`
+(backend registry, побайтова незмінність Swing/FVG ідентичностей і артефактів,
+R51-02/03), checkpoint B — frontend registry правил. Implementer — Claude.
+[Receipt із SHA, тестами й межами](../07-Implementation/E-R4-EVENT-SOURCE.md).
+**STOP перед push для незалежного R2** на локальному commit; потім одна push,
+один PR, один required CI. PIV-04/PIV-05 In Progress.
+
 #### E1-D · інтегрована кваліфікація · 20.12.2026
 
 Гілка `feat/e1-price-action-research`, база `374a7a4`. Реальний запуск із UI
@@ -74,14 +84,15 @@ Research після закриття діалогу. Windows PR-профіль �
 Один required Windows/Ubuntu run на новому HEAD. Після одноразового зчитування
 статусу **STOP для focused review CI та діалогу**. Merge потребує окремого дозволу.
 
-#### STUDY-SCALE-03A ? ???????? ??? focused R2 ? 17.12.2026
+#### STUDY-SCALE-03A · Передача для focused R2 · 17.12.2026
 
-`feat/study-scale-03a` ??? merge PR #46 `57c85a5`. ???????????? API ????????
-Study ?? ?????? ??????????????? Crypto snapshot ? ????? ?????????? ????????.
-?????????? ?????? BTCUSDT Spot pilot, ???????? ????????? ?? Backup A.
-[???????, ???? ? ????????? ?????](../07-Implementation/STUDY-SCALE-03A.md).
-???? required Windows/Linux CI. **STOP ??? ??????????? focused R2 pre-merge
-review** ?????? ???????, worker lifetime ? ??????????. PIV-04/PIV-05 In Progress.
+`feat/study-scale-03a` після merge PR #46 `57c85a5`. Локальний paged API запускає
+Study на одній кваліфікованій immutable Crypto snapshot і публікує результат одним SQLite commit.
+Підтверджено HTTP BTCUSDT Spot pilot, same-key retry, reopen і Backup A restore.
+[Receipt, тести й обмеження](../07-Implementation/STUDY-SCALE-03A.md).
+Один required Windows/Linux CI. **STOP для незалежного focused R2 pre-merge
+review** source proof, worker lifetime і публікації. PIV-04/PIV-05 In Progress.
+_(Блок реконструйовано 20.12.2026 після втрати кирилиці, LQA-11.)_
 
 #### STUDY-SCALE-02B2 · CI01 · 17.12.2026
 

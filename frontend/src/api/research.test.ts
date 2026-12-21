@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixture from './research.fixture.json';
 // Actual secured backend child/history capture, main@08e6ff2, FSR-01 audit.
 import perp from './researchPerp.fixture.json';
-import { parseAvailability, parseHistory, parseResult, researchHistory, researchResult } from './research';
+import { parseAvailability, parseHistory, parseResult, parseStudyOutcome, parseStudyPath, parseStudyProtocol, researchHistory, researchResult } from './research';
 import { settleRead } from '../features/research/read';
 import { utc } from '../features/research/presentation';
 
@@ -115,5 +115,31 @@ describe('actual isolated backend research wire fixture', () => {
     old.abort(); await settleRead(async () => 'current', new AbortController().signal, accepted, failed);
     finish(mode === 'resolve' ? 'obsolete' : Error('old failure')); await pending;
     expect(accepted.mock.calls).toEqual([['current']]); expect(failed).not.toHaveBeenCalled();
+  });
+});
+
+describe('E3-pre path outcomes (opt-in)', () => {
+  const outcome = () => structuredClone(fixture.child.data.output.outcomes.find(o => o.reason === null)!) as Record<string, unknown>;
+  const path = {mfe_ratio: '0.050000000000', mae_ratio: '-0.010000000000', touch: 'upper', touch_available_at_us: '1', reason: null};
+  it('keeps legacy rows unchanged and accepts a consistent path', () => {
+    expect(parseStudyOutcome(outcome())).not.toHaveProperty('path');
+    expect(parseStudyOutcome({...outcome(), path}).path).toEqual(path);
+    expect(parseStudyPath({...path, touch: 'none', touch_available_at_us: null}).touch).toBe('none');
+    expect(parseStudyPath({mfe_ratio: null, mae_ratio: null, touch: null, touch_available_at_us: null, reason: 'outcome_unavailable'}).reason)
+      .toBe('outcome_unavailable');
+  });
+  it.each([
+    {mfe_ratio: '-0.010000000000'}, {mae_ratio: '0.010000000000'}, {touch: 'sideways'},
+    {touch: 'none'}, {touch_available_at_us: null}, {reason: 'outcome_unavailable'}, {extra: 1},
+  ])('rejects inconsistent path %o', change => {
+    expect(() => parseStudyOutcome({...outcome(), path: {...path, ...change}})).toThrow();
+  });
+  it('validates protocol barriers only when present', () => {
+    const protocol = structuredClone(fixture.child.data.output.protocol) as Record<string, unknown>;
+    const parse = (v: unknown) => parseStudyProtocol(x => x, x => x as {timeframe_s: string}, v);
+    expect(parse(protocol)).not.toHaveProperty('path_barriers');
+    expect(parse({...protocol, path_barriers: {upper_bps: '500', lower_bps: null}}).path_barriers).toEqual({upper_bps: '500', lower_bps: null});
+    for (const bad of [{upper_bps: '0', lower_bps: null}, {upper_bps: null, lower_bps: '10000'}, {upper_bps: 5, lower_bps: null}, {}])
+      expect(() => parse({...protocol, path_barriers: bad})).toThrow();
   });
 });

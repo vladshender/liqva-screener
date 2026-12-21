@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from './research.fixture.json';
 import qualified from './qualifiedStudy.fixture.json';
 import fvg from './fvgStudy.fixture.json';
-import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
+import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, parseStudyCapacity, streamedBody } from './streamedStudy';
 import { parseIntent, readIntent, saveIntent, STUDY_INTENT, studyFormat } from '../features/research/studyIntent';
 
 const hash = 'a'.repeat(64);
@@ -36,10 +36,12 @@ describe('streamed Research DTOs', () => {
     expect(streamedBody(swing)).toEqual(swing);
     expect(streamedBody(fvg.bullish.body)).toEqual(fvg.bullish.body);
     expect(streamedBody(fvg.bearish.body)).toEqual(fvg.bearish.body);
+    expect(streamedBody({...swing, baseline: true})).toEqual({...swing, baseline: true});
     for (const invalid of [
       {...fvg.bullish.body, left: '1'}, {...fvg.bullish.body, right: '1'}, {...fvg.bullish.body, side: 'high'},
       {...fvg.bullish.body, direction: 'high'}, {...fvg.bullish.body, rule: 'future-rule'},
       {...fvg.bullish.body, direction: undefined}, {...swing, rule: undefined}, {...swing, direction: 'bearish'},
+      {...swing, baseline: false}, {...swing, baseline: null}, {...swing, baseline: 1},
     ]) expect(() => streamedBody(invalid)).toThrow('invalid_response');
   });
 
@@ -92,6 +94,39 @@ describe('streamed Research DTOs', () => {
       invalid.data.content_bytes = invalid.data.rows.reduce((n, row) => n + JSON.stringify(row).length + 1, 0);
       expect(() => parseOutcomePage(invalid, parsed, null, 10)).toThrow('invalid_response');
     }
+  });
+
+  it('accepts distinct comparison cohorts at the same horizon and checks the baseline grid', () => {
+    const run = fvg.bullish;
+    const raw = run.detail.data;
+    const detail = parseStreamedDetail(wrap({
+      ...raw, protocol: {...raw.protocol, baseline: true}, outcome_count: raw.outcome_count + 5,
+      summaries: [...raw.summaries, {...raw.summaries[1], cohort: 'baseline', anchors: 5, eligible: 5, mean_denominator: 5}],
+    }), raw.record.id);
+    const stats = run.statistics.data;
+    const baseline = {...stats.cells[1], cohort: 'baseline', anchors: 5, eligible: 5,
+      positive: {...stats.cells[1].positive, count: 5}};
+    const {control_eligible, ...difference} = stats.comparisons[0];
+    expect(control_eligible).toBe(1);
+    const comparison = {...difference, comparison_cohort: 'baseline', baseline_eligible: 5};
+    const data = {...stats, outcome_count: detail.outcome_count, cells: [...stats.cells, baseline],
+      comparisons: [...stats.comparisons, comparison]};
+    expect(parseStreamedStatistics(wrap(data), detail).comparisons).toHaveLength(2);
+    for (const comparisons of [[comparison, comparison], [comparison], [stats.comparisons[0]],
+      [stats.comparisons[0], {...comparison, baseline_eligible: 4}]]) {
+      expect(() => parseStreamedStatistics(wrap({...data, comparisons}), detail)).toThrow('invalid_response');
+    }
+    const control = run.outcomes.data.rows.find(row => row.cohort === 'control')!;
+    const row = {...control, cohort: 'baseline'};
+    const page = (r: typeof row) => wrap({...run.outcomes.data, rows: [r],
+      outcome_count: detail.outcome_count, next_cursor: detail.record.artifact_id + ':1',
+      content_bytes: JSON.stringify(r).length + 1});
+    expect(parseOutcomePage(page(row), detail, null, 1).rows[0].cohort).toBe('baseline');
+    const offGrid = String(BigInt(row.event_time_us) + 60_000_000n);
+    expect(() => parseOutcomePage(page({...row, event_time_us: offGrid, available_at_us: offGrid}), detail, null, 1))
+      .toThrow('invalid_response');
+    expect(() => parseStreamedDetail(wrap({...syntheticDetail(), protocol: {...syntheticDetail().protocol, baseline: true}}), id))
+      .toThrow('invalid_response');
   });
   it('keeps unavailable states separate and requires complete native proof for admission', () => {
     const base = {mode: 'native', availability: 'latest-final-not-point-in-time', max_bars: 20480,
@@ -153,15 +188,26 @@ describe('streamed Research DTOs', () => {
     const cells = saved.summaries.map(({mean_denominator, censored_reasons, ...summary}, i) => ({
       ...summary, positive: signs[i][0], negative: signs[i][1], zero: signs[i][2], minimum_return: summary.mean_return,
       p25_return: summary.mean_return, median_return: summary.mean_return, p75_return: summary.mean_return, maximum_return: summary.mean_return,
+      independent_clusters: summary.eligible, mean_ci_low: summary.mean_return, mean_ci_high: summary.mean_return, insufficient_evidence: true,
     }));
-    const comparisons = [{horizon_us: '60000000', event_eligible: 2, control_eligible: 2, mean_difference: '0.045454545454'}];
-    const data = {profile: 'streamed-study-descriptive-v1', record: detail.record, outcome_count: detail.outcome_count, cells, comparisons};
+    const comparisons = [{horizon_us: '60000000', event_eligible: 2, control_eligible: 2, mean_difference: '0.045454545454',
+      difference_ci_low: null, difference_ci_high: null, difference_ci_reason: 'resample_missing_cohort', insufficient_evidence: true}];
+    const legacy = {profile: 'streamed-study-descriptive-v1', record: detail.record, outcome_count: detail.outcome_count, cells, comparisons};
+    const data = {...legacy, statistics_profile: 'cluster-bootstrap-2000-p2.5-p97.5-min30-v1',
+      trial_status: 'exploratory', trials_in_snapshot: null, trial_rank: null, trials_on_revision: null};
     const parsed = parseStreamedStatistics(wrap(data), detail);
     expect(parsed.comparisons).toEqual(comparisons);
     expect(parsed.cells.some(cell => cell.mean_return === zero)).toBe(true);
     const empty = cells.findIndex(cell => !cell.eligible);
     expect(parsed.cells[empty].median_return).toBeNull();
     for (const changed of [
+      legacy,
+      {...data, trials_in_snapshot: 1, trial_rank: 1, trials_on_revision: 1},
+      {...data, statistics_profile: 'unknown'},
+      {...data, cells: cells.map((cell, i) => i === empty ? {...cell, independent_clusters: 1} : cell)},
+      {...data, cells: cells.map((cell, i) => i === 0 ? {...cell, insufficient_evidence: false} : cell)},
+      {...data, cells: cells.map((cell, i) => i === 0 ? {...cell, mean_ci_high: null} : cell)},
+      {...data, comparisons: [{...comparisons[0], difference_ci_reason: null}]},
       {...data, record: {...data.record, id: fixture.parent.data.record.id}},
       {...data, record: {...data.record, artifact_content_sha256: 'b'.repeat(64)}},
       {...data, cells: cells.map((cell, i) => i === empty ? {...cell, median_return: zero} : cell)},
@@ -172,5 +218,20 @@ describe('streamed Research DTOs', () => {
       {...data, comparisons: []},
       {...data, comparisons: [...comparisons, {horizon_us: cells[empty].horizon_us, event_eligible: 1, control_eligible: 0, mean_difference: zero}]},
     ]) expect(() => parseStreamedStatistics(wrap(changed), detail)).toThrow('invalid_response');
+  });
+});
+
+describe('study ledger capacity (LQA-03)', () => {
+  const meta = {request_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8', series_id: null, revision_id: null,
+    config_hash: null, next_cursor: null, truncated: false, quality_summary: null};
+  const data = {jobs: {used: '500', limit: '512', prunable: '12'}, runs: {used: '3', limit: '512'}, retention_days: '30'};
+  it('parses the read-only counts and rejects impossible values', () => {
+    expect(parseStudyCapacity({data, meta})).toEqual(data);
+    for (const bad of [
+      {...data, jobs: {...data.jobs, prunable: '501'}},
+      {...data, runs: {used: '0', limit: '0'}},
+      {...data, jobs: {...data.jobs, used: '-1'}},
+      {...data, extra: '1'},
+    ]) expect(() => parseStudyCapacity({data: bad, meta})).toThrow();
   });
 });

@@ -371,8 +371,36 @@ def snapshot(db: sqlite3.Connection, series_id: str, revision: str | None = None
     return dict(json.loads(row[0]))
 
 
-def admit(root: Path, projected: int, limits: Limits) -> None:
-    used = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+def tree_bytes(path: Path) -> int:
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def metadata_bytes(root: Path) -> int:
+    """Live size of the regular files directly in the root: both SQLite ledgers (ingest and
+    historical sync) with their WAL/SHM/journal, locks and markers. They can grow outside
+    any stage while a writer runs, e.g. a sync progress write (LQA-R2-01)."""
+    total = 0
+    with os.scandir(root) as entries:
+        for entry in entries:
+            try:
+                # Same file test as tree_bytes (Path.is_file/stat follow links), so a
+                # top-level link is counted live here and never in the cached base.
+                if entry.is_file():
+                    total += entry.stat().st_size
+            except FileNotFoundError:
+                pass  # Removed (e.g. a checkpointed -wal) between listing and stat.
+    return total
+
+
+def subtree_bytes(root: Path) -> int:
+    """tree_bytes without the root's own top-level files, in one pass: nothing is
+    subtracted, so a file that grows during the walk cannot be undercounted."""
+    return sum(p.stat().st_size for p in root.rglob("*") if p.parent != root and p.is_file())
+
+
+def admit(root: Path, projected: int, limits: Limits, *, used: int | None = None) -> None:
+    """`used` lets a writer count the whole root once and then only its own stage."""
+    used = tree_bytes(root) if used is None else used
     if projected > limits.spill_bytes or used + projected > limits.cap_bytes * 95 // 100:
         raise ValueError("disk_capacity")
     if shutil.disk_usage(root).free - projected < limits.free_floor:
@@ -401,6 +429,60 @@ def semantic_hash(db: duckdb.DuckDBPyConnection, query: str, control: Control) -
     return count, hasher.hexdigest()
 
 
+def _id_bounds(db: duckdb.DuckDBPyConnection, query: str, params: list[str]) -> tuple[Any, Any]:
+    row = db.execute(query, params).fetchone()
+    if row is None or row[0] is None or row[1] is None:
+        raise ValueError("event_range_unavailable")
+    return row[0], row[1]
+
+
+def incoming_scope(db: duckdb.DuckDBPyConnection) -> tuple[set[str], int, int]:
+    days = {
+        (date(1970, 1, 1) + timedelta(days=n)).isoformat()
+        for (n,) in db.execute(
+            f"SELECT DISTINCT trade_time_us // {DAY_US} FROM incoming"
+        ).fetchall()
+    }
+    low, high = _id_bounds(
+        db, "SELECT min(source_event_id), max(source_event_id) FROM incoming", []
+    )
+    return days, int(low), int(high)
+
+
+def footer_range(
+    db: duckdb.DuckDBPyConnection, root: Path, part: dict[str, Any]
+) -> tuple[int, int] | None:
+    """Exact `source_event_id` bounds from the immutable Parquet footer, or None when any
+    row group lacks statistics. The manifest format and API stay unchanged; the bytes are
+    covered by the partition sha256 that verify/scrub check."""
+    with contained_open(root, part["path"]):
+        pass  # Containment/link/regular-file checks before DuckDB opens the path.
+    row = db.execute(
+        # Count the cast results, not the raw stats: one unusable bound in any row group
+        # makes the whole partition a candidate (LQA-R2-02).
+        "SELECT count(*), count(TRY_CAST(stats_min_value AS DECIMAL(38,0))), "
+        "count(TRY_CAST(stats_max_value AS DECIMAL(38,0))), "
+        "min(TRY_CAST(stats_min_value AS DECIMAL(38,0))), "
+        "max(TRY_CAST(stats_max_value AS DECIMAL(38,0))) "
+        "FROM parquet_metadata(?) WHERE path_in_schema='source_event_id'",
+        [str(root / part["path"])],
+    ).fetchone()
+    if row is None or not row[0] or row[0] != row[1] or row[0] != row[2] or None in row[3:]:
+        return None
+    return int(row[3]), int(row[4])
+
+
+def may_conflict(
+    day: str, bounds: tuple[int, int] | None, days: set[str], low: int, high: int
+) -> bool:
+    """A prior partition joins the global event-ID conflict/dedup scan only if it shares a
+    day with the archive or its exact ID bounds overlap the archive's: an ID outside a
+    partition's [min, max] cannot collide there. Unknown bounds always join."""
+    if day in days or bounds is None:
+        return True
+    return bounds[0] <= high and low <= bounds[1]
+
+
 def ingest(
     source: ArchiveSource,
     output_root: Path,
@@ -426,11 +508,17 @@ def ingest(
             control.check()
             # Allow merge/sort/output/native scratch; reject rather than raise existing caps.
             previous = snapshot(metadata, source.series.id)
-            # Include prior series facts used by the global conflict/dedup sort.
-            projected = member.file_size * 12 + sum(
-                int(part["rows"]) * 1024 for part in previous["partitions"].values()
-            )
-            admit(root, max(1024**2, projected), limits)
+            # Prior facts join the conflict/dedup sort only for candidate partitions, which
+            # are admitted once the incoming days and event-ID range are known.
+            # Count the root once without its top-level files; every later check adds their
+            # live size (both ledgers' WAL frames) and this writer's stage (LQA-R2-01).
+            base_used = subtree_bytes(root)
+
+            def used_now(stage: Path | None = None) -> int:
+                staged = tree_bytes(stage) if stage is not None else 0
+                return base_used + metadata_bytes(root) + staged
+
+            admit(root, max(1024**2, member.file_size * 12), limits, used=used_now())
             source_key = hashlib.sha256(canonical(source.payload()).encode()).hexdigest()
             job, revision = str(uuid4()), str(uuid4())
             with metadata:
@@ -482,7 +570,7 @@ def ingest(
                             spool.flush()
                             hook("batch")
                             control.check()
-                            admit(root, 0, limits)
+                            admit(root, 0, limits, used=used_now(stage))
                 if hash_source(handle, control, MAX_ZIP) != source.sha256:
                     raise ValueError("source_changed")
                 if not count:
@@ -494,8 +582,21 @@ def ingest(
                     "header=true, auto_detect=false)",
                     [str(csv_path), SCHEMA],
                 )
+                incoming_days, low, high = incoming_scope(native)
+                candidates = {
+                    day: part
+                    for day, part in previous["partitions"].items()
+                    if day in incoming_days
+                    or may_conflict(day, footer_range(native, root, part), incoming_days, low, high)
+                }
+                admit(
+                    root,
+                    sum(int(part["rows"]) * 1024 for part in candidates.values()),
+                    limits,
+                    used=used_now(stage),
+                )
                 old_files = []
-                for part in previous["partitions"].values():
+                for part in candidates.values():
                     with contained_open(root, part["path"]) as old:
                         if hash_source(old, control) != part["sha256"]:
                             raise ValueError("prior_artifact_corrupt")
@@ -566,7 +667,7 @@ def ingest(
                         "reasons": ["observations-do-not-prove-completeness"],
                     }
                     hook("day_staged")
-                    admit(root, 0, limits)
+                    admit(root, 0, limits, used=used_now(stage))
                 sources = dict(previous["sources"])
                 sources[source_key] = source.payload()
                 manifest = {

@@ -50,7 +50,7 @@ Errors у чинному sanitized envelope: invalid namespace/UUID/limit422, un
 
 `GET /api/v2/native/datasets/{s2}/revisions/{UUID}/bars` читає явну immutable
 ревізію в наявному `native_metadata_root`. Потрібні `from_us`, `to_us`,
-`as_of_us` як канонічні цілі UTCµs у домені SDK 1970–2100 і `tf=1m|5m|15m`.
+`as_of_us` як канонічні цілі UTCµs у домені SDK 1970–2100 і `tf=1m|5m|15m|1h|4h|1d` (1h/4h/1d — LQA-05, див. нижче).
 Діапазон `[from_us,to_us)` повертає лише повністю вміщені, вирівняні від Unix
 epoch слоти з `end_us <= as_of_us`. За відсутності завершених слотів
 `bars=[]` для валідної ревізії. Зайві та повторні параметри відхиляються.
@@ -131,41 +131,42 @@ Admission uses actual Store.heavy nonblocking: busy409 `job_busy`, no new ledger
 
 Unknown/duplicate query/body fields, malformed IDs/keys/pages422; unknown config404; unconfigured503 `sync_unconfigured`, disabled409 `sync_disabled`, stale config409 `sync_config_conflict`. Runtime errors sanitized `sync_failed`; safe receipt reasons allowlisted. API-UI-02A independent focused R2 PASS/F-01/F-02 CLOSED на cf8c2b3; PR #16 merged17285c9. Frontend consumption — bounded UI-R04A slice з окремим focused review/PO visual gate. Scheduling/settings/backup/pin mutations та решта UI-R04 excluded.
 
-#### STUDY-SCALE-03A ? streamed Crypto Event Study
+#### STUDY-SCALE-03A · streamed Crypto Event Study
 
-??????? `/api/v2/research/streamed` ???????????? ????? envelope, loopback
-Host, Origin, session ? CSRF. Native root ????? ????????? ???????? ?????
-`--native-metadata-root`. ????? ??????????? ?? ???? immutable Crypto snapshot
-????? `series_id`, `revision_id` ?? `manifest_sha256`. ????? ????? ?????????
-??????? ??????????? ?????? ??'????? BTCUSDT Spot 2018-07-21 ?? ?? ??????????.
+> **Реконструкція 20.12.2026 (LQA-11).** Кирилицю цього розділу було втрачено (`?`) уже в commit `12dc92c`. Текст відтворено зі збережених токенів, чинного коду `backend/liqva/api/research_streamed.py` і [PR #47](https://github.com/vladshender/liqva-screener/pull/47). Контракт не змінено.
 
-| ????? ? ???? | ???????? |
+Префікс `/api/v2/research/streamed` використовує спільний envelope, loopback
+Host, Origin, session і CSRF. Native root задається лише параметром запуску
+`--native-metadata-root`. Study запускається на одному immutable Crypto snapshot
+через `series_id`, `revision_id` і `manifest_sha256`. Наявна кваліфікація
+джерела охоплює лише один об'єкт BTCUSDT Spot 2018-07-21 і не поширюється далі.
+
+| Метод і шлях | Поведінка |
 |---|---|
-| POST `/preflight` | ???? StudyRequest ?? ?????????? `[start_us,end_us)`, TF 60/300/900 ?, strict high/low swing, ?????????, controls, max delay ? overlap. `available` ?????? ???? ??? ?????. ???? ??? ?????????, ????????? ??????? `quality_sha256`, `source_record_sha256`, `protocol_id` ? `input_ref_id`. |
-| POST `/jobs` | ?? ???? ???? ? ????????? `quality_sha256` ?? ????? `Idempotency-Key`. 202 ????? durable ??????. ??? ????? ???? ? ???? ?????????? ??? ????? job, ??????? ????? restart. ???? ???? ? ??? ????? ?????? ??? 409. |
-| GET `/jobs/{job_id}`, POST `/jobs/{job_id}/cancel` | ????, ????, ????? UTC ?s, ??? ??????? ? ???????? `run_id`. Cancel ??????? `{}` ?? commit boundary. ??? ??? commit ? ????? terminal state ???????????? ???????? ????. |
-| GET `/history?after=&limit=25` | ?? 100 ??????? ?? UUID, `next_after` ??? ?????????? ??????. `mode=native\|synthetic` ???????? ?? job ledger. ?????? format-2 fixture ??? job ??? `mode=synthetic`. |
-| GET `/history/{run_id}` | Pinned IDs, ??????, protocol, ???? ??????, ????????? outcomes ? ?????????? cohort/horizon summaries. |
-| GET `/history/{run_id}/outcomes?limit=100&cursor=` | ?? 100 ?????? ? 256 KiB ??????????? JSONL ????????. `content_bytes` ??????? ???? LF ?? ?????. `next_cursor` ????'?????? ?? immutable artifact ID. ????? ???????? ??? ?????????? offset ??? 400. |
+| POST `/preflight` | Тіло StudyRequest із діапазоном `[start_us,end_us)`, TF 60/300/900/3600/14400/86400 с, strict high/low swing, горизонтами, controls, max delay і overlap. `available` повертає стан без запуску. Якщо дані придатні, відповідь містить `quality_sha256`, `source_record_sha256`, `protocol_id` і `input_ref_id`. |
+| POST `/jobs` | Те саме тіло з отриманим `quality_sha256` та заголовком `Idempotency-Key`. 202 означає durable запис. Той самий ключ із тим самим тілом повертає той самий job, зокрема після restart. Той самий ключ з іншим тілом дає 409. |
+| GET `/jobs/{job_id}`, POST `/jobs/{job_id}/cancel` | Стан, фаза, часи UTC µs, код помилки і після успіху `run_id`. Cancel приймає `{}` до commit boundary. Після commit або в terminal state повертається поточний стан. |
+| GET `/history?after=&limit=25` | До 100 записів за UUID, `next_after` для наступної сторінки. `mode=native\|synthetic` визначається за job ledger. Старий format-2 fixture без job має `mode=synthetic`. |
+| GET `/history/{run_id}` | Pinned IDs, джерело, protocol, кількість outcomes і незмінні cohort/horizon summaries. |
+| GET `/history/{run_id}/outcomes?limit=100&cursor=` | До 100 рядків і 256 KiB канонічного JSONL на сторінку. `content_bytes` враховує один LF на рядок. `next_cursor` прив'язаний до immutable artifact ID. Чужий або некоректний cursor/offset дає 400. |
 
-???? ??????? ????????? 20 480 ?????????? ??????, 32 MiB staged bars,
-?? 8 ??????????, 256 controls, 1024 anchors ? 4096 outcomes. Admission
-???????? staging, history copy, SQLite reserve, orphan bytes ? ??????? ????.
-????????? ??? ???????? ????? ? ?????????? hash ???????? ??????. Preflight
-???????? ??????? ?????????????, ? ???????? ?? SHA ????????? ??? 409.
-??????????? ????????? ??????? ??? 409 ? `disk_capacity` ??? `disk_free_floor`.
-Oversized body/protocol ? ???????? ???? ????????? ????? ????????? 413/422.
-?????????? fixture ????????? ??? ??????? ? ???????. HTTP start
-??????? ???? ?????????????? provider source.
+Межі одного запуску: 20 480 завершених барів, 32 MiB staged bars,
+до 8 горизонтів, 256 controls, 1024 anchors і 4096 outcomes. Admission
+враховує staging, history copy, SQLite reserve, orphan bytes і вільне місце.
+Preflight бере heavy slot лише nonblocking (зайнято → 409 `job_busy`) і не
+створює job; розбіжність `quality_sha256` на start дає 409 `study_unavailable`.
+Нестача дискового простору дає 409 з `disk_capacity` або `disk_free_floor`.
+Oversized body/protocol і невалідні поля відхиляються до запуску з 413/422.
+HTTP start приймає лише кваліфіковане provider source.
 
-??? ? ????????? ???????? ??????????? ???????. ??? paged rows ?????
-??????? ??????????? ?????? ? ?????????. Exact results ???????? ??????????
-??? completed closes. ???????????? ???????? ????????????? ????????,
-? ??????????? ? latest-final. ??????? labels ????? `null` ? ???????.
-API ????? ?????????? summary, counts ? hashes, ?????????? ???????? ?????
-?? source bundle ? ????? Store. ????? `/api/v2/research` DTO ?? ?????
-`/api/v1` endpoints ?????????? ???? ??????.
-[????????? ? ????????](../07-Implementation/STUDY-SCALE-03A.md).
+Усі результати описові, без торгової інтерпретації. Для paged rows
+збережено незмінний порядок і точність. Exact results рахуються лише
+від completed closes. Доступність даних позначено як latest-final,
+а не point-in-time. Відсутні labels мають `null`, а не нуль.
+API повертає збережені summary, counts і hashes, без повторного обчислення
+та без source bundle чи шляхів Store. Чинні `/api/v2/research` DTO та
+`/api/v1` endpoints залишаються без змін.
+[Receipt і перевірки](../07-Implementation/STUDY-SCALE-03A.md).
 
 ##### E1-B · FVG formation у native streamed Event Study
 
@@ -186,6 +187,62 @@ API ????? ?????????? summary, counts ? hashes, ?????????? ???????? ?????
 Підтверджене дослідження без подій може успішно повернути нуль рядків.
 Чинні ліміти, скасування та атомарна публікація застосовуються до FVG.
 [Правило та доступність](../03-PRD/MARKET_ANALYTICS_AND_SDK.md#e1-a--формування-fvg-за-трьома-свічками-v1).
+
+##### E3-pre · path outcomes (opt-in) · 20.12.2026
+
+Native `POST /api/v2/research/streamed/preflight|jobs` (Swing і FVG) приймають необов'язковий
+блок `path: {"upper_bps"?: "1..100000", "lower_bps"?: "1..9999"}` — бар'єри в базисних пунктах
+від старт-ціни. Синтетичний/legacy запит із `path` → 422 (`study_path_unsupported`).
+
+- Протокол тоді має `path_barriers: {"upper_bps": str|null, "lower_bps": str|null}`; це інший
+  `protocol_id`. Протокол без `path` не має цього ключа: id, payload і artifacts старих runs
+  побайтово незмінні.
+- Кожен рядок outcomes такого run має `path: {mfe_ratio, mae_ratio, touch,
+  touch_available_at_us, reason}`. Шлях — ті самі бари, що й `return_ratio` (після старт-close
+  до end-close включно). `mfe_ratio ≥ return_ratio ≥ mae_ratio`, `mfe ≥ 0 ≥ mae`, 12 знаків
+  ROUND_HALF_EVEN. `touch` ∈ `upper|lower|ambiguous|none` (`null`, якщо бар'єрів немає);
+  `ambiguous` — обидва бар'єри в одному барі. Для цензурованого рядка всі поля `null`,
+  `reason = "outcome_unavailable"`.
+- Мітки описові: старт-ціна не є ціною виконання (LQA-16).
+- Якщо горизонт коротший за крок бару, path однаково охоплює бари до scheduled end-close
+  (з урахуванням `max_delay_us`), а не рівно `horizon_us`: це той самий інтервал, що й у
+  `return_ratio`, а не вимір «рівно за N секунд».
+
+##### LQA-03 · місткість журналу Study · 20.12.2026
+
+`GET /api/v2/research/streamed/capacity` (без query) повертає
+`{jobs:{used,limit,prunable}, runs:{used,limit}, retention_days}` (цілі як рядки). Тільки
+читання. Коли журнал jobs повний (`MAX_JOBS`=512), новий запуск (legacy і streamed) спершу
+видаляє jobs у станах `failed`/`cancelled`/`interrupted` без `run_id`, оновлені понад
+`retention_days` (30) тому. Jobs із run — lineage збережених результатів — не видаляються
+ніколи; runs теж (тригери append-only без змін). Якщо видаляти нічого, як і раніше
+`study_job_limit`. Наслідок: повтор того самого `Idempotency-Key` для видаленої спроби
+створює новий job.
+
+##### LQA-05 · старші таймфрейми native crypto · 20.12.2026
+
+Native crypto bars, chart `GET …/bars` (`tf=1h|4h|1d`) і streamed Swing/FVG Study
+(`timeframe_s` = `3600|14400|86400`) приймають старші таймфрейми. Слоти вирівняні до
+UTC epoch (1d = UTC-доба, 4h = 00/04/…/20 UTC), кожна ширина ділить добу, тож бар не
+перетинає межу денної partition. Ті самі межі: chart до 2 000 слотів, Study до 20 480
+барів, обидва з бюджетом вибраних trades (`MAX_SELECTED_ROWS`): старший TF на
+довгому діапазоні впирається в цей бюджет (LQA-02, похідні bars), а не в кількість
+слотів. Synthetic/legacy studies, `/api/v2/datasets/{s2}/bars`, pairs і FX bars лишаються
+на 1m/5m/15m. FX потребує окремого вирівнювання за сесіями. Нові значення — нові
+ідентичності специфікацій; наявні runs і їхні id не змінюються.
+
+##### E-R4 · Registry детекторів
+
+HTTP-форми, version strings jobs/worker input, `protocol_id`, `input_ref_id`,
+байти артефактів і сторінок для Swing і FVG не змінились; це закріплено
+golden-тестом від `46f8e6b`. Backend обирає правило через закритий registry
+`domain/event_source.py` + `StudyRule` у `study_job_contract.py`, а не через
+перевірки конкретних типів. Одна зміна поведінки (R51-03): вичерпання
+`study_pending_limit` у native run без `baseline` повертається як
+`study_result_limit` для Swing і FVG. Новий детектор потребує доменного модуля,
+запису в `DETECTORS`,
+`StudyRule` і модель запиту в union `NativeStudyRequest`.
+[Receipt](../07-Implementation/E-R4-EVENT-SOURCE.md).
 
 #### STUDY-ANALYTICS-01 · Описова статистика Streamed Event Study
 
@@ -212,6 +269,87 @@ manifest і content SHA-256), `profile: streamed-study-descriptive-v1`,
 непорожніми вибірками. Research показує різницю `event − control` у відсоткових
 пунктах. Це описове порівняння змін ціни. Точні числові поля — десяткові
 рядки scale 12, горизонти — цілочисельні рядки в мікросекундах.
+
+##### E3-pre B1 · Кластерні інтервали та знімок спроб
+
+`statistics_profile: cluster-bootstrap-2000-p2.5-p97.5-min30-v1` версіонує
+поля, обчислені після верифікації збереженого артефакту та job. Клітинка містить
+`independent_clusters`, `mean_ci_low`, `mean_ci_high` і `insufficient_evidence`.
+Кластер є компонентою строгих перетинів вікон eligible outcomes від
+`start.available_at_us` до `end.available_at_us`. Вікна зі спільною кінцевою
+точкою належать до різних компонент, якщо їх не з’єднує інше вікно. Правило діє
+для всіх режимів overlap. Часова незалежність різних компонент є припущенням.
+`insufficient_evidence` істинне за менш ніж 30 кластерів або eligible outcomes.
+Межі клітинки дорівнюють `null` за менш ніж двох кластерів.
+
+Для `event − control` обидві когорти утворюють спільні кластери. Репліка
+повторно вибирає стільки кластерів, скільки було у вибірці, із поверненням.
+Для клітинки оцінка є середнім усіх рядків обраних кластерів. Для порівняння
+оцінка є різницею середніх по рядках відповідних когорт тієї самої репліки.
+`difference_ci_low` і `difference_ci_high` дорівнюють `null` із
+`difference_ci_reason: insufficient_clusters` за менш ніж двох спільних
+кластерів або `resample_missing_cohort`, якщо хоча б одна репліка не містить
+рядків однієї з когорт. Для наявного інтервалу причина дорівнює `null`.
+`insufficient_evidence` порівняння істинне, коли його має хоча б одна клітинка.
+
+У 2000 репліках суми накопичуються в цілих одиницях scale 12, середні та
+різниці обчислюються як точні дроби. Межі є 2,5-м і 97,5-м перцентилями
+з лінійною інтерполяцією за індексом `(B − 1) × p` та фінальним half-even до
+scale 12. Кластери мають канонічний порядок за початком, кінцем і ключем
+першого рядка. Seed — 32 байти SHA-256 від ASCII
+`liqva-bootstrap-v1|<artifact_content_sha256>|<label>|<horizon_us>`.
+Мітки потоку — `event`, `control` і `event-minus-control`. Потік хешує
+seed і беззнаковий 8-байтовий big-endian counter від нуля, читаючи кожен блок
+як чотири послідовні big-endian uint64. З (n) кластерів береться
+`x mod n` після відхилення `x ≥ 2^64 − (2^64 mod n)`.
+
+`trial_status` завжди має значення `exploratory`. `trials_in_snapshot` рахує
+збережені native streamed runs за тією самою трійкою `series_id`,
+`revision_id`, алгоритм події. `trial_rank` починається з 1 у порядку
+`(created_us, id)`. `trials_on_revision` рахує всі сімейства тієї самої
+пари series і revision. Три числа беруться з одного знімка ledger і можуть
+змінитися після нових збережених запусків. Невдалі й незбережені спроби
+пропускаються. Для synthetic три числа дорівнюють `null`.
+
+##### E3-pre B2 · систематична baseline-когорта
+
+Native Swing і FVG у `POST /api/v2/research/streamed/preflight` та `/jobs`
+приймають необов’язковий літерал `"baseline": true`. Інші значення, зокрема
+`false`, `null` і `1`, та передавання ключа в legacy/synthetic запиті дають HTTP 422.
+Opt-in додає `baseline: true` до збереженого протоколу та змінює `protocol_id`.
+`input_ref_id` зберігає ідентичність series. За відсутності параметра протокол,
+persisted request і артефакт зберігають попередні формати й байти для тих самих
+входів. Source SHA та prepared-input SHA нового запуску враховують новий код.
+
+Слоти обчислюються з протоколу до читання барів та оцінки придатності.
+Перший доступний close належить першому повному бару з діапазону й ураховує
+`lag_us`. Для останнього допустимого close виконується
+`close + max(horizons_us) + 2 × max_delay_us < range.end_us`. Мінімальний
+інтервал між слотами дорівнює `max(horizons_us) + 2 × max_delay_us + step`,
+округленому вгору до кроку бару. Для `H` горизонтів
+`K = min(256, floor(4096 / (4 × H)))`, а кількість слотів
+`k = min(K, 1 + floor((last − first) / spacing))`. Якщо допустимих closes
+немає, `k = 0`. Для одного слота береться `first`. Для `k ≥ 2` рівномірний
+поділ інтервалу від `first` до `last` округлює кожну точку вниз по сітці.
+
+Кожен слот має `cohort: baseline`, однакові `event_time_us` і
+`available_at_us`, порожні `input_refs` та outcome для кожного горизонту.
+Пропуски й виключення обробляються звичайними правилами цензурування.
+Перевірка артефакту вимагає повного набору слотів × горизонтів.
+Спільні ліміти — 1024 якорі, 4096 рядків і 128 активних станів. Opt-in job
+повертає `study_result_limit` за переповнення виходу або
+`study_pending_limit` за переповнення активних станів. Частковий результат
+не публікується. Чинні ліміти формату 64 KiB на рядок, 32 MiB на JSONL і
+1 MiB на manifest збережено.
+
+`detail` і `statistics` охоплюють до 24 клітинок. У `comparisons` можливі
+до 16 записів, по одному на пару когорти порівняння й горизонту.
+`event − control` зберігає попередню форму. `event − baseline` має
+`comparison_cohort: baseline` і `baseline_eligible` та використовує той самий
+joint bootstrap із мітками `baseline` і `event-minus-baseline` для seed.
+Порівняння публікується, коли в обох когорт є eligible outcomes.
+Публікація та restore opt-in run вимагають retained
+`backend/liqva/domain/study_baseline.py` у source closure.
 
 #### Existing v1 baseline
 

@@ -13,9 +13,11 @@ from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty, Envelope, ErrorResponse, IntegerText, StrictModel
 from liqva.api.research import Job, result, service
 from liqva.domain.event_study import MAX_HORIZONS, MAX_STREAM_ANCHORS, MAX_STREAM_RESULTS
+from liqva.domain.study_statistics import STATISTICS_PROFILE
+from liqva.services import statistics_cache
 from liqva.storage import StorageError
 from liqva.study_artifact import FORMAT, MAX_PAGE_BYTES, MAX_PAGE_ROWS, PageCursor
-from liqva.study_history import NATIVE_STREAM_EXECUTOR, StudyHistory
+from liqva.study_history import MAX_RUNS, NATIVE_STREAM_EXECUTOR, StudyHistory
 from liqva.study_job_contract import MAX_NATIVE_BARS, NativeStudyRequest
 
 router = APIRouter(prefix="/api/v2/research/streamed", responses={503: {"model": ErrorResponse}})
@@ -85,6 +87,7 @@ RatioText = Annotated[str, Field(pattern=r"^-?(0|[1-9][0-9]{0,37})\.[0-9]{12}$")
 ShareText = Annotated[str, Field(pattern=r"^(0\.[0-9]{12}|1\.000000000000)$")]
 CellCount = Annotated[int, Field(ge=0, le=MAX_STREAM_ANCHORS)]
 SampleSize = Annotated[int, Field(ge=1, le=MAX_STREAM_ANCHORS)]
+TrialCount = Annotated[int, Field(ge=1, le=MAX_RUNS)]
 
 
 class SignShare(StrictModel):
@@ -93,7 +96,7 @@ class SignShare(StrictModel):
 
 
 class StatisticsCell(StrictModel):
-    cohort: Literal["event", "control"]
+    cohort: Literal["event", "control", "baseline"]
     horizon_us: IntegerText
     anchors: CellCount
     eligible: CellCount
@@ -109,21 +112,44 @@ class StatisticsCell(StrictModel):
     median_return: RatioText | None
     p75_return: RatioText | None
     maximum_return: RatioText | None
+    independent_clusters: CellCount
+    mean_ci_low: RatioText | None
+    mean_ci_high: RatioText | None
+    insufficient_evidence: bool
 
 
-class StatisticsComparison(StrictModel):
+class StatisticsDifference(StrictModel):
     horizon_us: IntegerText
     event_eligible: SampleSize
-    control_eligible: SampleSize
     mean_difference: RatioText
+    difference_ci_low: RatioText | None
+    difference_ci_high: RatioText | None
+    difference_ci_reason: Literal["insufficient_clusters", "resample_missing_cohort"] | None
+    insufficient_evidence: bool
+
+
+class StatisticsComparison(StatisticsDifference):
+    control_eligible: SampleSize
+
+
+class BaselineComparison(StatisticsDifference):
+    comparison_cohort: Literal["baseline"]
+    baseline_eligible: SampleSize
 
 
 class Statistics(StrictModel):
     record: Run
     profile: Literal["streamed-study-descriptive-v1"]
+    statistics_profile: Literal["cluster-bootstrap-2000-p2.5-p97.5-min30-v1"]
+    trial_status: Literal["exploratory"]
+    trials_in_snapshot: TrialCount | None
+    trial_rank: TrialCount | None
+    trials_on_revision: TrialCount | None
     outcome_count: Annotated[int, Field(ge=0, le=MAX_STREAM_RESULTS)]
-    cells: Annotated[list[StatisticsCell], Field(max_length=2 * MAX_HORIZONS)]
-    comparisons: Annotated[list[StatisticsComparison], Field(max_length=MAX_HORIZONS)]
+    cells: Annotated[list[StatisticsCell], Field(max_length=3 * MAX_HORIZONS)]
+    comparisons: Annotated[
+        list[StatisticsComparison | BaselineComparison], Field(max_length=2 * MAX_HORIZONS)
+    ]
 
 
 def run_record(row: dict[str, Any], mode: Mode) -> dict[str, Any]:
@@ -182,6 +208,33 @@ def job(request: Request, job_id: str) -> dict[str, object]:
 def cancel(request: Request, job_id: str, body: Empty) -> dict[str, object]:
     query_fields(request, set())
     return result(request, service(request).cancel_streamed(require_uuid(job_id)))
+
+
+class JobCapacity(StrictModel):
+    used: IntegerText
+    limit: IntegerText
+    prunable: IntegerText
+
+
+class RunCapacity(StrictModel):
+    used: IntegerText
+    limit: IntegerText
+
+
+class Capacity(StrictModel):
+    jobs: JobCapacity
+    runs: RunCapacity
+    retention_days: IntegerText
+
+
+@router.get("/capacity", response_model=Envelope[Capacity])
+def capacity(request: Request) -> dict[str, object]:
+    """Study ledger usage (LQA-03); read-only, no pruning."""
+    query_fields(request, set())
+    try:
+        return result(request, service(request).capacity())
+    except (ValueError, sqlite3.Error):
+        raise StorageError("study_unavailable") from None
 
 
 @router.get("/history", response_model=Envelope[Runs])
@@ -256,7 +309,9 @@ def show(request: Request, run_id: str) -> dict[str, object]:
 def statistics(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     try:
-        value = StudyHistory(service(request).store).statistics_streamed(require_uuid(run_id))
+        value = StudyHistory(service(request).store).statistics_streamed(
+            require_uuid(run_id), summarize=statistics_cache.summarize
+        )
     except (ValueError, OSError, sqlite3.Error) as exc:
         raise history_error(exc) from None
     mode: Mode = "native" if value["executor"] == NATIVE_STREAM_EXECUTOR else "synthetic"
@@ -265,6 +320,11 @@ def statistics(request: Request, run_id: str) -> dict[str, object]:
         {
             "record": run_record(value["record"], mode),
             "profile": "streamed-study-descriptive-v1",
+            "statistics_profile": STATISTICS_PROFILE,
+            "trial_status": "exploratory",
+            "trials_in_snapshot": value["trials_in_snapshot"],
+            "trial_rank": value["trial_rank"],
+            "trials_on_revision": value["trials_on_revision"],
             "outcome_count": value["outcome_count"],
             "cells": value["cells"],
             "comparisons": value["comparisons"],

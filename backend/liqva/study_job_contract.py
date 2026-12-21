@@ -6,14 +6,15 @@ import re
 import sqlite3
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from liqva.domain.completed_bars import BarRequest, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import BarSeriesRef, FeatureSeriesRef, SwingSpec
-from liqva.domain.fvg import FvgDirection, FvgSeriesRef, FvgSpec
-from liqva.domain.v2 import TimeRange
+from liqva.domain.features import SWING_ALGORITHM, BarSeriesRef, FeatureSeriesRef, SwingSpec
+from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgDirection, FvgSeriesRef, FvgSpec
+from liqva.domain.path_outcome import Barriers
+from liqva.domain.v2 import BASE_TIMEFRAMES, NATIVE_TIMEFRAMES, TimeRange
 
 JOB_DDL = (
     "id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, body_json TEXT NOT NULL, "
@@ -33,20 +34,39 @@ INPUT_VERSION = "study-worker-input-v1"
 IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 
+class PathParameters(BaseModel):
+    """E3-pre: opt-in path outcomes; barriers in basis points of the start price."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    upper_bps: Annotated[IntegerText, Field(max_length=6)] | None = None
+    lower_bps: Annotated[IntegerText, Field(max_length=6)] | None = None
+
+    def barriers(self) -> Barriers:
+        return Barriers(
+            None if self.upper_bps is None else int(self.upper_bps),
+            None if self.lower_bps is None else int(self.lower_bps),
+        )
+
+
 class StudyParameters(BaseModel):
     max_bars: ClassVar[int] = MAX_BARS
+    path_outcomes: ClassVar[bool] = False
+    # Synthetic/legacy bars stay on base widths; native crypto requests widen this.
+    timeframes: ClassVar[tuple[int, ...]] = BASE_TIMEFRAMES
     model_config = ConfigDict(extra="forbid", strict=True)
     series_id: Annotated[str, Field(pattern=r"^s2_[0-9a-f]{64}$")]
     revision_id: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
     manifest_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     start_us: IntegerText
     end_us: IntegerText
-    timeframe_s: Literal["60", "300", "900"]
+    timeframe_s: Literal["60", "300", "900", "3600", "14400", "86400"]
     horizons_us: Annotated[list[IntegerText], Field(min_length=1, max_length=8)]
     max_delay_us: IntegerText
     controls_us: Annotated[list[IntegerText], Field(max_length=256)]
     overlap: Literal["allow", "reject"]
     quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    path: PathParameters | None = None
+    baseline: StrictBool | None = None
 
     @model_validator(mode="after")
     def bounded(self) -> Self:
@@ -55,6 +75,16 @@ class StudyParameters(BaseModel):
         if str(UUID(self.revision_id)) != self.revision_id:
             raise ValueError("revision_uuid")
         bounds = TimeRange(int(self.start_us), int(self.end_us))
+        if int(self.timeframe_s) not in self.timeframes:
+            raise ValueError("study_timeframe")
+        if "path" in self.model_fields_set and not self.path_outcomes:
+            raise ValueError("study_path_unsupported")
+        if "baseline" in self.model_fields_set and (
+            not self.path_outcomes or self.baseline is not True
+        ):
+            raise ValueError("study_baseline_unsupported")
+        if self.path is not None:
+            self.path.barriers()  # invalid_barrier_bps
         step = int(self.timeframe_s) * 1_000_000
         if (
             bounds.start_us % step
@@ -88,6 +118,8 @@ class StudyParameters(BaseModel):
             int(self.max_delay_us),
             tuple(map(int, self.controls_us)),
             self.overlap,
+            path_barriers=self.path.barriers() if self.path is not None else None,
+            baseline=True if self.baseline else None,
         )
 
 
@@ -115,10 +147,14 @@ class StudyRequest(StudyParameters):
 
 class StreamedStudyRequest(StudyRequest):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    path_outcomes: ClassVar[bool] = True
+    timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
 
 
 class FvgStudyRequest(StudyParameters):
     max_bars: ClassVar[int] = MAX_NATIVE_BARS
+    path_outcomes: ClassVar[bool] = True
+    timeframes: ClassVar[tuple[int, ...]] = NATIVE_TIMEFRAMES
     rule: Literal["strict-three-candle-fvg-v1"]
     direction: FvgDirection
 
@@ -133,11 +169,68 @@ class FvgStudyRequest(StudyParameters):
         )
 
 
+# The HTTP body union is static for OpenAPI; add a new rule's request model here too.
 NativeStudyRequest = StreamedStudyRequest | FvgStudyRequest
 NATIVE_STREAM_JOB = "native-streamed-study-job-v1"
 NATIVE_FVG_STREAM_JOB = "native-fvg-streamed-study-job-v1"
+NATIVE_INPUT_VERSION = "native-study-stream-worker-input-v1"
+NATIVE_FVG_INPUT_VERSION = "native-fvg-study-stream-worker-input-v1"
+
+
+@dataclass(frozen=True)
+class StudyRule:
+    """Frozen wire identities of one native streamed detector rule.
+
+    Version strings bind persisted jobs and staged worker inputs to the rule; they never
+    change for an existing rule. `source_files` must be in every run's retained source.
+    """
+
+    algorithm: str
+    request: type[StreamedStudyRequest] | type[FvgStudyRequest]
+    job_version: str
+    input_version: str
+    source_files: tuple[str, ...] = ()
+
+
+STUDY_RULES = (
+    StudyRule(SWING_ALGORITHM, StreamedStudyRequest, NATIVE_STREAM_JOB, NATIVE_INPUT_VERSION),
+    StudyRule(
+        FVG_ALGORITHM,
+        FvgStudyRequest,
+        NATIVE_FVG_STREAM_JOB,
+        NATIVE_FVG_INPUT_VERSION,
+        ("backend/liqva/domain/fvg.py",),
+    ),
+)
+
+
+def study_rule(
+    *, algorithm: object = None, job_version: object = None, input_version: object = None
+) -> StudyRule:
+    """Exactly one selector; an unregistered value raises ValueError."""
+    for rule in STUDY_RULES:
+        if (algorithm, job_version, input_version) in (
+            (rule.algorithm, None, None),
+            (None, rule.job_version, None),
+            (None, None, rule.input_version),
+        ):
+            return rule
+    raise ValueError("unknown_study_rule")
+
+
+def request_rule(study: NativeStudyRequest) -> StudyRule:
+    return next(rule for rule in STUDY_RULES if type(study) is rule.request)
+
+
 STREAM_JOB = "streamed-study-job-v1"
 MAX_JOBS = 512
+# LQA-03 (PO 20.12.2026, option A): a full ledger first drops terminal jobs that never
+# produced a run and are older than this; jobs with runs are lineage and always stay.
+JOB_RETENTION_US = 30 * 86_400_000_000
+PRUNABLE_JOBS = (
+    "FROM study_jobs WHERE run_id IS NULL AND state IN ('failed','cancelled','interrupted') "
+    "AND updated_us < ?"
+)
 MAX_JOB_BODY = 16 * 1024
 ACTIVE = {"queued", "running", "cancel_requested", "committing"}
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
@@ -190,9 +283,7 @@ class NativeStreamJob:
 
     def payload(self) -> dict[str, object]:
         return {
-            "version": NATIVE_FVG_STREAM_JOB
-            if isinstance(self.study, FvgStudyRequest)
-            else NATIVE_STREAM_JOB,
+            "version": request_rule(self.study).job_version,
             "study": self.study.model_dump(exclude_unset=True),
             "protocol_id": self.protocol_id,
             "input_ref_id": self.input_ref_id,
@@ -203,12 +294,11 @@ class NativeStreamJob:
     def parse(cls, value: dict[str, Any]) -> "NativeStreamJob":
         if set(value) != {"version", "study", "protocol_id", "input_ref_id", "source_sha256"}:
             raise ValueError("study_native_job_format")
-        if value["version"] == NATIVE_FVG_STREAM_JOB:
-            study: NativeStudyRequest = FvgStudyRequest.model_validate(value["study"])
-        elif value["version"] == NATIVE_STREAM_JOB:
-            study = StreamedStudyRequest.model_validate(value["study"])
-        else:
-            raise ValueError("study_native_job_format")
+        try:
+            rule = study_rule(job_version=value["version"])
+        except ValueError:
+            raise ValueError("study_native_job_format") from None
+        study: NativeStudyRequest = rule.request.model_validate(value["study"])
         if study.quality_sha256 is None or any(
             not isinstance(value[k], str) or re.fullmatch(pattern, value[k]) is None
             for k, pattern in (
@@ -230,7 +320,10 @@ StreamRequest = StreamJob | NativeStreamJob
 
 
 def parse_stream_request(value: dict[str, Any]) -> StreamRequest:
-    if value.get("version") in (NATIVE_STREAM_JOB, NATIVE_FVG_STREAM_JOB):
+    version = value.get("version")
+    if version is not None and not isinstance(version, str):
+        raise ValueError("study_stream_job_version")  # LQA-R2-07: never an unhashable TypeError.
+    if version in {rule.job_version for rule in STUDY_RULES}:
         return NativeStreamJob.parse(value)
     return StreamJob.parse(value)
 

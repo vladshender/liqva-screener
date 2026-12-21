@@ -104,6 +104,12 @@ it('allows 1970–2100 UTC and rejects invalid or oversize windows before HTTP',
   expect(nativeRange('0', '120000000001', '1m')).toBeNull();
   expect(nativeRange('00', '60000000', '1m')).toBeNull();
   expect(nativeRange('0', '60000000', '1s')).toBeNull();
+  // LQA-05: native higher timeframes keep the same 2 000-slot bound.
+  for (const [tf, step] of [['1h', 3600000000n], ['4h', 14400000000n], ['1d', 86400000000n]] as const) {
+    expect(nativeRange('0', (step * 2000n).toString(), tf)).toEqual({ start: '0', end: (step * 2000n).toString(), tf });
+    expect(nativeRange('0', (step * 2000n + 1n).toString(), tf)).toBeNull();
+  }
+  for (const tf of ['2h', '1w', 'toString', '__proto__']) expect(nativeRange('0', '60000000', tf)).toBeNull();
   expect(nativeRange('4102444740000000', '4102444800000001', '1m')).toBeNull();
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);

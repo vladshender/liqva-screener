@@ -10,11 +10,13 @@ import shutil
 import subprocess
 import sys
 from threading import Event
+from types import SimpleNamespace
+from uuid import UUID
 
 from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
+from pytest import MonkeyPatch, raises
 
-from liqva import backup, source_evidence, study_artifact
+from liqva import backup, source_evidence, study_artifact, study_history
 from liqva.api import ORIGIN, create_app
 from liqva.storage import canonical
 from liqva.study_history import StudyHistory, example_provenance, prepare_streamed_fixture
@@ -35,6 +37,10 @@ def test_native_streamed_http_in_isolated_checkout(tmp_path):
 
 def test_fvg_native_streamed_http_in_isolated_checkout(tmp_path):
     isolated_native_checkout(tmp_path, "fvg")
+
+
+def test_baseline_native_http_and_restore_in_isolated_checkout(tmp_path):
+    isolated_native_checkout(tmp_path, "baseline")
 
 
 def isolated_native_checkout(tmp_path, rule):
@@ -103,8 +109,28 @@ def test_statistics_read_full_saved_artifact_once_and_fail_closed(tmp_path, monk
         assert statistics["record"] == detail["record"]
         assert statistics["outcome_count"] == len(rows)
         assert statistics["profile"] == "streamed-study-descriptive-v1"
+        assert statistics["statistics_profile"] == "cluster-bootstrap-2000-p2.5-p97.5-min30-v1"
+        assert statistics["trial_status"] == "exploratory"
+        assert all(
+            statistics[key] is None
+            for key in ("trials_in_snapshot", "trial_rank", "trials_on_revision")
+        )
         assert statistics["comparisons"] == []
         assert len(statistics["cells"]) == len(detail["summaries"])
+        assert statistics["record"]["artifact_content_sha256"] == (
+            "59647e482a93ae316e67cb616ef566fb56e635cd275f7c6d265c3d91e9162dd0"
+        )
+        assert [
+            (cell["independent_clusters"], cell["mean_ci_low"], cell["mean_ci_high"])
+            for cell in statistics["cells"]
+        ] == [
+            (128, "0.200000000000", "0.200000000000"),
+            (128, "0.000000000000", "0.000000000000"),
+            (1, None, None),
+            (0, None, None),
+            (0, None, None),
+            (0, None, None),
+        ]
         for cell, summary in zip(statistics["cells"], detail["summaries"], strict=True):
             assert all(
                 cell[key] == summary[key]
@@ -376,6 +402,10 @@ def fvg_scenario(tmp, patch):
     formation.update(rule="strict-three-candle-fvg-v1")
     preflight, job_url = BASE + "/preflight", BASE + "/jobs"
     saved = []
+    # Same timestamp, decreasing UUIDs force rank to differ from publication order.
+    identifiers = iter(UUID(int=i) for i in range(10, 1, -1))
+    patch.setattr(study_history, "uuid4", lambda: next(identifiers))
+    patch.setattr(study_history, "time", SimpleNamespace(time_ns=lambda: START * 1000))
 
     with client(owner, market) as (http, jobs, headers):
 
@@ -431,6 +461,11 @@ def fvg_scenario(tmp, patch):
         assert zero["outcome_count"] == stats["outcome_count"] == 0
         assert not page["rows"] and page["next_cursor"] is None
         assert all(cell["mean_return"] is None for cell in stats["cells"])
+        assert (stats["trial_rank"], stats["trials_in_snapshot"], stats["trials_on_revision"]) == (
+            1,
+            1,
+            1,
+        )
 
         snapshot(start(lock(swing, swing_proof), "swing"))
         expected = {
@@ -500,6 +535,47 @@ def fvg_scenario(tmp, patch):
             )
             assert http.post(job_url, json=posted, headers=key("swing")).status_code == 409
 
+        # E3-pre: opt-in path outcomes change the protocol, never the legacy rows.
+        for bad in ({"upper_bps": "0"}, {"lower_bps": "10000"}, {"upper_bps": 5}, {"x": "1"}):
+            assert (
+                http.post(preflight, json=bull | {"path": bad}, headers=headers).status_code == 422
+            )
+        pathed = bull | {"path": {"upper_bps": "500", "lower_bps": "300"}}
+        path_proof = inspect(pathed)
+        assert path_proof["protocol_id"] != bull_proof["protocol_id"]
+        detail, page, _ = snapshot(start(lock(pathed, path_proof), "bull-path"))
+        assert detail["protocol"]["path_barriers"] == {"upper_bps": "500", "lower_bps": "300"}
+        for event in (r for r in page["rows"] if r["cohort"] == "event"):
+            path = event["path"]
+            if event["reason"] is not None:
+                assert path == {
+                    "mfe_ratio": None,
+                    "mae_ratio": None,
+                    "touch": None,
+                    "touch_available_at_us": None,
+                    "reason": "outcome_unavailable",
+                }
+                continue
+            begin, end = Fraction(event["start"]["price"]), Fraction(event["end"]["price"])
+            # One-minute horizon: the path is the end bar, a single trade at the close.
+            assert Fraction(path["mfe_ratio"]) == Fraction(
+                round(max(end / begin - 1, 0) * 10**12), 10**12
+            )
+            assert Fraction(path["mae_ratio"]) == Fraction(
+                round(min(end / begin - 1, 0) * 10**12), 10**12
+            )
+            touch = (
+                "upper"
+                if end >= begin * Fraction(105, 100)
+                else "lower"
+                if end <= begin * Fraction(97, 100)
+                else "none"
+            )
+            assert path["touch"] == touch and path["reason"] is None
+            at = event["end"]["available_at_us"] if touch != "none" else None
+            assert path["touch_available_at_us"] == at
+        assert {r["path"]["touch"] for r in page["rows"] if r["reason"] is None} >= {"upper"}
+
         ready, release = Event(), Event()
 
         def pause(point):
@@ -540,11 +616,15 @@ def fvg_scenario(tmp, patch):
     backup.restore(repo, backup_id, restored)
     for retained in (owner, restored / "owner"):
         with client(retained, None) as (http, _, headers):
-            for path, result in saved:
-                assert (
-                    tuple(read(http, path + suffix) for suffix in ("", "/outcomes", "/statistics"))
-                    == result
-                )
+            for i, (path, (detail, page, stats)) in enumerate(saved):
+                assert read(http, path) == detail
+                assert read(http, path + "/outcomes") == page
+                expected = {
+                    "trial_rank": 1 if i == 1 else (4 if i == 0 else 5 - i),
+                    "trials_in_snapshot": 1 if i == 1 else 4,
+                    "trials_on_revision": 5,
+                }
+                assert read(http, path + "/statistics") == stats | expected
             assert (
                 http.post(
                     job_url, json=posted, headers={**headers, "Idempotency-Key": direction}
@@ -553,7 +633,160 @@ def fvg_scenario(tmp, patch):
             )
 
 
+def baseline_scenario(tmp, patch):
+    prices = (100, 101, 103, 110, 105, 100, 90, 92, 96, 96, 97)
+    owner, market, swing, card, _, _ = fixture(
+        tmp,
+        patch,
+        rows=[
+            row(event_id=str(i), price=str(prices[i % len(prices)]), qty="1", offset=i * 60000 + 1)
+            for i in range(120)
+        ],
+    )
+    card["span"]["end_us"] = str(START + 120 * MINUTE)
+    card["witness"] = "provider-source"
+    card_path = Path(source_evidence.__file__).with_name("source-qualification-v1.json")
+    resolver = card_path.with_name("source_evidence.py")
+    raw = canonical(card).encode()
+    old_hash = hashlib.sha256(card_path.read_bytes()).hexdigest()
+    new_hash = hashlib.sha256(raw).hexdigest()
+    resolver.write_text(resolver.read_text().replace(old_hash, new_hash))
+    card_path.write_bytes(raw)
+    patch.setattr(source_evidence, "_CARD", card_path)
+    patch.setattr(source_evidence, "_CARD_SHA256", new_hash)
+
+    swing.update(
+        end_us=str(START + 11 * MINUTE),
+        horizons_us=[str(MINUTE)],
+        controls_us=[str(START + MINUTE)],
+        max_delay_us="0",
+    )
+    fvg = {k: v for k, v in swing.items() if k not in {"side", "left", "right"}}
+    fvg.update(rule="strict-three-candle-fvg-v1", direction="bullish")
+    saved = {}
+    with client(owner, market) as (http, jobs, headers):
+
+        def post(url, body, key=None, status=200):
+            keyed = headers if key is None else {**headers, "Idempotency-Key": key}
+            response = http.post(url, json=body, headers=keyed)
+            assert response.status_code == status, response.text
+            return response.json().get("data")
+
+        def start(body, key, state="succeeded"):
+            proof = post(BASE + "/preflight", body)
+            assert proof["available"], proof
+            admission = post(
+                BASE + "/jobs", body | {"quality_sha256": proof["quality_sha256"]}, key, 202
+            )
+            return proof, finish(jobs, http, admission["job_id"], state)
+
+        for name, body in (("swing", swing), ("fvg", fvg)):
+            for value in (False, None, 1):
+                bad = body | {"baseline": value}
+                post(BASE + "/preflight", bad, status=422)
+                post(BASE + "/jobs", bad, "bad", 422)
+            old = post(BASE + "/preflight", body)
+            proof, job = start(body | {"baseline": True}, name)
+            assert proof["protocol_id"] != old["protocol_id"]
+            assert proof["input_ref_id"] == old["input_ref_id"]
+            url = BASE + "/history/" + job["run_id"]
+            detail, page, stats = saved[url] = [
+                read(http, url + suffix) for suffix in ("", "/outcomes", "/statistics")
+            ]
+            assert detail["protocol"]["baseline"] is True
+            rows = [row for row in page["rows"] if row["cohort"] == "baseline"]
+            assert [int(row["event_time_us"]) for row in rows] == [
+                START + i * MINUTE for i in (1, 3, 5, 7, 9)
+            ]
+            assert all(row["start"]["available_at_us"] == row["event_time_us"] for row in rows)
+            assert {c["cohort"] for c in stats["cells"]} == {"event", "control", "baseline"}
+            control_comparison, baseline_comparison = stats["comparisons"]
+            assert control_comparison["control_eligible"] == 1
+            assert baseline_comparison["comparison_cohort"] == "baseline"
+            assert baseline_comparison["baseline_eligible"] == 5
+            assert Fraction(baseline_comparison["mean_difference"]) == Fraction(
+                round(
+                    (
+                        Fraction(stats["cells"][0]["mean_return"])
+                        - Fraction(stats["cells"][2]["mean_return"])
+                    )
+                    * 10**12
+                ),
+                10**12,
+            )
+
+        # B2-R2-01: both opt-ins in one native run, through HTTP detail, outcomes and statistics.
+        barriers = {"upper_bps": "150", "lower_bps": "100"}
+        _, job = start(swing | {"baseline": True, "path": barriers}, "both")
+        url = BASE + "/history/" + job["run_id"]
+        detail, page, stats = saved[url] = [
+            read(http, url + suffix) for suffix in ("", "/outcomes", "/statistics")
+        ]
+        assert detail["protocol"]["baseline"] is True
+        assert detail["protocol"]["path_barriers"] == barriers
+        assert {row["cohort"] for row in page["rows"]} == {"event", "control", "baseline"}
+        assert all(set(row["path"]) >= {"mfe_ratio", "mae_ratio", "touch"} for row in page["rows"])
+        baseline_rows = [row for row in page["rows"] if row["cohort"] == "baseline"]
+        assert len(baseline_rows) == 5
+        assert any(row["path"]["touch"] is not None for row in baseline_rows)
+        assert [c.get("comparison_cohort", "control") for c in stats["comparisons"]] == [
+            "control",
+            "baseline",
+        ]
+        assert stats["trials_in_snapshot"] == 2 and stats["trial_rank"] == 2
+
+        post(LEGACY + "/preflight", swing | {"baseline": True}, status=422)
+        post(LEGACY + "/jobs", swing | {"baseline": True}, "legacy", 422)
+        post(BASE + "/jobs", {"size": 16, "batch": 8, "baseline": True}, "synthetic", 422)
+        pending = swing | {
+            "baseline": True,
+            "end_us": str(START + 120 * MINUTE),
+            "horizons_us": [str(i * MINUTE) for i in range(20, 28)],
+            "controls_us": [str(START + i * MINUTE) for i in range(1, 18)],
+        }
+        _, failed = start(pending, "baseline-pending", "failed")
+        assert failed["run_id"] is None and failed["error_code"] == "study_pending_limit"
+        assert len(read(http, BASE + "/history")["runs"]) == len(saved)
+        repo = tmp / "baseline-backup"
+        with jobs.store.heavy:
+            backup_id = backup.create_owned(owner, market, repo, scope="application")["snapshot_id"]
+
+    restored = tmp / "restored"
+    backup.restore(repo, backup_id, restored)
+    with client(restored / "owner", None) as (http, jobs, _):
+        for url, (detail, page, stats) in saved.items():
+            assert read(http, url) == detail
+            assert read(http, url + "/outcomes") == page
+            # Trial counts are read at viewing time; the restored ledger holds three runs.
+            counts = ("trials_in_snapshot", "trial_rank", "trials_on_revision")
+            restored_stats = read(http, url + "/statistics")
+            assert restored_stats["trials_on_revision"] == 3
+            assert {k: v for k, v in restored_stats.items() if k not in counts} == {
+                k: v for k, v in stats.items() if k not in counts
+            }
+
+        # A previous-generation closure must fail even when the outer SHA matches.
+        identifier = next(iter(saved)).rsplit("/", 1)[-1]
+        root = jobs.store.root
+        source_file = root / "research-v2" / identifier / "source.json"
+        source = json.loads(source_file.read_bytes())
+        del source[study_history.BASELINE_SOURCE]
+        previous = canonical(source).encode()
+        source_file.write_bytes(previous)
+        ledger = study_history._load_run(root, identifier, version=2)
+        ledger["source_sha256"] = hashlib.sha256(previous).hexdigest()
+        with raises(ValueError, match="study_source_format"):
+            study_history.verify_record(root, ledger)
+        run = json.loads(source_file.with_name("run.json").read_bytes())
+        with raises(ValueError, match="study_source_format"):
+            study_history._transport_execution(
+                run["execution"], run["artifact"], study_history.Provenance(previous, "{}")
+            )
+
+
 if __name__ == "__main__":
     with MonkeyPatch.context() as patch:
-        runner = fvg_scenario if sys.argv[2] == "fvg" else scenario
+        runner = {"fvg": fvg_scenario, "swing": scenario, "baseline": baseline_scenario}[
+            sys.argv[2]
+        ]
         runner(Path(sys.argv[1]), patch)

@@ -8,7 +8,7 @@ from typing import Literal
 
 from liqva.domain.completed_bars import ALGORITHM, BarRequest, CompletedBar, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.v2 import digest, utc_us
+from liqva.domain.v2 import NATIVE_TIMEFRAMES, digest, utc_us
 
 SWING_ALGORITHM = "strict-window-swing-v1"
 MAX_SIDE = 128
@@ -27,7 +27,7 @@ class BarSeriesRef:
         if (
             not isinstance(self.dataset, DatasetRef)
             or type(self.timeframe_s) is not int
-            or self.timeframe_s not in (60, 300, 900)
+            or self.timeframe_s not in NATIVE_TIMEFRAMES
             or type(self.lag_us) is not int
             or self.lag_us < 0
             or not isinstance(self.quality, QualityPolicy)
@@ -129,7 +129,7 @@ class SwingSpec:
     def __post_init__(self) -> None:
         if (
             type(self.timeframe_s) is not int
-            or self.timeframe_s not in (60, 300, 900)
+            or self.timeframe_s not in NATIVE_TIMEFRAMES
             or any(type(n) is not int or not 1 <= n <= MAX_SIDE for n in (self.left, self.right))
             or self.side not in ("high", "low")
             or self.basis != "high-low"

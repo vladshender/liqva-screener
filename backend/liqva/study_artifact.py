@@ -15,6 +15,7 @@ from typing import Any, BinaryIO
 from liqva.crypto_ingest import safe_directory, sync_directory
 from liqva.domain.completed_bars import QualityPolicy, QualitySpan
 from liqva.domain.dataset_ref import DatasetRef
+from liqva.domain.path_outcome import Barriers, outcome_return
 from liqva.domain.event_study import (
     ALGORITHM,
     AVAILABILITY,
@@ -30,20 +31,12 @@ from liqva.domain.event_study import (
     StudyProtocol,
     SummaryCounts,
     checked_endpoint_price,
-    outcome_return,
     reserve_anchor,
     scheduled_close,
     study_stream,
 )
-from liqva.domain.features import (
-    SWING_ALGORITHM,
-    BarRecord,
-    BarRef,
-    BarSeriesRef,
-    FeatureSeriesRef,
-    SwingSpec,
-)
-from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM, FvgSeriesRef, FvgSpec
+from liqva.domain.event_source import detector, detector_for
+from liqva.domain.features import BarRecord, BarRef, BarSeriesRef
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest
 from liqva.ingest import contained_open
 from liqva.storage import canonical
@@ -58,12 +51,11 @@ MAX_MANIFEST_BYTES = 1024**2
 MAX_PAGE_ROWS = 100
 MAX_PAGE_BYTES = 256 * 1024
 WINDOWS_REPARSE_POINT = 0x400
-COHORTS: tuple[Cohort, ...] = ("event", "control")
 NO_START = frozenset(("overlap_rejected", "excess_start_delay", "missing_prefix"))
 NEEDS_START = frozenset(("gap", "excess_end_delay", "missing_end", "horizon_outside_range"))
 QUALITY_REASONS = frozenset(("unknown", "excluded", "empty_ohlc"))
 CENSORED_REASONS = NO_START | NEEDS_START | QUALITY_REASONS
-ReturnRatios = dict[tuple[Cohort, int], list[Decimal]]
+ReturnCollector = Callable[[tuple[Cohort, int, int], int, int, int, Decimal], None]
 
 
 @dataclass(frozen=True)
@@ -166,23 +158,8 @@ def _protocol(value: Any) -> StudyProtocol:
             or len(controls) > MAX_ANCHORS
         ):
             raise ValueError("study_artifact_protocol")
-        series: FeatureSeriesRef | FvgSeriesRef
-        if spec["algorithm"] == FVG_ALGORITHM:
-            series = FvgSeriesRef(
-                bar_series, FvgSpec(_uint(spec["timeframe_s"]), spec["direction"])
-            )
-        elif spec["algorithm"] == SWING_ALGORITHM:
-            series = FeatureSeriesRef(
-                bar_series,
-                SwingSpec(
-                    _uint(spec["timeframe_s"]),
-                    _uint(spec["left"]),
-                    _uint(spec["right"]),
-                    spec["side"],
-                ),
-            )
-        else:
-            raise ValueError("study_artifact_protocol")
+        rule = detector(spec["algorithm"])
+        series = rule.series(bar_series, rule.spec_from_wire(spec, _uint))
         protocol = StudyProtocol(
             series,
             TimeRange(_uint(bounds["start_us"]), _uint(bounds["end_us"])),
@@ -191,12 +168,90 @@ def _protocol(value: Any) -> StudyProtocol:
             tuple(map(_uint, controls)),
             value["overlap"],
             value["basis"],
+            _barriers(value["path_barriers"]) if "path_barriers" in value else None,
+            value.get("baseline"),
         )
         if _encoded(protocol.payload()) != _encoded(value):
             raise ValueError("study_artifact_protocol")
         return protocol
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise ValueError("study_artifact_protocol") from exc
+
+
+def _barriers(value: Any) -> Barriers:
+    if not isinstance(value, dict) or set(value) != {"upper_bps", "lower_bps"}:
+        raise ValueError("study_artifact_protocol")
+    return Barriers(
+        *(None if value[k] is None else _uint(value[k]) for k in ("upper_bps", "lower_bps"))
+    )
+
+
+def _path(
+    value: Any,
+    protocol: StudyProtocol,
+    ratio: Decimal | None,
+    start: Endpoint | None,
+    end: Endpoint | None,
+) -> None:
+    """Shape and invariants; values need the bars and are recomputed on rerun."""
+    barriers = protocol.path_barriers
+    assert barriers is not None
+    keys = {"mfe_ratio", "mae_ratio", "touch", "touch_available_at_us", "reason"}
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError("study_artifact_path")
+    if ratio is None:
+        if value != {**dict.fromkeys(keys), "reason": "outcome_unavailable"}:
+            raise ValueError("study_artifact_path")
+        return
+    assert start is not None and end is not None
+    try:
+        mfe, mae = Decimal(value["mfe_ratio"]), Decimal(value["mae_ratio"])
+    except (TypeError, ArithmeticError):
+        raise ValueError("study_artifact_path") from None
+    touch, at = value["touch"], value["touch_available_at_us"]
+    if (
+        value["reason"] is not None
+        or format(mfe, "f") != value["mfe_ratio"]
+        or format(mae, "f") != value["mae_ratio"]
+        or mfe.as_tuple().exponent != -12
+        or mae.as_tuple().exponent != -12
+        or not mfe >= ratio >= mae
+        or mfe < 0
+        or mae > 0
+        or touch not in _touches(barriers)
+        or (at is None) != (touch in ("none", None))
+        or (
+            at is not None
+            and (
+                not start.available_at_us < _uint(at) <= end.available_at_us
+                or (_uint(at) - start.available_at_us) % protocol.series.bars.step
+            )
+        )
+    ):
+        raise ValueError("study_artifact_path")
+    # LQA-R2-06: a touch implies the excursion reached that barrier; `none` implies neither
+    # excursion passed one (rounding can only bring a near miss up to the level).
+    up = Decimal(barriers.upper_bps) / 10_000 if barriers.upper_bps else None
+    down = -Decimal(barriers.lower_bps) / 10_000 if barriers.lower_bps else None
+    if (
+        (touch in ("upper", "ambiguous") and (up is None or mfe < up))
+        or (touch in ("lower", "ambiguous") and (down is None or mae > down))
+        or (
+            touch == "none" and ((up is not None and mfe > up) or (down is not None and mae < down))
+        )
+    ):
+        raise ValueError("study_artifact_path")
+
+
+def _touches(barriers: Barriers) -> tuple[str | None, ...]:
+    if not barriers.any:
+        return (None,)
+    return (
+        "none",
+        *(("upper",) if barriers.upper_bps else ()),
+        *(("lower",) if barriers.lower_bps else ()),
+        *(("ambiguous",) if barriers.upper_bps and barriers.lower_bps else ()),
+    )
 
 
 def _metadata(protocol: StudyProtocol) -> dict[str, object]:
@@ -244,9 +299,7 @@ def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
 def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> None:
     series = protocol.series
     bars = series.bars
-    left, right = (
-        (series.spec.left, series.spec.right) if isinstance(series, FeatureSeriesRef) else (1, 1)
-    )
+    left, right = detector_for(series).window(series.spec)
     if not isinstance(refs, list) or len(refs) != left + right + 1:
         raise ValueError("study_artifact_refs")
     for index, value in enumerate(refs, -left):
@@ -274,7 +327,7 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
 
 
 def _row(
-    row: dict[str, Any], protocol: StudyProtocol
+    row: dict[str, Any], protocol: StudyProtocol, baseline: set[int] | None = None
 ) -> tuple[tuple[Cohort, int, int], int, Decimal | None, str | None]:
     if set(row) != {
         "cohort",
@@ -286,22 +339,26 @@ def _row(
         "return_ratio",
         "reason",
         "input_refs",
-    }:
+    } | ({"path"} if protocol.path_barriers is not None else set()):
         raise ValueError("study_artifact_row_shape")
     cohort = row["cohort"]
     event, available, horizon = map(
         _uint, (row["event_time_us"], row["available_at_us"], row["horizon_us"])
     )
     if (
-        cohort not in COHORTS
+        cohort not in protocol.cohorts
         or horizon not in protocol.horizons_us
         or not protocol.range.contains(available)
     ):
         raise ValueError("study_artifact_row_key")
     if cohort == "event":
         _refs(row["input_refs"], protocol, event, available)
-    elif event != available or available not in protocol.controls_us or row["input_refs"] != []:
-        raise ValueError("study_artifact_control")
+    else:
+        slots: tuple[int, ...] | set[int] = protocol.controls_us
+        if cohort == "baseline":
+            slots = protocol.baseline_times() if baseline is None else baseline
+        if event != available or available not in slots or row["input_refs"] != []:
+            raise ValueError("study_artifact_" + cohort)
 
     start, end = (_endpoint(row[k], protocol) for k in ("start", "end"))
     scheduled = scheduled_close(available, protocol)
@@ -343,6 +400,8 @@ def _row(
         )
     ):
         raise ValueError("study_artifact_censoring")
+    if protocol.path_barriers is not None:
+        _path(row["path"], protocol, ratio, start, end)
     return (cohort, available, event), horizon, ratio, reason
 
 
@@ -412,7 +471,7 @@ def _scan(
     limit: int,
     cursor: PageCursor | None,
     check: Callable[[], None] = lambda: None,
-    ratios: ReturnRatios | None = None,
+    collect: ReturnCollector | None = None,
 ) -> tuple[dict[str, Any], ArtifactPage]:
     check()
     stage = _stage(stage)
@@ -467,7 +526,7 @@ def _scan(
             offset,
             limit,
             check,
-            ratios,
+            collect,
         )
     if _fingerprint(_stage(stage).lstat()) != _fingerprint(directory):
         raise ValueError("study_artifact_changed")
@@ -488,12 +547,13 @@ def _scan_rows(
     offset: int,
     limit: int,
     check: Callable[[], None],
-    ratios: ReturnRatios | None,
+    collect: ReturnCollector | None,
 ) -> tuple[bytes, ...]:
     horizons = {h: 1 << index for index, h in enumerate(protocol.horizons_us)}
     full_mask = (1 << len(horizons)) - 1
     anchors: dict[tuple[Cohort, int, int], tuple[int, bytes, bool]] = {}
-    cells = {(c, h): SummaryCounts() for c in COHORTS for h in horizons}
+    cells = {(c, h): SummaryCounts() for c in protocol.cohorts for h in horizons}
+    baseline = set(protocol.baseline_times())
     numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
     hasher = hashlib.sha256()
     page: list[bytes] = []
@@ -510,7 +570,7 @@ def _scan_rows(
             raise ValueError("study_artifact_line_or_count")
         hasher.update(raw)
         row = _decode(raw[:-1])
-        key, horizon, ratio, reason = _row(row, protocol)
+        key, horizon, ratio, reason = _row(row, protocol, baseline)
         evidence = hashlib.sha256(_encoded([row["start"], row["input_refs"]])).digest()
         rejected = reason == "overlap_rejected"
         mask, previous_evidence, previous_rejection = anchors.get(key, (0, evidence, rejected))
@@ -526,8 +586,14 @@ def _scan_rows(
         anchors[key] = (mask | bit, evidence, rejected)
         cell = (key[0], horizon)
         cells[cell].add(ratio, reason, numeric)
-        if ratios is not None and ratio is not None:
-            ratios.setdefault(cell, []).append(ratio)
+        if collect is not None and ratio is not None:
+            collect(
+                key,
+                horizon,
+                int(row["start"]["available_at_us"]),
+                int(row["end"]["available_at_us"]),
+                ratio,
+            )
         if (
             seen == offset + len(page)
             and len(page) < limit
@@ -538,13 +604,15 @@ def _scan_rows(
         seen += 1
     if seen != count or size != byte_count or checksum != hasher.hexdigest():
         raise ValueError("study_artifact_integrity")
-    if any(mask != full_mask for mask, _, _ in anchors.values()) or sum(
-        key[0] == "control" for key in anchors
-    ) != len(protocol.controls_us):
+    if (
+        any(mask != full_mask for mask, _, _ in anchors.values())
+        or sum(key[0] == "control" for key in anchors) != len(protocol.controls_us)
+        or {key[1] for key in anchors if key[0] == "baseline"} != baseline
+    ):
         raise ValueError("study_artifact_anchor_horizons")
     if protocol.overlap == "reject":
         # Outcome resolution order can differ from reservation order.
-        reserved = dict.fromkeys(COHORTS, -1)
+        reserved = dict.fromkeys(protocol.cohorts, -1)
         for key in sorted(anchors):
             cohort, available, _ = key
             rejected, reserved[cohort] = reserve_anchor(protocol, available, reserved[cohort])
@@ -632,9 +700,9 @@ def write_artifact(
 
 
 def verify_artifact(
-    stage: Path, *, check: Callable[[], None] = lambda: None, ratios: ReturnRatios | None = None
+    stage: Path, *, check: Callable[[], None] = lambda: None, collect: ReturnCollector | None = None
 ) -> dict[str, Any]:
-    return _scan(stage, complete=True, limit=0, cursor=None, check=check, ratios=ratios)[0]
+    return _scan(stage, complete=True, limit=0, cursor=None, check=check, collect=collect)[0]
 
 
 def read_page(

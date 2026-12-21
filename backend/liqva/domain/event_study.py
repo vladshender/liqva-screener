@@ -4,10 +4,20 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
+from heapq import merge
 from typing import Literal
 
-from liqva.domain.features import BarRecord, BarRef, FeatureResult, FeatureSeriesRef
-from liqva.domain.fvg import FvgResult, FvgSeriesRef, FvgZone
+from liqva.domain.event_source import EventResult, EventSeries, detector_for
+from liqva.domain.features import BarRecord, BarRef
+from liqva.domain.path_outcome import (
+    Barriers,
+    PathOutcome,
+    PathTracker,
+    outcome_return,
+    rounded as _rounded,
+    unavailable,
+)
+from liqva.domain.study_baseline import baseline_slots
 from liqva.domain.v2 import MAX_TIME_US, TimeRange, digest, utc_us
 
 ALGORITHM = "completed-close-event-study-v1"
@@ -21,9 +31,8 @@ MAX_BATCH = 4096
 MAX_INPUT = 100_000
 MAX_STREAM_ANCHORS = 1024
 MAX_STREAM_RESULTS = 4096
-QUANTUM = Decimal("0.000000000001")
-Cohort = Literal["event", "control"]
-StudyFeature = FeatureResult | FvgResult
+Cohort = Literal["event", "control", "baseline"]
+StudyFeature = EventResult
 
 
 def _wire(value: object) -> object:
@@ -38,25 +47,27 @@ def _wire(value: object) -> object:
     return value
 
 
-def _rounded(value: Decimal) -> Decimal:
-    rounded = value.quantize(QUANTUM)
-    return abs(rounded) if rounded == 0 else rounded
-
-
 @dataclass(frozen=True)
 class StudyProtocol:
-    series: FeatureSeriesRef | FvgSeriesRef
+    series: EventSeries
     range: TimeRange
     horizons_us: tuple[int, ...]
     max_delay_us: int
     controls_us: tuple[int, ...]
     overlap: Literal["allow", "reject"]
     basis: Literal["completed-close"] = "completed-close"
+    # E3-pre (LQA-06): opt-in path outcomes. None keeps the protocol id and payload of
+    # every protocol created before path outcomes existed.
+    path_barriers: Barriers | None = None
+    baseline: Literal[True] | None = None
 
     def __post_init__(self) -> None:
+        try:
+            detector_for(self.series)
+        except ValueError:
+            raise ValueError("invalid_study_protocol") from None
         if (
-            not isinstance(self.series, (FeatureSeriesRef, FvgSeriesRef))
-            or not isinstance(self.range, TimeRange)
+            not isinstance(self.range, TimeRange)
             or not isinstance(self.horizons_us, tuple)
             or not 1 <= len(self.horizons_us) <= MAX_HORIZONS
             or any(type(h) is not int or not 0 < h <= MAX_TIME_US for h in self.horizons_us)
@@ -69,13 +80,39 @@ class StudyProtocol:
             or tuple(sorted(set(self.controls_us))) != self.controls_us
             or self.overlap not in ("allow", "reject")
             or self.basis != "completed-close"
+            or not (self.path_barriers is None or isinstance(self.path_barriers, Barriers))
+            or (self.baseline is not None and self.baseline is not True)
         ):
             raise ValueError("invalid_study_protocol")
+
+    def _fields(self) -> dict[str, object]:
+        fields = asdict(self)
+        if self.path_barriers is None:
+            del fields["path_barriers"]
+        if self.baseline is None:
+            del fields["baseline"]
+        return fields
+
+    @property
+    def cohorts(self) -> tuple[Cohort, ...]:
+        return ("event", "control", "baseline") if self.baseline else ("event", "control")
+
+    def baseline_times(self) -> tuple[int, ...]:
+        if not self.baseline:
+            return ()
+        bars = self.series.bars
+        return baseline_slots(
+            self.range,
+            bars.step,
+            bars.lag_us,
+            self.horizons_us[-1] + 2 * self.max_delay_us,
+            min(256, MAX_STREAM_RESULTS // (4 * len(self.horizons_us))),
+        )
 
     @property
     def protocol_id(self) -> str:
         return digest(
-            "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **asdict(self)}
+            "study-protocol", {"algorithm": ALGORITHM, "numeric": NUMERIC, **self._fields()}
         )
 
     @property
@@ -83,7 +120,7 @@ class StudyProtocol:
         return digest("study-input", asdict(self.series))
 
     def payload(self) -> object:
-        return _wire(asdict(self))
+        return _wire(self._fields())
 
 
 @dataclass(frozen=True)
@@ -113,6 +150,7 @@ class Outcome:
     return_ratio: Decimal | None
     reason: str | None
     input_refs: tuple[BarRef, ...]
+    path: PathOutcome | None = None  # Present only when the protocol has path_barriers.
 
     def payload(self) -> object:
         # The protocol supplies the common series; do not repeat its quality spans per ref.
@@ -136,6 +174,7 @@ class Outcome:
                     }
                     for r in self.input_refs
                 ],
+                **({"path": self.path.payload()} if self.path is not None else {}),
             }
         )
 
@@ -220,13 +259,12 @@ class StudyResult:
 def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
     previous = (-1, -1)
     tail_event, tail_count = -1, 0
-    fvg = isinstance(protocol.series, FvgSeriesRef)
-    right = protocol.series.spec.right if isinstance(protocol.series, FeatureSeriesRef) else 1
-    feature_type = FvgResult if fvg else FeatureResult
+    detector = detector_for(protocol.series)
+    _, right = detector.window(protocol.series.spec)
     for count, feature in enumerate(features, 1):
         if count > MAX_INPUT:
             raise ValueError("study_feature_limit")
-        if not isinstance(feature, feature_type) or feature.series != protocol.series:
+        if not isinstance(feature, detector.result_type) or feature.series != protocol.series:
             raise ValueError("study_feature_ref_mismatch")
         available = feature.available_at_us
         if available is None:
@@ -239,22 +277,18 @@ def _events(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterat
         if tail_count or key <= previous:
             raise ValueError("study_feature_order")
         previous = key
-        detected = isinstance(feature.value, FvgZone if fvg else Decimal)
-        if detected and protocol.range.contains(available):
+        if detector.detected(feature.value) and protocol.range.contains(available):
             yield Anchor("event", feature.event_time_us, available, feature.input_refs)
 
 
 def _anchors(features: Iterable[StudyFeature], protocol: StudyProtocol) -> Iterator[Anchor]:
-    events = iter(_events(features, protocol))
-    event = next(events, None)
-    for time in protocol.controls_us:
-        while event is not None and event.available_at_us <= time:
-            yield event
-            event = next(events, None)
-        yield Anchor("control", time, time)
-    while event is not None:
-        yield event
-        event = next(events, None)
+    baseline = protocol.baseline_times()
+    yield from merge(
+        _events(features, protocol),
+        (Anchor("control", time, time) for time in protocol.controls_us),
+        (Anchor("baseline", time, time) for time in baseline),
+        key=lambda anchor: anchor.available_at_us,
+    )
 
 
 @dataclass
@@ -263,6 +297,7 @@ class _Pending:
     horizon: int
     expected: int
     start: Endpoint | None = None
+    tracker: PathTracker | None = None
 
 
 def scheduled_close(target: int, protocol: StudyProtocol) -> int:
@@ -294,11 +329,6 @@ def checked_endpoint_price(price: object) -> Decimal:
     return price
 
 
-def outcome_return(start: Decimal, end: Decimal) -> Decimal:
-    with localcontext(Context(prec=100, rounding=ROUND_HALF_EVEN)):
-        return _rounded(end / start - 1)
-
-
 def study(
     bar_batches: Iterable[tuple[BarRecord, ...]],
     feature_results: Iterable[StudyFeature],
@@ -310,6 +340,8 @@ def study(
     current input batch, <=128 pending horizon states and <=2048 outcomes retained.
     """
     outcomes: list[Outcome] = []
+    if isinstance(protocol, StudyProtocol) and protocol.baseline:
+        raise ValueError("study_baseline_requires_stream")
     summaries = _run_study(
         bar_batches, feature_results, protocol, outcomes.append, MAX_ANCHORS, MAX_RESULTS
     )
@@ -349,10 +381,9 @@ def _run_study(
     anchors = iter(_anchors(feature_results, protocol))
     upcoming = next(anchors, None)
     pending: list[_Pending] = []
-    cohorts: tuple[Cohort, ...] = ("event", "control")
-    summaries = {(c, h): SummaryCounts() for c in cohorts for h in protocol.horizons_us}
+    summaries = {(c, h): SummaryCounts() for c in protocol.cohorts for h in protocol.horizons_us}
     numeric = Context(prec=100, rounding=ROUND_HALF_EVEN)
-    reserved = {"event": -1, "control": -1}
+    reserved = dict.fromkeys(protocol.cohorts, -1)
     anchor_count = outcome_count = 0
 
     def finish(state: _Pending, reason: str | None, end: Endpoint | None = None) -> None:
@@ -364,6 +395,13 @@ def _run_study(
             assert state.start is not None and reason is None
             ratio = outcome_return(state.start.price, end.price)
         a = state.anchor
+        path = None
+        if protocol.path_barriers is not None:
+            path = (
+                state.tracker.result()
+                if reason is None and state.tracker is not None
+                else unavailable("outcome_unavailable")
+            )
         outcome = Outcome(
             a.cohort,
             a.event_time_us,
@@ -374,6 +412,7 @@ def _run_study(
             ratio,
             reason,
             a.input_refs,
+            path,
         )
         summaries[a.cohort, state.horizon].add(ratio, reason, numeric)
         outcome_count += 1
@@ -440,13 +479,18 @@ def _run_study(
                 )
                 if state.start is None:
                     state.start = endpoint
+                    if protocol.path_barriers is not None:
+                        state.tracker = PathTracker(endpoint.price, protocol.path_barriers)
                     target = available + state.horizon
                     if scheduled_close(target, protocol) - target > protocol.max_delay_us:
                         finish(state, "excess_end_delay")
                         continue
-                elif available >= state.start.available_at_us + state.horizon:
-                    finish(state, None, endpoint)
-                    continue
+                else:
+                    if state.tracker is not None:
+                        state.tracker.add(bar, available)
+                    if available >= state.start.available_at_us + state.horizon:
+                        finish(state, None, endpoint)
+                        continue
                 state.expected = available + protocol.series.bars.step
                 remaining.append(state)
             pending = remaining

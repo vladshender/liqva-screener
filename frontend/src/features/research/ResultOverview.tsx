@@ -3,7 +3,7 @@ import { displayTime, horizon, percentage, ratioUnits, readableUtc, reasonLabel,
 
 export type Outcome = StudyResult['output']['outcomes'][number];
 type Summary = StudyResult['output']['summaries'][number];
-export const cohortLabel = {event: 'Після події', control: 'Задані точки'};
+export const cohortLabel = {event: 'Після події', control: 'Задані точки', baseline: 'Систематичні точки'};
 const magnitude = (units: bigint) => units < 0n ? -units : units;
 
 export function ResultOverview({value, openDetails, openObservations}: {
@@ -132,7 +132,7 @@ function ReturnComparison({horizons, summaries, showControls}: {horizons: string
                   <span className={`research-dot ${row.cohort}`} style={{left: `${position}%`}} />
                 </>}
               </div></td>}
-              <td className={`research-return ${units === null || units === 0n ? '' : units < 0n ? 'loss' : 'gain'}`}>{percentage(row.mean_return)}</td>
+              <td className="research-return">{percentage(row.mean_return)}</td>
               <td title={`${row.eligible} з ${row.anchors} враховано · ${row.censored} без результату`} className="mono">
                 <span aria-hidden="true">{row.eligible} / {row.anchors}</span>
                 <span className="sr-only">{row.eligible} з {row.anchors} враховано · {row.censored} без результату</span>

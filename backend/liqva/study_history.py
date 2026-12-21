@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -19,8 +20,15 @@ from uuid import UUID, uuid4
 
 from liqva import study_artifact as codec
 from liqva.crypto_ingest import safe_directory, sync_directory
-from liqva.domain.event_study import ALGORITHM, NUMERIC, MAX_RESULTS, StudyProtocol, StudyResult
-from liqva.domain.study_statistics import describe_returns
+from liqva.domain.event_study import (
+    ALGORITHM,
+    NUMERIC,
+    MAX_RESULTS,
+    Cohort,
+    StudyProtocol,
+    StudyResult,
+)
+from liqva.domain.study_statistics import ReturnObservation, summarize_returns
 from liqva.domain.v2 import digest
 from liqva.ingest import contained_open
 from liqva.ownership import owner
@@ -30,10 +38,10 @@ from liqva.source_evidence import PROFILE, accepted_quality, quality_binding, sy
 from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
 from liqva.study_job_contract import (
     MAX_JOB_BODY,
-    FvgStudyRequest,
     NativeStreamJob,
     StreamRequest,
     checked_job,
+    request_rule,
     parse_stream_request,
     streamed_links,
 )
@@ -80,6 +88,12 @@ TRIGGERS = {
     for op in ("UPDATE", "DELETE")
 }
 FVG_SOURCE = "backend/liqva/domain/fvg.py"
+EVENT_SOURCE = "backend/liqva/domain/event_source.py"
+PATH_SOURCE = "backend/liqva/domain/path_outcome.py"
+BASELINE_SOURCE = "backend/liqva/domain/study_baseline.py"
+# Files added to the retained source closure, oldest first. A run written before one
+# existed lacks it and every later file; no other subset is accepted.
+SOURCE_GENERATIONS = (FVG_SOURCE, EVENT_SOURCE, PATH_SOURCE, BASELINE_SOURCE)
 SOURCE_FILES = (
     "scripts/event_study_example.py",
     "backend/liqva/__init__.py",
@@ -90,6 +104,9 @@ SOURCE_FILES = (
     "backend/liqva/domain/indicators.py",
     "backend/liqva/domain/features.py",
     FVG_SOURCE,
+    EVENT_SOURCE,
+    PATH_SOURCE,
+    BASELINE_SOURCE,
     "backend/liqva/domain/event_study.py",
     "pyproject.toml",
     "requirements.lock",
@@ -137,10 +154,22 @@ QUALIFIED_EXECUTOR_FILES = EXECUTOR_FILES + (
 )
 
 
-def _source_files_match(source: dict[str, Any], expected: tuple[str, ...]) -> bool:
+def _required_sources(request: NativeStreamJob) -> tuple[str, ...]:
+    """Require retained sources for the rule and requested options."""
+    path = (PATH_SOURCE,) if request.study.path is not None else ()
+    baseline = (BASELINE_SOURCE,) if request.study.baseline else ()
+    return (*request_rule(request.study).source_files, *path, *baseline)
+
+
+def _source_files_match(
+    source: dict[str, Any], expected: tuple[str, ...], required: tuple[str, ...] = ()
+) -> bool:
+    """Current closure or an exact earlier generation that still holds `required`."""
     paths = set(source)
     current = set(expected)
-    return paths in (current, current - {FVG_SOURCE})
+    return set(required) <= paths and any(
+        paths == current - set(SOURCE_GENERATIONS[i:]) for i in range(len(SOURCE_GENERATIONS) + 1)
+    )
 
 
 def _executor_source(source: dict[str, Any]) -> bool:
@@ -352,6 +381,7 @@ def _output(value: dict[str, Any]) -> None:
         or value["numeric_profile"] != NUMERIC
         or value["availability"] != "latest-final-not-point-in-time"
         or not isinstance(value["protocol"], dict)
+        or "baseline" in value["protocol"]
         or not isinstance(value["outcomes"], list)
         or len(value["outcomes"]) > MAX_RESULTS
         or not isinstance(value["summaries"], list)
@@ -423,6 +453,34 @@ def _load_run(root: Path, identifier: str, *, version: int | None = None) -> dic
         if row["format"] == 1:
             return {name: row[name] for name in LEGACY_COLUMNS.split(",")}
         return dict(row)
+
+
+def _trial_snapshot(root: Path, identifier: str) -> tuple[int, int, int]:
+    with metadata(root) as db:
+        db.execute("BEGIN")
+        if history_schema(db) != 2:
+            raise ValueError("study_stream_job_run_mismatch")
+        links = streamed_links(db)
+        current = links.get(identifier)
+        if current is None or not isinstance(current[1], NativeStreamJob):
+            raise ValueError("study_stream_job_run_mismatch")
+        study = current[1].study
+        revision = study.series_id, study.revision_id
+        rule = request_rule(study).algorithm
+        family = on_revision = rank = 0
+        for (run,) in db.execute("SELECT id FROM study_runs WHERE format=2 ORDER BY created_us,id"):
+            link = links.get(run)
+            if link is None or not isinstance(link[1], NativeStreamJob):
+                continue
+            candidate = link[1].study
+            if (candidate.series_id, candidate.revision_id) != revision:
+                continue
+            on_revision += 1
+            if request_rule(candidate).algorithm == rule:
+                family += 1
+                if run == identifier:
+                    rank = family
+    return family, rank, on_revision
 
 
 @dataclass(frozen=True)
@@ -706,7 +764,7 @@ def _transport_execution(execution: Any, artifact: dict[str, Any], provenance: P
     native = isinstance(request, NativeStreamJob)
     if isinstance(request, NativeStreamJob):
         source = codec._decode(provenance.source_json)
-        if isinstance(request.study, FvgStudyRequest) and FVG_SOURCE not in source:
+        if not set(_required_sources(request)) <= set(source):
             raise ValueError("study_source_format")
         protocol = _native_execution_protocol(artifact, request, source)
     else:
@@ -760,7 +818,7 @@ def _verify_stream(
     limit: int | None = None,
     cursor: codec.PageCursor | None = None,
     check: Callable[[], None] = lambda: None,
-    ratios: codec.ReturnRatios | None = None,
+    collect: codec.ReturnCollector | None = None,
 ) -> tuple[dict[str, Any], codec.ArtifactPage | None]:
     if row["format"] != 2:
         raise ValueError("study_record_format")
@@ -777,14 +835,18 @@ def _verify_stream(
     transported = "execution" in manifest
     native = False
     expected: tuple[str, ...] = STREAM_SOURCE_FILES
+    required: tuple[str, ...] = ()
     if transported:
         from liqva import study_stream_transport as wire
 
         if not isinstance(execution, dict) or not isinstance(execution.get("request"), dict):
             raise ValueError("study_stream_execution_format")
-        native = isinstance(parse_stream_request(execution["request"]), NativeStreamJob)
+        request = parse_stream_request(execution["request"])
+        native = isinstance(request, NativeStreamJob)
         expected = wire.NATIVE_SOURCE_FILES if native else wire.SOURCE_FILES
-    if not _source_files_match(source, expected) or any(
+        if isinstance(request, NativeStreamJob):
+            required = _required_sources(request)
+    if not _source_files_match(source, expected, required) or any(
         not isinstance(v, str) for v in source.values()
     ):
         raise ValueError("study_source_format")
@@ -793,9 +855,11 @@ def _verify_stream(
     )
     stage = root / base / "artifact"
     if limit is None:
-        artifact, page = codec.verify_artifact(stage, check=check, ratios=ratios), None
+        artifact, page = codec.verify_artifact(stage, check=check, collect=collect), None
     else:
         artifact, page = codec._verified_page(stage, limit=limit, cursor=cursor, check=check)
+    if not native and "baseline" in artifact["protocol"]:
+        raise ValueError("study_baseline_requires_native")
     if transported:
         _transport_execution(execution, artifact, Provenance(raw_source, canonical(profile)))
     if manifest != _stream_manifest(row, artifact, profile, execution):
@@ -1327,25 +1391,46 @@ class StudyHistory:
         return self._read_streamed(identifier)
 
     def _read_streamed(
-        self, identifier: str, *, ratios: codec.ReturnRatios | None = None
+        self, identifier: str, *, collect: codec.ReturnCollector | None = None
     ) -> dict[str, Any]:
         row = _load_run(self.store.root, identifier, version=2)
-        result, _ = _verify_stream(self.store.root, row, ratios=ratios)
+        result, _ = _verify_stream(self.store.root, row, collect=collect)
         self._check_streamed_link(identifier, result["manifest"])
         return result
 
-    def statistics_streamed(self, identifier: str) -> dict[str, Any]:
-        # Provisional ratios stay local until the artifact and its run/job binding verify.
-        ratios: codec.ReturnRatios = {}
-        value = self._read_streamed(identifier, ratios=ratios)
+    def statistics_streamed(
+        self, identifier: str, *, summarize: Callable[..., Any] = summarize_returns
+    ) -> dict[str, Any]:
+        # Provisional observations stay local until the artifact and job binding verify.
+        observations: dict[tuple[Cohort, int], list[ReturnObservation]] = {}
+
+        def collect(
+            key: tuple[Cohort, int, int], horizon: int, start: int, end: int, ratio: Decimal
+        ) -> None:
+            observations.setdefault((key[0], horizon), []).append(
+                ReturnObservation(key, start, end, ratio)
+            )
+
+        value = self._read_streamed(identifier, collect=collect)
         artifact = value["manifest"]["artifact"]
-        cells, comparisons = describe_returns(artifact["summaries"], ratios)
+        executor = value["manifest"]["provenance"].get("executor")
+        family, rank, on_revision = (
+            _trial_snapshot(self.store.root, identifier)
+            if executor == NATIVE_STREAM_EXECUTOR
+            else (None, None, None)
+        )
+        cells, comparisons = summarize(
+            artifact["summaries"], observations, artifact["content_sha256"]
+        )
         return {
             "record": value["record"],
-            "executor": value["manifest"]["provenance"].get("executor"),
+            "executor": executor,
             "outcome_count": artifact["row_count"],
             "cells": cells,
             "comparisons": comparisons,
+            "trials_in_snapshot": family,
+            "trial_rank": rank,
+            "trials_on_revision": on_revision,
         }
 
     def _check_streamed_link(self, identifier: str, manifest: dict[str, Any]) -> None:

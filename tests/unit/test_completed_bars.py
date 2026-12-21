@@ -227,6 +227,32 @@ def test_midnight_carry_epoch_alignment_and_series_isolation(tf):
     assert other[-1].segment_id != values[-1].segment_id
 
 
+@pytest.mark.parametrize("tf", [3_600, 14_400, 86_400])
+def test_higher_timeframes_are_whole_epoch_aligned_utc_buckets(tf):
+    """LQA-05: 1h/4h/1d aggregate the same facts; buckets start on UTC epoch multiples."""
+    step = tf * 1_000_000
+    quality = QualityPolicy(
+        "htf-v1", (QualitySpan(TimeRange(B, B + DAY_US), "complete", "literal-v1"),)
+    )
+    bars = run(req=request(tf=tf, end=B + DAY_US), quality=quality)
+    assert [b.bar.start_us for b in bars] == list(range(B, B + DAY_US, step))
+    assert [bars[0].payload()[k] for k in ("open", "high", "low", "close")] == [
+        "1.25",
+        "3.125",
+        "0.00000003",
+        "3.125",
+    ]
+    assert sum(b.bar.aggregate_event_count for b in bars) == 4
+    assert all(b.algorithm_available_at_us == b.bar.start_us + step for b in bars)
+    # Not available before the whole bucket closes; a late fact cannot enter a closed bucket.
+    assert run(req=request(tf=tf, end=B + DAY_US, asof=B + step - 1), quality=quality) == []
+    late = [*FACTS, (B + step, BIG + 9, Decimal("7"), Decimal("1"), False)]
+    first = run(late, request(tf=tf, end=B + DAY_US, asof=B + step), quality)
+    assert [b.payload() for b in first] == [bars[0].payload()]
+    with pytest.raises(ValueError, match="invalid_bar_anchor"):
+        request(tf=tf, anchor=B + step // 2)
+
+
 def test_checked_precision_context_overflow_and_pre2025_time_domain():
     with localcontext() as context:
         context.prec = 6
@@ -261,6 +287,8 @@ def test_checked_precision_context_overflow_and_pre2025_time_domain():
     [
         {"timeframe_s": True},
         {"timeframe_s": 120},
+        {"timeframe_s": 7_200},
+        {"timeframe_s": 604_800},
         {"anchor_us": B + 1},
         {"lag_us": -1},
         {"resets_us": (B + 1,)},
@@ -286,3 +314,143 @@ def test_invalid_requests_rejected(changes):
 def test_invalid_facts_fail(facts):
     with pytest.raises((ValueError, ArithmeticError)):
         run(facts)
+
+
+def _reference_add(bar, price, qty, maker):
+    """Pre-LQA-02 per-fact chain, kept verbatim as the oracle for the accumulator."""
+    from liqva.domain import exact_product, integer_value
+    from liqva.domain.indicators import exact_sum
+
+    buy = exact_sum((bar.buy_base, Decimal(0) if maker else qty))
+    sell = exact_sum((bar.sell_base, qty if maker else Decimal(0)))
+    return replace(
+        bar,
+        open=bar.open if bar.open is not None else price,
+        close=price,
+        high=max(bar.high if bar.high is not None else price, price),
+        low=min(bar.low if bar.low is not None else price, price),
+        buy_base=buy,
+        sell_base=sell,
+        volume_base=exact_sum((buy, sell)),
+        delta_base=exact_sum((buy, sell.copy_negate())),
+        quote_volume=exact_sum((bar.quote_volume, exact_product(price, qty)), 16),
+        aggregate_event_count=integer_value(str((bar.aggregate_event_count or 0) + 1)),
+    )
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("tf", [60, 3_600])
+def test_accumulator_matches_reference_per_fact_chain(seed, tf):
+    """LQA-02: the one-pass accumulator yields the exact bars of the old per-fact chain."""
+    import random
+
+    from liqva.domain.completed_bars import _empty
+
+    rng = random.Random(seed)
+    span = 2 * 3_600_000_000
+    facts, t = [], B
+    for i in range(3_000):
+        t += rng.randrange(0, span // 1_500)
+        price = Decimal(rng.randrange(1, 10**13)).scaleb(-rng.randrange(0, 9))
+        qty = Decimal(rng.randrange(1, 10**12)).scaleb(-8)
+        facts.append((t, 10**15 + i, price, qty, rng.random() < 0.5))
+    end = (t // (tf * 1_000_000) + 1) * tf * 1_000_000
+    quality = QualityPolicy("diff-v1", (QualitySpan(TimeRange(B, end), "complete", "diff-v1"),))
+    got = [b.bar for b in run(facts, request(tf=tf, end=end), quality)]
+    step, expected = tf * 1_000_000, []
+    for start in range(B, end, step):
+        bar = _empty(start, start + step, "complete", "")
+        for fact in facts:
+            if start <= fact[0] < start + step:
+                bar = _reference_add(bar, *fact[2:])
+        expected.append(bar)
+    assert [b.payload() for b in got] == [b.payload() for b in expected]
+    assert got == expected
+
+
+def test_accumulator_overflow_matches_reference_chain():
+    from liqva.domain.completed_bars import _empty
+
+    big = [
+        (B + i, i + 1, Decimal("9999999999"), Decimal("999999999999.99999999"), False)
+        for i in range(3)
+    ]
+    quality = QualityPolicy("big-v1", (QualitySpan(TimeRange(B, B + M), "complete", "big-v1"),))
+    with pytest.raises(ValueError, match="decimal_overflow"):
+        run(big, request(end=B + M), quality)
+    bar = _empty(B, B + M, "complete", "")
+    with pytest.raises(ValueError, match="decimal_overflow"):
+        for fact in big:
+            bar = _reference_add(bar, *fact[2:])
+
+
+@pytest.mark.parametrize(
+    "price,qty",
+    [
+        (Decimal("1.500000000000"), Decimal("0.10000000")),  # product exponent < -16
+        (Decimal("1.5"), Decimal("0.100000000000")),  # quantity exponent < -8
+    ],
+)
+def test_overlong_exponents_raise_like_reference_chain(price, qty):
+    """Validation accepts these values, but the old sums rejected them with decimal.Rounded."""
+    from decimal import Rounded
+
+    from liqva.domain.completed_bars import _empty
+
+    facts = [(B + 1, 1, price, qty, False)]
+    quality = QualityPolicy("long-v1", (QualitySpan(TimeRange(B, B + M), "complete", "long-v1"),))
+    with pytest.raises(Rounded):
+        run(facts, request(end=B + M), quality)
+    with pytest.raises(Rounded):
+        _reference_add(_empty(B, B + M, "complete", ""), price, qty, False)
+
+
+@pytest.mark.parametrize(
+    "batch",
+    [
+        (),
+        ((),),
+        ((1, Decimal("1.50000000"), True, "ab12", "ms"),),
+        ((10**38 - 1, Decimal("-0.00000001"), False), (), (0,)),
+        (("é",), ('a"b',), ("back\\slash",), ("tab\t",), ("del\x7f",), ("\u2028",)),
+        ((Decimal("1E+3"), None, " spaced "),),
+    ],
+)
+def test_sdk_batch_wire_bytes_equals_canonical_rows(batch):
+    """LQA-02: the SDK batch byte limit keeps the exact canonical-JSON measure."""
+    from liqva.sdk import batch_wire_bytes
+    from liqva.storage import canonical
+
+    assert batch_wire_bytes(batch) == sum(
+        len(canonical([str(v) for v in row]).encode()) for row in batch
+    )
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        # LQA-R2-03: base overflow and an over-long product exponent on the same fact.
+        [
+            (Decimal("0.00000001"), Decimal("6E29")),
+            (Decimal("0.000000010000000000"), Decimal("500000000000000000000000000000")),
+        ],
+        [(Decimal("1"), Decimal("6E29")), (Decimal("1"), Decimal("5E29"))],
+        [(Decimal("100000"), Decimal("6E16")), (Decimal("100000"), Decimal("5E16"))],
+        [(Decimal("0.00000001"), Decimal("1")), (Decimal("1.000000001"), Decimal("0.00000001"))],
+    ],
+)
+def test_combined_failures_raise_the_reference_chain_error_on_the_same_fact(facts):
+    from liqva.domain.completed_bars import _Accumulator, _empty
+
+    def outcome(step):
+        try:
+            for i, (price, qty) in enumerate(facts):
+                step(price, qty)
+        except (ValueError, ArithmeticError) as exc:
+            return i, type(exc), str(exc)
+        return None
+
+    acc, ref = _Accumulator(), [_empty(B, B + M, "complete", "")]
+    expected = outcome(lambda p, q: ref.append(_reference_add(ref[-1], p, q, False)))
+    assert expected is not None
+    assert outcome(lambda p, q: acc.add(p, q, False)) == expected

@@ -1,5 +1,14 @@
 #### Liqva — migration roadmap / Codex backlog v2
 
+#### Поточний стан · 20.12.2026
+
+`main` = `46f8e6b` (merge PR #51: E1 FVG formation у native Event Study, CI SUCCESS,
+незалежний R2 PASS). Локальна гілка `feat/e-r4-event-source` — E-R4 registry
+детекторів (LQA-04) + R0 відновлення mojibake; PR ще немає, спершу незалежне R2 на
+локальному commit. Блоки нижче, від NQ-02B 04.12.2026, — історичні, не поточна черга.
+Актуальний стан і receipts — у [CHECKPOINT](../00-Project/CHECKPOINT.md). Workspace-план (не portable):
+`research/operations/ui-implementation-plan-20261128/EPIC_DELIVERY_PLAN_PROPOSED.md`.
+
 #### NQ-02B / PR35 — F01 remediation / NEEDS FIX до re-review · 04.12.2026
 
 NQ02B-F01/P2: query range/hash відокремлено від stable qualified series identity.
