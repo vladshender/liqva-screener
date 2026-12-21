@@ -43,6 +43,16 @@ describe('research source time-profile matrix', () => {
 });
 describe('actual isolated backend research wire fixture', () => {
   afterEach(() => vi.unstubAllGlobals());
+  it('accepts both retained history versions and rejects an unsupported version', () => {
+    const v2 = structuredClone(fixture.child);
+    v2.data.manifest.format = 'completed-study-history-v2';
+    const legacy = parseResult(fixture.child, id);
+    const current = parseResult(v2, id);
+    expect(current.manifest.format).toBe('completed-study-history-v2');
+    expect(current.output).toEqual(legacy.output);
+    v2.data.manifest.format = 'completed-study-history-v3';
+    expect(() => parseResult(v2, id)).toThrow('invalid_response');
+  });
   it('reads immutable identity, exact zero and censored null without conflation', () => {
     const r = parseResult(fixture.child, id);
     expect(r.output.summaries[0].mean_return).toBe('0.000000000000');

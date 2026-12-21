@@ -143,7 +143,7 @@ const provenance = (v: unknown) => {
 };
 const record = shape({id: uuid, format: one('1'), created_us: time, parent_id: nullable(uuid),
   result_id: prefixed('study-result'), manifest_sha256: hash, output_sha256: hash, source_sha256: hash});
-const manifest = shape({format: one('completed-study-history-v1'), run_id: uuid, created_us: time, parent_run_id: nullable(uuid),
+const manifest = shape({format: one('completed-study-history-v1', 'completed-study-history-v2'), run_id: uuid, created_us: time, parent_run_id: nullable(uuid),
   result_id: prefixed('study-result'), output_sha256: hash, source_sha256: hash, algorithm, numeric_profile: numeric,
   protocol_id: prefixed('study-protocol'), input_ref_id: prefixed('study-input'), protocol, availability, provenance});
 const envelope = (v: unknown) => shape({data: (x: unknown) => x,
