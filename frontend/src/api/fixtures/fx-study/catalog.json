@@ -1,0 +1,95 @@
+{
+  "data": {
+    "series": [
+      {
+        "series_family": "fx-ticks-bid-v1",
+        "series_id": "s2_e7817d693696a38eb22696bf39f0bb1f66602d8e0c034c85dd92038919b43701",
+        "revision_id": "8789b96e-e4fa-5732-8f2e-a5a0e188d334",
+        "manifest_sha256": "23ae7378b6b3933917b73a38d8524ede1fd729de52780c09faa70c2fe41724ff",
+        "profile": {
+          "instrument": {
+            "identity_version": "instrument-v2",
+            "provider": "mt5",
+            "venue": "otc",
+            "asset_class": "forex",
+            "market": "forex",
+            "symbol": "EURUSD",
+            "base_currency": "EUR",
+            "quote_currency": "USD",
+            "settlement_currency": null
+          },
+          "event_kind": "quote",
+          "format": "mt5-ticks-csv-v1",
+          "server": "MetaQuotes-Demo",
+          "server_profile": {
+            "zone": "Europe/Athens",
+            "week_open": "server_midnight",
+            "tick_counts": true,
+            "verified": "documents/07-Implementation/FX-M1-01A.md"
+          },
+          "timebase": "tzdata-2025.2/IANA-2025b",
+          "digits": 5,
+          "precision": "ms",
+          "spread_policy": "retain_mark_nonpositive",
+          "family": "fx-ticks-bid-v1",
+          "symbol": "EURUSD",
+          "basis": "bid"
+        },
+        "coverage": {
+          "start_us": "1736114400000000",
+          "end_us": "1736121600000000",
+          "loaded_minutes": "120",
+          "observed_minutes": "120"
+        },
+        "volume_unavailable_reason": "fx_quote_bars_no_executed_volume"
+      },
+      {
+        "series_family": "fx-m1-bid-v1",
+        "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+        "revision_id": "633a1e94-95e5-48ee-8f31-5b87eabf991e",
+        "manifest_sha256": "ca41a72dc88d5e56889484e8cb5cdf46412bcac518e968a928ea5fe59ce96641",
+        "profile": {
+          "basis": "bid",
+          "digits": 5,
+          "family": "fx-m1-bid-v1",
+          "instrument": {
+            "asset_class": "forex",
+            "base_currency": "EUR",
+            "identity_version": "instrument-v2",
+            "market": "forex",
+            "provider": "mt5",
+            "quote_currency": "USD",
+            "settlement_currency": null,
+            "symbol": "EURUSD",
+            "venue": "otc"
+          },
+          "server": "MetaQuotes-Demo",
+          "server_profile": {
+            "tick_counts": true,
+            "verified": "documents/07-Implementation/FX-M1-01A.md",
+            "week_open": "server_midnight",
+            "zone": "Europe/Athens"
+          },
+          "symbol": "EURUSD",
+          "version": "mt5-m1-bars-csv-v1"
+        },
+        "coverage": {
+          "start_us": "1736114400000000",
+          "end_us": "1736121600000000",
+          "loaded_minutes": "120",
+          "observed_minutes": "105"
+        },
+        "volume_unavailable_reason": "fx_quote_bars_no_executed_volume"
+      }
+    ]
+  },
+  "meta": {
+    "request_id": "171e92c6-452b-4a75-adaf-2cb2c4f850d0",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}

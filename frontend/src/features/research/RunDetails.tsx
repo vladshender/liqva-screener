@@ -3,10 +3,42 @@ import type { StudyResult } from '../../api/research';
 import type { StreamedDetail } from '../../api/streamedStudy';
 import { specRule } from '../../api/studyRules';
 import { Copy } from './Copy';
-import { utc } from './presentation';
+import { excludedBarRanges, fxSourceLabel } from './fxPresentation';
+import { readableUtc, utc } from './presentation';
 
 export function RunRuleDetails({spec}: {spec: StreamedDetail['protocol']['series']['spec']}) {
   return <>{spec.algorithm} · {spec.timeframe_s} с · {specRule(spec).describe(spec)}</>;
+}
+
+export function FxRunDetails({detail}: {detail: Extract<StreamedDetail, {quality_scope: 'fx-session-bar-coverage'}>}) {
+  const {fx_evidence: evidence, protocol, record} = detail;
+  const {dataset, quality} = protocol.series.bars;
+  const excluded = excludedBarRanges(protocol.range, quality.spans);
+  return <details className="research-exact">
+    <summary>Технічні деталі</summary>
+    <div className="research-protocol"><div><h4>Джерело</h4><dl>
+      <dt>Дані</dt><dd>{fxSourceLabel(evidence.family)} · {evidence.profile.server}</dd>
+      <dt>Час сервера</dt><dd>{evidence.profile.server_profile.zone}</dd>
+      <dt>Родина серії</dt><dd>{evidence.family}</dd>
+      <dt>Правило пропусків</dt><dd>{evidence.gap_rule}</dd>
+      <dt>Календар</dt><dd>{evidence.market_calendar}</dd>
+    </dl>
+    <Copy label="Серія" value={dataset.series_id} />
+    <Copy label="Ревізія" value={dataset.revision_id} />
+    <Copy label="Маніфест SHA-256" value={dataset.manifest_sha256} />
+    <Copy label="Запуск" value={record.id} />
+    </div><div><h4>Покриття</h4><dl>
+      <dt>Бари сесії</dt><dd>{evidence.session_bars}</dd>
+      <dt>Повні</dt><dd>{evidence.usable_bars}</dd>
+      <dt>З неточними high/low</dt><dd>{evidence.partial_bars}</dd>
+      <dt>Вікна виявлення без оцінки</dt><dd>{evidence.gap_affected_detection_windows}</dd>
+    </dl></div></div>
+    <h4>Виключені бари</h4>
+    {excluded.ranges.length ? <ul>{excluded.ranges.map(range => <li key={range.start_us}>
+      {readableUtc(range.start_us)} — {readableUtc(range.end_us)} UTC
+    </li>)}</ul> : <p>Виключених барів немає.</p>}
+    {excluded.remaining>0&&<p>… ще {excluded.remaining}</p>}
+  </details>;
 }
 
 export function RunDetails({value, href, select, dialog}: {

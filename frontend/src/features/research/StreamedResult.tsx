@@ -7,8 +7,9 @@ import { LoadFailure } from './LoadFailure';
 import { ObservationDetails, ObservationRows } from './Observations';
 import { ResultTabs } from './ResultTabs';
 import { returnAxis, ReturnScale, ReturnTrack } from './ReturnTrack';
-import { RunRuleDetails } from './RunDetails';
-import { horizon, percentage, readableUtc, studyRule, utc } from './presentation';
+import { FxRunDetails, RunRuleDetails } from './RunDetails';
+import { fxCoverageText, fxDuration, fxLimitations, timeframeLabels } from './fxPresentation';
+import { horizon, percentage, readableUtc, reasonLabel, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import type { JobResult } from './StudySetup';
 
@@ -24,6 +25,15 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
   const mismatched = detail && dataset && expected && (detail.record.mode !== 'native' ||
     !matchesStudyRule(expected.body, detail.protocol.series.spec) ||
     detail.protocol.baseline !== expected.body.baseline ||
+    ('market' in expected && (detail.fx_evidence === null || detail.fx_evidence.profile.symbol !== expected.symbol ||
+      !('series_family' in expected.body) || detail.fx_evidence.family !== expected.body.series_family ||
+      detail.protocol.range.start_us !== expected.body.start_us || detail.protocol.range.end_us !== expected.body.end_us ||
+      detail.protocol.max_delay_us !== expected.body.max_delay_us || detail.protocol.overlap !== expected.body.overlap ||
+      JSON.stringify(detail.protocol.horizons_us) !== JSON.stringify(expected.body.horizons_us) ||
+      JSON.stringify(detail.protocol.controls_us) !== JSON.stringify(expected.body.controls_us) ||
+      (detail.protocol.path_barriers === undefined) !== (expected.body.path === undefined) ||
+      (detail.protocol.path_barriers?.upper_bps ?? undefined) !== expected.body.path?.upper_bps ||
+      (detail.protocol.path_barriers?.lower_bps ?? undefined) !== expected.body.path?.lower_bps)) ||
     detail.protocol_id !== expected.proof.protocol_id || detail.input_ref_id !== expected.proof.input_ref_id ||
     detail.source_record_sha256 !== expected.proof.source_record_sha256 || dataset.series_id !== expected.body.series_id ||
     dataset.revision_id !== expected.body.revision_id || dataset.manifest_sha256 !== expected.body.manifest_sha256);
@@ -37,7 +47,7 @@ export function StreamedResult({id, href, select, back, sessionLost, expected}: 
 }
 
 function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultProps, 'id' | 'expected'> & {detail: StreamedDetail}) {
-  const {protocol, record} = detail;
+  const {protocol, record, fx_evidence: fx} = detail;
   const statistics = useRead(signal => streamedStatistics(detail, signal),
     `${record.id}:${record.artifact_id}`, sessionLost);
   const {bars, spec} = protocol.series;
@@ -54,13 +64,20 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <span className="muted">Збережено <time dateTime={utc(record.created_us)}>{readableUtc(record.created_us)}</time> UTC</span>
         <button onClick={back}>← До історії</button></div>
       <div className="research-context">
-        <strong>{instrument.symbol}</strong><span className="research-chip">{instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}</span>
+        <strong>{instrument.symbol}</strong>
+        {fx ? <><span className="research-chip">FX</span>
+          <span className="research-chip">Дані: {fx.family === 'fx-ticks-bid-v1' ? 'тіки (Bid)' : 'хвилинні бари MT5 (Bid)'}</span>
+          <span>{readableUtc(start)} — {readableUtc(end)} UTC · свічки {timeframeLabels[bars.timeframe_s]} · оцінка через {protocol.horizons_us.map(fxDuration).join(', ')}</span>
+        </> : <><span className="research-chip">{instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}</span>
         <span className="research-chip">{record.mode === 'native' ? 'Історичні криптодані' : 'Внутрішні синтетичні дані'}</span>
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
         <span>Свічки {horizon(String(BigInt(bars.timeframe_s) * 1_000_000n))}</span>
+        </>}
         {protocol.path_barriers && <span className="research-chip">Шлях ціни{barrierText(protocol.path_barriers)}</span>}
         {protocol.baseline && <span className="research-chip">Систематичні точки</span>}
       </div>
+      {fx&&<><p className="muted">{fxLimitations}</p>
+        {fxCoverageText(fx,true)&&<p>{fxCoverageText(fx,true)}</p>}</>}
       <h2 ref={title} tabIndex={-1}>{studyRule(specRule(spec).choice(spec))} · {instrument.symbol}</h2>
       <p className="muted research-disclaimer">Описовий результат дослідження, не прибуток угод.
         {protocol.path_barriers && ' Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки.'}</p>
@@ -70,6 +87,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
       observations={<StreamedObservations detail={detail} withDate={withDate} openDetails={openDetails} sessionLost={sessionLost} />} />
     <dialog ref={dialog} className="research-dialog" aria-labelledby="run-details-title">
       <form method="dialog" className="section-heading"><h3 id="run-details-title">Дані запуску</h3><button autoFocus aria-label="Закрити дані запуску">×</button></form>
+      {detail.quality_scope === 'fx-session-bar-coverage' ? <FxRunDetails detail={detail} /> : <>
       <Copy label="Run UUID" value={record.id} />
       <Copy label="Посилання на результат" value={location.origin + location.pathname + href(record.id)} />
       <Copy label="Revision" value={bars.dataset.revision_id} />
@@ -104,6 +122,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
           ['Artifact content SHA256', record.artifact_content_sha256],
         ].map(([label, value]) => value && <Copy key={label} label={label!} value={value} />)}
       </details>
+      </>}
     </dialog>
   </>;
 }
@@ -166,7 +185,7 @@ function StreamedStatisticsPanel({detail, read}: {
       </>}
     </>}
     <details><summary>Причини цензурування</summary>{detail.summaries.map(s => <p key={s.cohort + s.horizon_us} className="mono">
-      {cohortLabels[s.cohort]} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${code} × ${count}`).join(', ') || 'немає'}
+      {cohortLabels[s.cohort]} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${detail.fx_evidence ? reasonLabel(code) : code} × ${count}`).join(', ') || 'немає'}
     </p>)}</details>
   </section>;
 }
@@ -245,16 +264,17 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
   const {bars, spec} = detail.protocol.series;
   const fvg = specRule(spec).formation;
   // The streamed page decoder has already verified the contiguous window references.
-  const chartHref = fvg && active?.cohort === 'event' ? nativeInspectorSearch(bars.dataset, {
+  const quote = detail.fx_evidence?.profile.instrument.quote_currency ?? 'USDT';
+  const chartHref = !detail.fx_evidence && fvg && active?.cohort === 'event' ? nativeInspectorSearch(bars.dataset, {
     start: active.input_refs[0].start_us, end: active.input_refs[active.input_refs.length - 1].end_us, tf: inspectorTimeframes[spec.timeframe_s],
   }) : undefined;
   // Path columns need the full width; the selected row's details go below the table.
   return <div className={detail.protocol.path_barriers ? 'research-observation-grid wide' : 'research-observation-grid'}>
     <section className="research-panel">
       <h3>Спостереження</h3>
-      <p className="muted">Окремий рядок для кожної точки й інтервалу оцінки. Ціни закриття в USDT.</p>
+      <p className="muted">Окремий рядок для кожної точки й інтервалу оцінки. Ціни закриття в {quote}.</p>
       {page.error ? <LoadFailure error={page.error} retry={page.retry} /> : data ?
-        <ObservationRows shown={data.rows} quote="USDT" withDate={withDate} selected={selected} setSelected={setSelected} fvg={fvg} /> :
+        <ObservationRows shown={data.rows} quote={quote} withDate={withDate} selected={selected} setSelected={setSelected} fvg={fvg} /> :
         <p role="status" className="research-message">Завантаження спостережень…</p>}
       <div className="native-pages">
         <button disabled={cursors.length === 1} onClick={() => {setSelected(0);setCursors(c => c.slice(0, -1));}}>Попередні спостереження</button>
@@ -262,7 +282,7 @@ function StreamedObservations({detail, withDate, openDetails, sessionLost}: {
         <button disabled={!next} onClick={() => {if(next){setSelected(0);setCursors(c => [...c, next]);}}}>Наступні спостереження</button>
       </div>
     </section>
-    {active && <ObservationDetails key={`${cursor}:${selected}`} row={active} quote="USDT" withDate={withDate}
-      openDetails={openDetails} chartHref={chartHref} />}
+    {active && <ObservationDetails key={`${cursor}:${selected}`} row={active} quote={quote} withDate={withDate}
+      openDetails={openDetails} chartHref={chartHref} fx={detail.fx_evidence!==null} />}
   </div>;
 }

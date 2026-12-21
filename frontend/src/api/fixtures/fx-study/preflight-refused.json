@@ -1,0 +1,25 @@
+{
+  "data": {
+    "available": false,
+    "reason": "fx_study_insufficient_coverage",
+    "quality_sha256": null,
+    "source_record_sha256": null,
+    "protocol_id": null,
+    "input_ref_id": null,
+    "mode": "native",
+    "quality_scope": null,
+    "availability": "latest-final-not-point-in-time",
+    "max_bars": 20480,
+    "message": "Недостатньо повних даних за період (87% з потрібних 90%)",
+    "fx_evidence": null
+  },
+  "meta": {
+    "request_id": "b907a4d9-b509-4aad-9dc3-bd4f111282c5",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}

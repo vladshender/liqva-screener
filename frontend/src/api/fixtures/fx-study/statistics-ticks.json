@@ -1,0 +1,248 @@
+{
+  "data": {
+    "record": {
+      "id": "dc014501-a4c5-4f06-88b1-95f198cfa484",
+      "created_us": "1797882101267672",
+      "parent_id": null,
+      "mode": "native",
+      "artifact_id": "streamed-study-artifact-v1_118b5c93478989f464f6cfd14865f9430ff8989e1775e8a70b6ad2795016debe",
+      "artifact_manifest_sha256": "a009b32b5eb82354aab5c937eabe65980539054a8589d3823648d6d05ec4232a",
+      "artifact_content_sha256": "0055d3f3fdce1feea211e80ea019476b48fb954f0d6e0dc525725fb262014f75",
+      "summary": {
+        "market": "fx",
+        "symbol": "EURUSD",
+        "instrument_market": "forex",
+        "timeframe_s": "60",
+        "series_family": "fx-ticks-bid-v1"
+      }
+    },
+    "profile": "streamed-study-descriptive-v1",
+    "statistics_profile": "cluster-bootstrap-2000-p2.5-p97.5-min30-v1",
+    "trial_status": "exploratory",
+    "trials_in_snapshot": 1,
+    "trial_rank": 1,
+    "trials_on_revision": 1,
+    "outcome_count": 74,
+    "cells": [
+      {
+        "cohort": "event",
+        "horizon_us": "60000000",
+        "anchors": 11,
+        "eligible": 10,
+        "censored": 1,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 10,
+          "share": "1.000000000000"
+        },
+        "negative": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "zero": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "mean_return": "0.000008928571",
+        "minimum_return": "0.000008928571",
+        "p25_return": "0.000008928571",
+        "median_return": "0.000008928571",
+        "p75_return": "0.000008928571",
+        "maximum_return": "0.000008928571",
+        "independent_clusters": 10,
+        "mean_ci_low": "0.000008928571",
+        "mean_ci_high": "0.000008928571",
+        "insufficient_evidence": true
+      },
+      {
+        "cohort": "event",
+        "horizon_us": "120000000",
+        "anchors": 11,
+        "eligible": 10,
+        "censored": 1,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 10,
+          "share": "1.000000000000"
+        },
+        "negative": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "zero": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "mean_return": "0.000017857143",
+        "minimum_return": "0.000017857143",
+        "p25_return": "0.000017857143",
+        "median_return": "0.000017857143",
+        "p75_return": "0.000017857143",
+        "maximum_return": "0.000017857143",
+        "independent_clusters": 10,
+        "mean_ci_low": "0.000017857143",
+        "mean_ci_high": "0.000017857143",
+        "insufficient_evidence": true
+      },
+      {
+        "cohort": "control",
+        "horizon_us": "60000000",
+        "anchors": 0,
+        "eligible": 0,
+        "censored": 0,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 0,
+          "share": null
+        },
+        "negative": {
+          "count": 0,
+          "share": null
+        },
+        "zero": {
+          "count": 0,
+          "share": null
+        },
+        "mean_return": null,
+        "minimum_return": null,
+        "p25_return": null,
+        "median_return": null,
+        "p75_return": null,
+        "maximum_return": null,
+        "independent_clusters": 0,
+        "mean_ci_low": null,
+        "mean_ci_high": null,
+        "insufficient_evidence": true
+      },
+      {
+        "cohort": "control",
+        "horizon_us": "120000000",
+        "anchors": 0,
+        "eligible": 0,
+        "censored": 0,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 0,
+          "share": null
+        },
+        "negative": {
+          "count": 0,
+          "share": null
+        },
+        "zero": {
+          "count": 0,
+          "share": null
+        },
+        "mean_return": null,
+        "minimum_return": null,
+        "p25_return": null,
+        "median_return": null,
+        "p75_return": null,
+        "maximum_return": null,
+        "independent_clusters": 0,
+        "mean_ci_low": null,
+        "mean_ci_high": null,
+        "insufficient_evidence": true
+      },
+      {
+        "cohort": "baseline",
+        "horizon_us": "60000000",
+        "anchors": 26,
+        "eligible": 26,
+        "censored": 0,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 22,
+          "share": "0.846153846154"
+        },
+        "negative": {
+          "count": 4,
+          "share": "0.153846153846"
+        },
+        "zero": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "mean_return": "-0.000000686540",
+        "minimum_return": "-0.000053568559",
+        "p25_return": "0.000008928173",
+        "median_return": "0.000008928332",
+        "p75_return": "0.000008928472",
+        "maximum_return": "0.000008928571",
+        "independent_clusters": 26,
+        "mean_ci_low": "-0.000010301450",
+        "mean_ci_high": "0.000006524670",
+        "insufficient_evidence": true
+      },
+      {
+        "cohort": "baseline",
+        "horizon_us": "120000000",
+        "anchors": 26,
+        "eligible": 26,
+        "censored": 0,
+        "excluded": 0,
+        "overlap_rejected": 0,
+        "positive": {
+          "count": 18,
+          "share": "0.692307692308"
+        },
+        "negative": {
+          "count": 8,
+          "share": "0.307692307692"
+        },
+        "zero": {
+          "count": 0,
+          "share": "0.000000000000"
+        },
+        "mean_return": "-0.000001373166",
+        "minimum_return": "-0.000044640864",
+        "p25_return": "-0.000044640466",
+        "median_return": "0.000017856665",
+        "p75_return": "0.000017856943",
+        "maximum_return": "0.000017857143",
+        "independent_clusters": 26,
+        "mean_ci_low": "-0.000013391891",
+        "mean_ci_high": "0.000010645525",
+        "insufficient_evidence": true
+      }
+    ],
+    "comparisons": [
+      {
+        "horizon_us": "60000000",
+        "event_eligible": 10,
+        "mean_difference": "0.000009615111",
+        "difference_ci_low": "0.000002401665",
+        "difference_ci_high": "0.000019230012",
+        "difference_ci_reason": null,
+        "insufficient_evidence": true,
+        "comparison_cohort": "baseline",
+        "baseline_eligible": 26
+      },
+      {
+        "horizon_us": "120000000",
+        "event_eligible": 10,
+        "mean_difference": "0.000019230309",
+        "difference_ci_low": "0.000009615271",
+        "difference_ci_high": "0.000031249019",
+        "difference_ci_reason": null,
+        "insufficient_evidence": true,
+        "comparison_cohort": "baseline",
+        "baseline_eligible": 26
+      }
+    ]
+  },
+  "meta": {
+    "request_id": "01159578-7b30-416e-8393-9d4a619b417a",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}

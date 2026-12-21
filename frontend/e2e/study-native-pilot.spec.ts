@@ -31,6 +31,7 @@ test('native pilot through the shipped Research UI and durable streamed API', as
   };
   await page.goto('/?view=research#token=' + process.env.LIQVA_E2E_TOKEN);
   await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   await page.getByLabel('Інструмент і версія даних').selectOption(frozen.revision_id);
   await page.getByLabel('Від (UTC)', {exact: true}).fill('2018-07-21T00:00');
   await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2018-07-21T00:30');

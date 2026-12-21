@@ -173,6 +173,7 @@ test('timeframe shows the rounded bar-limit period and UTC day boundary', async 
   await mockFvg(page);
   await page.goto('/?view=research');
   await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   const select = page.getByRole('combobox', {name: 'Таймфрейм свічок', exact: true});
   await expect(select).toHaveAccessibleDescription(/До 20\s480 свічок: при 1 хв ≈ 14 днів\.$/);
   await select.selectOption('3600');
@@ -220,6 +221,7 @@ test('FVG setup rechecks the selected rule and retries the exact frozen request'
   await expect(history.getByRole('note', {name: 'Місткість журналу досліджень'})).toContainText('старші за 30 днів (зараз 9)');
   await expect(page.getByRole('button', {name: 'Запустити дослідження', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   const rule = page.getByLabel('Вбудоване правило');
   await rule.selectOption('bullish');
   await expect(page.getByLabel('Версія правила')).toHaveValue('strict-three-candle-fvg-v1');
@@ -397,6 +399,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
     :route.fulfill({json:wire({artifact_id:artifact,outcome_count:0,offset:0,rows:[],next_cursor:null,content_bytes:0})}));
   await page.goto('/?view=research');
   await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   const connectionError = 'Помилка з’єднання або некоректна відповідь сервера.';
   const savedContext = 'Збережені параметри не зупиняють дослідження на сервері.';
@@ -454,6 +457,7 @@ async function rejectedSetup(page:Page,reply:(route:import('@playwright/test').R
   await page.route('**'+stream+'/preflight',route=>route.fulfill({json:admitted()}));
   await page.route('**'+stream+'/jobs',reply);
   await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Запустити дослідження',exact:true}).click();
@@ -504,7 +508,7 @@ test('late preflight cannot authorize changed form; storage failure and corrupt 
   await page.route('**/api/v2/native/datasets?**',route=>route.fulfill({json:{...native.datasets,data:{items:native.datasets.data.items.slice(0,1),next_after:null}}}));
   await page.route('**'+stream+'/preflight',async route=>{requested();await gate;await route.fulfill({json:admitted()});});
   await page.route('**'+stream+'/jobs',route=>{posts++;return route.abort();});
-  await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
+  await page.goto('/?view=research');await page.getByRole('button',{name:'Налаштувати дослідження',exact:true}).click();await page.getByRole('button', {name: 'Crypto', exact: true}).click();await page.getByLabel('Інструмент і версія даних',{exact:true}).selectOption(native.datasets.data.items[0].manifest.revision_id);
   await page.getByRole('button',{name:'Перевірити дані'}).click();await request;await page.getByLabel('Свічок до події',{exact:true}).fill('3');release();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'Перевірити дані'}).click();await expect(page.getByRole('button',{name:'Запустити дослідження',exact:true})).toBeEnabled();
   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('quota');};});await page.getByRole('button',{name:'Запустити дослідження',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Не вдалося зберегти відомості про запуск у вкладці.'})).toBeVisible();expect(posts).toBe(0);
@@ -646,6 +650,7 @@ test('path outcomes: barrier fields reach the frozen request and rows show MFE/M
   await page.route(url + '/outcomes?**', route => route.fulfill({json: outcomes}));
   await page.goto('/?view=research');
   await page.getByRole('button', {name: 'Налаштувати дослідження', exact: true}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
   await page.getByLabel('Вбудоване правило').selectOption('bullish');
   await page.getByLabel('Інструмент і версія даних', {exact: true}).selectOption(run.body.revision_id);
   await page.getByLabel('До (UTC, не включно)', {exact: true}).fill('2025-01-01T00:11');

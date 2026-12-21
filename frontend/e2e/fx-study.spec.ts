@@ -1,0 +1,306 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import catalog from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
+import tickRun from '../src/api/fixtures/fx-study/detail-ticks.json' with {type:'json'};
+import m1Run from '../src/api/fixtures/fx-study/detail-m1.json' with {type:'json'};
+import tickCheck from '../src/api/fixtures/fx-study/preflight-ticks.json' with {type:'json'};
+import refusal from '../src/api/fixtures/fx-study/preflight-refused.json' with {type:'json'};
+import tickStats from '../src/api/fixtures/fx-study/statistics-ticks.json' with {type:'json'};
+import m1Stats from '../src/api/fixtures/fx-study/statistics-m1.json' with {type:'json'};
+import native from '../src/api/native.fixture.json' with {type:'json'};
+import sync from '../src/api/sync.fixture.json' with {type:'json'};
+import research from '../src/api/research.fixture.json' with {type:'json'};
+import instruments from './native-catalog.fixture.json' with {type:'json'};
+
+test.use({locale:'uk-UA'});
+
+const stream = '/api/v2/research/streamed';
+const base = '/api/v2/research';
+const tz = (date: string) => String(BigInt(Date.parse(date + 'Z')) * 1000n);
+const [ticks, m1] = catalog.data.series;
+const cover = (start: string, end: string) => ({
+  start_us:tz(start),end_us:tz(end),
+  loaded_minutes:String((BigInt(tz(end)) - BigInt(tz(start))) / 60_000_000n),
+  observed_minutes:String((BigInt(tz(end)) - BigInt(tz(start))) / 60_000_000n),
+});
+const wide = cover('2025-01-01T00:00','2025-03-03T00:00');
+const yen = {...m1, series_id:'s2_'+'a'.repeat(64), profile:{...m1.profile, symbol:'USDJPY', digits:3,
+  instrument:{...m1.profile.instrument,symbol:'USDJPY',base_currency:'USD',quote_currency:'JPY'}}, coverage:wide};
+const options = [{...ticks, coverage:cover('2025-01-28T00:00','2025-03-03T00:00')}, {...m1, coverage:wide}, yen];
+const wire = (data: unknown) => ({data, meta:catalog.meta});
+const byName = (page: Page, name: string) => page.getByRole('button', {name, exact:true});
+const verify = (page: Page) => byName(page,'Перевірити дані');
+const run = (page: Page) => byName(page,'Запустити дослідження');
+const source = (page: Page) => page.locator('.study-source-label');
+const end = (page: Page) => page.getByLabel('До (UTC, не включно)',{exact:true});
+const start = (page: Page) => page.getByLabel('Від (UTC)',{exact:true});
+const topHistory = (page: Page) => page.getByRole('region',{name:'Історія запусків',exact:true});
+
+const screens = process.env.LIQVA_FX_L1_SCREENS;
+async function screenshot(page: Page, name: string) {
+  if (!screens) return;
+  mkdirSync(screens,{recursive:true});
+  await page.screenshot({path:resolve(screens,name+'.png'),fullPage:true,animations:'disabled'});
+}
+
+async function shell(page: Page, getSeries = () => options, history = [] as unknown[]) {
+  await page.route('**/api/**', route => {
+    const p = new URL(route.request().url()).pathname;
+    const data = p === stream+'/fx-series' ? wire({series:getSeries()}) :
+      p === stream+'/history' ? wire({runs:history,next_after:null}) :
+      p === stream+'/capacity' ? wire({jobs:{used:'0',limit:'512',prunable:'0'},runs:{used:String(history.length),limit:'512'},retention_days:'30'}) :
+      p === base+'/availability' ? research.availability :
+      p === '/api/v1/session' ? {data:{csrf_token:'x'.repeat(32),mode:'historical_research'}} :
+      p === '/api/v2/native/datasets' ? native.datasets :
+      p === '/api/v2/native/status' ? native.status : p === '/api/v2/instruments' ? instruments :
+      p === '/api/v2/datasets' ? {data:[],meta:{request_id:catalog.meta.request_id,contract_version:'v2',truncated:false,availability:'unavailable',reason:'no_imported_datasets'}} :
+      p === '/api/v1/source-files' ? {data:[]} : p === '/api/v2/sync/config' ? sync.unconfigured :
+      p === stream+'/history/'+tickRun.data.record.id ? tickRun :
+      p === stream+'/history/'+m1Run.data.record.id ? m1Run :
+      p === stream+'/history/'+tickRun.data.record.id+'/statistics' ? tickStats :
+      p === stream+'/history/'+m1Run.data.record.id+'/statistics' ? m1Stats : null;
+    return data ? route.fulfill({json:data}) : route.fulfill({status:404,json:{error:{code:'not_found'}}});
+  });
+}
+async function openForm(page: Page) {
+  await page.goto('/?view=research');
+  await byName(page,'Налаштувати дослідження').click();
+}
+async function visibleResearchText(page: Page) {
+  return page.getByRole('region',{name:'Збережені дослідження'}).evaluate(el => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    // Remove content outside the visible region and every technical details block.
+    copy.querySelectorAll('details,[hidden],dialog:not([open]),.sr-only').forEach(node => node.remove());
+    return copy.textContent ?? '';
+  });
+}
+function withoutIdentifiers(text: string) {
+  expect(text).not.toMatch(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}|s2_|series_id|revision_id|manifest|fx-[a-z]|fx_[a-z]|quality_scope|profile_id|MetaQuotes-Demo|Europe\/Athens|2460000000|41\s*хв/i);
+}
+
+test('C1/C2 select FX by default, choose M1 and narrow a partially covered period', async ({page}) => {
+  await shell(page);
+  await page.route('**'+stream+'/preflight', route => {
+    const body = route.request().postDataJSON();
+    const {series_family:family, series_id, revision_id, manifest_sha256, start_us, end_us, timeframe_s} = body;
+    return route.fulfill({json:wire({...tickCheck.data,fx_evidence:{...tickCheck.data.fx_evidence,
+      family,series_id,revision_id,manifest_sha256,start_us,end_us,timeframe_s,session_bars:480,usable_bars:476}})});
+  });
+  await openForm(page);
+  await expect(byName(page,'FX · валютні пари')).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByLabel('Інструмент',{exact:true})).toHaveValue('EURUSD');
+  await expect(source(page)).toContainText('Тіки (Bid)');
+  await expect(start(page)).toHaveValue('2025-02-03T00:00');
+  await expect(end(page)).toHaveValue('2025-03-03T00:00');
+  await screenshot(page,'C2-A-ticks');
+  await verify(page).click();
+  await expect(page.getByText('Повних даних 99,1% · потрібно щонайменше 90%')).toBeVisible();
+  withoutIdentifiers(await visibleResearchText(page));
+  await screenshot(page,'C1-fx-default');
+
+  await page.getByLabel('Інструмент',{exact:true}).selectOption('USDJPY');
+  await expect(source(page)).toContainText('Хвилинні бари MT5 (Bid)');
+  await expect(run(page)).toBeDisabled();
+  await screenshot(page,'C2-B-m1-only');
+
+  await page.getByLabel('Інструмент',{exact:true}).selectOption('EURUSD');
+  await start(page).fill('2025-01-27T00:00');
+  await expect(source(page)).toContainText('Хвилинні бари MT5 (Bid)');
+  await screenshot(page,'C2-V-partial-ticks');
+  await byName(page,'Звузити період до тиків').click();
+  await expect(start(page)).toHaveValue('2025-01-28T00:00');
+  await expect(source(page)).toContainText('Тіки (Bid)');
+
+  await page.getByText('Технічні деталі джерела',{exact:true}).click();
+  await expect(page.getByRole('radio',{name:'Автоматично',exact:true})).toBeChecked();
+  await screenshot(page,'C2-G-source-details');
+  await page.getByRole('radio',{name:/Тіки \(Bid\)/}).check();
+  await start(page).fill('2025-01-27T00:00');
+  await expect(verify(page)).toBeDisabled();
+  await page.getByLabel('Інструмент',{exact:true}).selectOption('USDJPY');
+  await expect(page.getByRole('radio',{name:'Автоматично',exact:true})).toBeChecked();
+});
+
+test('C3 blocks an out-of-bounds or reversed period and fixes either boundary', async ({page}) => {
+  await shell(page);
+  await openForm(page);
+  await expect(verify(page)).toBeEnabled();
+  await end(page).fill('2025-03-04T00:00');
+  await expect(end(page)).toHaveAttribute('aria-invalid','true');
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page,'C3-period-outside-data');
+  await byName(page,'Поставити кінець даних').click();
+  await expect(verify(page)).toBeEnabled();
+  await start(page).fill('2024-12-31T00:00');
+  await byName(page,'Поставити початок даних').click();
+  await expect(start(page)).toHaveValue('2025-01-01T00:00');
+  await end(page).fill('2025-01-01T00:00');
+  await expect(page.getByText('Кінець періоду має бути пізніше за початок.')).toBeVisible();
+});
+
+test('C3 shows loading and empty FX with explicit navigation choices', async ({page}) => {
+  await shell(page);
+  let release!: () => void;
+  const gate = new Promise<void>(r => {release=r;});
+  await page.route('**'+stream+'/fx-series', async route => {
+    await gate;
+    await route.fulfill({json:wire({series:[]})});
+  });
+  await openForm(page);
+  await expect(page.getByText('Завантажуємо список даних…')).toBeVisible();
+  await expect(page.getByLabel('Інструмент',{exact:true})).toBeDisabled();
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page,'C3-loading');
+  release();
+  await expect(page.getByText(/Щоб досліджувати FX/)).toBeVisible();
+  await expect(byName(page,'FX · валютні пари')).toHaveAttribute('aria-pressed','true');
+  await screenshot(page,'C3-empty-catalog');
+  await byName(page,'Відкрити «Дані»').click();
+  await expect(page).toHaveURL(/[?&]view=data/);
+  await byName(page,'Дослідження').click();
+  await byName(page,'Налаштувати дослідження').click();
+  await byName(page,'Перейти на Crypto').click();
+  await expect(page.getByLabel('Інструмент і версія даних',{exact:true})).toBeVisible();
+});
+
+test('C3 coverage refusal does not switch source; 429 keeps the capacity error', async ({page}) => {
+  let busy = false;
+  await shell(page);
+  await page.route('**'+stream+'/preflight', route => busy
+    ? route.fulfill({status:429,json:{error:{code:'capacity_busy'}}})
+    : route.fulfill({json:refusal}));
+  await openForm(page);
+  await verify(page).click();
+  await expect(page.getByText('Перевірка не пройдена: забагато пропусків')).toBeVisible();
+  await expect(page.getByText(refusal.data.message,{exact:true})).toBeVisible();
+  await expect(source(page)).toContainText('Тіки (Bid)');
+  await expect(run(page)).toBeDisabled();
+  await screenshot(page,'C3-coverage-refusal');
+  await byName(page,'Змінити період').click();
+  await expect(start(page)).toBeFocused();
+  await byName(page,'Спробувати хвилинні бари MT5').click();
+  await expect(source(page)).toContainText('Хвилинні бари MT5 (Bid)');
+  busy = true;
+  await verify(page).click();
+  await expect(page.getByRole('alert')).toContainText(/зайнят|ліміт|забагато/i);
+  await screenshot(page,'C3-capacity-busy');
+});
+
+test('C3 preserves connection and service errors while catalog fields stay disabled', async ({page}) => {
+  await shell(page);
+  let offline = false;
+  await page.route('**'+stream+'/fx-series', route => offline
+    ? route.abort('failed')
+    : route.fulfill({status:503,json:{error:{code:'job_busy'}}}));
+  await openForm(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page,'C3-service-unavailable');
+  offline = true;
+  await byName(page,'Повторити завантаження каталогу').click();
+  await expect(page.getByRole('alert')).toContainText('Помилка з’єднання');
+  await expect(page.getByLabel('Інструмент',{exact:true})).toBeDisabled();
+  await screenshot(page,'C3-offline');
+});
+
+test('catalog revision, period and manual selection invalidate the preflight permit', async ({page}) => {
+  let snapshot = options;
+  await shell(page, () => snapshot);
+  await page.route('**'+stream+'/preflight', route => {
+    const {series_id,revision_id,manifest_sha256,start_us,end_us,timeframe_s} = route.request().postDataJSON();
+    return route.fulfill({json:wire({...tickCheck.data,fx_evidence:{...tickCheck.data.fx_evidence,
+      series_id,revision_id,manifest_sha256,start_us,end_us,timeframe_s}})});
+  });
+  await openForm(page);
+  await verify(page).click();
+  await expect(run(page)).toBeEnabled();
+  await end(page).fill('2025-03-02T00:00');
+  await expect(run(page)).toBeDisabled();
+  await verify(page).click();
+  await expect(run(page)).toBeEnabled();
+  await page.getByText('Технічні деталі джерела',{exact:true}).click();
+  await page.getByRole('radio',{name:/Тіки \(Bid\)/}).check();
+  await expect(run(page)).toBeDisabled();
+  await verify(page).click();
+  await expect(run(page)).toBeEnabled();
+  snapshot = [{...options[0],revision_id:'70000000-0000-4000-8000-000000000001'},...options.slice(1)];
+  await byName(page,'Оновити список даних').click();
+  await page.getByText('Технічні деталі джерела',{exact:true}).click();
+  await expect(page.getByText(/ревізія 70000000/)).toBeVisible();
+  await expect(run(page)).toBeDisabled();
+
+  snapshot = options.slice(1);
+  await openForm(page);
+  await expect(page.getByText('Вибрані дані більше недоступні')).toBeVisible();
+  await expect(source(page)).toContainText('Хвилинні бари MT5 (Bid)');
+});
+
+test('C4 pins the FX body and shows result, history and technical details', async ({page}) => {
+  const record = m1Run.data.record;
+  const summaries = [
+    null,
+    {...record.summary, series_family:'fx-ticks-bid-v1', timeframe_s:'3600'},
+    {...record.summary, timeframe_s:'3600'},
+    {market:'crypto', symbol:'BTCUSDT', instrument_market:'spot', timeframe_s:'300', series_family:null},
+    {market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', timeframe_s:'300', series_family:null},
+  ];
+  const rows = summaries.map((summary,i)=>({...record,id:`10000000-0000-4000-8000-00000000000${i}`,summary}));
+  await shell(page, () => catalog.data.series, [...rows, record]);
+  const checked: string[] = [], posted: string[] = [];
+  await page.route('**'+stream+'/preflight', route => {
+    checked.push(route.request().postData()!);
+    return route.fulfill({json:tickCheck});
+  });
+  const terminal = wire({mode:'native',job_id:'10000000-0000-4000-8000-000000000099',state:'succeeded',stage:'succeeded',
+    created_us:record.created_us,updated_us:record.created_us,error_code:null,run_id:tickRun.data.record.id});
+  await page.route('**'+stream+'/jobs', route => {
+    posted.push(route.request().postData()!);
+    return route.fulfill({status:202,json:terminal});
+  });
+  await page.route('**'+stream+'/jobs/'+terminal.data.job_id, route => route.fulfill({json:terminal}));
+  await openForm(page);
+  const history = topHistory(page);
+  for (const label of ['Історичні дані','FX · EURUSD · 1 год · тіки','FX · EURUSD · 1 год · хвилинні бари MT5',
+    'Crypto · BTCUSDT Spot · 5 хв','Crypto · BTCUSDT Perpetual · 5 хв']) {
+    await expect(history.getByText(label,{exact:true})).toBeVisible();
+  }
+  withoutIdentifiers(await visibleResearchText(page));
+  await screenshot(page,'C4-B-history');
+  await page.getByLabel('Таймфрейм свічок').selectOption('60');
+  await page.getByLabel('Час оцінки (год, через кому)').fill('1 хв, 2 хв');
+  await page.getByText('Додаткові параметри',{exact:true}).click();
+  await page.getByLabel('Перетин спостережень').selectOption('allow');
+  await page.getByLabel(/Шлях ціни: MFE/).check();
+  await page.getByLabel(/Ціль, % від ціни старту/).fill('0.05');
+  await page.getByLabel(/Інвалідація, % від ціни старту/).fill('0.05');
+  await page.getByLabel('Систематичні точки (baseline)').check();
+  await verify(page).click();
+  await expect(run(page)).toBeEnabled();
+  await run(page).click();
+  await expect(page.locator('.research-hero')).toContainText('Дані: тіки (Bid)');
+  await expect(page.locator('.research-hero')).not.toContainText(/Binance|Spot|Perpetual|Історичні криптодані/);
+  expect(checked).toHaveLength(1);
+  expect(posted).toHaveLength(1);
+  const submitted = JSON.parse(posted[0]);
+  expect(submitted.quality_sha256).toBe(tickCheck.data.quality_sha256);
+  delete submitted.quality_sha256;
+  expect(JSON.stringify(submitted)).toBe(checked[0]);
+  expect(submitted).toMatchObject({series_id:ticks.series_id,revision_id:ticks.revision_id,
+    manifest_sha256:ticks.manifest_sha256,series_family:ticks.series_family});
+  expect(submitted).not.toHaveProperty('required_features');
+  withoutIdentifiers(await visibleResearchText(page));
+
+  await page.goto('/?view=research&run_format=streamed&run='+record.id);
+  await expect(page.locator('.research-hero')).toContainText('Дані: хвилинні бари MT5 (Bid)');
+  await expect(page.getByText(/Неповні дані: 1 з 120 барів виключено/)).toBeVisible();
+  await expect(page.getByText('Дослідницький режим')).toBeVisible();
+  await screenshot(page,'C4-A-result');
+  await byName(page,'Дані запуску').click();
+  await page.getByText('Технічні деталі',{exact:true}).click();
+  await expect(page.getByText('Виключені бари',{exact:true})).toBeVisible();
+  await expect(page.getByText(/MetaQuotes-Demo/)).toBeVisible();
+  expect(await page.getByRole('dialog').textContent()).not.toMatch(/2460000000|41\s*хв/);
+  withoutIdentifiers(await visibleResearchText(page));
+  await screenshot(page,'C4-V-run-details');
+});

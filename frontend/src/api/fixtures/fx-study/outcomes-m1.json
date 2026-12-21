@@ -1,0 +1,160 @@
+{
+  "data": {
+    "artifact_id": "streamed-study-artifact-v1_348171c9ef05d257ccaf31ecbcc6c041c2649295cfb132621ee4f01646c45e40",
+    "outcome_count": 66,
+    "offset": 0,
+    "rows": [
+      {
+        "available_at_us": "1736116920000000",
+        "cohort": "baseline",
+        "end": {
+          "available_at_us": "1736116980000000",
+          "bar_end_us": "1736114520000000",
+          "bar_start_us": "1736114460000000",
+          "price": "1.03502"
+        },
+        "event_time_us": "1736116920000000",
+        "horizon_us": "60000000",
+        "input_refs": [],
+        "path": {
+          "mae_ratio": "-0.000028985227",
+          "mfe_ratio": "0.000038646970",
+          "reason": null,
+          "touch": "none",
+          "touch_available_at_us": null
+        },
+        "reason": null,
+        "return_ratio": "0.000009661742",
+        "start": {
+          "available_at_us": "1736116920000000",
+          "bar_end_us": "1736114460000000",
+          "bar_start_us": "1736114400000000",
+          "price": "1.03501"
+        }
+      },
+      {
+        "available_at_us": "1736116920000000",
+        "cohort": "baseline",
+        "end": {
+          "available_at_us": "1736117040000000",
+          "bar_end_us": "1736114580000000",
+          "bar_start_us": "1736114520000000",
+          "price": "1.03503"
+        },
+        "event_time_us": "1736116920000000",
+        "horizon_us": "120000000",
+        "input_refs": [],
+        "path": {
+          "mae_ratio": "-0.000028985227",
+          "mfe_ratio": "0.000048308712",
+          "reason": null,
+          "touch": "none",
+          "touch_available_at_us": null
+        },
+        "reason": null,
+        "return_ratio": "0.000019323485",
+        "start": {
+          "available_at_us": "1736116920000000",
+          "bar_end_us": "1736114460000000",
+          "bar_start_us": "1736114400000000",
+          "price": "1.03501"
+        }
+      },
+      {
+        "available_at_us": "1736117100000000",
+        "cohort": "baseline",
+        "end": {
+          "available_at_us": "1736117160000000",
+          "bar_end_us": "1736114700000000",
+          "bar_start_us": "1736114640000000",
+          "price": "1.03505"
+        },
+        "event_time_us": "1736117100000000",
+        "horizon_us": "60000000",
+        "input_refs": [],
+        "path": {
+          "mae_ratio": "-0.000028984387",
+          "mfe_ratio": "0.000038645849",
+          "reason": null,
+          "touch": "none",
+          "touch_available_at_us": null
+        },
+        "reason": null,
+        "return_ratio": "0.000009661462",
+        "start": {
+          "available_at_us": "1736117100000000",
+          "bar_end_us": "1736114640000000",
+          "bar_start_us": "1736114580000000",
+          "price": "1.03504"
+        }
+      },
+      {
+        "available_at_us": "1736117100000000",
+        "cohort": "baseline",
+        "end": {
+          "available_at_us": "1736117220000000",
+          "bar_end_us": "1736114760000000",
+          "bar_start_us": "1736114700000000",
+          "price": "1.03506"
+        },
+        "event_time_us": "1736117100000000",
+        "horizon_us": "120000000",
+        "input_refs": [],
+        "path": {
+          "mae_ratio": "-0.000028984387",
+          "mfe_ratio": "0.000048307312",
+          "reason": null,
+          "touch": "none",
+          "touch_available_at_us": null
+        },
+        "reason": null,
+        "return_ratio": "0.000019322925",
+        "start": {
+          "available_at_us": "1736117100000000",
+          "bar_end_us": "1736114640000000",
+          "bar_start_us": "1736114580000000",
+          "price": "1.03504"
+        }
+      },
+      {
+        "available_at_us": "1736117280000000",
+        "cohort": "baseline",
+        "end": {
+          "available_at_us": "1736117340000000",
+          "bar_end_us": "1736114880000000",
+          "bar_start_us": "1736114820000000",
+          "price": "1.03508"
+        },
+        "event_time_us": "1736117280000000",
+        "horizon_us": "60000000",
+        "input_refs": [],
+        "path": {
+          "mae_ratio": "-0.000028983547",
+          "mfe_ratio": "0.000038644729",
+          "reason": null,
+          "touch": "none",
+          "touch_available_at_us": null
+        },
+        "reason": null,
+        "return_ratio": "0.000009661182",
+        "start": {
+          "available_at_us": "1736117280000000",
+          "bar_end_us": "1736114820000000",
+          "bar_start_us": "1736114760000000",
+          "price": "1.03507"
+        }
+      }
+    ],
+    "next_cursor": "streamed-study-artifact-v1_348171c9ef05d257ccaf31ecbcc6c041c2649295cfb132621ee4f01646c45e40:5",
+    "content_bytes": 2832
+  },
+  "meta": {
+    "request_id": "e19a5294-aebc-4e3b-8f19-67b3ac12b488",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+  }
+}
