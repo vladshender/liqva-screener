@@ -878,6 +878,7 @@ def _verify_stream(
     transported = "execution" in manifest
     native = False
     fx = False
+    legacy_fx: tuple[str, ...] = ()
     expected: tuple[str, ...] = STREAM_SOURCE_FILES
     required: tuple[str, ...] = ()
     if transported:
@@ -894,9 +895,14 @@ def _verify_stream(
             if fx:
                 expected = wire.FX_SOURCE_FILES
                 required += wire.FX_ONLY_FILES
-    if not _source_files_match(source, expected, required) or any(
-        not isinstance(v, str) for v in source.values()
-    ):
+                if request.study.series_family == "fx-ticks-bid-v1":
+                    required += wire.FX_TICK_SOURCE_FILES
+                else:
+                    legacy_fx = wire.FX_LEGACY_SOURCE_FILES
+    valid_source = _source_files_match(source, expected, required) or (
+        bool(legacy_fx) and _source_files_match(source, legacy_fx, required)
+    )
+    if not valid_source or any(not isinstance(v, str) for v in source.values()):
         raise ValueError("study_source_format")
     profile = _provenance(
         manifest.get("provenance"), source, transported=transported, native=native, fx=fx

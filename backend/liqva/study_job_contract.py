@@ -38,6 +38,7 @@ MAX_LINE = 16384
 INPUT_VERSION = "study-worker-input-v1"
 
 
+FXSeriesFamily = Literal["fx-m1-bid-v1", "fx-ticks-bid-v1"]
 IntegerText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)$")]
 
 
@@ -74,14 +75,14 @@ class StudyParameters(BaseModel):
     quality_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     path: PathParameters | None = None
     baseline: StrictBool | None = None
-    series_family: Literal["fx-m1-bid-v1"] | None = None
+    series_family: FXSeriesFamily | None = None
     required_features: (
         Annotated[list[Literal["volume", "delta", "cvd"]], Field(max_length=3)] | None
     ) = None
 
     @property
     def fx(self) -> bool:
-        return self.series_family == "fx-m1-bid-v1"
+        return self.series_family is not None
 
     @property
     def bounds(self) -> TimeRange:

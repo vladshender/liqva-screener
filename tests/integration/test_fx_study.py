@@ -314,3 +314,54 @@ def test_fx_study_worker_publishes_on_new_york_grid_across_dst(tmp_path, monkeyp
             "rows"
         ]
         assert any(row["cohort"] == "baseline" and row["return_ratio"] is not None for row in rows)
+
+
+def test_tick_study_api_prefers_separate_pinned_series_and_retains_replay(tmp_path, monkeypatch):
+    from liqva import fx_ticks, fx_ticks_csv
+
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        m1 = payload(tmp_path, service.fx_root, skip=set(range(15, 30)))
+        rows = []
+        for i in range(121):
+            minute = WEEK + timedelta(minutes=i)
+            bid = 12000 + i % 7
+            rows.append(
+                f"{minute:%Y.%m.%d\t%H:%M:%S}.000\t1.{bid:05}\t1.{bid + 3:05}\t\t\t6\n".encode()
+            )
+        ticks = write(tmp_path, "tick-synthetic.csv", fx_ticks_csv.HEADER + b"\n" + b"".join(rows))
+        pin = fx_ticks.ingest(service.fx_root, ticks, EURUSD)
+        listed, previous = client.get(API + "/fx-series").json()["data"]["series"]
+        assert (
+            listed["series_family"] == fx_ticks.FAMILY and previous["series_id"] == m1["series_id"]
+        )
+        assert listed["series_id"] != previous["series_id"]
+        assert listed["coverage"]["observed_minutes"] == "120"
+        assert listed["revision_id"] == fx_ticks.study_revision_id(
+            pin["revision_id"].removeprefix(fx_ticks.REVISION_PREFIX)
+        )
+        body = {
+            **m1,
+            **{
+                key: listed[key]
+                for key in ("series_family", "series_id", "revision_id", "manifest_sha256")
+            },
+        }
+        old_preflight = client.post(API + "/preflight", json=m1, headers=headers).json()["data"]
+        assert old_preflight["reason"] == "fx_study_insufficient_coverage"
+        preflight = client.post(API + "/preflight", json=body, headers=headers).json()["data"]
+        assert preflight["available"], preflight
+        assert preflight["fx_evidence"]["usable_bars"] == 120
+        assert preflight["fx_evidence"]["family"] == fx_ticks.FAMILY
+        bad = {**body, "revision_id": previous["revision_id"]}
+        assert not client.post(API + "/preflight", json=bad, headers=headers).json()["data"][
+            "available"
+        ]
+
+        body["quality_sha256"] = preflight["quality_sha256"]
+        run_id = start(client, service, headers, body, "tick-derived")
+        detail = client.get(f"{API}/history/{run_id}").json()["data"]
+        assert detail["fx_evidence"] == preflight["fx_evidence"]
+        run = service.store.root / STREAM_DIRECTORY / run_id
+        assert "backend/liqva/fx_ticks.py" in json.loads((run / "source.json").read_bytes())
+        replay_from_source(tmp_path, service.fx_root, run)

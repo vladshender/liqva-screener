@@ -106,6 +106,7 @@ class FXPriceSlot:
     min_spread: int | None = None
     max_spread: int | None = None
     nonpositive_spread_count: int = 0
+    bid_changes: int = 0
 
     def add(self, stamp: int, price: int, spread: int | None) -> None:
         if self.last_time_us is not None and stamp < self.last_time_us:
@@ -150,6 +151,7 @@ def fx_quote_slots(
     *,
     check: Callable[[], None],
     spread: bool = False,
+    previous_bid: int | None = None,
 ) -> Iterator[tuple[int, int, FXPriceSlot]]:
     """Shared exact quote arithmetic, independent of source and coverage policy."""
     fact = next(facts, None)
@@ -166,6 +168,8 @@ def fx_quote_slots(
             if valid:
                 price = bid if basis == "bid" else ask if basis == "ask" else (bid + ask) * 5
                 slot.add(stamp, price, ask - bid if spread else None)
+                slot.bid_changes += previous_bid is not None and bid != previous_bid
+                previous_bid = bid
             else:
                 slot.quarantined += 1
             fact = next(facts, None)

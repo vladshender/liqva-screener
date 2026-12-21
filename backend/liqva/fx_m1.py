@@ -5,7 +5,7 @@ volume/delta stay unavailable. Server time is converted to UTC through a pinned 
 verified per server; the broker session is checked against New York 17:00.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from bisect import bisect_left
 from dataclasses import asdict, dataclass
@@ -655,161 +655,196 @@ class Reader:
                 spans.append(TimeRange(first, end))
         return spans
 
-    def _statuses(
-        self, revision: Revision, interval: TimeRange
-    ) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
-        """Per session minute of the whole sessions touching interval (GAP_RULE).
-
-        complete: bar present; not_loaded: outside imported sources; quiet: missing inside
-        the rollover window, or plausible as no ticks at the local rate; gap: otherwise.
-        Also returns, per missing minute, when its status became final.
-        """
-        if (
-            interval.start_us % MINUTE_US
-            or interval.end_us % MINUTE_US
-            or not 0 < interval.end_us - interval.start_us <= MAX_RANGE_US
-        ):
-            raise ValueError("fx_bar_bounds")
-        context = _context(revision.profile, interval)
-        low = min([interval.start_us, *(s.start_us for s in context)])
-        high = max([interval.end_us, *(s.end_us for s in context)])
-        present = {bar.time_us: bar for bar in self.minutes(revision, TimeRange(low, high))}
-        final: dict[int, int] = {}
-        loaded = self.loaded(revision)
-        status: dict[int, str] = {}
-        for span in context:
-            pieces = [
-                TimeRange(max(s.start_us, span.start_us), min(s.end_us, span.end_us))
-                for s in loaded
-                if s.start_us < span.end_us and span.start_us < s.end_us
-            ]
-            for minute in range(span.start_us, span.end_us, MINUTE_US):
-                status[minute] = "not_loaded"
-            for piece in pieces:
-                minutes = range(piece.start_us, piece.end_us, MINUTE_US)
-                run: list[int] = []
-                for minute in [*minutes, piece.end_us]:
-                    if minute < piece.end_us and minute not in present:
-                        run.append(minute)
-                        continue
-                    if minute < piece.end_us:
-                        status[minute] = "complete"
-                    if not run:
-                        continue
-                    start = run[0]
-                    end = run[-1] + MINUTE_US
-                    rollover_limit = _rollover_limit(start)
-                    last_quiet_end = max(rollover_limit, start + MAX_PLAUSIBLE_MINUTES * MINUTE_US)
-                    if end <= rollover_limit:
-                        quiet = True
-                        known = min(piece.end_us, end + MINUTE_US)
-                    elif end > last_quiet_end:
-                        # This missing minute rules out both paths to quiet, even if the
-                        # outage continues. No subsequent tick rate can change the result.
-                        quiet = False
-                        known = last_quiet_end + MINUTE_US
-                    else:
-                        before = [
-                            present[m]
-                            for m in range(start - NEIGHBOUR_MINUTES * MINUTE_US, start, MINUTE_US)
-                            if m >= piece.start_us and m in present
-                        ]
-                        after = [
-                            present[m]
-                            for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
-                            if m < piece.end_us and m in present
-                        ]
-                        quiet = _plausible(revision.profile, run, [before, after])
-                        known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
-                    for missing in run:
-                        status[missing] = "quiet" if quiet else "gap"
-                        final[missing] = known
-                    run = []
-        if set(present) - set(status):
-            raise ValueError("fx_m1_quotes_in_closed_session")
-        return present, status, final
-
     def quality(self, revision: Revision, interval: TimeRange) -> list[tuple[TimeRange, str]]:
-        """Retrospective minute spans: complete, quiet, gap, not_loaded or declared_closed."""
-        _, status, _ = self._statuses(revision, interval)
-        result: list[tuple[TimeRange, str]] = []
-        for minute in range(interval.start_us, interval.end_us, MINUTE_US):
-            kind = status.get(minute, "declared_closed")
-            if result and result[-1][1] == kind and result[-1][0].end_us == minute:
-                result[-1] = (TimeRange(result[-1][0].start_us, minute + MINUTE_US), kind)
-            else:
-                result.append((TimeRange(minute, minute + MINUTE_US), kind))
-        return result
+        _, status, _ = minute_statuses(
+            revision.profile,
+            interval,
+            self.loaded(revision),
+            lambda bounds: self.minutes(revision, bounds),
+        )
+        return minute_quality(interval, status)
 
     def completed(
         self, revision: Revision, interval: TimeRange, timeframe_s: int, *, study: bool = False
     ) -> list[FxBar]:
-        """Bid bars on the exact grid.
+        return completed_bids(
+            revision.profile,
+            interval,
+            timeframe_s,
+            *minute_statuses(
+                revision.profile,
+                interval,
+                self.loaded(revision),
+                lambda bounds: self.minutes(revision, bounds),
+            ),
+            study=study,
+        )
 
-        complete: every session minute traded or quiet (quiet minutes do not move OHLC);
-        recovered: only quiet minutes, flat at the session's previous close;
-        excluded: closed, or quiet before the session's first tick;
-        unknown: a gap or data that is not loaded.
-        Study permits small interior gaps. Both modes use the same causal availability.
-        """
-        grid = buckets(interval, timeframe_s)
-        digits = revision.profile.digits
-        present, status, final = self._statuses(revision, interval)
-        context = _context(revision.profile, interval)
-        times = sorted(present)
-        result = []
-        for bucket in grid:
-            minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
-            kinds = {status[m] for m in minutes}
-            inside = [present[m] for m in minutes if m in present]
-            missing = sum(status[m] in ("gap", "not_loaded") for m in minutes)
-            partial = (
-                study
-                and 0 < missing <= len(minutes) // 200
-                and minutes[0] in present
-                and minutes[-1] in present
-                and "not_loaded" not in kinds
+
+def minute_statuses(
+    profile: Profile,
+    interval: TimeRange,
+    loaded: Sequence[TimeRange],
+    load_minutes: Callable[[TimeRange], Iterator[M1Bar]],
+) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
+    """Per session minute of the whole sessions touching interval (GAP_RULE).
+
+    complete: bar present; not_loaded: outside imported sources; quiet: missing inside
+    the rollover window, or plausible as no ticks at the local rate; gap: otherwise.
+    Also returns, per missing minute, when its status became final.
+    """
+    if (
+        interval.start_us % MINUTE_US
+        or interval.end_us % MINUTE_US
+        or not 0 < interval.end_us - interval.start_us <= MAX_RANGE_US
+    ):
+        raise ValueError("fx_bar_bounds")
+    context = _context(profile, interval)
+    low = min([interval.start_us, *(s.start_us for s in context)])
+    high = max([interval.end_us, *(s.end_us for s in context)])
+    present = {bar.time_us: bar for bar in load_minutes(TimeRange(low, high))}
+    final: dict[int, int] = {}
+    status: dict[int, str] = {}
+    for span in context:
+        pieces = [
+            TimeRange(max(s.start_us, span.start_us), min(s.end_us, span.end_us))
+            for s in loaded
+            if s.start_us < span.end_us and span.start_us < s.end_us
+        ]
+        for minute in range(span.start_us, span.end_us, MINUTE_US):
+            status[minute] = "not_loaded"
+        for piece in pieces:
+            minutes = range(piece.start_us, piece.end_us, MINUTE_US)
+            run: list[int] = []
+            for minute in [*minutes, piece.end_us]:
+                if minute < piece.end_us and minute not in present:
+                    run.append(minute)
+                    continue
+                if minute < piece.end_us:
+                    status[minute] = "complete"
+                if not run:
+                    continue
+                start = run[0]
+                end = run[-1] + MINUTE_US
+                rollover_limit = _rollover_limit(start)
+                last_quiet_end = max(rollover_limit, start + MAX_PLAUSIBLE_MINUTES * MINUTE_US)
+                if end <= rollover_limit:
+                    quiet = True
+                    known = min(piece.end_us, end + MINUTE_US)
+                elif end > last_quiet_end:
+                    # This missing minute rules out both paths to quiet, even if the
+                    # outage continues. No subsequent tick rate can change the result.
+                    quiet = False
+                    known = last_quiet_end + MINUTE_US
+                else:
+                    before = [
+                        present[m]
+                        for m in range(start - NEIGHBOUR_MINUTES * MINUTE_US, start, MINUTE_US)
+                        if m >= piece.start_us and m in present
+                    ]
+                    after = [
+                        present[m]
+                        for m in range(end, end + NEIGHBOUR_MINUTES * MINUTE_US, MINUTE_US)
+                        if m < piece.end_us and m in present
+                    ]
+                    quiet = _plausible(profile, run, [before, after])
+                    known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
+                for missing in run:
+                    status[missing] = "quiet" if quiet else "gap"
+                    final[missing] = known
+                run = []
+    if set(present) - set(status):
+        raise ValueError("fx_m1_quotes_in_closed_session")
+    return present, status, final
+
+
+def minute_quality(interval: TimeRange, status: dict[int, str]) -> list[tuple[TimeRange, str]]:
+    """Retrospective minute spans: complete, quiet, gap, not_loaded or declared_closed."""
+    result: list[tuple[TimeRange, str]] = []
+    for minute in range(interval.start_us, interval.end_us, MINUTE_US):
+        kind = status.get(minute, "declared_closed")
+        if result and result[-1][1] == kind and result[-1][0].end_us == minute:
+            result[-1] = (TimeRange(result[-1][0].start_us, minute + MINUTE_US), kind)
+        else:
+            result.append((TimeRange(minute, minute + MINUTE_US), kind))
+    return result
+
+
+def completed_bids(
+    profile: Profile,
+    interval: TimeRange,
+    timeframe_s: int,
+    present: dict[int, M1Bar],
+    status: dict[int, str],
+    final: dict[int, int],
+    *,
+    study: bool = False,
+) -> list[FxBar]:
+    """Bid bars on the exact grid.
+
+    complete: every session minute traded or quiet (quiet minutes do not move OHLC);
+    recovered: only quiet minutes, flat at the session's previous close;
+    excluded: closed, or quiet before the session's first tick;
+    unknown: a gap or data that is not loaded.
+    Study permits small interior gaps. Both modes use the same causal availability.
+    """
+    grid = buckets(interval, timeframe_s)
+    digits = profile.digits
+    context = _context(profile, interval)
+    times = sorted(present)
+    result = []
+    for bucket in grid:
+        minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
+        kinds = {status[m] for m in minutes}
+        inside = [present[m] for m in minutes if m in present]
+        missing = sum(status[m] in ("gap", "not_loaded") for m in minutes)
+        partial = (
+            study
+            and 0 < missing <= len(minutes) // 200
+            and minutes[0] in present
+            and minutes[-1] in present
+            and "not_loaded" not in kinds
+        )
+        price: tuple[int, int, int, int] | None = None
+        if not minutes:
+            coverage, reasons = Coverage.EXCLUDED, "declared_closed"
+        elif "not_loaded" in kinds:
+            coverage, reasons = Coverage.UNKNOWN, "not_loaded"
+        elif "gap" in kinds and not partial:
+            coverage, reasons = Coverage.UNKNOWN, "gap"
+        elif inside:
+            coverage = Coverage.COMPLETE
+            reasons = "fx_partial_observed_extrema" if partial else ""
+            price = (
+                inside[0].open,
+                max(b.high for b in inside),
+                min(b.low for b in inside),
+                inside[-1].close,
             )
-            price: tuple[int, int, int, int] | None = None
-            if not minutes:
-                coverage, reasons = Coverage.EXCLUDED, "declared_closed"
-            elif "not_loaded" in kinds:
-                coverage, reasons = Coverage.UNKNOWN, "not_loaded"
-            elif "gap" in kinds and not partial:
-                coverage, reasons = Coverage.UNKNOWN, "gap"
-            elif inside:
-                coverage = Coverage.COMPLETE
-                reasons = "fx_partial_observed_extrema" if partial else ""
-                price = (
-                    inside[0].open,
-                    max(b.high for b in inside),
-                    min(b.low for b in inside),
-                    inside[-1].close,
-                )
-            elif (close := _previous_close(context, times, present, minutes[0])) is not None:
-                coverage, reasons = Coverage.RECOVERED, "no_ticks_flat"
-                price = (close, close, close, close)
-            else:
-                coverage, reasons = Coverage.EXCLUDED, "no_ticks"
-            bar = Bar(
-                bucket.start_us,
-                bucket.end_us,
-                coverage,
-                reasons,
-                *((_price(v, digits) for v in price) if price else (None,) * 4),
+        elif (close := _previous_close(context, times, present, minutes[0])) is not None:
+            coverage, reasons = Coverage.RECOVERED, "no_ticks_flat"
+            price = (close, close, close, close)
+        else:
+            coverage, reasons = Coverage.EXCLUDED, "no_ticks"
+        bar = Bar(
+            bucket.start_us,
+            bucket.end_us,
+            coverage,
+            reasons,
+            *((_price(v, digits) for v in price) if price else (None,) * 4),
+        )
+        result.append(
+            FxBar(
+                bar,
+                sum(b.tick_count for b in inside) if price else None,
+                min((b.spread for b in inside), default=None) if price else None,
+                len(minutes),
+                len(inside),
+                missing,
+                max([bucket.end_us, *(final.get(m, 0) for m in minutes)]),
             )
-            result.append(
-                FxBar(
-                    bar,
-                    sum(b.tick_count for b in inside) if price else None,
-                    min((b.spread for b in inside), default=None) if price else None,
-                    len(minutes),
-                    len(inside),
-                    missing,
-                    max([bucket.end_us, *(final.get(m, 0) for m in minutes)]),
-                )
-            )
-        return result
+        )
+    return result
 
 
 def _previous_close(

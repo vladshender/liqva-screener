@@ -297,3 +297,97 @@ def test_cli_verify_missing_root_has_json_without_path(tmp_path):
         "reason": "fx_ticks_store_missing",
     }
     assert not root.exists()
+
+
+def test_closed_ticks_rejected_and_legacy_only_auditable(tmp_path, monkeypatch):
+    root = tmp_path / "store"
+    export = tmp_path / "ticks.csv"
+    accepted = fx_ticks.ingest(root, source(export, row("12:00:00.000")), PROFILE)
+    mixed = source(
+        export,
+        row("23:59:59.999", day="2025.01.05"),
+        row("00:00:00.000"),
+        row("00:01:00.000"),
+    )
+    with pytest.raises(ValueError, match="fx_m1_quotes_in_closed_session"):
+        fx_ticks.ingest(root, mixed, PROFILE)
+    assert fx_ticks.verify(root)["revisions"] == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(fx_ticks, "_check_sessions", lambda *_: None)
+        legacy = fx_ticks.ingest(root, mixed, PROFILE)
+    assert legacy["parent"] == accepted["revision_id"]
+    with fx_ticks.reader(root, legacy["revision_id"]) as reader:
+        with pytest.raises(ValueError, match="fx_m1_quotes_in_closed_session"):
+            reader.completed(reader.bounds, 60, study=True)
+        raw = list(
+            reader.completed_bars(FXBarRequest(reader.bounds, 60, "bid", reader.bounds.end_us))
+        )
+        assert len(raw) == 4
+
+
+def test_tick_minutes_use_bid_changes_and_causal_gap_confirmation(tmp_path):
+    root = tmp_path / "store"
+    export = source(
+        tmp_path / "ticks.csv",
+        row("12:00:50.000"),  # partial edge, with a valid predecessor for 12:01
+        row("12:01:00.000"),
+        row("12:01:00.001", "1.20001", "", 2),
+        *(row(f"12:01:00.{n:03}", "", "1.20005", 4) for n in range(2, 26)),
+        row("12:03:00.000", "1.20002", "1.20005"),
+        *(row(f"12:03:00.{n:03}", "", "1.20004", 4) for n in range(1, 25)),
+        row("12:04:00.000", "1.20002", "1.20006"),
+    )
+    pin = fx_ticks.ingest(root, export, PROFILE)
+    with fx_ticks.reader(root, pin["revision_id"]) as reader:
+        bounds = TimeRange(utc(10, 0), utc(10, 5))
+        assert [kind for _, kind in reader.quality(bounds)] == [
+            "not_loaded",
+            "complete",
+            "quiet",
+            "complete",
+            "not_loaded",
+        ]
+        rows = reader.completed(bounds, 60)
+        assert [bar.tick_count for bar in rows] == [None, 1, 0, 1, None]
+        assert rows[1].bar.close == rows[2].bar.open == Decimal("1.20001")
+        assert rows[2].bar.reasons == "no_ticks_flat"
+        assert rows[2].available_at_us == utc(10, 4)
+        assert reader.completed(TimeRange(utc(10, 2), utc(10, 3)), 60) == rows[2:3]
+
+
+def test_reconcile_excludes_unloaded_minutes_and_returns_utc_runs(tmp_path):
+    root = tmp_path / "store"
+    export = tmp_path / "ticks.csv"
+    fx_ticks.ingest(root, source(export, *(row(f"12:{n:02}:00.000") for n in (0, 1, 4))), PROFILE)
+    ticks = fx_ticks.ingest(
+        root, source(export, *(row(f"12:{n:02}:00.000") for n in (8, 10))), PROFILE
+    )
+    bars = tmp_path / "m1.csv"
+    bars.write_text(
+        fx_m1.HEADER
+        + "\n"
+        + "".join(
+            f"{DAY}\t12:{n:02}:00\t1.20000\t1.20000\t1.20000\t1.20000\t1\t0\t3\n"
+            for n in (0, 3, 4, 5, 6, 7, 8, 9, 10)
+        ),
+        encoding="ascii",
+    )
+    m1 = fx_m1.ingest(root, bars, PROFILE)
+    summary = fx_ticks.reconcile_stores(
+        root, ticks["revision_id"], root, m1["series_id"], m1["revision_id"]
+    )
+    assert (
+        summary["compared_minutes"],
+        summary["ticks_only_minutes"],
+        summary["m1_only_minutes"],
+    ) == (4, 1, 2)
+    assert summary["ticks_only_intervals"] == [
+        {"start_utc": "2025-01-06T10:01:00Z", "end_utc_exclusive": "2025-01-06T10:02:00Z"}
+    ]
+    assert summary["m1_only_intervals"] == [
+        {"start_utc": "2025-01-06T10:03:00Z", "end_utc_exclusive": "2025-01-06T10:04:00Z"},
+        {"start_utc": "2025-01-06T10:09:00Z", "end_utc_exclusive": "2025-01-06T10:10:00Z"},
+    ]
+    with fx_ticks.reader(root, ticks["revision_id"]) as reader:
+        only_unloaded = reader.completed(TimeRange(utc(10, 5), utc(10, 8)), 60)
+        assert [row.bar.reasons for row in only_unloaded] == ["not_loaded"] * 3
