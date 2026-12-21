@@ -6,6 +6,8 @@
 
 Gitroot=`app`, current docs=`documents`, archive/research=`../research` не build dependency. Читай `documents/README.md`, `documents/DEVELOPMENT_HANDOFF.md`, `documents/00-Project/CHECKPOINT.md`, потім AC конкретногоPIVissue в `documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md`. СтаріDEVreceipts/90-History/frozenresearch не є активною чергою. NewPOdecision → PRD/Scope → ADR/specializedcontract → roadmap. Не вгадуй відсутні результати, не reread все дослідження без claim.
 
+Затверджені PO рішення й плани (FX-M1 A→B, публічний repo тощо): `../research/operations/PO_APPROVED_DECISIONS.md` — прочитай перед launch/PR, нове рішення PO допиши туди.
+
 Current pivot task Work дозволяє docs/AGENTS/research/isolatedPoC, **не productcode/commit/push/merge**. Нова реалізація тільки VSCode після independent Final Audit і directlaunch; firstPIV-01. Перед будь-якими змінами перевірGit/CWD/concurrentchanges. Зберегти documentation diff, originals і rollback data; не переписувати чужу незавершену роботу.
 
 #### Invariants
