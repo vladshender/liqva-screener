@@ -67,6 +67,17 @@ async function openForm(page: Page) {
   await page.goto('/?view=research');
   await byName(page,'Налаштувати дослідження').click();
 }
+// The form values the recorded tick preflight was produced for.
+async function fillTickForm(page: Page) {
+  await page.getByLabel('Таймфрейм свічок').selectOption('60');
+  await page.getByLabel('Час оцінки (год, через кому)').fill('1 хв, 2 хв');
+  await page.getByText('Додаткові параметри',{exact:true}).click();
+  await page.getByLabel('Перетин спостережень').selectOption('allow');
+  await page.getByLabel(/Шлях ціни: MFE/).check();
+  await page.getByLabel(/Ціль, % від ціни старту/).fill('0.05');
+  await page.getByLabel(/Інвалідація, % від ціни старту/).fill('0.05');
+  await page.getByLabel('Систематичні точки (baseline)').check();
+}
 async function visibleResearchText(page: Page) {
   return page.getByRole('region',{name:'Збережені дослідження'}).evaluate(el => {
     const copy = el.cloneNode(true) as HTMLElement;
@@ -136,6 +147,12 @@ test('C3 blocks an out-of-bounds or reversed period and fixes either boundary', 
   await end(page).fill('2025-03-04T00:00');
   await expect(end(page)).toHaveAttribute('aria-invalid','true');
   await expect(end(page)).toHaveCSS('border-top-color','rgb(170, 38, 56)');
+  await expect(end(page)).toHaveCSS('border-top-width','1px');
+  await expect(end(page)).toHaveCSS('box-shadow','rgb(170, 38, 56) 0px 0px 0px 1px');
+  await end(page).focus();
+  await expect(end(page)).toHaveCSS('outline-style','solid');
+  await expect(end(page)).toHaveCSS('outline-width','2px');
+  await end(page).blur();
   await expect(page.getByText(/Тіки лише частково покривають/)).toHaveCount(0);
   await expect(verify(page)).toBeDisabled();
   await screenshot(page,'C3-period-outside-data');
@@ -163,6 +180,12 @@ test('C3 shows loading and empty FX, refreshes the catalog and offers Crypto', a
   await expect(page.getByLabel('Інструмент',{exact:true})).toBeDisabled();
   await expect(start(page)).toBeDisabled();
   await expect(start(page)).toHaveCSS('cursor','not-allowed');
+  for (const list of [page.getByLabel('Інструмент',{exact:true}), page.getByLabel('Таймфрейм свічок')]) {
+    await expect(list).toHaveCSS('background-color','rgb(236, 242, 241)');
+    await expect(list).toHaveCSS('color','rgb(82, 106, 112)');
+    await expect(list).toHaveCSS('opacity','0.7');
+    await expect(list).toHaveCSS('cursor','not-allowed');
+  }
   await expect(page.getByLabel('Свічок до події')).toHaveCSS('cursor','not-allowed');
   await expect(verify(page)).toBeDisabled();
   await screenshot(page,'C3-loading');
@@ -209,9 +232,9 @@ test('C3 preserves connection and service errors while catalog fields stay disab
   let offline = false;
   await page.route('**'+stream+'/fx-series', route => offline
     ? route.abort('failed')
-    : route.fulfill({status:503,json:{error:{code:'job_busy'}}}));
+    : route.fulfill({status:409,json:{error:{code:'study_unavailable'}}}));
   await openForm(page);
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('Не вдалося завантажити список даних. Повторіть спробу.');
   await expect(verify(page)).toBeDisabled();
   await screenshot(page,'C3-service-unavailable');
   offline = true;
@@ -274,6 +297,36 @@ test('C3 separates busy Study preflight from the local import queue', async ({pa
   await expect(page.getByRole('region',{name:'Локальний імпорт'}).getByRole('alert')).toHaveText('Черга імпорту заповнена.');
 });
 
+test('C3 keeps the frozen launch when the server is busy and retries it unchanged', async ({page}) => {
+  await shell(page, () => catalog.data.series);
+  await page.route('**'+stream+'/preflight', route => route.fulfill({json:tickCheck}));
+  const terminal = wire({mode:'native',job_id:'10000000-0000-4000-8000-000000000099',state:'succeeded',stage:'succeeded',
+    created_us:tickRun.data.record.created_us,updated_us:tickRun.data.record.created_us,error_code:null,run_id:tickRun.data.record.id});
+  const posted: {body: string; key: string | undefined}[] = [];
+  await page.route('**'+stream+'/jobs', route => {
+    posted.push({body:route.request().postData()!,key:route.request().headers()['idempotency-key']});
+    return posted.length === 1 ? route.fulfill({status:409,json:{error:{code:'job_busy'}}})
+      : route.fulfill({status:202,json:terminal});
+  });
+  await page.route('**'+stream+'/jobs/'+terminal.data.job_id, route => route.fulfill({json:terminal}));
+  await openForm(page);
+  await fillTickForm(page);
+  await verify(page).click();
+  await run(page).click();
+  await expect(page.getByRole('alert')).toHaveText('Сервер досліджень зайнятий. Повторіть той самий запит пізніше.');
+  await expect(page.getByText('Параметри збережено. Коли сервер звільниться, натисніть «Повторити той самий запит».')).toBeVisible();
+  for (const gone of [/Черга імпорту/,/Невідомо, чи сервер прийняв/,/не зупиняють дослідження на сервері/]) {
+    await expect(page.getByText(gone)).toHaveCount(0);
+  }
+  await expect(run(page)).toBeDisabled();
+  await screenshot(page,'C3-study-start-busy');
+  await byName(page,'Повторити той самий запит').click();
+  await expect(page.locator('.research-hero')).toContainText('Дані: тіки (Bid)');
+  expect(posted).toHaveLength(2);
+  expect(posted[0].key).toBeTruthy();
+  expect(posted[1]).toEqual(posted[0]);
+});
+
 test('C4 pins the FX body and shows result, history and technical details', async ({page}) => {
   const record = m1Run.data.record;
   const summaries = [
@@ -306,16 +359,29 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(history.locator('strong').getByText('FX · EURUSD · 1 год · тіки',{exact:true})).toBeVisible();
   await expect(history.getByText('Точні дані',{exact:true}).first()).toHaveCSS('font-size','12px');
   await expect(history.locator('.research-availability')).toHaveCount(0);
+  await expect(history.locator('.research-scroll')).toHaveCSS('margin-top','8px');
+  const historyRow = history.locator('tbody tr').first();
+  const open = historyRow.getByRole('link'), exact = historyRow.locator('summary');
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({width,height:900});
+    const [link, summary, line] = await Promise.all([open.boundingBox(), exact.boundingBox(), historyRow.boundingBox()]);
+    expect(Math.abs(link!.y - summary!.y)).toBeLessThan(1);
+    expect(line!.height).toBeLessThan(102);
+    await exact.click();
+    const details = historyRow.locator('details');
+    const [open_, cell] = await Promise.all([details.boundingBox(), historyRow.locator('.research-history-actions').boundingBox()]);
+    expect(Math.abs(open_!.width - cell!.width)).toBeLessThan(1);
+    const copy = await details.locator('.research-copy').first().boundingBox();
+    expect(copy!.y).toBeGreaterThanOrEqual(link!.y + link!.height);
+    expect(Math.abs(copy!.width - cell!.width)).toBeLessThan(1);
+    expect(await details.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await history.locator('.research-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await exact.click();
+  }
+  await page.setViewportSize({width:1440,height:900});
   withoutIdentifiers(await visibleResearchText(page));
   await screenshot(page,'C4-B-history');
-  await page.getByLabel('Таймфрейм свічок').selectOption('60');
-  await page.getByLabel('Час оцінки (год, через кому)').fill('1 хв, 2 хв');
-  await page.getByText('Додаткові параметри',{exact:true}).click();
-  await page.getByLabel('Перетин спостережень').selectOption('allow');
-  await page.getByLabel(/Шлях ціни: MFE/).check();
-  await page.getByLabel(/Ціль, % від ціни старту/).fill('0.05');
-  await page.getByLabel(/Інвалідація, % від ціни старту/).fill('0.05');
-  await page.getByLabel('Систематичні точки (baseline)').check();
+  await fillTickForm(page);
   await verify(page).click();
   await expect(run(page)).toBeEnabled();
   await run(page).click();
@@ -339,7 +405,15 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await screenshot(page,'C4-A-result');
   await byName(page,'Дані запуску').click();
   const details = page.getByRole('dialog',{name:'Дані запуску'});
-  await expect(details.getByRole('link',{name:'Посилання на результат'})).toHaveAttribute('href',new RegExp(record.id));
+  await expect(details.getByRole('link')).toHaveCount(0);
+  const shown = await details.locator('.research-copy code').first().textContent();
+  const shownUrl = new URL(shown!);
+  expect(shownUrl.origin).toBe(new URL(page.url()).origin);
+  expect(shownUrl.searchParams.get('run')).toBe(record.id);
+  expect(shownUrl.searchParams.get('run_format')).toBe('streamed');
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await details.getByRole('button',{name:'Копіювати Посилання на результат'}).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
   await expect(details.getByText('Максимальна затримка входу',{exact:true})).toBeVisible();
   await expect(details.getByText('0 с',{exact:true})).toBeVisible();
   await expect(details.getByText('Перетин спостережень',{exact:true})).toBeVisible();
@@ -351,6 +425,7 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(page.getByText('Виключені бари',{exact:true})).toBeVisible();
   await expect(page.getByText(/MetaQuotes-Demo/)).toBeVisible();
   expect(await page.getByRole('dialog').textContent()).not.toMatch(/2460000000|41\s*хв/);
-  withoutIdentifiers(await visibleResearchText(page));
+  // The copyable result address is the only identifier shown outside technical details.
+  withoutIdentifiers((await visibleResearchText(page)).replace(shown!,''));
   await screenshot(page,'C4-V-run-details');
 });

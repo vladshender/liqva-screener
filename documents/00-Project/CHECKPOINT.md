@@ -1,5 +1,11 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX Study · UI-polish 02 · 22.12.2026
+
+PR #62 (FX UI-polish) злито в `main`: `0066c53`. Наступна дельта Д1–Д7 —
+`fix/fx-study-ui-polish-02`, локальні коміти, чекає R1.
+[Receipt](../07-Implementation/FX-STUDY-UI-POLISH-02.md).
+
 #### FX-M1-01c · історія й UI · 22.12.2026
 
 FX-M1-01c L0 (#59, `8c6eeac`), hotfix (#60, `4417166`) і L1 (#61,

@@ -9,7 +9,7 @@ import {autoSource, candidates, covers, intersection, M1, seriesBounds, streamed
 import {readableUtc} from './presentation';
 import {allSeriesBounds, defaultFxPeriod, fxCoverageText, fxCoveredPercent, fxDate, fxHorizonInput, fxInput,
   fxLimitations, fxSourceLabel, timeframeLabels} from './fxPresentation';
-import {requestFailure} from './LoadFailure';
+import {requestFailure,type FailureContext} from './LoadFailure';
 import {clearIntent,readIntent,readStudySource,saveIntent,saveStudySource,studyFormat,type NativeStudyIntent,type StudyFormat,type StudyIntent,type StudySourceDraft} from './studyIntent';
 
 const jobLabels: Record<string, string> = {
@@ -84,7 +84,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   // LQA-R2-04: a confirmed 404/410 for a known job id (e.g. pruned by ledger retention).
   const [missing,setMissing]=useState(false);
   const [capacity,setCapacity]=useState<streamed.StudyCapacity|null>(null);
-  const fail=(e:unknown,context?:'study-preflight')=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(requestFailure(e,context));};
+  const fail=(e:unknown,context?:FailureContext)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(requestFailure(e,context));};
   const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Не вдалося зберегти відомості про запуск у вкладці. Наступні запити на запуск заблоковано, щоб уникнути дубля.');throw e;}};
   useEffect(()=>{alive.current=true;try{
     const saved=readIntent(sessionStorage);setIntent(saved);
@@ -115,7 +115,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
     streamedFxSeries(c.signal).then(series=>{
       if(c.signal.aborted)return;
       setCatalog(series);
-    }).catch(e=>{if(!c.signal.aborted){setCatalogFailed(true);fail(e);}});
+    }).catch(e=>{if(!c.signal.aborted){setCatalogFailed(true);fail(e,'fx-catalog');}});
     return()=>c.abort();
   },[open,fx,catalogVersion]);
   const symbols=[...new Set(catalog?.map(s=>s.profile.symbol))].sort();
@@ -236,7 +236,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
       if(c.signal.aborted||!alive.current)return;
       const accepted={...attempt,job_id:value.job_id};
       persist(accepted);accept(value,accepted);setPermit(null);
-    }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e);}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
+    }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e,'study-start');}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
   const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownJob)return;
     try{clearIntent(sessionStorage,intent);
       invalidate();setIntent(null);setRejection(false);setInput(null);setError(null);setOpen(true);
@@ -252,12 +252,14 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
     try{const cancelJob=format==='streamed'?streamed.streamedCancel:api.studyCancel;
       const value=await cancelJob(id,c.signal);if(!c.signal.aborted)accept(value);}
     catch(e){if(!c.signal.aborted)fail(e);}finally{if(gate.current===c)gate.current=null;if(alive.current){setBusy(false);setReconnect(n=>n+1);}}};
+  // Busy server at launch: the request stays frozen, so only the wait-and-retry hint applies.
+  const startBusy=!!error?.startBusy&&!!intent&&!id;
   return <section className="study-setup" aria-label="Створення та історія">
     <div className="study-messages">
     {storageError&&<p role="alert" className="error">{storageError}</p>}{error&&<div><p role="alert" className="error">{error.message}
-      {(intent||id)&&' Збережені параметри не зупиняють дослідження на сервері.'}</p>
+      {(intent||id)&&!startBusy&&' Збережені параметри не зупиняють дослідження на сервері.'}</p>
       {!fxDiagnostics&&error.code&&<details><summary>Технічні деталі</summary><code>{error.code}</code></details>}</div>}
-    {intent&&!id&&<div className="research-message"><p>{rejection?'Сервер відхилив запит до створення запуску. Поверніться до форми та перевірте дані перед новою спробою.':'Невідомо, чи сервер прийняв запуск. Не створюйте нову спробу. Повторіть збережений запит. Після оновлення сторінки він залишиться доступним. Автоматично запит не повторюється.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
+    {intent&&!id&&<div className="research-message"><p>{startBusy?'Параметри збережено. Коли сервер звільниться, натисніть «Повторити той самий запит».':rejection?'Сервер відхилив запит до створення запуску. Поверніться до форми та перевірте дані перед новою спробою.':'Невідомо, чи сервер прийняв запуск. Не створюйте нову спробу. Повторіть збережений запит. Після оновлення сторінки він залишиться доступним. Автоматично запит не повторюється.'}</p><button disabled={busy||!!storageError} onClick={()=>start(true)}>Повторити той самий запит</button>
       {rejection&&<button disabled={busy||!!storageError} onClick={returnToSetup}>Повернутися до форми</button>}</div>}
     {id&&<article className="research-message" aria-label="Стан запуску"><h3>{missing ? 'Запуск не знайдено' : job ? jobLabels[job.state] : 'Відновлення стану запуску'}</h3>
       <details><summary>Ідентифікатор та стан сервера</summary><p className="mono">{id}</p><a href={'?'+new URLSearchParams({view:'research',job:id,...(format==='streamed'?{job_format:'streamed'}:{})})}>Посилання на стан запуску</a>
