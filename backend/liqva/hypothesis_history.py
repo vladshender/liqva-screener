@@ -94,6 +94,13 @@ def manifest_hashes(root: Path, identifier: str, manifest_sha: str) -> dict[str,
     return hashes
 
 
+def require_exact_files(root: Path, identifier: str) -> None:
+    directory = safe_directory(root / artifact_dir(identifier))
+    names = {p.name for p in directory.iterdir()} if directory.is_dir() else set()
+    if names != {*FILES, MANIFEST}:
+        raise ValueError("hypothesis_artifact_files_mismatch")
+
+
 def verify(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
     prefix = artifact_dir(identifier)
     hashes = manifest_hashes(root, identifier, manifest_sha)

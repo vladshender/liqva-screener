@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
+from datetime import date, timedelta
 from decimal import Decimal
 import hashlib
 from pathlib import Path
@@ -63,9 +64,14 @@ class HypothesisRequest(BaseModel):
         start, end = int(self.start_us), int(self.end_us)
         TimeRange(start, end)
         step = self.zone_tf_s * 1_000_000
+        day = date(1970, 1, 1) + timedelta(days=start // DAY)
+        try:
+            anniversary = day.replace(year=day.year + 1)
+        except ValueError:  # February 29 in the starting year
+            anniversary = day.replace(year=day.year + 1, day=28)
         if (
             str(UUID(self.revision_id)) != self.revision_id
-            or end - start > 366 * DAY
+            or end - start > (anniversary - day).days * DAY
             or start % step
             or end % step
         ):

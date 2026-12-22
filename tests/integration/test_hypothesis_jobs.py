@@ -95,3 +95,15 @@ def test_cancellation_and_heavy_owner(hypothesis_input):
         assert not list(jobs.base.iterdir())
     finally:
         jobs.close()
+
+
+def test_period_bounded_by_utc_anniversary(hypothesis_input):
+    _, req = hypothesis_input
+
+    def period(year, days):
+        start = us(year, 1, 1, 0)
+        return {**req.model_dump(), "start_us": str(start), "end_us": str(start + days * DAY)}
+
+    assert HypothesisRequest.model_validate(period(2024, 366))
+    with pytest.raises(ValueError, match="study_bounds"):
+        HypothesisRequest.model_validate(period(2025, 366))
