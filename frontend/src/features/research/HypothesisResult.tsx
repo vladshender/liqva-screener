@@ -3,7 +3,7 @@ import { hypothesisDetail, hypothesisJob, outcomes, type HypothesisDetail, type 
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { barsToTarget, coveredPercent, directionLabel, funnel, headline, outcomeLabels, resultLimits, resultProblem, runPeriod, share,
+import { barsToTarget, coveredPercent, directionLabel, funnel, headline, noZones, outcomeLabels, resultLimits, resultProblem, runPeriod, share,
   windowText, zoneLabel, zonesGenitive } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
@@ -39,7 +39,7 @@ function Details({value, id, title, savedAt, back}: {
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {runPeriod(request)} (UTC)</span></div>
       <h2 ref={title} tabIndex={-1}>FVG → повернення → відбиття → Swing</h2>
       {candidates ? <p className="hypothesis-headline">{headline(summary)}</p> : <div className="hypothesis-problem">
-        <div className="hypothesis-note neutral"><strong>Зон не знайдено</strong><p>За цей період не утворилося жодної зони FVG.</p></div>
+        <div className="hypothesis-note neutral"><strong>{noZones}</strong><p>За цей період не утворилося жодної зони FVG.</p></div>
         <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
       {savedAt}
     </header>

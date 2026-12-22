@@ -40,8 +40,9 @@ const poundResult = (summary: unknown = gbpusd) => ok({...recorded.detail_succee
   spec:{...recorded.detail_succeeded.json.data.spec, direction:'short', zone_tf_s:300, return_bars:48},
   source:{dataset:dataset(poundBody as unknown as Body), grids:recorded.preflight5m.json.data.source.grids}});
 const row = (id: string, time: string, changes = {}) => ({id, created_us:String(BigInt(Date.parse(time+'Z')) * 1000n), symbol:'GBPUSD', series_family:'fx-m1-bid-v1',
-  direction:'short', zone_tf_s:300, observation_tf_s:300, start_us:year.start_us, end_us:year.end_us, candidates:8200, ...changes});
-const empty = {symbol:null, series_family:null, direction:null, zone_tf_s:null, observation_tf_s:null, start_us:null, end_us:null, candidates:null};
+  direction:'short', zone_tf_s:300, observation_tf_s:300, start_us:year.start_us, end_us:year.end_us,
+  parameters:recorded.detail_succeeded.json.data.request.parameters, candidates:8200, reached:567, ...changes});
+const empty = {symbol:null, series_family:null, direction:null, zone_tf_s:null, observation_tf_s:null, start_us:null, end_us:null, parameters:null, candidates:null, reached:null};
 const other = (n: number) => `20000000-0000-4000-8000-00000000000${n}`;
 const history = (runs: unknown[], next_after: string | null = null) => ok({runs, next_after});
 
@@ -109,7 +110,7 @@ async function start(page: Page) {
 test('1 checks the default year and creates one run from a double click @smoke', async ({page}) => {
   const api = await shell(page), checking = gate(), starting = gate();
   api.history = () => history([row(other(3), '2026-12-22T14:55:07'), row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', candidates:8288}),
-    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564})]);
+    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564, reached:39})]);
   api.check = async body => { await checking.opened; return passed(body); };
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
   await openForm(page);
@@ -180,6 +181,72 @@ test('form problems stay next to their fields and never reach the server', async
   await screenshot(page, 'H6-period-year');
   await byName(page, 'Скоротити до року').click();
   await expect(to).toHaveValue('2025-06-01T00:00');
+});
+
+test('names a problem hidden in the collapsed parameters and leads to its field', async ({page}) => {
+  const api = await shell(page);
+  await openForm(page);
+  const title = tab(page).getByText('Додаткові параметри', {exact:true}), section = tab(page).locator('details.hypothesis-parameters');
+  const line = section.locator('summary'), check = tab(page).getByRole('region', {name:'Перевірка перед запуском'});
+  const target = tab(page).getByLabel('Чекати цілі, свічок 5 хв'), wick = tab(page).getByLabel('Тінь: частка свічки, від'), from = tab(page).getByLabel('Від (UTC)');
+  await expect(line).toContainText('ціль до 96');
+  await expect(check).not.toContainText('Спершу виправте');
+  await title.click();
+  await target.fill('');
+  await title.click();
+  await expect(target).toBeHidden();
+  await expect(line.getByText('Виправте поле «Чекати цілі»', {exact:true})).toBeVisible();
+  await expect(line).not.toContainText('Повернення до');
+  await expect(check.getByRole('status')).toHaveText('Спершу виправте: «Чекати цілі»');
+  await expect(verify(page)).toBeDisabled();
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await screenshot(page, `B-collapsed-problem-${width}`);
+  }
+  await byName(page, 'Перейти до поля').click();
+  await expect(target).toBeFocused();
+  await wick.fill('3/2');
+  await title.click();
+  await expect(line.getByText('Виправте поля «Чекати цілі», «Тінь»', {exact:true})).toBeVisible();
+  // The period comes first in the form; its own field needs no section opened.
+  await from.fill('');
+  await expect(check.getByRole('status')).toHaveText('Спершу виправте: «Від», «Чекати цілі», «Тінь»');
+  await byName(page, 'Перейти до поля').click();
+  await expect(from).toBeFocused();
+  await expect(target).toBeHidden();
+  await from.fill('2025-01-01T00:00');
+  await byName(page, 'Перейти до поля').click();
+  await byName(page, 'Типові значення').click();
+  await expect(check).not.toContainText('Спершу виправте');
+  await expect(byName(page, 'Перейти до поля')).toHaveCount(0);
+  await title.click();
+  await expect(line).toContainText('ціль до 96');
+  await expect(verify(page)).toBeEnabled();
+  expect(api.made('/preflight')).toHaveLength(0);
+});
+
+test('tells similar runs in the history apart', async ({page}) => {
+  const api = await shell(page), usual = recorded.detail_succeeded.json.data.request.parameters;
+  api.history = () => history([
+    row(other(4), '2026-12-22T14:55:07', {parameters:{...usual, target_bars:48, swing_left:3, swing_right:3}, candidates:8178, reached:566}),
+    row(other(3), '2026-12-22T14:42:19', {parameters:{...usual, return_bars:96}, candidates:8178, reached:702}),
+    row(other(2), '2026-12-22T14:31:00', {parameters:{...usual, return_bars:48}, candidates:8178, reached:611}),
+    row(other(1), '2026-12-22T14:12:40', {candidates:0, reached:0})]);
+  await page.goto('/?view=research&tab=hypothesis');
+  const rows = list(page).getByRole('listitem');
+  await expect(rows.nth(0)).toContainText(/Ціль: 566 з 8.178 \(6,9%\)Змінено: чекати цілі 48 · Swing 3 \/ 3/);
+  await expect(rows.nth(1)).toContainText(/Ціль: 702 з 8.178 \(8,6%\)Змінено: чекати повернення 96/);
+  await expect(rows.nth(2)).toContainText(/Ціль: 611 з 8.178 \(7,5%\)/);
+  await expect(rows.nth(2)).not.toContainText('Змінено');
+  await expect(rows.nth(3)).toContainText('Зон не знайдено');
+  await expect(rows.nth(0).getByRole('link', {name:/GBPUSD · Short · зона 5 хв, 01\.01–31\.12\.2025, змінено: чекати цілі 48 · Swing 3 \/ 3, 22\.12\.2026/})).toBeVisible();
+  await expect(rows.nth(2).getByRole('link')).toHaveAccessibleName(/^(?!.*змінено)/);
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await screenshot(page, `C-history-${width}`);
+  }
 });
 
 test('a stale check is dropped and never overlaps the next one', async ({page}) => {
@@ -549,7 +616,7 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   await expect(list(page).getByRole('listitem')).toHaveCount(25);
   api.history = () => history([row(other(4), '2026-12-22T14:55:07'), row(other(3), '2026-12-22T14:42:19', empty),
     row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', series_family:'fx-ticks-bid-v1', end_us:us('2025-02-01'), candidates:770}),
-    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564})]);
+    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564, reached:39})]);
   await byName(page, 'Оновити').click();
   await expect(list(page).getByRole('listitem')).toHaveCount(4);
   await screenshot(page, 'H5-history');

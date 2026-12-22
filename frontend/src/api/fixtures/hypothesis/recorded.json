@@ -969,7 +969,9 @@
       "observation_tf_s": null,
       "start_us": null,
       "end_us": null,
-      "candidates": null
+      "parameters": null,
+      "candidates": null,
+      "reached": null
      },
      {
       "id": "2f615449-4d7b-41be-9a14-cc98e55b196f",
@@ -981,7 +983,17 @@
       "observation_tf_s": 300,
       "start_us": "1741579200000000",
       "end_us": "1741593600000000",
-      "candidates": 0
+      "parameters": {
+       "return_bars": null,
+       "rejection_bars": 12,
+       "target_bars": 96,
+       "swing_left": 2,
+       "swing_right": 2,
+       "wick_numerator": 1,
+       "wick_denominator": 2
+      },
+      "candidates": 0,
+      "reached": 0
      },
      {
       "id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
@@ -993,7 +1005,17 @@
       "observation_tf_s": 300,
       "start_us": "1741579200000000",
       "end_us": "1741593600000000",
-      "candidates": 1
+      "parameters": {
+       "return_bars": null,
+       "rejection_bars": 12,
+       "target_bars": 96,
+       "swing_left": 2,
+       "swing_right": 2,
+       "wick_numerator": 1,
+       "wick_denominator": 2
+      },
+      "candidates": 1,
+      "reached": 0
      }
     ],
     "next_after": null
@@ -1019,7 +1041,9 @@
       "observation_tf_s": null,
       "start_us": null,
       "end_us": null,
-      "candidates": null
+      "parameters": null,
+      "candidates": null,
+      "reached": null
      }
     ],
     "next_after": "e01617e7-1782-4366-bed1-c65a44facb8f"

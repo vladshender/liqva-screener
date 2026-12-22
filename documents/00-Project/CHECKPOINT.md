@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### SKYDIVE-FIX-03 · виправлення після тесту «Гіпотези» · 22.12.2026
+
+`fix/skydive-qa-02` від `origin/main=e19f75e`, два локальні коміти (A; B і C), чекає review.
+[Receipt](../07-Implementation/SKYDIVE-FIX-03.md).
+
 #### SKYDIVE-FIX-01 · знахідки тестування Study · 22.12.2026
 
 `fix/skydive-qa-01` від `origin/main=3812202`, три локальні коміти (A, B, C), чекає review.

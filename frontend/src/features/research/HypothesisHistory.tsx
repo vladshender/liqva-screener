@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { hypothesisHistory, type HypothesisRow } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { historyProblem, runPeriod, runTitle, sourceName, zonesNominative } from './hypothesisPresentation';
+import { changedParameters, historyProblem, reachedOf, runPeriod, runTitle, sourceName } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -40,16 +40,18 @@ export function HypothesisHistory({visible, version, returnTo, open, sessionLost
 
 function Row({row: {id, created_us, overview}, open}: {row: HypothesisRow; open: (id: string) => void}) {
   const title = overview ? runTitle(overview.symbol, overview) : 'Результат пошкоджено';
+  const changed = overview && changedParameters(overview);
   return <li data-run-id={id}>
     <strong>{title}</strong>
-    {overview ? <p>{runPeriod(overview)} · {sourceName(overview)} · {zonesNominative(overview.candidates)}</p> :
+    {overview ? <p>{runPeriod(overview)} · {sourceName(overview)} · {reachedOf(overview)}</p> :
       <p className="hypothesis-damaged">Параметри цього запуску прочитати не вдалося.</p>}
+    {changed && <p>Змінено: {changed}</p>}
     <div className="hypothesis-row-actions">
       <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>
       <details className="hypothesis-details"><summary>Точні дані</summary><div>
         <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
-      {overview && <a className="research-action-link" href={hypothesisHref(id)} aria-label={`Відкрити результат: ${title}, ${runPeriod(overview)}, ${historyTime(created_us)}`}
+      {overview && <a className="research-action-link" href={hypothesisHref(id)} aria-label={`Відкрити результат: ${title}, ${runPeriod(overview)}, ${changed ? `змінено: ${changed}, ` : ''}${historyTime(created_us)}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
     </div></li>;
 }

@@ -174,8 +174,10 @@ const specFields = shape({
   target_rule: one('nearest-latest-pivot-freeze-v1'), quality_rule: one('unknown-on-gap-reset-swings-v1'),
   order_rule: one('release-close-swing-bar-zone-v1'),
 });
-const savedRequest = (v: unknown) =>
-  checkRequest(shape({...requestFields, parameters: shape({...ruleFields, return_bars: nullable(windowBars)})})(v));
+/** Saved parameters always name `return_bars`; null means the usual value for the zone timeframe. */
+const savedRules = shape({...ruleFields, return_bars: nullable(windowBars)});
+export type SavedRules = ReturnType<typeof savedRules>;
+const savedRequest = (v: unknown) => checkRequest(shape({...requestFields, parameters: savedRules})(v));
 const parseDetail = shape({
   format: one('fx-hypothesis-v1'), request: savedRequest, spec: specFields, spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/),
   source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/), source: (v: unknown) => v, summary: hypothesisSummary,
@@ -197,7 +199,7 @@ export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 // ---- history
 const overviewFields = {
   symbol: pattern(/^[A-Z]{6}$/), series_family: fxFamily, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
-  start_us: time, end_us: time, candidates: count,
+  start_us: time, end_us: time, parameters: savedRules, candidates: count, reached: count,
 };
 const parseOverview = shape(overviewFields);
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
@@ -206,7 +208,8 @@ const parseRow = (value: unknown) => {
   const damaged = Object.keys(overviewFields).length === Object.keys(rest).length &&
     Object.keys(overviewFields).every(key => rest[key] === null);
   const overview = damaged ? null : parseOverview(rest);
-  if (overview && BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
+  if (overview && (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us) ||
+    overview.parameters.wick_numerator > overview.parameters.wick_denominator)) fail();
   return {id: uuid(id), created_us: time(created_us), overview};
 };
 export type HypothesisRow = ReturnType<typeof parseRow>;
