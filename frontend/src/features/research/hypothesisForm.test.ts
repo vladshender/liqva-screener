@@ -3,7 +3,7 @@ import { autoSource, M1, parseFxSeries, TICKS, type FxSeries } from '../../api/f
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import { hypothesisBody } from '../../api/hypotheses';
 import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  typicalParameters } from './hypothesisForm';
+  ticksWithGaps, typicalParameters } from './hypothesisForm';
 
 const us = (date: string) => BigInt(Date.parse(date.length === 10 ? date + 'T00:00:00Z' : date + ':00Z')) * 1000n;
 const series = catalog.data.series.map(parseFxSeries);
@@ -45,6 +45,18 @@ describe('default period: the last available year', () => {
   it('falls back to whole hours below one day and to nothing without data', () => {
     expect(dates([over(m1, '2025-03-10T04:05', '2025-03-10T09:35')])).toEqual(['2025-03-10T05:00', '2025-03-10T09:00']);
     expect(defaultHypothesisPeriod([])).toBeNull();
+  });
+});
+
+describe('ticks loaded with gaps', () => {
+  const whole = over(ticks, '2025-01-01', '2026-01-01');
+  const gapped = {...whole, coverage: {...whole.coverage, loaded_minutes: '500000', observed_minutes: '370000'}};
+  it('are offered only when they cover the period', () => {
+    expect(autoSource([gapped], ticks.profile.symbol, year).source).toBeNull();
+    expect(ticksWithGaps([gapped], year)).toBe(gapped);
+    expect(ticksWithGaps([gapped], {...year, start: year.start - 60_000_000n})).toBeNull();
+    expect(ticksWithGaps([whole], year)).toBeNull();
+    expect(ticksWithGaps([{...over(m1, '2025-01-01', '2026-01-01'), coverage: gapped.coverage}], year)).toBeNull();
   });
 });
 

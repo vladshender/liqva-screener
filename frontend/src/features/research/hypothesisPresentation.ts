@@ -92,7 +92,7 @@ export const weakestGrid = (grids: HypothesisGrid[]) => grids.reduce((least, gri
   grid.usable_bars * least.session_bars < least.usable_bars * grid.session_bars ? grid : least);
 
 // ---- problems: title, text and the actions offered next to them
-export type HypothesisAction = 'recheck' | 'repeat' | 'form' | 'period' | 'm1' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page';
+export type HypothesisAction = 'recheck' | 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page';
 export type HypothesisProblem = {
   title: string; text: string; tone: 'error' | 'warning' | 'neutral'; code: string | null; actions: HypothesisAction[];
 };
@@ -110,6 +110,9 @@ const codeOf = (error: unknown) => {
   const {code, message} = requestFailure(error);
   return {code: code ?? null, message, note: error instanceof Object && 'note' in error && typeof error.note === 'string' ? error.note : null};
 };
+
+export const gappedTicks = problem('Тіки завантажено з проміжками', 'Між файлами тіків є проміжки, тому це джерело не вибрано автоматично. ' +
+  'Де даних бракує, зона отримає стан «Невідомо».', null, ['ticks'], 'warning');
 
 /** A preflight refusal; `m1` when minute bars cover the period the ticks do not. */
 export function refusalProblem(reason: string, message: string | null, m1: boolean): HypothesisProblem {

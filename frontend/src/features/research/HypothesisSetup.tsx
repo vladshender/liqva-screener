@@ -5,9 +5,9 @@ import { hypothesisPreflight, type HypothesisPreflight } from '../../api/hypothe
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
 import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  typicalParameters, type HypothesisFields, type ParameterField } from './hypothesisForm';
+  ticksWithGaps, typicalParameters, type HypothesisFields, type ParameterField } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { barsDuration, checkProblem, conflictingLaunch, coveredPercent, damagedRequest, directionLabel, refusalProblem, rejectedLaunch,
+import { barsDuration, checkProblem, conflictingLaunch, coveredPercent, damagedRequest, directionLabel, gappedTicks, refusalProblem, rejectedLaunch,
   unknownLaunch, weakestGrid, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisProgress } from './HypothesisProgress';
@@ -64,7 +64,8 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const auto = period ? autoSource(options, symbol, period) : null;
   const source = period && manual ? (covers(manual, period) ? manual : null) : auto?.source ?? null;
   const issues = period && bounds ? hypothesisPeriodProblems(period, fields.zone, bounds, symbol) : [];
-  const gap = !!(period && bounds && !issues.length && !source);
+  const uncovered = !!(period && bounds && !issues.length && !source);
+  const gapped = uncovered && !manual ? ticksWithGaps(options, period!) : null, gap = uncovered && !gapped;
   const body = period && source && !issues.length ? hypothesisRequest(fields, source, period) : null;
   const m1 = source?.series_family === TICKS ? auto?.m1 ?? null : null;
 
@@ -117,6 +118,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const act = (action: HypothesisAction) => {
     if (action === 'repeat') return launch.repeat();
     if (action === 'refresh-history') return refreshHistory();
+    if (action === 'ticks' && gapped) return chooseSource(gapped.series_id);
     if (action === 'recheck' || action === 'reload') return void check();
     if (launch.locked && !launch.leave()) return;
     if (action === 'm1' && m1) return chooseSource(m1.series_id);
@@ -190,6 +192,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
               <p>{text}</p></PeriodAlert></div>)}
           {gap && <div className="study-period-note" id="hypothesis-gap-problem"><PeriodAlert title="Період поза даними">
             <p>Виберіть період, який покриває одне з доступних джерел.</p></PeriodAlert></div>}
+          {gapped && <div className="study-period-note"><HypothesisProblem problem={gappedTicks} act={act} /></div>}
           {bounds && <p id="hypothesis-period-hint" className="hypothesis-hint study-period-note">
             Дані {symbol} є з {fxDate(bounds.start)} до {fxDate(bounds.end - 1n)} (UTC). Період — не довший за один рік.</p>}
           <Choice label="Напрям" value={fields.direction} values={['long', 'short']} name={directionLabel} choose={direction => change({direction})} />

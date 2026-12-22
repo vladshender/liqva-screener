@@ -25,8 +25,8 @@ const ticks = {...tickSeries.data.series.find(s => s.series_family === 'fx-ticks
 const M1 = {...pound, series_id:'s2_'+'c'.repeat(64), profile:euro.profile};
 const dataset = (body: Body, series: {profile: unknown} = pound) => ({...recorded.preflight.json.data.source.dataset, series_id:body.series_id,
   revision_id:body.revision_id, manifest_sha256:body.manifest_sha256, identity_json:JSON.stringify(series.profile)});
-const passed = (body: Body, session = 1000, usable = 986) => ok({available:true, reason:null, source:{dataset:dataset(body),
-  grids:recorded[body.zone_tf_s === 3600 ? 'preflight' : 'preflight5m'].json.data.source.grids.map(g => ({...g, session_bars:session, usable_bars:usable}))}});
+const passed = (body: Body, series: {profile: unknown} = pound) => ok({available:true, reason:null, source:{dataset:dataset(body, series),
+  grids:recorded[body.zone_tf_s === 3600 ? 'preflight' : 'preflight5m'].json.data.source.grids.map(g => ({...g, session_bars:1000, usable_bars:986}))}});
 type JobName = 'started'|'reading'|'evaluating'|'writing'|'cancelRequested'|'cancelled'|'failed'|'timeout'|'interrupted'|'job_succeeded';
 const jobAnswer = (name: JobName): Answer => {
   const text = JSON.stringify(recorded[name].json).replaceAll(recorded[name].json.data.job_id, JOB);
@@ -366,6 +366,36 @@ test('6 offers minute bars when the ticks have too many gaps', async ({page}) =>
   await page.reload();
   await expect(tab(page).getByText('FX-даних ще немає')).toBeVisible();
   await screenshot(page, 'H6-no-data');
+});
+
+test('6 offers ticks loaded with gaps instead of calling the period wrong', async ({page}) => {
+  const api = await shell(page), gapped = {...ticks, coverage:{...year, loaded_minutes:'500000'}};
+  const source = tab(page).locator('.hypothesis-source'), notice = tab(page).getByText('Тіки завантажено з проміжками');
+  const from = tab(page).getByLabel('Від (UTC)'), to = tab(page).getByLabel('До (UTC, не включно)');
+  api.series = [gapped, M1];
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(source).toContainText('Хвилинні бари MT5 (Bid)');
+  await expect(notice).toHaveCount(0);
+  api.series = [gapped];
+  api.check = body => passed(body, gapped);
+  await page.reload();
+  await expect(tab(page).getByRole('alert')).toHaveText('Тіки завантажено з проміжками' +
+    'Між файлами тіків є проміжки, тому це джерело не вибрано автоматично. Де даних бракує, зона отримає стан «Невідомо».');
+  await expect(from).toHaveValue('2025-01-01T00:00');
+  for (const field of [from, to]) await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page, 'H6-ticks-gaps');
+  await byName(page, 'Використати тіки').click();
+  await expect(source).toHaveText('Тіки (Bid)');
+  await expect(notice).toHaveCount(0);
+  await verify(page).click();
+  await expect(tab(page).getByText('Перевірку пройдено')).toBeVisible();
+  await expect(launch(page)).toBeEnabled();
+  expect(api.made('/preflight').map(call => call.body.series_id)).toEqual([gapped.series_id]);
+  // Outside the ticks the period itself is wrong.
+  await to.fill('2026-02-01T00:00');
+  await expect(tab(page).getByRole('alert')).toContainText('Період поза даними');
+  await expect(to).toHaveAttribute('aria-invalid', 'true');
 });
 
 test('8 a Study run survives work in the hypothesis tab', async ({page}) => {

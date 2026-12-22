@@ -1,4 +1,4 @@
-import { seriesBounds, type FxPeriod, type FxSeries } from '../../api/fxSeries';
+import { contiguous, covers, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
 import { defaultReturnBars, limits, yearEnd, type Direction, type HypothesisBody, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput } from './fxPresentation';
 import { readableUtc } from './presentation';
@@ -50,6 +50,10 @@ export function defaultHypothesisPeriod(series: FxSeries[]): FxPeriod | null {
   const hours = {start: ceil(start, HOUR_US), end: floor(end, HOUR_US)};
   return hours.start < hours.end ? hours : null;
 }
+
+/** Ticks that cover the period but were loaded with gaps: never chosen automatically, only offered. */
+export const ticksWithGaps = (options: FxSeries[], period: FxPeriod) =>
+  options.find(s => s.series_family === TICKS && covers(s, period) && !contiguous(s)) ?? null;
 
 export type HypothesisPeriodProblem = {
   field: 'start' | 'end'; title: string | null; text: string; fix?: {label: string; start?: bigint; end?: bigint};
