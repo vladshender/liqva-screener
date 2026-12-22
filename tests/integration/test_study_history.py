@@ -638,6 +638,50 @@ def test_sidecar_errors_other_than_absence_are_reported(tmp_path, monkeypatch, n
         h.check_owner_paths(tmp_path)
 
 
+def failing_checks(monkeypatch, root, name, code, failures):
+    """Fail the first checks of one existing owner file and list every check of it."""
+    for file in {"writer.lock", "control.sqlite3", name}:
+        (root / file).write_bytes(b"")
+    original, checks = h.contained_open, []
+
+    def check(base, relative):
+        if relative == name:
+            checks.append(relative)
+            if len(checks) <= failures:
+                raise ValueError(code)
+        return original(base, relative)
+
+    monkeypatch.setattr(h, "contained_open", check)
+    return checks
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+@pytest.mark.parametrize("failures", [1, 4])
+def test_sidecar_replaced_during_check_is_not_damage(tmp_path, monkeypatch, name, code, failures):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures)
+    h.check_owner_paths(tmp_path)
+    assert len(checks) == failures + 1
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+def test_sidecar_failing_every_check_is_reported(tmp_path, monkeypatch, name, code):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures=100)
+    with pytest.raises(ValueError, match=code):
+        h.check_owner_paths(tmp_path)
+    assert len(checks) == 5
+
+
+@pytest.mark.parametrize("name", ["writer.lock", "control.sqlite3"])
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+def test_main_owner_file_is_checked_once(tmp_path, monkeypatch, name, code):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures=1)
+    with pytest.raises(ValueError, match=code):
+        h.check_owner_paths(tmp_path)
+    assert len(checks) == 1
+
+
 @pytest.mark.parametrize("name", SIDECARS)
 def test_hardlinked_sidecar_is_refused(tmp_path, name):
     root = tmp_path / "owner"

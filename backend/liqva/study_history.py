@@ -293,21 +293,30 @@ def metadata(root: Path) -> Iterator[sqlite3.Connection]:
         yield db
 
 
+SIDECAR_ATTEMPTS = 5
+
+
 def check_owner_paths(root: Path) -> None:
     """Before offline Store startup as well as reads; never follow linked owner files."""
     safe_directory(root)
     for name in ("writer.lock", "control.sqlite3"):
         _check_owner_file(root, name)
-    # SQLite removes these when its last connection closes, at any point of the check.
+    # SQLite removes these when its last connection closes and creates them again for the next
+    # one, at any point of the check. A handle to a removed file fails its checks, while the
+    # name may already belong to a new file, so an existing file is checked again. A file that
+    # fails every attempt is a real error.
     for name in ("control.sqlite3-wal", "control.sqlite3-shm", "control.sqlite3-journal"):
-        try:
-            _check_owner_file(root, name)
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError):
-            # Removal after the open also fails the handle check; a file still there is a real error.
-            if os.path.lexists(root / name):
-                raise
+        for attempt in range(1, SIDECAR_ATTEMPTS + 1):
+            try:
+                _check_owner_file(root, name)
+                break
+            except FileNotFoundError:
+                break
+            except (OSError, ValueError):
+                if not os.path.lexists(root / name):
+                    break
+                if attempt == SIDECAR_ATTEMPTS:
+                    raise
 
 
 def _check_owner_file(root: Path, name: str) -> None:
