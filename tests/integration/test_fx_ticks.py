@@ -187,7 +187,7 @@ def test_verify_detects_substitution(tmp_path, mutation):
         fx_ticks.verify(root)
     if mutation == "tick":
         with pytest.raises(ValueError, match="fx_ticks_manifest_mismatch"):
-            with fx_ticks.reader(root, result["revision_id"]):
+            with fx_ticks.reader(root, result["revision_id"], raw=True):
                 pytest.fail("substituted facts should not be available")
 
 
@@ -391,3 +391,58 @@ def test_reconcile_excludes_unloaded_minutes_and_returns_utc_runs(tmp_path):
     with fx_ticks.reader(root, ticks["revision_id"]) as reader:
         only_unloaded = reader.completed(TimeRange(utc(10, 5), utc(10, 8)), 60)
         assert [row.bar.reasons for row in only_unloaded] == ["not_loaded"] * 3
+
+
+def test_year_limits_and_bounded_line_reads():
+    class LineStream(BytesIO):
+        def read(self, *args):
+            pytest.fail("whole-file read")
+
+        def readline(self, size=-1):
+            assert size == fx_ticks_csv.MAX_LINE + 1
+            return super().readline(size)
+
+    assert fx_ticks_csv.MAX_ROWS == 25_000_000
+    assert fx_ticks.MAX_FILE == fx_ticks_csv.MAX_FILE == 1024**3
+    assert len(list(fx_ticks_csv.decode(LineStream(wire(row("12:00:00.000"))), PROFILE))) == 1
+
+
+def test_terminated_import_preserves_previous_active_revision(tmp_path):
+    root, export = tmp_path / "store", tmp_path / "export.csv"
+    original = fx_ticks.ingest(
+        root, source(export, row("12:00:00.000"), row("12:01:00.000")), PROFILE
+    )
+    source(export, row("12:01:00.000"), row("12:02:00.000"))
+    # Terminate after ticks, manifest and minute seal have been written, before commit.
+    script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from liqva import fx_m1, fx_ticks
+derive = fx_ticks._derive_minutes
+def terminate(*args, **kwargs):
+    derive(*args, **kwargs)
+    os._exit(23)
+fx_ticks._derive_minutes = terminate
+fx_ticks.ingest(Path(sys.argv[2]), Path(sys.argv[3]), fx_m1.Profile.mt5("EURUSD","MetaQuotes-Demo"))
+"""
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            script,
+            str(CLI.parents[1] / "backend"),
+            str(root),
+            str(export),
+        ],
+        timeout=20,
+    )
+    assert child.returncode == 23
+    assert fx_ticks.verify(root) == {"pass": True, "revisions": 1, "series": 1}
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        assert db.execute("SELECT id FROM active JOIN revisions USING(seq)").fetchone() == (
+            original["revision_id"],
+        )
+        assert db.execute("SELECT count(*) FROM minute_sets").fetchone() == (1,)
+    assert fx_ticks.ingest(root, export, PROFILE)["parent"] == original["revision_id"]

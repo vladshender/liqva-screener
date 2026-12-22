@@ -11,8 +11,8 @@ from liqva.fx_m1 import Profile
 
 FORMAT = "mt5-ticks-csv-v1"
 HEADER = b"<DATE>\t<TIME>\t<BID>\t<ASK>\t<LAST>\t<VOLUME>\t<FLAGS>"
-MAX_FILE = 256 * 1024**2
-MAX_ROWS = 5_000_000
+MAX_FILE = 1024**3
+MAX_ROWS = 25_000_000
 MAX_LINE = 128
 
 

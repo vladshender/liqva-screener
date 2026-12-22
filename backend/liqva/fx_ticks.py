@@ -62,6 +62,26 @@ DDL = (
         for event in ("UPDATE", "DELETE")
     ),
 )
+MINUTE_FIELDS = "minute,open,high,low,close,changes,spread"
+MINUTE_ROW = Struct(">7q")
+MINUTE_DDL = (
+    """CREATE TABLE minute_bars(
+        seq INTEGER NOT NULL REFERENCES revisions(seq), minute INTEGER NOT NULL,
+        open INTEGER NOT NULL, high INTEGER NOT NULL, low INTEGER NOT NULL,
+        close INTEGER NOT NULL, changes INTEGER NOT NULL, spread INTEGER NOT NULL,
+        PRIMARY KEY(seq,minute)
+    ) WITHOUT ROWID, STRICT""",
+    """CREATE TABLE minute_sets(seq INTEGER PRIMARY KEY REFERENCES revisions(seq),
+        closed_stamp INTEGER, sha TEXT NOT NULL) STRICT""",
+    "CREATE TABLE minute_pending(seq INTEGER PRIMARY KEY REFERENCES revisions(seq)) STRICT",
+    *(
+        f"CREATE TRIGGER {table}_{event} BEFORE {event} ON {table} "
+        "BEGIN SELECT RAISE(ABORT, 'fx_ticks_immutable'); END"
+        for table in ("minute_bars", "minute_sets")
+        for event in ("UPDATE", "DELETE")
+    ),
+)
+
 SELECT_TICKS = f"SELECT {FIELDS} FROM ticks WHERE series_id=? AND stamp BETWEEN ? AND ?"
 
 
@@ -226,9 +246,9 @@ def _check_overlap(db: sqlite3.Connection, series: str, start: int, end: int) ->
             stop = hi + 1
 
 
-def _check_sessions(
+def _closed_stamp(
     profile: fx_m1.Profile, bounds: TimeRange, first_quote: Callable[[int, int], int | None]
-) -> None:
+) -> int | None:
     """Check only the closed spans; the callback reads the first quote in a half-open range."""
     cursor = bounds.start_us
     for session in fx_m1.sessions(profile, bounds):
@@ -236,15 +256,173 @@ def _check_sessions(
             cursor < session.start_us
             and (stamp := first_quote(cursor, session.start_us)) is not None
         ):
-            raise ValueError(f"fx_m1_quotes_in_closed_session:{stamp}")
+            return stamp
         cursor = session.end_us
     if cursor < bounds.end_us and (stamp := first_quote(cursor, bounds.end_us)) is not None:
+        return stamp
+    return None
+
+
+def _check_sessions(
+    profile: fx_m1.Profile, bounds: TimeRange, first_quote: Callable[[int, int], int | None]
+) -> None:
+    if (stamp := _closed_stamp(profile, bounds, first_quote)) is not None:
         raise ValueError(f"fx_m1_quotes_in_closed_session:{stamp}")
 
 
 def _first_stamp(db: sqlite3.Connection, query: str, params: tuple[object, ...]) -> int | None:
     row = db.execute(query, params).fetchone()
     return int(row[0]) if row else None
+
+
+def _facts(
+    db: sqlite3.Connection, series: str, seq: int, bounds: TimeRange
+) -> Iterator[tuple[int, int, int, bool]]:
+    for stamp, bid, ask in db.execute(
+        "SELECT stamp,bid,ask FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
+        "AND seq<=? ORDER BY stamp,ordinal",
+        (series, bounds.start_us, bounds.end_us, seq),
+    ):
+        yield stamp, bid, ask, True
+
+
+def _tick_minutes(
+    db: sqlite3.Connection,
+    series: str,
+    seq: int,
+    spans: list[TimeRange],
+    interval: TimeRange,
+    check: Callable[[], None],
+) -> Iterator[fx_m1.M1Bar]:
+    for span in spans:
+        start = max(interval.start_us, (span.start_us + MINUTE - 1) // MINUTE * MINUTE)
+        end = min(interval.end_us, span.end_us // MINUTE * MINUTE)
+        if start >= end:
+            continue
+        bounds = TimeRange(start, end)
+        # A predecessor in the same observed span keeps Bid-change counts stable
+        # when the requested start moves. There is no carry across unloaded spans.
+        prior = db.execute(
+            "SELECT bid FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=? "
+            "ORDER BY stamp DESC,ordinal DESC LIMIT 1",
+            (series, span.start_us, start, seq),
+        ).fetchone()
+        request = FXBarRequest(bounds, 60, "bid", end)
+        for minute, _, slot in fx_quote_slots(
+            _facts(db, series, seq, bounds),
+            bounds,
+            request,
+            check=check,
+            spread=True,
+            previous_bid=prior[0] if prior else None,
+        ):
+            if slot.first is not None:
+                assert slot.min_spread is not None
+                yield fx_m1.M1Bar(
+                    minute,
+                    slot.first,
+                    slot.high,
+                    slot.low,
+                    slot.last,
+                    slot.bid_changes,
+                    slot.min_spread,
+                )
+
+
+def _minute_tables(db: sqlite3.Connection) -> bool:
+    tables = {
+        name
+        for (name,) in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name IN ('minute_bars','minute_sets','minute_pending')"
+        )
+    }
+    if tables and len(tables) != 3:
+        raise ValueError("fx_ticks_minute_schema")
+    return bool(tables)
+
+
+def _install_minutes(db: sqlite3.Connection) -> None:
+    if not _minute_tables(db):
+        for statement in MINUTE_DDL:
+            db.execute(statement)
+        db.execute("INSERT INTO minute_pending SELECT seq FROM revisions")
+
+
+def _minute_digest(revision: str, closed: int | None, rows: Iterable[tuple[int, ...]]) -> str:
+    sha = hashlib.sha256(b"fx-tick-minutes-v1\0" + revision.encode("ascii"))
+    sha.update(Struct(">q").pack(-1 if closed is None else closed))
+    for row in rows:
+        sha.update(MINUTE_ROW.pack(*row))
+    return sha.hexdigest()
+
+
+def _stored_minutes(db: sqlite3.Connection, seq: int) -> sqlite3.Cursor:
+    return db.execute(
+        f"SELECT {MINUTE_FIELDS} FROM minute_bars WHERE seq=? ORDER BY minute", (seq,)
+    )
+
+
+def _minute_set(
+    db: sqlite3.Connection, seq: int, *, rebuild: bool = False
+) -> tuple[int | None, str] | None:
+    if not _minute_tables(db):
+        return None
+    seal = db.execute("SELECT closed_stamp,sha FROM minute_sets WHERE seq=?", (seq,)).fetchone()
+    pending = db.execute("SELECT 1 FROM minute_pending WHERE seq=?", (seq,)).fetchone()
+    if seal is not None:
+        if pending:
+            raise ValueError("fx_ticks_minute_set_missing")
+        return seal[0], seal[1]
+    # An older version can import a revision without minutes or a pending mark. Only
+    # backfill, which has verified the ticks, may treat that revision as not built yet.
+    if (
+        not (pending or rebuild)
+        or db.execute("SELECT 1 FROM minute_bars WHERE seq=? LIMIT 1", (seq,)).fetchone()
+    ):
+        raise ValueError("fx_ticks_minute_set_missing")
+    return None
+
+
+def _derive_minutes(
+    db: sqlite3.Connection,
+    profile: fx_m1.Profile,
+    series: str,
+    seq: int,
+    revision: str,
+    *,
+    publish: bool,
+) -> None:
+    spans = _source_spans(db, series, seq)
+    bounds = TimeRange(spans[0].start_us, spans[-1].end_us)
+    closed = _closed_stamp(
+        profile,
+        bounds,
+        lambda lo, hi: _first_stamp(
+            db,
+            "SELECT stamp FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
+            "AND seq<=? ORDER BY stamp LIMIT 1",
+            (series, lo, hi, seq),
+        ),
+    )
+    bars = _tick_minutes(db, series, seq, spans, bounds, lambda: None)
+
+    def rows() -> Iterator[tuple[int, ...]]:
+        for bar in bars:
+            row = bar.row()
+            if publish:
+                db.execute("INSERT INTO minute_bars VALUES(?,?,?,?,?,?,?,?)", (seq, *row))
+            yield row
+
+    expected = _minute_digest(revision, closed, rows())
+    if publish:
+        db.execute("INSERT INTO minute_sets VALUES(?,?,?)", (seq, closed, expected))
+        db.execute("DELETE FROM minute_pending WHERE seq=?", (seq,))
+    if (
+        _minute_set(db, seq) != (closed, expected)
+        or _minute_digest(revision, closed, _stored_minutes(db, seq)) != expected
+    ):
+        raise ValueError("fx_ticks_minute_mismatch")
 
 
 def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
@@ -255,6 +433,7 @@ def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
             db.execute(statement)
         db.execute("INSERT OR IGNORE INTO meta VALUES(?)", (STORE,))
         _check_format(db)
+        _install_minutes(db)
         sha, size, facts = _stage(db, file, profile)
         start, end = int(facts.first_us), int(facts.last_us)
         _check_sessions(
@@ -312,6 +491,8 @@ def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
             "INSERT INTO revisions VALUES(?,?,?,?,?,?,?)",
             (seq, revision, series, sha, start, end, canonical(manifest)),
         )
+        _verify_series(db, series, profile_wire, through=seq)
+        _derive_minutes(db, profile, series, seq, revision, publish=True)
         db.execute(
             "INSERT INTO active VALUES(?,?) ON CONFLICT(series_id) DO UPDATE SET seq=excluded.seq",
             (series, seq),
@@ -361,14 +542,19 @@ def active_study_series(root: Path) -> Iterator[dict[str, object]]:
             loaded = _minute_spans(_source_spans(db, series, seq), inward=True)
             if not loaded:
                 continue
-            observed = sum(
-                db.execute(
-                    "SELECT COUNT(DISTINCT stamp / ?) FROM ticks "
-                    "WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=?",
-                    (MINUTE, series, span.start_us, span.end_us, seq),
+            if _minute_set(db, seq) is not None:
+                observed = db.execute(
+                    "SELECT count(*) FROM minute_bars WHERE seq=?", (seq,)
                 ).fetchone()[0]
-                for span in loaded
-            )
+            else:
+                observed = sum(
+                    db.execute(
+                        "SELECT COUNT(DISTINCT stamp / ?) FROM ticks "
+                        "WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=?",
+                        (MINUTE, series, span.start_us, span.end_us, seq),
+                    ).fetchone()[0]
+                    for span in loaded
+                )
             manifest = revision.removeprefix(REVISION_PREFIX)
             yield {
                 "series_family": FAMILY,
@@ -389,16 +575,20 @@ def active_study_series(root: Path) -> Iterator[dict[str, object]]:
 
 
 def _verify_series(
-    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int
+    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int, full: bool = True
 ) -> tuple[fx_m1.Profile, int]:
     profile = _load_profile(series, profile_wire)
     parent = None
     count = 0
-    owned_rows = dict(
-        db.execute(
-            "SELECT seq, COUNT(*) FROM ticks WHERE series_id=? AND seq<=? GROUP BY seq",
-            (series, through),
+    owned_rows = (
+        dict(
+            db.execute(
+                "SELECT seq, COUNT(*) FROM ticks WHERE series_id=? AND seq<=? GROUP BY seq",
+                (series, through),
+            )
         )
+        if full
+        else {}
     )
     for seq, revision, raw_sha, start, end, wire in db.execute(
         "SELECT seq,id,source_sha,first_us,last_us,manifest FROM revisions "
@@ -409,35 +599,40 @@ def _verify_series(
         size = manifest.get("source_bytes") if isinstance(manifest, dict) else None
         if type(size) is not int or not 0 < size <= MAX_FILE:
             raise ValueError("fx_ticks_manifest_mismatch")
-        facts = _summarize(
-            Tick(*row)
-            for row in db.execute(
-                f"{SELECT_TICKS} AND seq<=? ORDER BY stamp,ordinal", (series, start, end, seq)
-            )
-        )
-        # Every stored tick must belong to the source span that introduced it.
-        added = owned_rows.get(seq, 0)
-        in_span = db.execute(
-            "SELECT COUNT(*) FROM ticks WHERE seq=? AND stamp BETWEEN ? AND ?", (seq, start, end)
-        ).fetchone()[0]
-        expected = {
+        metadata = {
             "store": STORE,
             "series_id": series,
             "parent": parent,
             "source_sha256": raw_sha,
             "source_bytes": size,
-            "added_rows": added,
-            **asdict(facts),
+            "first_us": str(start),
+            "last_us": str(end),
         }
         if (
-            facts.rows < 1
-            or facts.first_us != str(start)
-            or facts.last_us != str(end)
-            or in_span != added
-            or canonical(expected) != wire
-            or digest("fx_tick_revision", expected) != revision
+            any(manifest.get(k) != v for k, v in metadata.items())
+            or canonical(manifest) != wire
+            or digest("fx_tick_revision", manifest) != revision
         ):
             raise ValueError("fx_ticks_manifest_mismatch")
+        if full:
+            facts = _summarize(
+                Tick(*row)
+                for row in db.execute(
+                    f"{SELECT_TICKS} AND seq<=? ORDER BY stamp,ordinal", (series, start, end, seq)
+                )
+            )
+            # Every stored tick must belong to the source span that introduced it.
+            added = owned_rows.get(seq, 0)
+            in_span = db.execute(
+                "SELECT COUNT(*) FROM ticks WHERE seq=? AND stamp BETWEEN ? AND ?",
+                (seq, start, end),
+            ).fetchone()[0]
+            if (
+                facts.rows < 1
+                or in_span != added
+                or canonical({**metadata, "added_rows": added, **asdict(facts)}) != wire
+            ):
+                raise ValueError("fx_ticks_manifest_mismatch")
         parent = revision
         count += 1
     if parent is None:
@@ -448,22 +643,43 @@ def _verify_series(
 def verify(root: Path) -> dict[str, object]:
     """Verify SQLite structure, immutable revision manifests, facts and active pointers."""
     with _database(_root(root)) as db:
+        return _verify_database(db, build=False)
+
+
+def backfill(root: Path) -> dict[str, object]:
+    root = _root(root)
+    if not (root / DATABASE).is_file():
+        raise ValueError("fx_ticks_store_missing")
+    with _database(root, write=True) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         _check_format(db)
-        if (
-            db.execute("PRAGMA quick_check").fetchall() != [("ok",)]
-            or db.execute("PRAGMA foreign_key_check").fetchone()
+        _install_minutes(db)
+        return _verify_database(db, build=True)
+
+
+def _verify_database(db: sqlite3.Connection, *, build: bool) -> dict[str, object]:
+    _check_format(db)
+    if (
+        db.execute("PRAGMA quick_check").fetchall() != [("ok",)]
+        or db.execute("PRAGMA foreign_key_check").fetchone()
+    ):
+        raise ValueError("fx_ticks_database_integrity")
+    active = dict(db.execute("SELECT series_id,seq FROM active"))
+    latest = dict(db.execute("SELECT series_id, MAX(seq) FROM revisions GROUP BY series_id"))
+    if active != latest:
+        raise ValueError("fx_ticks_active_mismatch")
+    count = 0
+    for series, wire in db.execute("SELECT id,profile FROM series"):
+        profile, checked = _verify_series(db, series, wire, through=latest.get(series, 0))
+        count += checked
+        for seq, revision in db.execute(
+            "SELECT seq,id FROM revisions WHERE series_id=? ORDER BY seq", (series,)
         ):
-            raise ValueError("fx_ticks_database_integrity")
-        active = dict(db.execute("SELECT series_id,seq FROM active"))
-        latest = dict(db.execute("SELECT series_id, MAX(seq) FROM revisions GROUP BY series_id"))
-        if active != latest:
-            raise ValueError("fx_ticks_active_mismatch")
-        count = 0
-        for series, wire in db.execute("SELECT id,profile FROM series"):
-            _, checked = _verify_series(db, series, wire, through=latest.get(series, 0))
-            count += checked
-        if not count:
-            raise ValueError("fx_ticks_revision_missing")
+            missing = _minute_set(db, seq, rebuild=build) is None
+            if build or not missing:
+                _derive_minutes(db, profile, series, seq, revision, publish=missing)
+    if not count:
+        raise ValueError("fx_ticks_revision_missing")
     return {"pass": True, "revisions": count, "series": len(active)}
 
 
@@ -487,7 +703,7 @@ class ObservedBar:
 
 
 class Reader:
-    def __init__(self, db: sqlite3.Connection, revision: str) -> None:
+    def __init__(self, db: sqlite3.Connection, revision: str, *, raw: bool = False) -> None:
         self._db = db
         row = db.execute(
             "SELECT seq, series_id, profile FROM revisions JOIN series "
@@ -497,24 +713,29 @@ class Reader:
         if row is None:
             raise ValueError("fx_ticks_revision_missing")
         self._seq, self._series, wire = row
-        self.profile, _ = _verify_series(db, self._series, wire, through=self._seq)
+        self._profile_wire = wire
+        self._seal = _minute_set(db, self._seq)
+        self._ticks_verified = raw or self._seal is None
+        self.profile, _ = _verify_series(
+            db, self._series, wire, through=self._seq, full=self._ticks_verified
+        )
+        if self._seal is not None:
+            closed, expected = self._seal
+            if _minute_digest(revision, closed, _stored_minutes(db, self._seq)) != expected:
+                raise ValueError("fx_ticks_minute_mismatch")
         self.spans = _source_spans(db, self._series, self._seq)
         self.observed = _minute_spans(self.spans, inward=False)
         self.loaded = _minute_spans(self.spans, inward=True)
         self.bounds = TimeRange(self.observed[0].start_us, self.observed[-1].end_us)
         self.revision = revision
 
-    def _facts(self, bounds: TimeRange) -> Iterator[tuple[int, int, int, bool]]:
-        for stamp, bid, ask in self._db.execute(
-            "SELECT stamp,bid,ask FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? "
-            "AND seq<=? ORDER BY stamp,ordinal",
-            (self._series, bounds.start_us, bounds.end_us, self._seq),
-        ):
-            yield stamp, bid, ask, True
-
     def check_sessions(self) -> None:
         # Legacy 02a revisions can contain closed-time quotes. They remain auditable,
         # but never enter the admission rules used by Study.
+        if self._seal is not None:
+            if self._seal[0] is not None:
+                raise ValueError(f"fx_m1_quotes_in_closed_session:{self._seal[0]}")
+            return
         for span in self.spans:
             _check_sessions(
                 self.profile,
@@ -528,39 +749,16 @@ class Reader:
             )
 
     def _minutes(self, interval: TimeRange, check: Callable[[], None]) -> Iterator[fx_m1.M1Bar]:
-        for span in self.spans:
-            start = max(interval.start_us, (span.start_us + MINUTE - 1) // MINUTE * MINUTE)
-            end = min(interval.end_us, span.end_us // MINUTE * MINUTE)
-            if start >= end:
-                continue
-            bounds = TimeRange(start, end)
-            # A predecessor in the same observed span keeps Bid-change counts stable
-            # when the requested start moves. There is no carry across unloaded spans.
-            prior = self._db.execute(
-                "SELECT bid FROM ticks WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=? "
-                "ORDER BY stamp DESC,ordinal DESC LIMIT 1",
-                (self._series, span.start_us, start, self._seq),
-            ).fetchone()
-            request = FXBarRequest(bounds, 60, "bid", end)
-            for minute, _, slot in fx_quote_slots(
-                self._facts(bounds),
-                bounds,
-                request,
-                check=check,
-                spread=True,
-                previous_bid=prior[0] if prior else None,
-            ):
-                if slot.first is not None:
-                    assert slot.min_spread is not None
-                    yield fx_m1.M1Bar(
-                        minute,
-                        slot.first,
-                        slot.high,
-                        slot.low,
-                        slot.last,
-                        slot.bid_changes,
-                        slot.min_spread,
-                    )
+        if self._seal is None:
+            yield from _tick_minutes(self._db, self._series, self._seq, self.spans, interval, check)
+            return
+        for row in self._db.execute(
+            f"SELECT {MINUTE_FIELDS} FROM minute_bars WHERE seq=? AND minute>=? "
+            "AND minute<? ORDER BY minute",
+            (self._seq, interval.start_us, interval.end_us),
+        ):
+            check()
+            yield fx_m1.M1Bar(*row)
 
     def quality(self, interval: TimeRange) -> list[tuple[TimeRange, str]]:
         self.check_sessions()
@@ -593,6 +791,9 @@ class Reader:
         )
 
     def completed_bars(self, request: FXBarRequest) -> Iterator[ObservedBar]:
+        if not self._ticks_verified:
+            _verify_series(self._db, self._series, self._profile_wire, through=self._seq)
+            self._ticks_verified = True
         bounds = request.scan_range
         if bounds is None:
             return
@@ -602,7 +803,7 @@ class Reader:
         if start >= end:
             return
         bounds = TimeRange(start, end)
-        facts = self._facts(bounds)
+        facts = _facts(self._db, self._series, self._seq, bounds)
         scale = self.profile.digits + (request.basis == "mid")
         for bucket, close, slot in fx_quote_slots(
             facts, bounds, request, check=lambda: None, spread=True
@@ -623,11 +824,11 @@ class Reader:
 
 
 @contextmanager
-def reader(root: Path, revision: str) -> Iterator[Reader]:
+def reader(root: Path, revision: str, *, raw: bool = False) -> Iterator[Reader]:
     """Read one explicit revision under the same OS owner lock as the writer."""
     with _database(_root(root)) as db:
         _check_format(db)
-        yield Reader(db, revision)
+        yield Reader(db, revision, raw=raw)
 
 
 def _union(spans: Iterable[TimeRange]) -> list[TimeRange]:
@@ -752,7 +953,7 @@ def reconcile_stores(
     with ExitStack() as stack:
         m1_root = _root(m1_root, fx_m1.DATABASE)
         tick_root = _root(root)
-        ticks = stack.enter_context(reader(tick_root, revision))
+        ticks = stack.enter_context(reader(tick_root, revision, raw=True))
         if m1_root != tick_root:
             if not (m1_root / fx_m1.DATABASE).is_file():
                 raise ValueError("fx_m1_store_missing")
