@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
+from decimal import Decimal
 import hashlib
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
@@ -15,7 +16,7 @@ from liqva.domain.completed_bars import CompletedBar
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain.hypothesis import evaluate
-from liqva.domain.hypothesis_types import HypothesisSpec, _wire
+from liqva.domain.hypothesis_types import HypothesisResult, HypothesisSpec, _wire
 from liqva.domain.v2 import TimeRange, digest
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
@@ -117,7 +118,12 @@ def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Rea
 
 
 def prepare(
-    read: ReadBars, ref: DatasetRef, req: HypothesisRequest, tf: int, chunk_us: int
+    read: ReadBars,
+    ref: DatasetRef,
+    req: HypothesisRequest,
+    tf: int,
+    chunk_us: int,
+    progress: Callable[[int], None] | None = None,
 ) -> tuple[BarSeriesRef, list[CompletedBar], dict[str, Any]]:
     start, end = int(req.start_us), int(req.end_us)
     bounds = TimeRange(max(0, start - 2 * DAY), end)
@@ -131,6 +137,8 @@ def prepare(
             if item.bar.start_us >= start and item.session_minutes:
                 session += 1
                 usable += bar.bar.coverage == "complete"
+        if progress is not None:
+            progress(min(end, left + chunk_us))
     if not session or usable * 100 < fx_study.MIN_COVERAGE * session:
         raise fx_study.CoverageError(usable, session)
     fields = {"timeframe_s": tf, "profile": FX_STUDY_QUALITY, "release_policy": FX_STUDY_RELEASE}
@@ -146,16 +154,68 @@ def prepare(
     return series, bars, proof
 
 
+def report(result: HypothesisResult) -> dict[str, Any]:
+    counts = result.summary()
+    starts: dict[str, int] = {}
+    elapsed = []
+    step = result.spec.observation_tf_s * 1_000_000
+    for event in result.events:
+        if event.state == "tracking":
+            starts[event.candidate] = -(-event.decision_us // step) * step
+        if event.state == "reached":
+            elapsed.append(max(0, (event.event_time_us + step - starts[event.candidate]) // step))
+    elapsed.sort()
+
+    def quartile(k: int) -> str | None:
+        if not elapsed:
+            return None
+        index, rem = divmod(k * (len(elapsed) - 1), 4)
+        left = elapsed[index]
+        right = elapsed[min(index + 1, len(elapsed) - 1)]
+        return format(Decimal(4 * left + rem * (right - left)) / 4, "f")
+
+    def fractions(values: dict[str, int]) -> dict[str, dict[str, int]]:
+        return {
+            state: {"numerator": count, "denominator": counts.candidates}
+            for state, count in values.items()
+        }
+
+    return {
+        **asdict(counts),
+        "reached_share": fractions(counts.reached_state),
+        "terminal_share": fractions(counts.terminal),
+        "bars_to_target": {
+            "observations": len(elapsed),
+            "p25": quartile(1),
+            "median": quartile(2),
+            "p75": quartile(3),
+        },
+        "interpretation": "Описовий результат без контрольної групи, спреду й моделі виконання. Прибуток не обчислюється.",
+    }
+
+
 def compute(
     root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = 28 * DAY
 ) -> dict[str, Any]:
+    def progress(stage: str, tf: int, end: int) -> None:
+        if directory is not None:
+            # Immutable empty markers allow status reads without sharing open handles on Windows.
+            rank = {"reading": 1, "evaluating": 2, "writing": 3}[stage]
+            (directory / f"progress-{rank}-{tf:04d}-{end:018d}").touch(exist_ok=False)
+
     with pinned(root, req) as (ref, read):
-        grids = {tf: prepare(read, ref, req, tf, chunk_us) for tf in sorted({300, req.zone_tf_s})}
+        grids = {}
+        for tf in sorted({300, req.zone_tf_s}):
+            grids[tf] = prepare(
+                read, ref, req, tf, chunk_us, lambda end: progress("reading", tf, end)
+            )
+
     evidence = {"dataset": asdict(ref), "grids": [g[2] for g in grids.values()]}
     if directory is None:
         return evidence
     obs, bars, _ = grids[300]
     zone, zbars, _ = grids[req.zone_tf_s]
+    progress("evaluating", 300, int(req.end_us))
     result = evaluate(
         req.spec(),
         obs,
@@ -174,6 +234,7 @@ def compute(
         events=tuple(e for e in result.events if e.candidate in keys),
         censored=tuple(c for c in result.censored if c.candidate in keys),
     )
+    progress("writing", 300, int(req.end_us))
     checksum = hashlib.sha256()
     with (directory / "events.jsonl").open("xb") as out:
         for event in result.events:
@@ -189,10 +250,12 @@ def compute(
         "spec_id": req.spec().spec_id,
         "source_id": result.source_id,
         "source": evidence,
-        "summary": asdict(result.summary()),
+        "summary": report(result),
         "censored": _wire([asdict(c) for c in result.censored]),
         "events_sha256": checksum.hexdigest(),
         "event_count": len(result.events),
     }
     (directory / "result.json").write_bytes(encoded(detail))
+    for marker in directory.glob("progress-*"):
+        marker.unlink()
     return detail

@@ -228,6 +228,7 @@ def create_app(
                 sync_worker = None
                 manual_worker = None
                 research_worker = None
+                hypothesis_worker = None
                 native_reads: set[asyncio.Task[Any]] = set()
                 application.state.native_reads = native_reads
 
@@ -261,11 +262,15 @@ def create_app(
                     from liqva.services.study_jobs import StudyJobs
 
                     def start_research() -> None:
-                        nonlocal research_worker
+                        from liqva.services.hypothesis_jobs import HypothesisJobs
+
+                        nonlocal research_worker, hypothesis_worker
                         research_worker = StudyJobs(store, native_metadata_root)
+                        hypothesis_worker = HypothesisJobs(store)
 
                     await research_io(start_research)
                     application.state.study_jobs = research_worker
+                    application.state.hypothesis_jobs = hypothesis_worker
                     if sync_config is not None:
                         from liqva.historical_sync import AppSync, load_config
 
@@ -285,8 +290,12 @@ def create_app(
                     # Attempt every cleanup, in order, before releasing the actual OS owner.
                     try:
                         try:
-                            if research_worker is not None:
-                                await research_io(research_worker.close)
+                            try:
+                                if hypothesis_worker is not None:
+                                    await research_io(hypothesis_worker.close)
+                            finally:
+                                if research_worker is not None:
+                                    await research_io(research_worker.close)
                         finally:
                             if manual_worker is not None:
                                 manual_worker.close()
@@ -331,6 +340,9 @@ def create_app(
 
     from liqva.api.research_streamed import router as streamed_research_router
 
+    from liqva.api.hypotheses import router as hypothesis_router
+
+    application.include_router(hypothesis_router)
     application.include_router(research_router)
     application.include_router(streamed_research_router)
     allowed_origins = {ORIGIN, "http://127.0.0.1:5173"} if dev else {ORIGIN}

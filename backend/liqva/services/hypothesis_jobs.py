@@ -10,9 +10,9 @@ import time
 from typing import Any
 from uuid import uuid4
 
-from liqva import hypothesis_history as history
+from liqva import fx_study, hypothesis_history as history
 from liqva.crypto_ingest import safe_directory
-from liqva.hypothesis_run import HypothesisRequest
+from liqva.hypothesis_run import HypothesisRequest, compute
 from liqva.storage import Store, StorageError
 from liqva.study_lifetime import ChildLifetime, reap_worker, spawn_worker
 from liqva.study_worker import encoded
@@ -50,10 +50,23 @@ class HypothesisJobs:
             row = db.execute("SELECT * FROM hypothesis_jobs WHERE id=?", (identifier,)).fetchone()
         if row is None:
             raise StorageError("not_found")
+        progress = None
+        if row["state"] == "running":
+            history.artifact_dir(identifier)
+            directory = safe_directory(self.base / (".stage-" + identifier))
+            latest = max((p.name for p in directory.glob("progress-*")), default="")
+            if latest:
+                _, rank, tf, end = latest.split("-")
+                progress = {
+                    "stage": {"1": "reading", "2": "evaluating", "3": "writing"}[rank],
+                    "timeframe_s": int(tf),
+                    "through_us": str(int(end)),
+                }
         return {
+            "progress": progress,
             "job_id": row["id"],
             "state": row["state"],
-            "stage": row["state"],
+            "stage": progress["stage"] if progress else row["state"],
             "run_id": row["run_id"],
             "created_us": str(row["created_us"]),
             "updated_us": str(row["updated_us"]),
@@ -80,6 +93,12 @@ class HypothesisJobs:
             identifier = str(uuid4())
             try:
                 self.store.admit(sum(history.FILES.values()))
+                try:
+                    compute(self.store.root / "fx-m1", req, None)
+                except fx_study.CoverageError:
+                    raise
+                except (ValueError, OSError) as exc:
+                    raise StorageError("study_unavailable") from exc
                 with self.store.db() as db:
                     stamp = now()
                     db.execute(
