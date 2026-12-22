@@ -1,6 +1,6 @@
 """Digests recorded from the code before setups were separated (main at 3c0bb5b)."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 import hashlib
 from random import Random
 
@@ -128,7 +128,7 @@ def test_first_setup_is_byte_identical(direction, tf, name, options):
     )
     terminal = result.summary().terminal
     assert options or (terminal["reached"] and terminal["market_closed"] and terminal["unknown"])
-    events = b"".join(encoded(_wire(asdict(e))) + b"\n" for e in result.events)
+    events = b"".join(encoded(_wire(e.payload())) + b"\n" for e in result.events)
     parts = (spec.spec_id.encode(), events, encoded(report(result)), result.canonical())
     digests = [hashlib.sha256(part).hexdigest()[:20] for part in parts]
     assert digests == GOLDEN[direction, tf, name]

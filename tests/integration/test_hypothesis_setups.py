@@ -1,17 +1,26 @@
 """The setup registry seen from the request, the API and the saved history."""
 
 from dataclasses import fields
+from datetime import datetime, timezone
+from random import Random
 
 from fastapi.testclient import TestClient
 import pytest
 
+from liqva import backup, fx_m1, fx_study
 from liqva.api import ORIGIN, create_app
 from liqva.domain.setups import DEFAULT, SETUPS
+from liqva.domain.v2 import TimeRange
+from liqva.fx_calendar import zone_info
+from liqva.hypothesis_history import FILES
 from liqva.hypothesis_run import HypothesisRequest, Rules
 from liqva.services.hypothesis_jobs import HypothesisJobs
+from liqva.storage import Store
 from liqva.study_worker import encoded
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_jobs import finished
+from tests.integration.test_scoped_backup import make, seed
+from tests.unit.test_fx_m1 import EURUSD, MIN, us, write
 
 pytest_plugins = ["tests.integration.test_hypothesis_jobs"]
 
@@ -111,3 +120,87 @@ def test_key_of_an_old_request_repeats_the_same_run(hypothesis_input):
         assert "setup" not in jobs.read(first["run_id"])["request"]
     finally:
         jobs.close()
+
+
+@pytest.fixture
+def walk(tmp_path):
+    """Three quiet trading days of a synthetic random walk in a pinned store."""
+    start, end = us(2025, 3, 11), us(2025, 3, 14)
+    rng, price, lines = Random(7), 110_000, [fx_m1.HEADER]
+    for session in fx_m1.sessions(EURUSD, TimeRange(start, end)):
+        for minute in range(max(start, session.start_us), min(end, session.end_us), MIN):
+            opening, price = price, price + rng.randint(-9, 9)
+            high, low = (
+                max(opening, price) + rng.randrange(4),
+                min(opening, price) - rng.randrange(4),
+            )
+            wall = datetime.fromtimestamp(minute // 1_000_000, timezone.utc).astimezone(
+                zone_info(EURUSD.zone)
+            )
+            prices = "\t".join(
+                f"{v // 100_000}.{v % 100_000:05d}" for v in (opening, high, low, price)
+            )
+            lines.append(f"{wall:%Y.%m.%d\t%H:%M}:00\t{prices}\t9\t0\t0")
+    store = Store(tmp_path / "owner")
+    data = ("\r\n".join(lines) + "\r\n").encode()
+    fx_m1.ingest(store.root / "fx-m1", write(tmp_path, "walk.csv", data), EURUSD)
+    entry = fx_study.list_series(store.root / "fx-m1")[0]
+    pinned = ("series_id", "series_family", "revision_id", "manifest_sha256")
+    body = {
+        **{key: entry[key] for key in pinned},
+        "start_us": str(start),
+        "end_us": str(end),
+        "zone_tf_s": 300,
+        "direction": "long",
+    }
+    try:
+        yield store, body
+    finally:
+        store.close()
+
+
+SWEEP = "swing-sweep-reclaim-v1"
+
+
+def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
+    store, body = walk
+    jobs = HypothesisJobs(store)
+    try:
+        req = HypothesisRequest(**body, setup=SWEEP, parameters={"reclaim_bars": 4})
+        first, again, fvg = (
+            finished(jobs, "sweep", req),
+            finished(jobs, "again", req),
+            finished(jobs, "fvg", HypothesisRequest(**body)),
+        )
+        assert [j["state"] for j in (first, again, fvg)] == ["succeeded"] * 3
+        for name in FILES:
+            paths = [jobs.base / j["run_id"] / name for j in (first, again)]
+            assert paths[0].read_bytes() == paths[1].read_bytes()
+        value = jobs.read(first["run_id"])
+        assert (value["request"]["setup"], value["spec"]["version"]) == (SWEEP, SWEEP)
+        assert value["spec"]["reclaim_bars"] == 4
+        assert value["summary"]["terminal"]["merged"] and value["summary"]["terminal"]["reached"]
+        assert sum(value["summary"]["terminal"].values()) == value["summary"]["candidates"]
+        assert "merged" not in jobs.read(fvg["run_id"])["summary"]["terminal"]
+    finally:
+        jobs.close()
+    store.close()
+    with TestClient(create_app(store.root, [], TOKEN), base_url=ORIGIN) as http:
+        login(http)
+        rows = {r["id"]: r for r in http.get(BASE + "/history").json()["data"]["runs"]}
+        assert rows[first["run_id"]]["setup"] == SWEEP
+        assert rows[first["run_id"]]["parameters"]["reclaim_bars"] == 4
+        assert "setup" not in rows[fvg["run_id"]]
+        page = http.get(f"{BASE}/history/{first['run_id']}/transitions").json()["data"]
+        assert "level" in page["rows"][0] and page["rows"][0]["state"] == "await_sweep"
+    _, market, _, _ = seed(tmp_path / "seed")
+    snap = make(store.root, market, tmp_path / "repo")
+    backup.restore(tmp_path / "repo", snap["snapshot_id"], tmp_path / "restored")
+    other = Store(tmp_path / "restored" / "owner")
+    service = HypothesisJobs(other)
+    try:
+        assert service.read(first["run_id"]) == value
+        assert service.start("sweep", req)["run_id"] == first["run_id"]
+    finally:
+        service.close()
+        other.close()

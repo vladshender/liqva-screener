@@ -45,6 +45,7 @@ class Candidate:
     decision: int
     stop: Decimal | None = None
     target: "Target | None" = None
+    memo: Any = None  # What the setup itself remembers between candles.
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,13 @@ class SetupSpec(ABC):
     origin_kind: ClassVar[str]
     formed_reason: ClassVar[str]
     stop_reason: ClassVar[str]
+    # Steps counted from the candle that began them; that same candle may also finish them.
+    same_candle: ClassVar[frozenset[str]] = frozenset()
+    # The end of a step whose condition was met before the candidate could be known.
+    premature: ClassVar[Mapping[str, tuple[str, str]]] = {}
+    expired_reasons: ClassVar[Mapping[str, str]] = {}
+    # Candidates confirmed by one decision share one entry; the others end as `merged`.
+    one_entry: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
         for field in fields(self):
@@ -114,6 +122,10 @@ class SetupSpec(ABC):
     @abstractmethod
     def advance(self, candidate: Candidate, bar: "CandlePrices") -> tuple[str | None, str]:
         """The next state and its reason for one usable bar before the entry."""
+
+    def lead(self, together: list[Candidate]) -> Candidate:
+        """The candidate that takes the entry when `one_entry` is set."""
+        raise NotImplementedError
 
     def broken(self, close: Decimal, level: Decimal) -> bool:
         return (close < level if self.direction == "long" else close > level) or (
@@ -240,6 +252,12 @@ class Target:
 
 
 @dataclass(frozen=True)
+class Level:
+    price: Decimal
+    pivot_us: int
+
+
+@dataclass(frozen=True)
 class Transition:
     candidate: str
     previous: str | None
@@ -251,6 +269,17 @@ class Transition:
     inputs: tuple[InputBar, ...]
     zone: FvgZone | None = None
     target: Target | None = None
+    level: Level | None = None
+    stop: Decimal | None = None
+    merged_into: str | None = None
+
+    def payload(self) -> dict[str, Any]:
+        """Fields of later setups are absent, not null: a saved FVG event keeps its bytes."""
+        value = asdict(self)
+        for key in ("level", "stop", "merged_into"):
+            if value[key] is None:
+                del value[key]
+        return value
 
 
 @dataclass(frozen=True)
@@ -304,6 +333,7 @@ class HypothesisResult:
                 "market_closed",
                 "unknown",
                 "censored",
+                *(("merged",) if self.spec.one_entry else ()),
             ),
             0,
         )
@@ -320,6 +350,11 @@ class HypothesisResult:
 
     def canonical(self) -> bytes:
         payload = _wire(
-            {**asdict(self), "summary": asdict(self.summary()), "spec_id": self.spec.spec_id}
+            {
+                **asdict(self),
+                "events": [event.payload() for event in self.events],
+                "summary": asdict(self.summary()),
+                "spec_id": self.spec.spec_id,
+            }
         )
         return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")

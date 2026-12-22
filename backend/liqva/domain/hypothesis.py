@@ -23,10 +23,12 @@ from liqva.domain.hypothesis_types import (
     Censored,
     HypothesisResult,
     InputBar,
+    Level,
     SetupSpec,
     Target,
     Transition,
 )
+from liqva.domain.fvg import FvgZone
 from liqva.domain.setups.base import OriginFact
 from liqva.domain.v2 import digest, utc_us
 
@@ -88,6 +90,7 @@ class _Machine:
         self.namespace = digest("hypothesis-series", [spec.spec_id, source_id])
         self.long = spec.direction == "long"
         self.active: dict[str, Candidate] = {}
+        self.confirmed: list[tuple[Candidate, list[BarRecord]]] = []
         self.events: list[Transition] = []
         self.levels: list[Decimal] = []
         self.swings: dict[Decimal, FeatureResult] = {}
@@ -169,6 +172,7 @@ class _Machine:
                 deadline,
                 inputs,
                 target=candidate.target,
+                stop=None if isinstance(candidate.origin, FvgZone) else candidate.stop,
             )
         )
 
@@ -205,7 +209,8 @@ class _Machine:
                 decision,
                 deadline,
                 tuple(InputBar.from_ref(ref) for ref in fact.input_refs),
-                zone=origin,
+                zone=origin if isinstance(origin, FvgZone) else None,
+                level=origin if isinstance(origin, Level) else None,
             )
         )
         return self.active[key]
@@ -218,13 +223,15 @@ class _Machine:
         remaining: list[BarRecord],
         decision: int,
     ) -> None:
-        if row.value.bar.end_us <= candidate.basis_end:
+        if row.value.bar.end_us <= candidate.basis_end or candidate.phase == "confirmed":
             return
         catchup = row.event_time_us < candidate.next_start
         state, reason = self._decision(candidate, row)
         if catchup:
             if state == "confirmed" or state in self.spec.phases:
-                return
+                if candidate.phase not in self.spec.premature:
+                    return
+                state, reason = self.spec.premature[candidate.phase]
             if state == "reached":
                 # No bar opened before the decision can prove a touch after it.
                 state = "ambiguous"
@@ -235,9 +242,35 @@ class _Machine:
                 )
         else:
             candidate.next_start = row.value.bar.end_us
-        if state is None:
-            return
-        inputs = (InputBar.observation(row),)
+        while state is not None:
+            self._record(candidate, state, reason, row, decision, candidate.deadline)
+            candidate.basis_end, candidate.decision = row.value.bar.end_us, decision
+            if state != "confirmed" and state not in self.spec.phases:
+                del self.active[candidate.key]
+                return
+            candidate.phase = state
+            same_candle = state in self.spec.same_candle
+            candidate.next_start, candidate.deadline = self._window(
+                row.value.bar.end_us if same_candle else decision, self._bars(state)
+            )
+            if state == "confirmed":
+                self.confirmed.append((candidate, remaining))
+                if not self.spec.one_entry:
+                    self.enter(last, decision)
+            if not same_candle:
+                return
+            state, reason = self._decision(candidate, row)
+
+    def _record(
+        self,
+        candidate: Candidate,
+        state: str,
+        reason: str,
+        row: BarRecord,
+        decision: int,
+        deadline: int | None,
+        merged_into: str | None = None,
+    ) -> None:
         self.events.append(
             Transition(
                 candidate.key,
@@ -246,37 +279,39 @@ class _Machine:
                 reason,
                 row.event_time_us,
                 decision,
-                candidate.deadline,
-                inputs,
+                deadline,
+                (InputBar.observation(row),),
                 target=candidate.target,
+                # A zone already names its far edge.
+                stop=None if isinstance(candidate.origin, FvgZone) else candidate.stop,
+                merged_into=merged_into,
             )
         )
-        candidate.basis_end, candidate.decision = row.value.bar.end_us, decision
-        if state != "confirmed" and state not in self.spec.phases:
-            del self.active[candidate.key]
+
+    def enter(self, last: BarRecord, decision: int) -> None:
+        """Turn what this decision confirmed into one entry, or drop it."""
+        if not self.confirmed:
             return
-        candidate.phase = state
-        candidate.next_start, candidate.deadline = self._window(decision, self._bars(state))
-        if state == "confirmed":
-            # Quality and invalidation precede target selection over the entire release.
-            for later in remaining:
-                end_state, why = self._decision(candidate, later)
-                if end_state in ("unknown", "invalidated", "market_closed"):
-                    self.events.append(
-                        Transition(
-                            candidate.key,
-                            state,
-                            end_state,
-                            why,
-                            later.event_time_us,
-                            decision,
-                            candidate.deadline,
-                            (InputBar.observation(later),),
-                        )
+        together, self.confirmed = self.confirmed, []
+        candidate, remaining = together[0]
+        if len(together) > 1:
+            candidate = self.spec.lead([c for c, _ in together])
+            for other, later in together:
+                if other is candidate:
+                    remaining = later
+                else:
+                    self._record(
+                        other, "merged", "entry_shared", last, decision, None, candidate.key
                     )
-                    del self.active[candidate.key]
-                    return
-            self._select_target(candidate, last, (InputBar.observation(last),))
+                    del self.active[other.key]
+        # Quality and invalidation precede target selection over the entire release.
+        for later_bar in remaining:
+            state, reason = self._decision(candidate, later_bar)
+            if state in ("unknown", "invalidated", "market_closed"):
+                self._record(candidate, state, reason, later_bar, decision, candidate.deadline)
+                del self.active[candidate.key]
+                return
+        self._select_target(candidate, last, (InputBar.observation(last),))
 
     def _decision(self, candidate: Candidate, row: BarRecord) -> tuple[str | None, str]:
         if (
@@ -285,7 +320,7 @@ class _Machine:
         ):
             return "unknown", "missing_slot"
         if row.event_time_us >= candidate.next_start and row.available_at_us >= candidate.deadline:
-            return "expired", "window_expired"
+            return "expired", self.spec.expired_reasons.get(candidate.phase, "window_expired")
         if reason := row.unavailable_reason:
             return (
                 "market_closed" if reason == "declared_closed" else "unknown"
@@ -386,6 +421,8 @@ def evaluate(
                         machine.observe(formed, previous, previous, [], decision)
                         if formed.key not in machine.active:
                             break
+        if batch:
+            machine.enter(batch[-1], decision)
     censored = tuple(Censored(c.key, c.phase, c.deadline) for c in machine.active.values())
     series = (bars,) if zone_series is None else (bars, formation)
     return HypothesisResult(spec, source_id, series, as_of_us, tuple(machine.events), censored)

@@ -159,6 +159,14 @@ describe('hypothesis history', () => {
   ])('rejects %s', (_name, runs, after) => {
     expect(() => api.parseHypothesisHistory(wire({runs, next_after: null}), after)).toThrow();
   });
+  it('leaves out runs of other setups and keeps the cursor behind them', () => {
+    const other = {...rows[1], setup: 'swing-sweep-reclaim-v1', parameters: {sweep_bars: 288, reclaim_bars: null}};
+    const page = api.parseHypothesisHistory(wire({runs: [rows[0], other], next_after: other.id}), null, 2);
+    expect(page.runs.map(row => row.id)).toEqual([rows[0].id]);
+    expect(page.next_after).toBe(other.id);
+    expect(() => api.parseHypothesisHistory(wire({runs: [other, rows[0]], next_after: null}), null)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: [{...other, setup: 'Sweep'}], next_after: null}), null)).toThrow();
+  });
   it('rejects a cursor that is not the last row of a full page', () => {
     expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[2].id}), null)).toThrow();
     expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[0].id}), null, 3)).toThrow();

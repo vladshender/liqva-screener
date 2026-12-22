@@ -203,14 +203,16 @@ const overviewFields = {
 };
 const parseOverview = shape(overviewFields);
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
+const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/);
 const parseRow = (value: unknown) => {
-  const {id, created_us, ...rest} = object(value);
+  const {id, created_us, setup, ...rest} = object(value);
+  if (setup !== undefined) return {id: uuid(id), created_us: time(created_us), overview: null, setup: setupId(setup)};
   const damaged = Object.keys(overviewFields).length === Object.keys(rest).length &&
     Object.keys(overviewFields).every(key => rest[key] === null);
   const overview = damaged ? null : parseOverview(rest);
   if (overview && (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us) ||
     overview.parameters.wick_numerator > overview.parameters.wick_denominator)) fail();
-  return {id: uuid(id), created_us: time(created_us), overview};
+  return {id: uuid(id), created_us: time(created_us), overview, setup: null};
 };
 export type HypothesisRow = ReturnType<typeof parseRow>;
 export const HISTORY_PAGE = 25;
@@ -222,7 +224,8 @@ export function parseHypothesisHistory(value: unknown, after: string | null, lim
       next.created_us === row.created_us && next.id >= row.id)) fail();
   }
   if (page.next_after !== null && (page.runs.length !== limit || page.next_after !== page.runs.at(-1)?.id)) fail();
-  return page;
+  // This screen knows one setup, whose rows do not name it. Runs of the others keep their place in the paging only.
+  return {...page, runs: page.runs.filter(row => row.setup === null)};
 }
 
 // ---- requests

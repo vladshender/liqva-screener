@@ -305,7 +305,7 @@ def compute(
     checksum = hashlib.sha256()
     with (directory / "events.jsonl").open("xb") as out:
         for event in result.events:
-            line = encoded(_wire(asdict(event))) + b"\n"
+            line = encoded(_wire(event.payload())) + b"\n"
             if out.tell() + len(line) > 256 * 1024**2:
                 raise ValueError("hypothesis_artifact_limit")
             checksum.update(line)
