@@ -4,17 +4,25 @@ import type { StreamedDetail } from '../../api/streamedStudy';
 import { specRule } from '../../api/studyRules';
 import { Copy } from './Copy';
 import { excludedBarRanges, fxSourceLabel } from './fxPresentation';
-import { readableUtc, utc } from './presentation';
+import { horizon, readableUtc, utc } from './presentation';
 
 export function RunRuleDetails({spec}: {spec: StreamedDetail['protocol']['series']['spec']}) {
   return <>{spec.algorithm} · {spec.timeframe_s} с · {specRule(spec).describe(spec)}</>;
 }
 
-export function FxRunDetails({detail}: {detail: Extract<StreamedDetail, {quality_scope: 'fx-session-bar-coverage'}>}) {
+export function FxRunDetails({detail, href}: {
+  detail: Extract<StreamedDetail, {quality_scope: 'fx-session-bar-coverage'}>; href: string;
+}) {
   const {fx_evidence: evidence, protocol, record} = detail;
   const {dataset, quality} = protocol.series.bars;
   const excluded = excludedBarRanges(protocol.range, quality.spans);
-  return <details className="research-exact">
+  return <>
+  <a className="research-action-link" href={href}>Посилання на результат</a>
+  <div className="research-protocol"><dl>
+    <dt>Максимальна затримка входу</dt><dd>{horizon(protocol.max_delay_us)}</dd>
+    <dt>Перетин спостережень</dt><dd>{protocol.overlap === 'allow' ? 'Дозволено' : 'Відхиляти'}</dd>
+  </dl></div>
+  <details className="research-exact">
     <summary>Технічні деталі</summary>
     <div className="research-protocol"><div><h4>Джерело</h4><dl>
       <dt>Дані</dt><dd>{fxSourceLabel(evidence.family)} · {evidence.profile.server}</dd>
@@ -38,7 +46,8 @@ export function FxRunDetails({detail}: {detail: Extract<StreamedDetail, {quality
       {readableUtc(range.start_us)} — {readableUtc(range.end_us)} UTC
     </li>)}</ul> : <p>Виключених барів немає.</p>}
     {excluded.remaining>0&&<p>… ще {excluded.remaining}</p>}
-  </details>;
+  </details>
+  </>;
 }
 
 export function RunDetails({value, href, select, dialog}: {

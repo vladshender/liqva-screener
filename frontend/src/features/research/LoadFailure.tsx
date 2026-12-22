@@ -1,7 +1,10 @@
 import { ApiError, errorLabel } from '../../api/client';
 
-export function requestFailure(error: unknown) {
+export function requestFailure(error: unknown, context?: 'study-preflight') {
   if (error instanceof ApiError) {
+    if (context === 'study-preflight' && error.code === 'job_busy') {
+      return {message: 'Сервер досліджень зайнятий. Повторіть перевірку пізніше.', code: error.code};
+    }
     return {message: error.code === 'not_found' ? 'Запуск не знайдено.' : errorLabel(error, false), code: error.code};
   }
   return error instanceof Error && error.message === 'invalid_response'

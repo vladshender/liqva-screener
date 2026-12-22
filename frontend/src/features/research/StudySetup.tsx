@@ -32,7 +32,7 @@ function timeframePeriod(timeframe: string, fx: boolean) {
   const forms = daily ? {one: 'рік', few: 'роки'} : {one: 'день', few: 'дні'};
   const plural = periodPlural.select(period);
   const unit = plural === 'one' || plural === 'few' ? forms[plural] : daily ? 'років' : 'днів';
-  return `До ${barLimit} свічок: при ${timeframeLabels[timeframe]} ≈ ${period} ${unit}.${fx ? ' Для FX це оцінка зверху.' : daily ? ' Межі періоду — 00:00 UTC.' : ''}`;
+  return `До ${barLimit} свічок: при ${timeframeLabels[timeframe]} ≈ ${period} ${unit}.${!fx && daily ? ' Межі періоду — 00:00 UTC.' : ''}`;
 }
 
 // Percent with up to two decimals → basis points; an invalid value invalidates the form.
@@ -62,7 +62,7 @@ const fxHorizon = (value: string) => {
 };
 const coverageRefusal = 'fx_study_insufficient_coverage';
 
-export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode)=>ReactNode}) {
+export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode, market:StudySourceDraft['market'])=>ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState<ReturnType<typeof requestFailure>|null>(null),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
@@ -84,7 +84,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   // LQA-R2-04: a confirmed 404/410 for a known job id (e.g. pruned by ledger retention).
   const [missing,setMissing]=useState(false);
   const [capacity,setCapacity]=useState<streamed.StudyCapacity|null>(null);
-  const fail=(e:unknown)=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(requestFailure(e));};
+  const fail=(e:unknown,context?:'study-preflight')=>{if(e instanceof ApiError&&e.status===401)sessionLost(e);else setError(requestFailure(e,context));};
   const persist=(value:StudyIntent)=>{try{saveIntent(sessionStorage,value);setIntent(value);}catch(e){setStorageError('Не вдалося зберегти відомості про запуск у вкладці. Наступні запити на запуск заблоковано, щоб уникнути дубля.');throw e;}};
   useEffect(()=>{alive.current=true;try{
     const saved=readIntent(sessionStorage);setIntent(saved);
@@ -211,7 +211,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
       if(proof.fx_evidence&&(proof.fx_evidence.profile.symbol!==symbol||proof.fx_evidence.profile.server!==source?.profile.server)) throw Error('invalid_response');
       if(!c.signal.aborted&&gen===generation.current)setPermit({body:JSON.stringify(b),proof});
     }
-    catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e);}
+    catch(e){if(!c.signal.aborted&&gen===generation.current)fail(e,'study-preflight');}
     finally{if(!c.signal.aborted&&gen===generation.current)setChecking(false);}};
   const start=async(retry=false)=>{
     if(gate.current||storageError||knownJob)return;
@@ -288,7 +288,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
           <option value="bullish">FVG Bullish (формування)</option>
           <option value="bearish">FVG Bearish (формування)</option>
         </select></label>
-        <label>Версія правила<input readOnly disabled={fx&&!bounds} value={fvg?FVG_RULE:'strict-window-swing-v1'} className="mono" /></label>
+        {!fx&&<label>Версія правила<input readOnly value={fvg?FVG_RULE:'strict-window-swing-v1'} className="mono" /></label>}
         {fvg ? <p className="muted">Три суміжні завершені свічки. Маркер — початок C2, підтвердження — після закриття C3.</p>
           : (['left','right'] as const).map(k=><label key={k}>{k==='left'?'Свічок до події':'Свічок після події'}
             <input disabled={fx&&!bounds} value={frozen&&'side' in frozen?frozen[k]:fields[k]} onChange={e=>change(k,e.target.value)}/></label>)}
@@ -313,9 +313,13 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
             {mode==='auto'&&<span className="muted"> · вибрано автоматично</span>}</p>}
           <p className="muted">{fxLimitations}</p>
           {missingSource&&<p role="status">Вибрані дані більше недоступні</p>}
-          {auto?.partialTicks&&mode==='auto'&&<p className="research-warning">Тіки лише частково покривають вибраний період.
-            {canNarrow&&<button onClick={()=>usePeriod(narrow!)}>Звузити період до тиків</button>}</p>}
+          {!periodIssue&&auto?.partialTicks&&mode==='auto'&&<div className="study-source-note">
+            <p>Тіки лише частково покривають вибраний період.
+              {source?.series_family===M1&&' Тому дослідження піде на хвилинних барах MT5.'}</p>
+            {canNarrow&&<button onClick={()=>usePeriod(narrow!)}>Звузити період до тиків</button>}
+          </div>}
           {!!options.length&&<details className="study-advanced"><summary>Технічні деталі джерела</summary>
+            <p>Версія правила · <code>{fvg?FVG_RULE:'strict-window-swing-v1'}</code></p>
             <label className="study-check"><input type="radio" name="fx-source" checked={!manual} onChange={()=>chooseSource('auto')}/> Автоматично</label>
             {options.map(item=><label className="study-check" key={item.series_id}>
               <input type="radio" name="fx-source" checked={manual?.series_id===item.series_id} onChange={()=>chooseSource(item.series_id)}/>
@@ -387,7 +391,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
           {permit.proof.available&&permit.proof.fx_evidence ? <>
             <strong>Перевірку пройдено</strong>
             <p>Повних даних {fxCoveredPercent(permit.proof.fx_evidence)}% · потрібно щонайменше 90%</p>
-            {fxCoverageText(permit.proof.fx_evidence)&&<p>{fxCoverageText(permit.proof.fx_evidence)}</p>}
+            {fxCoverageText(permit.proof.fx_evidence)&&<p className="research-coverage-warning">{fxCoverageText(permit.proof.fx_evidence)}</p>}
             <p className="muted">Вихідні й закриття ринку не рахуються: враховано лише бари торгової сесії.</p>
           </> : !permit.proof.available && <>
             <strong>{permit.proof.reason===coverageRefusal?'Перевірка не пройдена: забагато пропусків':'Запуск недоступний'}</strong>
@@ -408,7 +412,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
           <button className="primary" disabled={!body||!permit?.proof.available||permit.body!==canonical||busy||!!intent||!!knownJob||!!storageError} onClick={()=>start()}>Запустити дослідження</button>
         </div>
       </section>}
-      {historyPanel(capacity && <CapacityNote capacity={capacity} />)}
+      {historyPanel(capacity && <CapacityNote capacity={capacity} />,draft.market)}
       </div>
     </div>
   </section>;

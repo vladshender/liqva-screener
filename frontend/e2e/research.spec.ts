@@ -55,9 +55,12 @@ test('captured backend empty history and unconfigured availability; unknown stay
   await login(page); await researchButton(page).click();
   const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
   await expect(page.getByText('Збережених досліджень ще немає.', {exact: true})).toBeVisible();
-  await expect(history.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toBeVisible();
+  await expect(history.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toHaveCount(0);
   await expect(researchButton(page)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', {name: /Run|Create|Почати|Запустити/})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Налаштувати дослідження'}).click();
+  await page.getByRole('button', {name: 'Crypto', exact: true}).click();
+  await expect(history.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toBeVisible();
   await screenshot(page, 'research-empty-1440');
   await page.route('**' + base + '/availability', route => route.fulfill({json: {...fixture.availability,
     data: {...fixture.availability.data, reason: 'native_coverage_unknown'}}}));
@@ -279,10 +282,10 @@ if (pilotRoot) {
         data: {...fixture.availability.data, reason: 'native_coverage_unknown'}}}));
       await result.getByRole('button', {name: '← До історії'}).click();
       await expect(page.getByRole('link', {name: /Відкрити результат запуску/})).toHaveCount(2);
-      await page.getByRole('button', {name: 'Оновити історію'}).click();
-      await expect(page.getByText('Загальне покриття даних не підтверджено.', {exact:false})).toBeVisible();
       await page.getByRole('button', {name: 'Налаштувати дослідження'}).click();
       await page.getByRole('button', {name: 'Crypto', exact: true}).click();
+      await page.getByRole('button', {name: 'Оновити історію'}).click();
+      await expect(page.getByText('Загальне покриття даних не підтверджено.', {exact:false})).toBeVisible();
       await page.getByLabel('Інструмент і версія даних').selectOption(qualified.body.revision_id);
       await page.getByLabel('Точки порівняння (UTC μs, необов’язково)').fill(qualified.body.controls_us.join(','));
       await page.getByRole('button', {name: 'Перевірити дані'}).click();
