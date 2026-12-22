@@ -10,8 +10,8 @@ const stages: {stage: HypothesisStage; label: string}[] = [
 ];
 
 /** The launch after the server has named it: its stages, its end and its recovery after a reload. */
-export function HypothesisProgress({launch, m1, act}: {
-  launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void;
+export function HypothesisProgress({launch, m1, act, open}: {
+  launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void; open: (id: string) => void;
 }) {
   const {id, job, intent, missing, pollError, cancelling} = launch;
   const about = intent && `${runTitle(intent.symbol, intent.body)} · ${runPeriod(intent.body)}`;
@@ -30,6 +30,7 @@ export function HypothesisProgress({launch, m1, act}: {
       <div className="study-actions"><button onClick={() => act('form')}>Нова гіпотеза</button></div></>}
     {!missing && !job && <div className="study-actions"><button onClick={launch.refresh}>Оновити стан</button></div>}
     {!missing && job?.state === 'succeeded' && <div className="study-actions">
+      <button className="primary" onClick={() => open(job.run_id!)}>Відкрити результат</button>
       <button onClick={() => act('form')}>Нова гіпотеза</button></div>}
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
 import { hypothesisPreflight, type HypothesisPreflight } from '../../api/hypotheses';
@@ -32,8 +32,8 @@ let running: Promise<unknown> | null = null;
 
 type Checked = {answer: HypothesisPreflight} | {error: unknown};
 
-export function HypothesisSetup({launch, sessionLost}: {
-  launch: HypothesisLaunch; sessionLost: (error: unknown) => void;
+export function HypothesisSetup({launch, history, refreshHistory, open, sessionLost}: {
+  launch: HypothesisLaunch; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const [catalogVersion, reloadCatalog] = useState(0);
   const catalog = useRead(streamedFxSeries, String(catalogVersion), sessionLost);
@@ -116,6 +116,7 @@ export function HypothesisSetup({launch, sessionLost}: {
   };
   const act = (action: HypothesisAction) => {
     if (action === 'repeat') return launch.repeat();
+    if (action === 'refresh-history') return refreshHistory();
     if (action === 'recheck' || action === 'reload') return void check();
     if (launch.locked && !launch.leave()) return;
     if (action === 'm1' && m1) return chooseSource(m1.series_id);
@@ -137,7 +138,7 @@ export function HypothesisSetup({launch, sessionLost}: {
   const candles = (value: string) => plural(Number(value) || 0, 'свічки', 'свічок', 'свічок');
 
   return <div className="study-layout hypothesis-layout">
-    {inProgress && <HypothesisProgress launch={launch} m1={!!m1} act={act} />}
+    {inProgress && <HypothesisProgress launch={launch} m1={!!m1} act={act} open={open} />}
     <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress}>
       <fieldset disabled={launch.locked}><legend className="sr-only">Послідовність, дані й параметри гіпотези</legend>
         <h3 ref={heading} tabIndex={-1}>1. Послідовність</h3>
@@ -233,6 +234,7 @@ export function HypothesisSetup({launch, sessionLost}: {
         </div>}
         <p className="hypothesis-hint">Рік даних рахується приблизно пів хвилини. Результат описовий: прибуток не обчислюється.</p>
       </section>
+      {history}
     </div>
   </div>;
 }

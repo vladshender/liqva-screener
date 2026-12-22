@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import recorded from '../src/api/fixtures/hypothesis/recorded.json' with {type:'json'};
+import gbpusd from '../src/api/fixtures/hypothesis/summary-gbpusd.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -33,12 +34,22 @@ const jobAnswer = (name: JobName): Answer => {
   if (json.data.progress?.stage === 'reading') json.data.progress.through_us = us('2025-07-02');
   return {status:recorded[name].status, json};
 };
+const poundBody = {...recorded.body, series_id:pound.series_id, direction:'short', zone_tf_s:300, start_us:year.start_us, end_us:year.end_us,
+  parameters:{...recorded.detail_succeeded.json.data.request.parameters}};
+const poundResult = (summary: unknown = gbpusd) => ok({...recorded.detail_succeeded.json.data, censored:[], event_count:40000, request:poundBody, summary,
+  spec:{...recorded.detail_succeeded.json.data.spec, direction:'short', zone_tf_s:300, return_bars:48},
+  source:{dataset:dataset(poundBody as unknown as Body), grids:recorded.preflight5m.json.data.source.grids}});
+const row = (id: string, time: string, changes = {}) => ({id, created_us:String(BigInt(Date.parse(time+'Z')) * 1000n), symbol:'GBPUSD', series_family:'fx-m1-bid-v1',
+  direction:'short', zone_tf_s:300, observation_tf_s:300, start_us:year.start_us, end_us:year.end_us, candidates:8200, ...changes});
+const empty = {symbol:null, series_family:null, direction:null, zone_tf_s:null, observation_tf_s:null, start_us:null, end_us:null, candidates:null};
 const other = (n: number) => `20000000-0000-4000-8000-00000000000${n}`;
+const history = (runs: unknown[], next_after: string | null = null) => ok({runs, next_after});
 
 const byName = (page: Page, name: string) => tab(page).getByRole('button', {name, exact:true});
 const tab = (page: Page) => page.getByRole('region', {name:'Гіпотеза FVG', exact:true});
 const verify = (page: Page) => byName(page, 'Перевірити дані');
 const launch = (page: Page) => byName(page, 'Запустити гіпотезу');
+const list = (page: Page) => tab(page).getByRole('region', {name:'Історія гіпотез', exact:true});
 const result = (page: Page) => tab(page).getByRole('region', {name:'Результат гіпотези', exact:true});
 const screens = process.env.LIQVA_E3_SCREENS;
 async function screenshot(page: Page, name: string) {
@@ -55,6 +66,7 @@ async function shell(page: Page) {
     series: [pound, M1] as unknown[], study: null as Answer | null,
     check: (body: Body): Answer | Promise<Answer> => passed(body), start: (): Answer | Promise<Answer> | null => jobAnswer('started'),
     job: (): Answer | Promise<Answer> => jobAnswer('evaluating'), cancel: (): Answer => jobAnswer('cancelRequested'),
+    history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
   };
   const send = (route: Route, answer: Answer) => route.fulfill({status:answer.status, json:answer.json});
   await page.route('**/api/**', async route => {
@@ -66,7 +78,7 @@ async function shell(page: Page) {
       if (path === '/jobs') { const answer = await api.start(); return answer ? send(route, answer) : route.abort('connectionreset'); }
       if (path.endsWith('/cancel')) return send(route, api.cancel());
       if (path.startsWith('/jobs/')) return send(route, await api.job());
-      return send(route, recorded.missing);
+      return send(route, path === '/history' ? api.history(url.searchParams.get('after')) : api.detail(path.slice('/history/'.length)));
     }
     if (p.startsWith(stream+'/jobs/') && api.study) return send(route, api.study);
     const wire = (data: unknown) => ({data, meta:tickSeries.meta});
@@ -96,6 +108,8 @@ async function start(page: Page) {
 
 test('1 checks the default year and creates one run from a double click @smoke', async ({page}) => {
   const api = await shell(page), checking = gate(), starting = gate();
+  api.history = () => history([row(other(3), '2026-12-22T14:55:07'), row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', candidates:8288}),
+    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564})]);
   api.check = async body => { await checking.opened; return passed(body); };
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
   await openForm(page);
@@ -322,7 +336,9 @@ test('6 explains refusals of the check and of the launch', async ({page}) => {
   api.start = refuse('idempotency_conflict');
   await start(page);
   await expect(alert).toContainText('Другий запуск не створено.');
-  await expect(byName(page, 'Оновити історію')).toBeVisible();
+  const reads = api.made('/history').length;
+  await byName(page, 'Оновити історію').click();
+  await expect.poll(() => api.made('/history').length).toBe(reads + 1);
 });
 
 test('6 offers minute bars when the ticks have too many gaps', async ({page}) => {
@@ -361,16 +377,21 @@ test('8 a Study run survives work in the hypothesis tab', async ({page}) => {
   await expect(page.getByRole('tab', {name:'Події'})).toHaveAttribute('aria-selected', 'true');
 });
 
-test('a wrong link asks for no run', async ({page}) => {
+test('a wrong link asks for no run and a hidden tab reads no history', async ({page}) => {
   const api = await shell(page);
   await page.goto('/?view=research&tab=hypothesis&hypothesis_run=broken');
   await expect(tab(page).getByRole('alert')).toHaveText('Посилання на гіпотезу некоректне. Виберіть запис з історії.');
-  expect(api.calls).toHaveLength(0);
+  await expect(list(page)).toContainText('Збережених гіпотез ще немає.');
+  expect(api.calls.map(call => call.path)).toEqual(['/history']);
   api.job = () => recorded.missing;
   await page.goto('/?view=research&tab=hypothesis&hypothesis_job='+JOB);
   await expect(tab(page).getByRole('heading', {name:'Запуск не знайдено'})).toBeVisible();
   await byName(page, 'Нова гіпотеза').click();
   await expect(verify(page)).toBeEnabled();
+  const reads = api.made('/history').length;
+  await page.getByRole('tab', {name:'Події'}).click();
+  await expect(tab(page)).toBeHidden();
+  expect(api.made('/history')).toHaveLength(reads);
 });
 
 test('nothing is sent when the request cannot be stored or its record is damaged', async ({page}) => {
@@ -387,4 +408,150 @@ test('nothing is sent when the request cannot be stored or its record is damaged
   await byName(page, 'Повернутися до форми').click();
   await expect(verify(page)).toBeEnabled();
   expect(api.made('/jobs')).toHaveLength(0);
+});
+
+test('2 opens the finished run by itself and returns to its row', async ({page}) => {
+  const api = await shell(page);
+  api.job = () => jobAnswer('reading');
+  await openForm(page);
+  await start(page);
+  const current = tab(page).locator('.hypothesis-stages [aria-current]');
+  await expect(current).toHaveText('●Читаємо даніПрочитано до 01.07.2025Зараз');
+  api.job = () => jobAnswer('evaluating');
+  await expect(current).toContainText('Перевіряємо зони');
+  await expect(tab(page).locator('.hypothesis-stages li').first()).toHaveText('✓Читаємо даніПрочитано до 31.12.2025Готово');
+  await screenshot(page, 'H2-running');
+  const saved = row(JOB, '2026-12-22T14:55:07');
+  api.history = () => history([saved, row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', candidates:8288})]);
+  api.job = () => { const answer = jobAnswer('job_succeeded'), {data} = answer.json as {data: Record<string, string>};
+    data.updated_us = saved.created_us; data.created_us = String(BigInt(saved.created_us) - 30_000_000n); return answer; };
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await expect(page).toHaveURL(new RegExp('hypothesis_run='+JOB));
+  await expect(page).not.toHaveURL(/hypothesis_job/);
+  await expect(result(page)).toContainText(/Ціна дійшла до цілі у 567 з 8.200 зон \(6,9%\)\. Найчастіший інший підсумок — злам зони: 5.450 \(66,5%\)\./);
+  await expect(result(page).getByRole('row', {name:/^Ціль досягнуто 567 6,9% —$/})).toBeVisible();
+  await expect(result(page).getByText('Збережено 22.12.2026, 14:55:07 UTC').first()).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  // Determined targets are a step of the sequence, never a denominator.
+  expect(await result(page).innerText()).not.toMatch(/47,1|успішн|ймовірн|win rate/i);
+  await screenshot(page, 'H3-result');
+  await byName(page, '← До історії').click();
+  const opened = list(page).getByRole('link', {name:/GBPUSD · Short · зона 5 хв/});
+  await expect(opened).toBeFocused();
+  await expect(verify(page)).toBeEnabled();
+  await page.goBack();
+  await expect(result(page).getByRole('heading', {level:2})).toBeVisible();
+  await page.goBack();
+  await expect(result(page)).toHaveCount(0);
+  await expect(page.getByRole('tab', {name:'Гіпотеза'})).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(page.getByRole('tab', {name:'Події'})).toHaveAttribute('aria-selected', 'true');
+  expect(api.made('/jobs')).toHaveLength(1);
+});
+
+test('2 leaves a finished run closed while another tab or result is open', async ({page}) => {
+  const api = await shell(page);
+  api.history = () => history([row(other(2), '2026-12-22T14:31:00')]);
+  await openForm(page);
+  await start(page);
+  await expect(byName(page, 'Скасувати запуск')).toBeVisible();
+  await page.getByRole('tab', {name:'Події'}).click();
+  api.job = () => jobAnswer('job_succeeded');
+  await page.waitForResponse(async response => response.url().includes('/hypotheses/jobs/') && (await response.text()).includes('succeeded'));
+  await expect(page).not.toHaveURL(/hypothesis_run/);
+  await page.getByRole('tab', {name:'Гіпотеза'}).click();
+  await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
+  await list(page).getByRole('link').click();
+  await expect(result(page)).toHaveAttribute('data-run-id', other(2));
+  await page.goBack();
+  await byName(page, 'Відкрити результат').click();
+  await expect(result(page)).toHaveAttribute('data-run-id', JOB);
+  await page.goBack();
+  await expect(verify(page)).toBeEnabled();
+});
+
+test('5 shows the result when the cancel came too late', async ({page}) => {
+  const api = await shell(page);
+  await openForm(page);
+  await start(page);
+  api.cancel = () => jobAnswer('job_succeeded');
+  api.job = () => jobAnswer('job_succeeded');
+  await byName(page, 'Скасувати запуск').click();
+  await expect(result(page).getByRole('heading', {level:2})).toBeVisible();
+});
+
+test('7 shows damaged and empty results without numbers it cannot vouch for', async ({page}) => {
+  const api = await shell(page);
+  const first = Array.from({length:25}, (_, i) => row(`30000000-0000-4000-8000-0000000000${String(99-i)}`, '2026-12-22T14:42:19', i === 1 ? empty : {}));
+  api.history = after => after ? recorded.cursor : history(first, first[24].id);
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('listitem')).toHaveCount(25);
+  const damaged = list(page).getByRole('listitem').nth(1);
+  await expect(damaged).toContainText('Результат пошкодженоПараметри цього запуску прочитати не вдалося.');
+  await expect(damaged.getByRole('link')).toHaveCount(0);
+  await byName(page, 'Наступні →').click();
+  await expect(list(page).getByRole('alert')).toContainText('Сторінка історії застаріла.');
+  await byName(page, 'До початку історії').click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(25);
+  api.history = () => history([row(other(4), '2026-12-22T14:55:07'), row(other(3), '2026-12-22T14:42:19', empty),
+    row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', series_family:'fx-ticks-bid-v1', end_us:us('2025-02-01'), candidates:770}),
+    row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564})]);
+  await byName(page, 'Оновити').click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(4);
+  await screenshot(page, 'H5-history');
+  await damaged.getByText('Точні дані').click();
+  await expect(damaged.getByText(other(3))).toBeVisible();
+  await screenshot(page, 'H5-corrupt-row');
+
+  api.detail = () => recorded.corrupt;
+  await list(page).getByRole('link').first().click();
+  await expect(result(page).getByRole('alert')).toContainText('Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо.');
+  await expect(result(page).getByRole('table')).toHaveCount(0);
+  await screenshot(page, 'H5-corrupt-result');
+  api.detail = () => poundResult({...gbpusd, candidates:8201});
+  await byName(page, 'Повторити запит').click();
+  await expect(result(page).getByRole('alert')).toContainText('Відповідь сервера має неправильний формат. Чисел не показуємо.');
+  await expect(result(page).getByRole('table')).toHaveCount(0);
+  const none = recorded.detail_empty.json.data.summary;
+  api.detail = () => poundResult(none);
+  await byName(page, 'Повторити запит').click();
+  await expect(result(page)).toContainText('За цей період не утворилося жодної зони FVG.');
+  await expect(result(page).getByRole('table')).toHaveCount(1);
+  await expect(result(page).getByRole('row', {name:/^Злам зони .* 0 —$/})).toBeVisible();
+  await expect(result(page).getByRole('heading', {name:'Час до цілі'})).toHaveCount(0);
+  await screenshot(page, 'H6-no-zones');
+  await byName(page, 'До історії').click();
+  await expect(list(page).getByRole('link').first()).toBeFocused();
+
+  // 564 zones, none of which reached the target.
+  const share = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([key, numerator]) => [key, {numerator, denominator:564}]));
+  const terminal = {...none.terminal, invalidated:500, expired:64}, reached_state = {...none.reached_state, ...terminal, await_return:564, await_rejection:300, confirmed:40, tracking:40};
+  api.detail = () => poundResult({...none, candidates:564, terminal, reached_state, terminal_share:share(terminal), reached_share:share(reached_state)});
+  await list(page).getByRole('link').first().click();
+  await expect(result(page)).toContainText('Ціна дійшла до цілі у 0 з 564 зон (0%).');
+  await expect(result(page)).toContainText('Немає що рахувати: жодна зона не досягла цілі.');
+  await screenshot(page, 'H6-none-reached');
+});
+
+test('9 fits the page at every supported width', async ({page}) => {
+  const api = await shell(page);
+  api.history = () => history([row(other(2), '2026-12-22T14:31:00')]);
+  api.job = () => { const answer = jobAnswer('job_succeeded'); (answer.json as {data: Record<string, string>}).data.job_id = other(2);
+    (answer.json as {data: Record<string, string>}).data.run_id = other(2); return answer; };
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({width, height:900});
+    await page.goto('/?view=research&tab=hypothesis');
+    await expect(list(page).getByRole('link')).toBeVisible();
+    await tab(page).getByText('Додаткові параметри', {exact:true}).click();
+    expect(await overflow(), `form at ${width}`).toBeLessThanOrEqual(0);
+    await list(page).getByRole('link').click();
+    await expect(result(page).getByRole('table')).toHaveCount(2);
+    expect(await overflow(), `result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, width === 1024 ? 'H7-result-1024' : `result-${width}`);
+    const [funnel, time, outcomes, spec] = await Promise.all(['hypothesis-funnel', 'hypothesis-time', 'hypothesis-outcomes', 'hypothesis-spec']
+      .map(name => result(page).locator('section.'+name).boundingBox()));
+    if (width === 1440) expect(time!.x).toBeGreaterThan(funnel!.x + funnel!.width);
+    else { expect(outcomes!.width).toBe(funnel!.width); expect(spec!.y).toBe(time!.y); expect(time!.y).toBeGreaterThan(outcomes!.y); }
+  }
 });

@@ -198,7 +198,7 @@
 .research-action-link { display: inline-block; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); text-decoration: none; font-weight: 650; }
 .research-message { padding: 14px; background: var(--raised); border-radius: 8px; margin: 12px 0; }
 .research-message button { margin: 5px 8px 0 0; }
-/* Hypothesis: form and launch */
+/* Hypothesis: form, launch, history, result */
 .research-sections { margin-bottom: 16px; }
 .app-content:has(.research-sections:not([hidden])) .page-heading { margin-bottom: 0; padding-bottom: 4px; border-bottom: 0; }
 .hypothesis p { margin: 0; }
@@ -227,7 +227,7 @@
 .hypothesis-parameters > summary { height: auto; border: 0; background: none; }
 .hypothesis-parameters > summary > span { display: block; color: var(--muted); font-size: var(--type-12); }
 .hypothesis-parameters[open] > summary > span { display: none; }
-.hypothesis-parameters > summary::after { content: none; }
+.hypothesis details.hypothesis-parameters > summary::after { content: none; }
 .hypothesis-parameters > summary > strong::after { content: ' ▸'; } .hypothesis-parameters[open] > summary > strong::after { content: ' ▾'; }
 .hypothesis-form .study-fields + .hypothesis-hint { margin-top: 2px; }
 .hypothesis-parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
@@ -252,10 +252,64 @@
 .hypothesis-stages em { color: var(--muted); font-size: var(--type-12); font-style: normal; font-weight: 600; }
 .hypothesis-stages [aria-current] { border-color: var(--accent); background: var(--active); }
 .hypothesis-stages [aria-current] :is(strong, em) { color: var(--accent); font-weight: 650; }
+.hypothesis-history > p { margin-top: 10px; }
+.hypothesis-history > ul { margin: 10px -8px; padding: 0; list-style: none; }
+.hypothesis-history li { padding: 8px 11px; border: 1px solid transparent; border-radius: var(--radius-sm); }
+.hypothesis-history li:nth-child(odd) { border-color: var(--border); background: var(--positive-bg); }
+.hypothesis-history li > p { margin-top: 2px; font-size: var(--type-12); }
+.hypothesis-history .hypothesis-damaged { color: var(--warning); }
+.hypothesis-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.hypothesis-row-actions time { margin-right: auto; color: var(--muted); font-size: var(--type-12); }
+.hypothesis .hypothesis-row-actions .hypothesis-details { margin: 0; }
+.hypothesis-row-actions .hypothesis-details[open] { flex: 1 1 100%; order: 3; }
+.hypothesis-result .research-context { font-size: var(--type-14); }
+.hypothesis-headline { font-size: var(--type-16); }
+.hypothesis-result .research-hero > .hypothesis-saved { display: none; }
+.hypothesis-saved { color: var(--muted); }
+.hypothesis-result-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch;
+  grid-template-areas: 'funnel time' 'outcomes limits' 'outcomes spec'; }
+.hypothesis-funnel { grid-area: funnel; } .hypothesis-time { grid-area: time; } .hypothesis-outcomes { grid-area: outcomes; }
+.hypothesis-limits { grid-area: limits; } .hypothesis-spec { grid-area: spec; }
+.hypothesis-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.hypothesis-table :is(th, td) { padding: 10px 0 10px 16px; border-bottom: 1px solid var(--grid); color: var(--text); font: var(--type-14)/1.35 var(--font-body); text-align: left; }
+.hypothesis-table :is(th, td):first-child { padding-left: 0; }
+.hypothesis-table thead :is(th, td) { padding-block: 4px; border-color: var(--border); color: var(--muted); font-size: var(--type-12); }
+.hypothesis-table tbody tr:last-child > * { border-bottom: 0; }
+.hypothesis-table tfoot > tr > * { border-top: 1px solid var(--control-border); border-bottom: 0; }
+.hypothesis-table th { font-weight: 600; }
+.hypothesis-table td:not([aria-hidden]) { white-space: nowrap; }
+.hypothesis-outcomes td:nth-child(2) { white-space: normal; }
+.hypothesis-funnel tr > :nth-child(n+3), .hypothesis-outcomes :is(thead, tbody) tr > :nth-child(n+3), .hypothesis-outcomes tfoot td { text-align: right; }
+.hypothesis-funnel tbody td, .hypothesis-outcomes tbody td:nth-child(n+3), .hypothesis-outcomes tfoot td { font-family: var(--font-mono); }
+.hypothesis-funnel tbody td:nth-child(3), .hypothesis-outcomes tbody td:nth-child(3), .hypothesis-outcomes tfoot td { font-weight: 650; }
+.hypothesis-funnel tbody tr > * { padding-block: 12px; }
+.hypothesis-funnel tr > :nth-child(2) { width: 38%; }
+.hypothesis-bar { display: block; height: 20px; border-radius: 3px; background: var(--raised); }
+.hypothesis-bar i { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--accent); }
+.hypothesis :is(.hypothesis-time, .hypothesis-spec) dl { display: grid; grid-template-columns: auto auto; margin: 8px 0; }
+.hypothesis dl > :is(dt, dd) { margin: 0; padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.hypothesis dl > dd { font-family: var(--font-body); text-align: right; }
+.hypothesis-spec dt { color: var(--muted); }
+.hypothesis-time dl > :is(dt, dd) { padding-block: 14px; }
+.hypothesis-time dd { font-size: var(--type-16); font-weight: 650; }
+.hypothesis dl > :nth-last-child(-n+2) { border-bottom: 0; }
+.hypothesis-limits ul { margin: 8px 0 0; padding-left: 16px; }
+.hypothesis-limits li { margin-bottom: 6px; line-height: 1.35; }
+.hypothesis-limits li::marker { color: var(--accent); }
+@media (max-width: 1099px) {
+  .hypothesis-result-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'funnel funnel' 'outcomes outcomes' 'time spec' 'limits limits'; }
+  .hypothesis-result-grid > :nth-child(1):not(.hypothesis-funnel) ~ .hypothesis-spec { grid-column: 1 / -1; }
+  .hypothesis-result .research-hero > .hypothesis-saved { display: block; margin-top: 4px; }
+  .hypothesis-result .research-result-top > .hypothesis-saved { display: none; }
+}
 @media (max-width: 760px) {
   .hypothesis-sequence { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hypothesis-sequence li:nth-child(2)::after { content: none; }
   .hypothesis-parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .hypothesis-result-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'funnel' 'outcomes' 'time' 'spec' 'limits'; }
+  .hypothesis-table :is(th, td) { padding-left: 8px; }
 }
 @media (max-width: 1099px) {
   .research-stat-grid, .research-observation-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
