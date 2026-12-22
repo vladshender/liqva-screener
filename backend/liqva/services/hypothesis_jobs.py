@@ -1,0 +1,224 @@
+"""One owned child, one heavy reservation, one immutable publication per successful job."""
+
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from threading import Event, Lock, Thread
+import time
+from typing import Any
+from uuid import uuid4
+
+from liqva import fx_study, hypothesis_history as history
+from liqva.crypto_ingest import safe_directory
+from liqva.hypothesis_run import HypothesisRequest, compute
+from liqva.storage import Store, StorageError
+from liqva.study_lifetime import ChildLifetime, reap_worker, spawn_worker
+from liqva.study_worker import encoded
+from liqva.services.study_jobs import CHILD_SECONDS, now
+
+
+class HypothesisJobs:
+    def __init__(self, store: Store) -> None:
+        self.store = store
+        self.base = safe_directory(store.root / "hypotheses")
+        self.gate = Lock()
+        self.stop = Event()
+        self.thread: Thread | None = None
+        self.active: str | None = None
+        self.closed = False
+        with store.db() as db:
+            db.execute(f"CREATE TABLE IF NOT EXISTS hypothesis_runs({history.RUN_DDL})")
+            db.execute(f"CREATE TABLE IF NOT EXISTS hypothesis_jobs({history.JOB_DDL})")
+            db.execute(
+                "UPDATE hypothesis_jobs SET state='interrupted', error='process_interrupted', updated_us=? "
+                "WHERE state IN ('running','cancel_requested')",
+                (now(),),
+            )
+            orphans = db.execute("SELECT id FROM hypothesis_jobs WHERE run_id IS NULL").fetchall()
+        for row in orphans:
+            identifier = row[0]
+            history.artifact_dir(identifier)
+            for name in (identifier, ".stage-" + identifier):
+                path = safe_directory(self.base / name)
+                if path.exists():
+                    shutil.rmtree(path)
+
+    def detail(self, identifier: str) -> dict[str, Any]:
+        with self.store.db() as db:
+            row = db.execute("SELECT * FROM hypothesis_jobs WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise StorageError("not_found")
+        progress = None
+        if row["state"] == "running":
+            history.artifact_dir(identifier)
+            directory = safe_directory(self.base / (".stage-" + identifier))
+            latest = max((p.name for p in directory.glob("progress-*")), default="")
+            if latest:
+                _, rank, tf, end = latest.split("-")
+                progress = {
+                    "stage": {"1": "reading", "2": "evaluating", "3": "writing"}[rank],
+                    "timeframe_s": int(tf),
+                    "through_us": str(int(end)),
+                }
+        return {
+            "progress": progress,
+            "job_id": row["id"],
+            "state": row["state"],
+            "stage": progress["stage"] if progress else row["state"],
+            "run_id": row["run_id"],
+            "created_us": str(row["created_us"]),
+            "updated_us": str(row["updated_us"]),
+            "error_code": row["error"],
+            "message": row["message"],
+        }
+
+    def start(self, key: str, req: HypothesisRequest) -> dict[str, Any]:
+        body = encoded(req.model_dump())
+        sha = hashlib.sha256(body).hexdigest()
+        with self.gate:
+            with self.store.db() as db:
+                existing = db.execute(
+                    "SELECT id,body_hash FROM hypothesis_jobs WHERE request_key=?", (key,)
+                ).fetchone()
+                if existing:
+                    if existing["body_hash"] != sha:
+                        raise StorageError("idempotency_conflict")
+                    return self.detail(existing["id"])
+                if db.execute("SELECT count(*) FROM hypothesis_jobs").fetchone()[0] >= 1000:
+                    raise StorageError("study_job_limit")
+            if self.closed or not self.store.heavy.acquire(blocking=False):
+                raise StorageError("job_busy")
+            identifier = str(uuid4())
+            try:
+                self.store.admit(sum(history.FILES.values()))
+                try:
+                    compute(self.store.root / "fx-m1", req, None)
+                except fx_study.CoverageError:
+                    raise
+                except (ValueError, OSError) as exc:
+                    raise StorageError("study_unavailable") from exc
+                with self.store.db() as db:
+                    stamp = now()
+                    db.execute(
+                        "INSERT INTO hypothesis_jobs VALUES(?,?,?,'running',?,?,NULL,NULL,NULL)",
+                        (identifier, key, sha, stamp, stamp),
+                    )
+                self.stop.clear()
+                self.active = identifier
+                self.thread = Thread(
+                    target=self._run, args=(identifier, body), name="fx-hypothesis"
+                )
+                self.thread.start()
+            except BaseException:
+                self.active = None
+                self.thread = None
+                try:
+                    self._failed(identifier, "failed", "study_unavailable", None)
+                finally:
+                    self.store.heavy.release()
+                raise
+            return self.detail(identifier)
+
+    def _failed(self, identifier: str, state: str, error: str, message: str | None) -> None:
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE hypothesis_jobs SET state=?,error=?,message=?,updated_us=? WHERE id=? AND run_id IS NULL",
+                (state, error, message, now(), identifier),
+            )
+
+    def _child(self, directory: Path) -> None:
+        deadline = time.monotonic() + CHILD_SECONDS
+        lifetime = ChildLifetime(self.store.root)
+        try:
+            child = spawn_worker(lifetime, directory, hypothesis=True)
+            try:
+                while not self.stop.is_set():
+                    if time.monotonic() >= deadline:
+                        raise ValueError("study_timeout")
+                    try:
+                        if child.wait(timeout=0.1) != 0:
+                            raise ValueError("study_unavailable")
+                        return
+                    except subprocess.TimeoutExpired:
+                        continue
+                raise ValueError("cancelled")
+            finally:
+                reap_worker(child)
+        finally:
+            lifetime.close()
+
+    def _run(self, identifier: str, body: bytes) -> None:
+        directory = self.base / (".stage-" + identifier)
+        try:
+            safe_directory(directory).mkdir(parents=True)
+            history.put(directory / "request.json", body)
+            source = history.source_bytes()
+            history.put(directory / "source.json", source)
+            self._child(directory)
+            if source != history.source_bytes():
+                raise ValueError("study_source_changed")
+            with self.gate:
+                if self.stop.is_set():
+                    raise ValueError("cancelled")
+                sha = history.publish(directory, identifier)
+                with self.store.db() as db:
+                    stamp = now()
+                    db.execute(
+                        "INSERT INTO hypothesis_runs VALUES(?,?,?)", (identifier, sha, stamp)
+                    )
+                    db.execute(
+                        "UPDATE hypothesis_jobs SET state='succeeded',updated_us=?,run_id=? WHERE id=?",
+                        (stamp, identifier, identifier),
+                    )
+        except Exception as exc:
+            error = (
+                "cancelled"
+                if self.stop.is_set()
+                else ("study_timeout" if str(exc) == "study_timeout" else "study_unavailable")
+            )
+            message = None
+            if error == "study_unavailable" and (directory / "error.json").is_file():
+                detail = json.loads((directory / "error.json").read_bytes())
+                error, message = detail["reason"], detail["message"]
+            self._failed(
+                identifier, "cancelled" if error == "cancelled" else "failed", error, message
+            )
+        finally:
+            try:
+                if directory.exists():
+                    shutil.rmtree(safe_directory(directory))
+            finally:
+                with self.gate:
+                    self.active = None
+                    self.store.heavy.release()
+
+    def cancel(self, identifier: str) -> dict[str, Any]:
+        with self.gate:
+            if self.active == identifier:
+                with self.store.db() as db:
+                    db.execute(
+                        "UPDATE hypothesis_jobs SET state='cancel_requested',updated_us=? "
+                        "WHERE id=? AND state='running'",
+                        (now(), identifier),
+                    )
+                self.stop.set()
+            return self.detail(identifier)
+
+    def close(self) -> None:
+        with self.gate:
+            self.closed = True
+            self.stop.set()
+            thread = self.thread
+        if thread:
+            thread.join()
+
+    def read(self, identifier: str) -> dict[str, Any]:
+        with self.store.db() as db:
+            row = db.execute(
+                "SELECT manifest_sha256 FROM hypothesis_runs WHERE id=?", (identifier,)
+            ).fetchone()
+        if row is None:
+            raise StorageError("not_found")
+        return history.verified_result(self.store.root, identifier, row[0])

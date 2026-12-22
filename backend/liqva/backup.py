@@ -22,6 +22,7 @@ from uuid import uuid4
 
 import duckdb
 
+from liqva import hypothesis_history as hypotheses
 from liqva.crypto_ingest import (
     Control,
     MAX_METADATA,
@@ -74,6 +75,8 @@ TABLES = {
         "objects": "key TEXT PRIMARY KEY, state TEXT NOT NULL, attempts INTEGER NOT NULL, next_retry INTEGER NOT NULL, reason TEXT, sha256 TEXT, series_id TEXT, revision_id TEXT",
     },
     "control.sqlite3": {
+        "hypothesis_runs": hypotheses.RUN_DDL,
+        "hypothesis_jobs": hypotheses.JOB_DDL,
         "study_runs": STUDY_DDL,
         "study_jobs": STUDY_JOB_DDL,
         "sync_operation_schema": "version INTEGER NOT NULL CHECK(version=1)",
@@ -194,7 +197,14 @@ def schema(db: sqlite3.Connection, name: str) -> None:
         {"dataset_pins", "dataset_pin_schema"}
         if name == "crypto-v2.sqlite3"
         else (
-            {"study_runs", "study_jobs", "sync_operation_schema", "sync_operations"}
+            {
+                "study_runs",
+                "study_jobs",
+                "sync_operation_schema",
+                "sync_operations",
+                "hypothesis_runs",
+                "hypothesis_jobs",
+            }
             if name == "control.sqlite3"
             else set()
         )
@@ -202,6 +212,8 @@ def schema(db: sqlite3.Connection, name: str) -> None:
     if not set(expected) - optional <= tables or tables - set(expected):
         raise ValueError("unsupported_backup_database_schema")
     if name == "control.sqlite3":
+        if ("hypothesis_runs" in tables) != ("hypothesis_jobs" in tables):
+            raise ValueError("unsupported_backup_database_schema")
         if ("sync_operations" in tables) != ("sync_operation_schema" in tables):
             raise ValueError("unsupported_backup_database_schema")
         if "sync_operation_schema" in tables and db.execute(
@@ -273,6 +285,39 @@ def online_copy(root: Path, name: str, target: Path, control: Control) -> None:
         os.fsync(handle.fileno())
 
 
+def hypothesis_records(db: sqlite3.Connection) -> Iterator[tuple[str, str, str]]:
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='hypothesis_runs'"
+    ).fetchone():
+        return
+    runs = dict(db.execute("SELECT id,manifest_sha256 FROM hypothesis_runs"))
+    for job_id, state, body_sha, run_id in db.execute(
+        "SELECT id,state,body_hash,run_id FROM hypothesis_jobs"
+    ):
+        identifier(job_id)
+        if (
+            state
+            not in {
+                "running",
+                "cancel_requested",
+                "succeeded",
+                "interrupted",
+                "failed",
+                "cancelled",
+            }
+            or re.fullmatch(r"[0-9a-f]{64}", body_sha) is None
+        ):
+            raise ValueError("invalid_hypothesis_job")
+        if state == "succeeded":
+            if run_id != job_id or run_id not in runs:
+                raise ValueError("invalid_hypothesis_link")
+            yield job_id, runs.pop(run_id), body_sha
+        elif run_id is not None:
+            raise ValueError("invalid_hypothesis_link")
+    if runs:
+        raise ValueError("invalid_hypothesis_link")
+
+
 def inventory(base: Path, selected: list[str]) -> tuple[dict[str, str | None], dict[str, str]]:
     """Derive required closure from bounded DB metadata, without opening market files."""
     required: dict[str, str | None] = {"market/crypto-v2.json": None}
@@ -328,6 +373,11 @@ def inventory(base: Path, selected: list[str]) -> tuple[dict[str, str | None], d
                         if digest(canonical(manifest).encode()) != pin["manifest_sha256"]:
                             raise ValueError("pinned_manifest_corrupt")
             elif name == "control.sqlite3":
+                for run_id, manifest_sha, body_sha in hypothesis_records(db):
+                    prefix = "owner/" + hypotheses.artifact_dir(run_id) + "/"
+                    add(prefix + hypotheses.MANIFEST, manifest_sha)
+                    for file in hypotheses.FILES:
+                        add(prefix + file, body_sha if file == "request.json" else None)
                 if has_history(db):
                     columns = [r[1] for r in db.execute("PRAGMA table_info(study_runs)")]
                     for study_row in db.execute("SELECT * FROM study_runs"):
@@ -499,10 +549,28 @@ def snapshot_manifest(repo: Path, sid: str) -> dict[str, Any]:
 
 
 def file_limit(logical: str) -> int:
+    if logical.startswith("owner/hypotheses/"):
+        parts = logical.split("/")
+        if len(parts) != 4 or parts[3] not in {*hypotheses.FILES, hypotheses.MANIFEST}:
+            raise ValueError("unsafe_backup_path")
+        identifier(parts[2])
+        return hypotheses.FILES.get(parts[3], 4096)
     limit = (
         study_file_limit(logical.removeprefix("owner/")) if logical.startswith("owner/") else None
     )
     return Limits().cap_bytes if limit is None else limit
+
+
+def refuse_unlisted_hypothesis_files(repo: Path, manifest: dict[str, Any]) -> None:
+    """A stored run file outside the manifest means the snapshot was altered."""
+    prefix = f"snapshots/{manifest['snapshot_id']}/files/"
+    folder = repo / prefix / "owner/hypotheses"
+    if not folder.exists():
+        return
+    listed = {item["storage"] for item in manifest["files"].values()}
+    for name, _ in tree_files(safe_directory(folder)):
+        if prefix + "owner/hypotheses/" + name not in listed:
+            raise ValueError("backup_unexpected_file")
 
 
 def copy_checked(
@@ -538,6 +606,11 @@ def validate_materialized(base: Path, manifest: dict[str, Any], control: Control
         pass
     if (base / "owner/control.sqlite3").exists():
         with database(base, "owner/control.sqlite3") as db:
+            for run_id, manifest_sha, body_sha in hypothesis_records(db):
+                control.check()
+                hashes = hypotheses.verify(base / "owner", run_id, manifest_sha)
+                if hashes["request.json"] != body_sha:
+                    raise ValueError("invalid_hypothesis_link")
             if has_history(db):
                 links = streamed_links(db)
                 db.row_factory = sqlite3.Row
@@ -646,6 +719,10 @@ def create_owned(
                 write_file(data / "sync-config.json", canonical(config.payload()).encode())
             hook("databases_copied")
             required, external = inventory(data, selected)
+            if (data / "owner/control.sqlite3").exists():
+                with database(data, "owner/control.sqlite3") as db:
+                    for run_id, _, _ in hypothesis_records(db):
+                        hypotheses.require_exact_files(owner_root, run_id)
             records: dict[str, dict[str, Any]] = {}
             for logical, expected in sorted(required.items()):
                 control.check()
@@ -814,6 +891,7 @@ def verify_snapshot(repo: Path, sid: str, *, control: Control | None = None) -> 
     control = control or Control()
     with repository(repo) as repo:
         manifest = snapshot_manifest(repo, sid)
+        refuse_unlisted_hypothesis_files(repo, manifest)
         admission(
             repo,
             sum(v["size"] for k, v in manifest["files"].items() if not k.endswith(".parquet"))
@@ -869,6 +947,7 @@ def restore(
     destination.parent.mkdir(parents=True, exist_ok=True)
     with repository(repo) as repo:
         manifest = snapshot_manifest(repo, sid)
+        refuse_unlisted_hypothesis_files(repo, manifest)
         # Never restore over or beneath either original source, even an empty subdirectory.
         separate(
             destination,
@@ -915,6 +994,11 @@ def restore(
                                     "SELECT name FROM sqlite_master WHERE type='table'"
                                 )
                             }
+                            if "hypothesis_jobs" in tables:
+                                db.execute(
+                                    "UPDATE hypothesis_jobs SET state='interrupted', error='restored_interrupted', updated_us=? WHERE state IN ('running','cancel_requested')",
+                                    (time.time_ns() // 1000,),
+                                )
                             if "study_jobs" in tables:
                                 db.execute(
                                     "UPDATE study_jobs SET state='interrupted',stage='interrupted',"
