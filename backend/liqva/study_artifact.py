@@ -32,7 +32,7 @@ from liqva.domain.event_study import (
     SummaryCounts,
     checked_endpoint_price,
     reserve_anchor,
-    scheduled_close,
+    scheduled_bar,
     study_stream,
 )
 from liqva.domain.event_source import detector, detector_for
@@ -170,12 +170,25 @@ def _protocol(value: Any) -> StudyProtocol:
             value["basis"],
             _barriers(value["path_barriers"]) if "path_barriers" in value else None,
             value.get("baseline"),
+            _release_delays(value["fx_release_delays"]) if "fx_release_delays" in value else None,
         )
         if _encoded(protocol.payload()) != _encoded(value):
             raise ValueError("study_artifact_protocol")
         return protocol
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise ValueError("study_artifact_protocol") from exc
+
+
+def _release_delays(value: Any) -> tuple[tuple[int, int], ...]:
+    from liqva.fx_m1 import MAX_OUTPUT_BARS
+
+    if (
+        not isinstance(value, list)
+        or len(value) > MAX_OUTPUT_BARS
+        or any(not isinstance(row, list) or len(row) != 2 for row in value)
+    ):
+        raise ValueError("study_artifact_release_delays")
+    return tuple((_uint(index), _uint(delay)) for index, delay in value)
 
 
 def _barriers(value: Any) -> Barriers:
@@ -220,13 +233,7 @@ def _path(
         or mae > 0
         or touch not in _touches(barriers)
         or (at is None) != (touch in ("none", None))
-        or (
-            at is not None
-            and (
-                not start.available_at_us < _uint(at) <= end.available_at_us
-                or scheduled_close(_uint(at), protocol) != _uint(at)
-            )
-        )
+        or (at is not None and not _valid_touch(_uint(at), protocol, start, end))
     ):
         raise ValueError("study_artifact_path")
     # LQA-R2-06: a touch implies the excursion reached that barrier; `none` implies neither
@@ -241,6 +248,18 @@ def _path(
         )
     ):
         raise ValueError("study_artifact_path")
+
+
+def _valid_touch(at: int, protocol: StudyProtocol, start: Endpoint, end: Endpoint) -> bool:
+    if not start.available_at_us <= at <= end.available_at_us:
+        return False
+    if at == start.available_at_us:
+        if protocol.fx_release_delays is None:
+            return False
+        next_close = protocol.series.bars.close_at_or_after(start.bar_end_us + 1)
+        return next_close <= end.bar_end_us and protocol.release_at(next_close) == at
+    scheduled = scheduled_bar(at, protocol)
+    return scheduled is not None and scheduled[1] == at
 
 
 def _touches(barriers: Barriers) -> tuple[str | None, ...]:
@@ -287,7 +306,7 @@ def _endpoint(value: Any, protocol: StudyProtocol) -> Endpoint | None:
     series = protocol.series.bars
     if (
         not series.valid_bounds(start, end)
-        or available != end + series.lag_us
+        or available != protocol.release_at(end)
         or not protocol.range.contains(available)
         or series.quality.at(start, end)[0] != "complete"
     ):
@@ -318,6 +337,8 @@ def _refs(refs: Any, protocol: StudyProtocol, event: int, available: int) -> Non
             value["coverage"],
             value["reasons"],
         )
+        if ref.available_at_us != protocol.release_at(ref.end_us):
+            raise ValueError("study_artifact_refs_release")
         parsed.append(ref)
     if parsed[left].start_us != event or any(
         a.end_us != b.start_us for a, b in zip(parsed, parsed[1:])
@@ -364,13 +385,13 @@ def _row(
             raise ValueError("study_artifact_" + cohort)
 
     start, end = (_endpoint(row[k], protocol) for k in ("start", "end"))
-    scheduled = scheduled_close(available, protocol)
-    late_start = scheduled - available > protocol.max_delay_us
-    if start is not None and start.available_at_us != scheduled:
+    scheduled = scheduled_bar(available, protocol)
+    late_start = scheduled is not None and scheduled[1] - available > protocol.max_delay_us
+    if start is not None and (start.bar_end_us, start.available_at_us) != scheduled:
         raise ValueError("study_artifact_start")
-    target = scheduled + horizon
-    scheduled_end = scheduled_close(target, protocol)
-    late_end = scheduled_end - target > protocol.max_delay_us
+    target = (scheduled[1] if scheduled is not None else available) + horizon
+    scheduled_end = scheduled_bar(target, protocol)
+    late_end = scheduled_end is not None and scheduled_end[1] - target > protocol.max_delay_us
     reason = row["reason"]
     ratio = None
     if reason is None:
@@ -379,7 +400,7 @@ def _row(
             or end is None
             or late_start
             or late_end
-            or end.available_at_us != scheduled_end
+            or (end.bar_end_us, end.available_at_us) != scheduled_end
         ):
             raise ValueError("study_artifact_eligible")
         if protocol.series.bars.quality.at(start.bar_start_us, end.bar_end_us)[0] != "complete":
@@ -396,6 +417,7 @@ def _row(
         or (reason in NEEDS_START and start is None)
         or (reason == "overlap_rejected" and protocol.overlap != "reject")
         or (reason != "overlap_rejected" and late_start != (reason == "excess_start_delay"))
+        or (scheduled is None and reason not in ("overlap_rejected", "missing_prefix"))
         or (start is not None and late_end != (reason == "excess_end_delay"))
         or (
             reason in ("missing_end", "horizon_outside_range")

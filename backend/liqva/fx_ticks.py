@@ -583,7 +583,11 @@ class Reader:
             interval,
             timeframe_s,
             *fx_m1.minute_statuses(
-                self.profile, interval, self.loaded, lambda bounds: self._minutes(bounds, check)
+                self.profile,
+                interval,
+                self.loaded,
+                lambda bounds: self._minutes(bounds, check),
+                stable_release=study,
             ),
             study=study,
         )

@@ -6,9 +6,12 @@ import tickRun from './fixtures/fx-study/detail-ticks.json';
 import m1Run from './fixtures/fx-study/detail-m1.json';
 import tickCheck from './fixtures/fx-study/preflight-ticks.json';
 import refused from './fixtures/fx-study/preflight-refused.json';
+import release from './fixtures/fx-study/detail-release.json';
+import grid from './fixtures/fx-study/release-grid.json';
 import fvg from './fvgStudy.fixture.json';
 import { parseOutcomePage, parseStreamedDetail, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
 import { parseIntent } from '../features/research/studyIntent';
+import { fxEdges, fxReleaseTimes } from './fxGrid';
 import { barsGenitive, defaultFxPeriod, excludedBarRanges, fxCoverageText, fxCoveredPercent, fxHorizonInput, windowNoun } from '../features/research/fxPresentation';
 
 it('parses backend FX success/refusal and preserves crypto preflight', () => {
@@ -56,6 +59,29 @@ it('reads actual FX statistics and paged observations for a saved run', () => {
   const detail = parseStreamedDetail(m1Run, m1Run.data.record.id);
   expect(parseStreamedStatistics(m1Stats, detail).record.id).toBe(detail.record.id);
   expect(parseOutcomePage(m1Outcomes, detail, null, 5).rows).toHaveLength(5);
+});
+
+it('accepts variable FX release and rejects inconsistent versions, schedules and rows', () => {
+  const wire = release.detail, id = wire.data.record.id;
+  const detail = parseStreamedDetail(wire, id);
+  expect(parseStreamedPreflight(release.preflight)).toEqual(release.preflight.data);
+  expect(parseOutcomePage(release.outcomes, detail, null, 5).rows).toHaveLength(5);
+  const badVersion = structuredClone(wire);
+  badVersion.data.fx_evidence.release_policy = 'foreign-v1';
+  expect(() => parseStreamedDetail(badVersion, id)).toThrow();
+  const badSchedule = structuredClone(wire);
+  badSchedule.data.protocol.fx_release_delays = [['0', '120000000']];
+  expect(() => parseStreamedDetail(badSchedule, id)).toThrow();
+  const badRow = structuredClone(release.outcomes);
+  const row = badRow.data.rows.find(item => item.start !== null)!;
+  row.start!.available_at_us = String(BigInt(row.start!.available_at_us) + 1n);
+  expect(() => parseOutcomePage(badRow, detail, null, 5)).toThrow();
+});
+
+it.each(grid)('matches the backend $timeframe-second grid and releases on the $transition transition', v => {
+  const edges = fxEdges({start: BigInt(v.start), end: BigInt(v.end)}, v.timeframe);
+  expect(edges.map(String)).toEqual(v.edges);
+  expect(fxReleaseTimes(edges, '0', v.release_delays.map(([index, delay]) => [index, delay])).map(String)).toEqual(v.releases);
 });
 
 it('keeps the crypto zero-lag rule and rejects FX evidence in crypto detail', () => {

@@ -676,6 +676,7 @@ class Reader:
                 interval,
                 self.loaded(revision),
                 lambda bounds: self.minutes(revision, bounds),
+                stable_release=study,
             ),
             study=study,
         )
@@ -686,12 +687,15 @@ def minute_statuses(
     interval: TimeRange,
     loaded: Sequence[TimeRange],
     load_minutes: Callable[[TimeRange], Iterator[M1Bar]],
+    *,
+    stable_release: bool = False,
 ) -> tuple[dict[int, M1Bar], dict[int, str], dict[int, int]]:
     """Per session minute of the whole sessions touching interval (GAP_RULE).
 
     complete: bar present; not_loaded: outside imported sources; quiet: missing inside
     the rollover window, or plausible as no ticks at the local rate; gap: otherwise.
     Also returns, per missing minute, when its status became final.
+    Study waits through the observation window even at the end of a source piece.
     """
     if (
         interval.start_us % MINUTE_US
@@ -748,7 +752,21 @@ def minute_statuses(
                         if m < piece.end_us and m in present
                     ]
                     quiet = _plausible(profile, run, [before, after])
-                    known = min(piece.end_us, end + NEIGHBOUR_MINUTES * MINUTE_US)
+                    limit = span.end_us if stable_release else piece.end_us
+                    known = min(limit, end + NEIGHBOUR_MINUTES * MINUTE_US)
+                if (
+                    stable_release
+                    and end < span.end_us
+                    and minute == piece.end_us
+                    and end <= last_quiet_end
+                ):
+                    # No following minute confirmed the end of this run. Wait
+                    # through the latest possible quiet decision in this session.
+                    latest = max(
+                        rollover_limit + MINUTE_US,
+                        start + (MAX_PLAUSIBLE_MINUTES + NEIGHBOUR_MINUTES) * MINUTE_US,
+                    )
+                    known = min(span.end_us, latest)
                 for missing in run:
                     status[missing] = "quiet" if quiet else "gap"
                     final[missing] = known

@@ -1,0 +1,480 @@
+{
+  "preflight": {
+    "data": {
+      "available": true,
+      "reason": null,
+      "quality_sha256": "0a5cb24cd9f38afea10c7dc3ebe6864084f12435dd47963dd1b61fb6bed31f18",
+      "source_record_sha256": null,
+      "protocol_id": "study-protocol_33a9a0895bd84dadeb30cabbc6f8ac48725e5db2d56c6c173355b36e589842e7",
+      "input_ref_id": "study-input_1aba3948aeb03700a7de475b6bb2e729e82b8c6b13fb5771837d9fa9cf8ba806",
+      "mode": "native",
+      "quality_scope": "fx-session-bar-coverage",
+      "availability": "fx-completed-bars-with-release-lag",
+      "max_bars": 20480,
+      "message": null,
+      "fx_evidence": {
+        "family": "fx-m1-bid-v1",
+        "gap_rule": "fx-gap-rule-v1",
+        "market_calendar": "fx-market-calendar-v1",
+        "study_policy": "fx-study-bar-admission-v1",
+        "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+        "revision_id": "95dd2ccf-c288-4fd3-9066-4c2f92be250b",
+        "manifest_sha256": "708a413153d9a741dd7624e73ff27c0e25f6db13e9c7213e2d551bff2231f52b",
+        "start_us": "1736114400000000",
+        "end_us": "1736121600000000",
+        "timeframe_s": "60",
+        "release_policy": "fx-monotone-bar-release-v1",
+        "profile": {
+          "family": "fx-m1-bid-v1",
+          "instrument": {
+            "identity_version": "instrument-v2",
+            "provider": "mt5",
+            "venue": "otc",
+            "asset_class": "forex",
+            "market": "forex",
+            "symbol": "EURUSD",
+            "base_currency": "EUR",
+            "quote_currency": "USD",
+            "settlement_currency": null
+          },
+          "server_profile": {
+            "zone": "Europe/Athens",
+            "week_open": "server_midnight",
+            "tick_counts": true,
+            "verified": "documents/07-Implementation/FX-M1-01A.md"
+          },
+          "symbol": "EURUSD",
+          "server": "MetaQuotes-Demo",
+          "digits": 5,
+          "version": "mt5-m1-bars-csv-v1",
+          "basis": "bid"
+        },
+        "session_bars": 120,
+        "usable_bars": 118,
+        "partial_bars": 0,
+        "gap_affected_detection_windows": 6
+      }
+    },
+    "meta": {
+      "request_id": "bffdf232-33af-4761-9a20-f86e7b666773",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "detail": {
+    "data": {
+      "record": {
+        "id": "5d24d293-1af3-4840-a98d-277b06b39e3e",
+        "created_us": "1797892831922783",
+        "parent_id": null,
+        "mode": "native",
+        "artifact_id": "streamed-study-artifact-v1_d6a2657c3c0b5c4ba5c0db81b9145b4b0ab72054fdd611d2f32c975075d32c84",
+        "artifact_manifest_sha256": "163110051cee06dff350fb2d294cc819456bd20a4f9eb9e947cbaf4af3c6630d",
+        "artifact_content_sha256": "ed0c5aeb4286bbd689f609c320841831ad83d585e532bc584eb13b23617dc3f1",
+        "summary": {
+          "market": "fx",
+          "symbol": "EURUSD",
+          "instrument_market": "forex",
+          "timeframe_s": "60",
+          "series_family": "fx-m1-bid-v1"
+        }
+      },
+      "protocol": {
+        "baseline": true,
+        "basis": "completed-close",
+        "controls_us": [],
+        "fx_release_delays": [
+          [
+            "12",
+            "60000000"
+          ],
+          [
+            "29",
+            "60000000"
+          ]
+        ],
+        "horizons_us": [
+          "60000000",
+          "120000000"
+        ],
+        "max_delay_us": "0",
+        "overlap": "allow",
+        "path_barriers": {
+          "lower_bps": "5",
+          "upper_bps": "5"
+        },
+        "range": {
+          "end_us": "1736121600000000",
+          "start_us": "1736114400000000"
+        },
+        "series": {
+          "bars": {
+            "algorithm": "completed-agg-bars-v1",
+            "config_id": "bar-config2_6461f9d428645eba49f1ab2ac7cbf58f873376136881942ab3500f9405311947",
+            "dataset": {
+              "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+              "manifest_sha256": "708a413153d9a741dd7624e73ff27c0e25f6db13e9c7213e2d551bff2231f52b",
+              "pin_id": null,
+              "revision_id": "95dd2ccf-c288-4fd3-9066-4c2f92be250b",
+              "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+              "instrument": {
+                "symbol": "EURUSD",
+                "venue": "otc",
+                "market": "forex"
+              }
+            },
+            "lag_us": "0",
+            "quality": {
+              "profile_id": "fx-study-bar-admission-v1",
+              "spans": [
+                {
+                  "coverage": "complete",
+                  "evidence_id": "fx-study-bar-admission-v1",
+                  "range": {
+                    "end_us": "1736115120000000",
+                    "start_us": "1736114400000000"
+                  }
+                },
+                {
+                  "coverage": "complete",
+                  "evidence_id": "fx-study-bar-admission-v1",
+                  "range": {
+                    "end_us": "1736116140000000",
+                    "start_us": "1736115180000000"
+                  }
+                },
+                {
+                  "coverage": "complete",
+                  "evidence_id": "fx-study-bar-admission-v1",
+                  "range": {
+                    "end_us": "1736121600000000",
+                    "start_us": "1736116200000000"
+                  }
+                }
+              ]
+            },
+            "timeframe_s": "60"
+          },
+          "spec": {
+            "algorithm": "strict-window-swing-v1",
+            "basis": "high-low",
+            "left": "1",
+            "right": "1",
+            "side": "high",
+            "tie_policy": "strict",
+            "timeframe_s": "60"
+          }
+        }
+      },
+      "protocol_id": "study-protocol_33a9a0895bd84dadeb30cabbc6f8ac48725e5db2d56c6c173355b36e589842e7",
+      "input_ref_id": "study-input_1aba3948aeb03700a7de475b6bb2e729e82b8c6b13fb5771837d9fa9cf8ba806",
+      "outcome_count": 98,
+      "summaries": [
+        {
+          "anchors": 10,
+          "censored": 1,
+          "censored_reasons": {
+            "excess_end_delay": 1
+          },
+          "cohort": "event",
+          "eligible": 9,
+          "excluded": 0,
+          "horizon_us": "60000000",
+          "mean_denominator": 9,
+          "mean_return": "0.000009661742",
+          "overlap_rejected": 0
+        },
+        {
+          "anchors": 10,
+          "censored": 1,
+          "censored_reasons": {
+            "excluded": 1
+          },
+          "cohort": "event",
+          "eligible": 9,
+          "excluded": 1,
+          "horizon_us": "120000000",
+          "mean_denominator": 9,
+          "mean_return": "0.000019323485",
+          "overlap_rejected": 0
+        },
+        {
+          "anchors": 0,
+          "censored": 0,
+          "censored_reasons": {},
+          "cohort": "control",
+          "eligible": 0,
+          "excluded": 0,
+          "horizon_us": "60000000",
+          "mean_denominator": 0,
+          "mean_return": null,
+          "overlap_rejected": 0
+        },
+        {
+          "anchors": 0,
+          "censored": 0,
+          "censored_reasons": {},
+          "cohort": "control",
+          "eligible": 0,
+          "excluded": 0,
+          "horizon_us": "120000000",
+          "mean_denominator": 0,
+          "mean_return": null,
+          "overlap_rejected": 0
+        },
+        {
+          "anchors": 39,
+          "censored": 2,
+          "censored_reasons": {
+            "excess_end_delay": 1,
+            "excluded": 1
+          },
+          "cohort": "baseline",
+          "eligible": 37,
+          "excluded": 1,
+          "horizon_us": "60000000",
+          "mean_denominator": 37,
+          "mean_return": "0.000001044886",
+          "overlap_rejected": 0
+        },
+        {
+          "anchors": 39,
+          "censored": 2,
+          "censored_reasons": {
+            "excluded": 2
+          },
+          "cohort": "baseline",
+          "eligible": 37,
+          "excluded": 2,
+          "horizon_us": "120000000",
+          "mean_denominator": 37,
+          "mean_return": "-0.000000782471",
+          "overlap_rejected": 0
+        }
+      ],
+      "algorithm": "completed-close-event-study-v1",
+      "numeric_profile": "decimal100-half-even-scale12-mean-of-rounded-v1",
+      "availability": "fx-completed-bars-with-release-lag",
+      "interpretation": "descriptive-price-return",
+      "executor": "built-in-native-streamed-study-executor-v1",
+      "quality_scope": "fx-session-bar-coverage",
+      "source_record_sha256": null,
+      "prepared_bars_sha256": "4b19d4395252717d0ad54c81f0e8b812a2e0af14815090b7448a7574eb91f8de",
+      "fx_evidence": {
+        "end_us": "1736121600000000",
+        "family": "fx-m1-bid-v1",
+        "gap_affected_detection_windows": 6,
+        "gap_rule": "fx-gap-rule-v1",
+        "manifest_sha256": "708a413153d9a741dd7624e73ff27c0e25f6db13e9c7213e2d551bff2231f52b",
+        "market_calendar": "fx-market-calendar-v1",
+        "partial_bars": 0,
+        "profile": {
+          "basis": "bid",
+          "digits": 5,
+          "family": "fx-m1-bid-v1",
+          "instrument": {
+            "asset_class": "forex",
+            "base_currency": "EUR",
+            "identity_version": "instrument-v2",
+            "market": "forex",
+            "provider": "mt5",
+            "quote_currency": "USD",
+            "settlement_currency": null,
+            "symbol": "EURUSD",
+            "venue": "otc"
+          },
+          "server": "MetaQuotes-Demo",
+          "server_profile": {
+            "tick_counts": true,
+            "verified": "documents/07-Implementation/FX-M1-01A.md",
+            "week_open": "server_midnight",
+            "zone": "Europe/Athens"
+          },
+          "symbol": "EURUSD",
+          "version": "mt5-m1-bars-csv-v1"
+        },
+        "release_policy": "fx-monotone-bar-release-v1",
+        "revision_id": "95dd2ccf-c288-4fd3-9066-4c2f92be250b",
+        "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+        "session_bars": 120,
+        "start_us": "1736114400000000",
+        "study_policy": "fx-study-bar-admission-v1",
+        "timeframe_s": "60",
+        "usable_bars": 118
+      }
+    },
+    "meta": {
+      "request_id": "0d78ecba-f832-4f5e-a0ce-ab0c1b7be6b1",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  },
+  "outcomes": {
+    "data": {
+      "artifact_id": "streamed-study-artifact-v1_d6a2657c3c0b5c4ba5c0db81b9145b4b0ab72054fdd611d2f32c975075d32c84",
+      "outcome_count": 98,
+      "offset": 0,
+      "rows": [
+        {
+          "available_at_us": "1736114460000000",
+          "cohort": "baseline",
+          "end": {
+            "available_at_us": "1736114520000000",
+            "bar_end_us": "1736114520000000",
+            "bar_start_us": "1736114460000000",
+            "price": "1.03502"
+          },
+          "event_time_us": "1736114460000000",
+          "horizon_us": "60000000",
+          "input_refs": [],
+          "path": {
+            "mae_ratio": "-0.000028985227",
+            "mfe_ratio": "0.000038646970",
+            "reason": null,
+            "touch": "none",
+            "touch_available_at_us": null
+          },
+          "reason": null,
+          "return_ratio": "0.000009661742",
+          "start": {
+            "available_at_us": "1736114460000000",
+            "bar_end_us": "1736114460000000",
+            "bar_start_us": "1736114400000000",
+            "price": "1.03501"
+          }
+        },
+        {
+          "available_at_us": "1736114460000000",
+          "cohort": "baseline",
+          "end": {
+            "available_at_us": "1736114580000000",
+            "bar_end_us": "1736114580000000",
+            "bar_start_us": "1736114520000000",
+            "price": "1.03503"
+          },
+          "event_time_us": "1736114460000000",
+          "horizon_us": "120000000",
+          "input_refs": [],
+          "path": {
+            "mae_ratio": "-0.000028985227",
+            "mfe_ratio": "0.000048308712",
+            "reason": null,
+            "touch": "none",
+            "touch_available_at_us": null
+          },
+          "reason": null,
+          "return_ratio": "0.000019323485",
+          "start": {
+            "available_at_us": "1736114460000000",
+            "bar_end_us": "1736114460000000",
+            "bar_start_us": "1736114400000000",
+            "price": "1.03501"
+          }
+        },
+        {
+          "available_at_us": "1736114640000000",
+          "cohort": "baseline",
+          "end": {
+            "available_at_us": "1736114700000000",
+            "bar_end_us": "1736114700000000",
+            "bar_start_us": "1736114640000000",
+            "price": "1.03505"
+          },
+          "event_time_us": "1736114640000000",
+          "horizon_us": "60000000",
+          "input_refs": [],
+          "path": {
+            "mae_ratio": "-0.000028984387",
+            "mfe_ratio": "0.000038645849",
+            "reason": null,
+            "touch": "none",
+            "touch_available_at_us": null
+          },
+          "reason": null,
+          "return_ratio": "0.000009661462",
+          "start": {
+            "available_at_us": "1736114640000000",
+            "bar_end_us": "1736114640000000",
+            "bar_start_us": "1736114580000000",
+            "price": "1.03504"
+          }
+        },
+        {
+          "available_at_us": "1736114640000000",
+          "cohort": "baseline",
+          "end": {
+            "available_at_us": "1736114760000000",
+            "bar_end_us": "1736114760000000",
+            "bar_start_us": "1736114700000000",
+            "price": "1.03506"
+          },
+          "event_time_us": "1736114640000000",
+          "horizon_us": "120000000",
+          "input_refs": [],
+          "path": {
+            "mae_ratio": "-0.000028984387",
+            "mfe_ratio": "0.000048307312",
+            "reason": null,
+            "touch": "none",
+            "touch_available_at_us": null
+          },
+          "reason": null,
+          "return_ratio": "0.000019322925",
+          "start": {
+            "available_at_us": "1736114640000000",
+            "bar_end_us": "1736114640000000",
+            "bar_start_us": "1736114580000000",
+            "price": "1.03504"
+          }
+        },
+        {
+          "available_at_us": "1736114820000000",
+          "cohort": "baseline",
+          "end": {
+            "available_at_us": "1736114880000000",
+            "bar_end_us": "1736114880000000",
+            "bar_start_us": "1736114820000000",
+            "price": "1.03508"
+          },
+          "event_time_us": "1736114820000000",
+          "horizon_us": "60000000",
+          "input_refs": [],
+          "path": {
+            "mae_ratio": "-0.000028983547",
+            "mfe_ratio": "0.000038644729",
+            "reason": null,
+            "touch": "none",
+            "touch_available_at_us": null
+          },
+          "reason": null,
+          "return_ratio": "0.000009661182",
+          "start": {
+            "available_at_us": "1736114820000000",
+            "bar_end_us": "1736114820000000",
+            "bar_start_us": "1736114760000000",
+            "price": "1.03507"
+          }
+        }
+      ],
+      "next_cursor": "streamed-study-artifact-v1_d6a2657c3c0b5c4ba5c0db81b9145b4b0ab72054fdd611d2f32c975075d32c84:5",
+      "content_bytes": 2832
+    },
+    "meta": {
+      "request_id": "5a45f901-7b4d-41fb-8b1a-f4acb88bea11",
+      "series_id": null,
+      "revision_id": null,
+      "config_hash": null,
+      "next_cursor": null,
+      "truncated": false,
+      "quality_summary": null
+    }
+  }
+}

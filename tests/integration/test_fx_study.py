@@ -62,6 +62,7 @@ def test_fx_study_exact_http_outcomes_and_pinned_reproduction(tmp_path, monkeypa
         headers = login(client)
         assert client.get(API + "/fx-series").json()["data"] == {"series": []}
         body = payload(tmp_path, service.fx_root, skip={12})
+        body["max_delay_us"] = str(MIN)
         if fvg:
             for key in ("left", "right", "side"):
                 del body[key]
@@ -96,10 +97,8 @@ def test_fx_study_exact_http_outcomes_and_pinned_reproduction(tmp_path, monkeypa
         event = next(row for row in rows if row["cohort"] == "event" and row["reason"] is None)
         assert event["path"]["mfe_ratio"] is not None
         assert int(event["start"]["available_at_us"]) >= int(event["available_at_us"])
-        assert (
-            int(event["available_at_us"])
-            == int(event["input_refs"][-1]["end_us"]) + FX_STUDY_LAG_US
-        )
+        assert event["available_at_us"] == event["input_refs"][-1]["end_us"]
+        assert evidence["release_policy"] == "fx-monotone-bar-release-v1"
         assert any(row["cohort"] == "baseline" and row["return_ratio"] is not None for row in rows)
         if not fvg:
             censored = [

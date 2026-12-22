@@ -14,6 +14,7 @@ from liqva.domain.event_study import StudyProtocol
 from liqva.domain.features import (
     FX_STUDY_LAG_US,
     FX_STUDY_QUALITY,
+    FX_STUDY_RELEASE,
     SWING_ALGORITHM,
     BarSeriesRef,
     FeatureSeriesRef,
@@ -135,15 +136,26 @@ class StudyParameters(BaseModel):
         bounds = self.bounds
         return BarRequest(bounds, int(self.timeframe_s), bounds.end_us, bounds.start_us, "none")
 
-    def _bars(self, ref: DatasetRef, quality: QualityPolicy) -> BarSeriesRef:
+    def _bars(self, ref: DatasetRef, quality: QualityPolicy, variable: bool) -> BarSeriesRef:
         if self.fx:
             timeframe = int(self.timeframe_s)
-            config = digest("bar-config2", {"profile": FX_STUDY_QUALITY, "timeframe_s": timeframe})
-            return BarSeriesRef(ref, timeframe, FX_STUDY_LAG_US, config, quality)
+            fields: dict[str, object] = {"profile": FX_STUDY_QUALITY, "timeframe_s": timeframe}
+            if variable:
+                fields["release_policy"] = FX_STUDY_RELEASE
+            return BarSeriesRef(
+                ref,
+                timeframe,
+                0 if variable else FX_STUDY_LAG_US,
+                digest("bar-config2", fields),
+                quality,
+            )
         return BarSeriesRef.from_request(ref, self.bar_request(), quality)
 
     def _protocol(
-        self, series: FeatureSeriesRef | FvgSeriesRef, bounds: TimeRange
+        self,
+        series: FeatureSeriesRef | FvgSeriesRef,
+        bounds: TimeRange,
+        fx_release_delays: tuple[tuple[int, int], ...] | None,
     ) -> StudyProtocol:
         return StudyProtocol(
             series,
@@ -154,6 +166,7 @@ class StudyParameters(BaseModel):
             self.overlap,
             path_barriers=self.path.barriers() if self.path is not None else None,
             baseline=True if self.baseline else None,
+            fx_release_delays=fx_release_delays,
         )
 
 
@@ -168,13 +181,19 @@ class StudyRequest(StudyParameters):
             raise ValueError("study_bounds")
         return self
 
-    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
+    def protocol(
+        self,
+        ref: DatasetRef,
+        quality: QualityPolicy,
+        fx_release_delays: tuple[tuple[int, int], ...] | None = None,
+    ) -> StudyProtocol:
         return self._protocol(
             FeatureSeriesRef(
-                self._bars(ref, quality),
+                self._bars(ref, quality, fx_release_delays is not None),
                 SwingSpec(int(self.timeframe_s), int(self.left), int(self.right), self.side),
             ),
             self.bounds,
+            fx_release_delays,
         )
 
 
@@ -191,13 +210,19 @@ class FvgStudyRequest(StudyParameters):
     rule: Literal["strict-three-candle-fvg-v1"]
     direction: FvgDirection
 
-    def protocol(self, ref: DatasetRef, quality: QualityPolicy) -> StudyProtocol:
+    def protocol(
+        self,
+        ref: DatasetRef,
+        quality: QualityPolicy,
+        fx_release_delays: tuple[tuple[int, int], ...] | None = None,
+    ) -> StudyProtocol:
         return self._protocol(
             FvgSeriesRef(
-                self._bars(ref, quality),
+                self._bars(ref, quality, fx_release_delays is not None),
                 FvgSpec(int(self.timeframe_s), self.direction, self.rule),
             ),
             self.bounds,
+            fx_release_delays,
         )
 
 

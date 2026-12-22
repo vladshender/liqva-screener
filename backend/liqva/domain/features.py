@@ -12,8 +12,9 @@ from liqva.domain.v2 import NATIVE_TIMEFRAMES, digest, utc_us
 
 SWING_ALGORITHM = "strict-window-swing-v1"
 FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
-# Gap availability is at most 40 minutes after the bar closes; retain a 41-minute lag.
+# Original fixed lag retained for archived FX protocols.
 FX_STUDY_LAG_US = 41 * 60_000_000
+FX_STUDY_RELEASE = "fx-monotone-bar-release-v1"
 MAX_SIDE = 128
 
 
@@ -34,6 +35,7 @@ class BarSeriesRef:
             or type(self.lag_us) is not int
             or self.lag_us < 0
             or not isinstance(self.quality, QualityPolicy)
+            or (self.fx and self.lag_us not in (0, FX_STUDY_LAG_US))
             or self.algorithm != ALGORITHM
             or not isinstance(self.config_id, str)
             or not self.config_id.startswith("bar-config2_")
@@ -59,6 +61,15 @@ class BarSeriesRef:
     @property
     def fx(self) -> bool:
         return self.quality.profile_id == FX_STUDY_QUALITY
+
+    @property
+    def variable_release(self) -> bool:
+        return self.fx and self.lag_us == 0
+
+    def valid_availability(self, end: int, available: int) -> bool:
+        if self.variable_release:
+            return 0 <= available - end <= FX_STUDY_LAG_US
+        return available == end + self.lag_us
 
     def close_at_or_after(self, value: int) -> int:
         if self.fx:
@@ -88,10 +99,9 @@ class BarRef:
         utc_us(self.start_us)
         utc_us(self.end_us, endpoint=True)
         utc_us(self.available_at_us, endpoint=True)
-        if (
-            not self.series.valid_bounds(self.start_us, self.end_us)
-            or self.available_at_us != self.end_us + self.series.lag_us
-        ):
+        if not self.series.valid_bounds(
+            self.start_us, self.end_us
+        ) or not self.series.valid_availability(self.end_us, self.available_at_us):
             raise ValueError("bar_time_or_timeframe_mismatch")
 
 
@@ -308,6 +318,12 @@ def iter_swings(
             raise ValueError("swing_input_ref_mismatch")
         if record.event_time_us <= previous:
             raise ValueError("nonmonotone_swing_input")
+        if (
+            series.bars.variable_release
+            and window
+            and record.available_at_us < window[-1].available_at_us
+        ):
+            raise ValueError("nonmonotone_swing_availability")
         previous = record.event_time_us
         window.append(record)
         count += 1

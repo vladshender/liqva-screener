@@ -1,14 +1,16 @@
 """Bounded descriptive labels over completed crypto bars; no execution or storage."""
 
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
+from functools import cached_property
 from heapq import merge
 from typing import Literal
 
 from liqva.domain.event_source import EventResult, EventSeries, detector_for
-from liqva.domain.features import BarRecord, BarRef
+from liqva.domain.features import FX_STUDY_LAG_US, BarRecord, BarRef
 from liqva.domain.path_outcome import (
     Barriers,
     PathOutcome,
@@ -60,6 +62,7 @@ class StudyProtocol:
     # every protocol created before path outcomes existed.
     path_barriers: Barriers | None = None
     baseline: Literal[True] | None = None
+    fx_release_delays: tuple[tuple[int, int], ...] | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -84,6 +87,10 @@ class StudyProtocol:
             or (self.baseline is not None and self.baseline is not True)
         ):
             raise ValueError("invalid_study_protocol")
+        if self.series.bars.variable_release != (self.fx_release_delays is not None):
+            raise ValueError("study_release_policy")
+        if self.fx_release_delays is not None:
+            self.release_grid  # Validate the bounded schedule on construction.
 
     def _fields(self) -> dict[str, object]:
         fields = asdict(self)
@@ -91,7 +98,48 @@ class StudyProtocol:
             del fields["path_barriers"]
         if self.baseline is None:
             del fields["baseline"]
+        if self.fx_release_delays is None:
+            del fields["fx_release_delays"]
         return fields
+
+    @cached_property
+    def release_grid(self) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        delays = self.fx_release_delays
+        if not isinstance(delays, tuple):
+            raise ValueError("study_release_policy")
+        from liqva.fx_m1 import buckets
+
+        ends = tuple(b.end_us for b in buckets(self.range, self.series.bars.timeframe_s))
+        if len(delays) > len(ends):
+            raise ValueError("study_release_delay")
+        releases = list(ends)
+        previous = -1
+        for row in delays:
+            if not isinstance(row, tuple) or len(row) != 2:
+                raise ValueError("study_release_delay")
+            index, delay = row
+            if (
+                type(index) is not int
+                or type(delay) is not int
+                or not previous < index < len(ends)
+                or not 0 < delay <= FX_STUDY_LAG_US
+            ):
+                raise ValueError("study_release_delay")
+            releases[index] += delay
+            utc_us(releases[index], endpoint=True)
+            previous = index
+        if any(a > b for a, b in zip(releases, releases[1:])):
+            raise ValueError("study_release_order")
+        return ends, tuple(releases)
+
+    def release_at(self, end: int) -> int:
+        if self.fx_release_delays is None:
+            return end + self.series.bars.lag_us
+        ends, releases = self.release_grid
+        index = bisect_left(ends, end)
+        if index == len(ends) or ends[index] != end:
+            raise ValueError("study_release_bar")
+        return releases[index]
 
     @property
     def cohorts(self) -> tuple[Cohort, ...]:
@@ -107,7 +155,7 @@ class StudyProtocol:
 
             closed = [span.range for span in bars.quality.spans if span.coverage == "excluded"]
             closes = tuple(
-                bucket.end_us + bars.lag_us
+                self.release_at(bucket.end_us)
                 for bucket in buckets(self.range, bars.timeframe_s)
                 if not any(span.start_us <= bucket.start_us < span.end_us for span in closed)
             )
@@ -322,6 +370,18 @@ def scheduled_close(target: int, protocol: StudyProtocol) -> int:
     return bars.close_at_or_after(max(1, target - bars.lag_us)) + bars.lag_us
 
 
+def scheduled_bar(target: int, protocol: StudyProtocol) -> tuple[int, int] | None:
+    """Return (physical close, release) of the first bar at the target."""
+    if protocol.fx_release_delays is None:
+        release = scheduled_close(target, protocol)
+        return release - protocol.series.bars.lag_us, release
+    ends, releases = protocol.release_grid
+    index = bisect_left(releases, target)
+    if index == len(ends) or releases[index] >= protocol.range.end_us:
+        return None
+    return ends[index], releases[index]
+
+
 def reserve_anchor(
     protocol: StudyProtocol, available_at_us: int, reserved_until: int
 ) -> tuple[bool, int]:
@@ -443,19 +503,21 @@ def _run_study(
         rejected, reserved[anchor.cohort] = reserve_anchor(
             protocol, anchor.available_at_us, reserved[anchor.cohort]
         )
-        scheduled = scheduled_close(anchor.available_at_us, protocol)
+        scheduled = scheduled_bar(anchor.available_at_us, protocol)
         for horizon in protocol.horizons_us:
-            state = _Pending(anchor, horizon, scheduled)
+            state = _Pending(anchor, horizon, scheduled[0] if scheduled else 0)
             if rejected:
                 finish(state, "overlap_rejected")
-            elif scheduled - anchor.available_at_us > protocol.max_delay_us:
+            elif scheduled is None:
+                finish(state, "missing_prefix")
+            elif scheduled[1] - anchor.available_at_us > protocol.max_delay_us:
                 finish(state, "excess_start_delay")
             else:
                 if len(pending) >= MAX_PENDING:
                     raise ValueError("study_pending_limit")
                 pending.append(state)
 
-    previous = -1
+    previous_close = previous_release = -1
     observations = 0
     for batch_count, batch in enumerate(bar_batches, 1):
         if batch_count > MAX_INPUT:
@@ -470,9 +532,14 @@ def _run_study(
                 raise ValueError("study_bar_ref_mismatch")
             available = record.available_at_us
             utc_us(available, endpoint=True)
-            if available <= previous:
+            bar = record.value.bar
+            if (
+                bar.end_us <= previous_close
+                or available < previous_release
+                or available != protocol.release_at(bar.end_us)
+            ):
                 raise ValueError("study_bar_order")
-            previous = available
+            previous_close, previous_release = bar.end_us, available
             if not protocol.range.contains(available):
                 continue
             while upcoming is not None and upcoming.available_at_us <= available:
@@ -480,13 +547,12 @@ def _run_study(
                 upcoming = next(anchors, None)
             remaining = []
             for state in pending:
-                if available < state.expected:
+                if bar.end_us < state.expected:
                     remaining.append(state)
                     continue
-                if available > state.expected:
+                if bar.end_us > state.expected:
                     finish(state, "missing_prefix" if state.start is None else "gap")
                     continue
-                bar = record.value.bar
                 reason = bar.coverage if bar.coverage != "complete" else record.unavailable_reason
                 if reason:
                     finish(state, "excluded" if protocol.series.bars.fx else reason)
@@ -499,7 +565,8 @@ def _run_study(
                     if protocol.path_barriers is not None:
                         state.tracker = PathTracker(endpoint.price, protocol.path_barriers)
                     target = available + state.horizon
-                    if scheduled_close(target, protocol) - target > protocol.max_delay_us:
+                    end = scheduled_bar(target, protocol)
+                    if end is not None and end[1] - target > protocol.max_delay_us:
                         finish(state, "excess_end_delay")
                         continue
                 else:
@@ -508,7 +575,7 @@ def _run_study(
                     if available >= state.start.available_at_us + state.horizon:
                         finish(state, None, endpoint)
                         continue
-                state.expected = scheduled_close(available + 1, protocol)
+                state.expected = protocol.series.bars.close_at_or_after(bar.end_us + 1)
                 remaining.append(state)
             pending = remaining
     # Exhaust and validate the feature stream even when bars are empty/shorter.

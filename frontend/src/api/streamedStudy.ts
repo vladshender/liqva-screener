@@ -5,7 +5,7 @@ import { parseStreamedSpec, specRule, type StreamedSpec } from './studyRules';
 import { parseFvgStudyBody, parseFxStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
 
 import { fxFamily, fxInstrument, fxSeriesRef, parseFxProfile } from './fxSeries';
-import { fxEdges } from './fxGrid';
+import { FX_LEGACY_LAG, fxEdges, fxReleaseTimes } from './fxGrid';
 
 export const MAX_STUDY_BARS = 20_480;
 const MAX_OUTCOMES = 4096;
@@ -68,18 +68,21 @@ export function parseStreamedPreflight(value: unknown, fxRequest?: boolean) {
 const FX_SCOPE = 'fx-session-bar-coverage';
 const FX_AVAILABILITY = 'fx-completed-bars-with-release-lag';
 const FX_QUALITY = 'fx-study-bar-admission-v1';
-const FX_LAG = '2460000000';
+const FX_RELEASE = 'fx-monotone-bar-release-v1';
 const evidenceRange = {
   ...fxSeriesRef, start_us: time, end_us: time, timeframe_s: studyTimeframe,
 };
-const parseFxEvidence = (v: unknown) => {
-  const evidence = shape({
-    ...evidenceRange, family: fxFamily, release_lag_us: one(FX_LAG),
+const fxEvidenceFields = {
+    ...evidenceRange, family: fxFamily,
     gap_rule: one('fx-gap-rule-v1'), market_calendar: one('fx-market-calendar-v1'),
     study_policy: one(FX_QUALITY), profile: (p: unknown) => p,
     session_bars: bounded(MAX_STUDY_BARS), usable_bars: bounded(MAX_STUDY_BARS),
     partial_bars: bounded(MAX_STUDY_BARS), gap_affected_detection_windows: bounded(MAX_STUDY_BARS),
-  })(v);
+};
+const parseFxEvidence = (v: unknown) => {
+  const evidence = 'release_policy' in object(v)
+    ? shape({...fxEvidenceFields, release_policy: one(FX_RELEASE)})(v)
+    : shape({...fxEvidenceFields, release_lag_us: one(FX_LEGACY_LAG)})(v);
   const {session_bars: session, usable_bars: usable, partial_bars: partial} = evidence;
   if (session === 0 || partial > usable || usable > session || 100 * usable < 90 * session ||
     BigInt(evidence.start_us) >= BigInt(evidence.end_us)) fail();
@@ -230,23 +233,30 @@ export function parseStreamedDetail(value: unknown, id: string) {
 export type StreamedDetail = ReturnType<typeof parseStreamedDetail>;
 
 const fxDataset = shape({...fxSeriesRef, instrument_id: nativeInstrumentId, pin_id: one(null), instrument: fxInstrument});
-const fxProtocol = (v: unknown) => parseStudyProtocol(fxDataset, parseStreamedSpec, v, true);
+function fxProtocol(v: unknown) {
+  const {fx_release_delays: raw, ...rest} = object(v);
+  const protocol = parseStudyProtocol(fxDataset, parseStreamedSpec, rest, true);
+  const fx_release_delays = raw === undefined ? undefined : array((value: unknown): [string, string] => {
+    if (!Array.isArray(value) || value.length !== 2) return fail();
+    return [time(value[0]), time(value[1])];
+  }, MAX_STUDY_BARS)(raw);
+  return {...protocol, ...(fx_release_delays === undefined ? {} : {fx_release_delays})};
+}
 function fxProtocolEdges(protocol: ReturnType<typeof fxProtocol>) {
   return fxEdges({start: BigInt(protocol.range.start_us), end: BigInt(protocol.range.end_us)},
     protocol.series.bars.timeframe_s);
 }
 
-function fxBaselineTimes(protocol: ReturnType<typeof fxProtocol>, edges: bigint[]): string[] {
+function fxBaselineTimes(protocol: ReturnType<typeof fxProtocol>, edges: bigint[], releases: bigint[]): string[] {
   if (!protocol.baseline) return [];
   const {series: {bars}, horizons_us, max_delay_us} = protocol;
   const closed = bars.quality.spans.filter(s => s.coverage === 'excluded');
   const step = BigInt(bars.timeframe_s) * 1_000_000n;
-  const lag = BigInt(bars.lag_us);
   const window = BigInt(horizons_us.at(-1)!) + 2n * BigInt(max_delay_us);
   const slots: bigint[] = [];
   let span = 0;
   for (let i = 1; i < edges.length; i++) {
-    const close = edges[i] + lag;
+    const close = releases[i - 1];
     if (close + window >= edges.at(-1)!) break;
     while (span < closed.length && BigInt(closed[span].range.end_us) <= edges[i - 1]) span++;
     if (span < closed.length && BigInt(closed[span].range.start_us) <= edges[i - 1]) continue;
@@ -270,7 +280,9 @@ function parseFxDetail(data: unknown, id: string) {
   const {record: run, protocol, fx_evidence: evidence} = detail;
   const {range, series: {bars, spec}, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = protocol;
   const {dataset} = bars;
-  if (run.id !== uuid(id) || run.parent_id === run.id || run.mode !== 'native' || bars.lag_us !== FX_LAG ||
+  const variable = 'release_policy' in evidence;
+  if (variable !== (protocol.fx_release_delays !== undefined) || bars.lag_us !== (variable ? '0' : FX_LEGACY_LAG) ||
+    run.id !== uuid(id) || run.parent_id === run.id || run.mode !== 'native' ||
     bars.quality.profile_id !== FX_QUALITY || evidence.profile.symbol !== dataset.instrument.symbol) fail();
   if (run.summary && (run.summary.market !== 'fx' || run.summary.symbol !== dataset.instrument.symbol ||
     run.summary.series_family !== evidence.family || run.summary.timeframe_s !== bars.timeframe_s)) fail();
@@ -281,6 +293,7 @@ function parseFxDetail(data: unknown, id: string) {
     ...specRule(spec).body(spec), controls_us, horizons_us, max_delay_us, overlap, ...path, ...(baseline ? {baseline} : {})});
   if (!fxEvidenceMatches(evidence, body)) fail();
   const edges = fxProtocolEdges(protocol);
+  const releases = fxReleaseTimes(edges, bars.lag_us, protocol.fx_release_delays);
   const edgeIndices = new Map(edges.map((edge, index) => [edge, index]));
   let previous = 0, usable = 0, closed = 0;
   for (const span of bars.quality.spans) {
@@ -294,7 +307,7 @@ function parseFxDetail(data: unknown, id: string) {
   }
   if (usable !== evidence.usable_bars || evidence.session_bars + closed !== edges.length - 1 ||
     evidence.gap_affected_detection_windows >= edges.length) fail();
-  const baselineCount = fxBaselineTimes(protocol, edges).length;
+  const baselineCount = fxBaselineTimes(protocol, edges, releases).length;
   const cells = new Set<string>();
   let total = 0;
   for (const s of detail.summaries) {
@@ -419,18 +432,38 @@ function checkEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpe
   }
 }
 
-function checkFxEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpec, lag: string, edges: bigint[]) {
+function checkFxEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedSpec, edges: bigint[], releases: bigint[]) {
   const [left, right] = specRule(spec).window(spec);
   const first = edges.indexOf(BigInt(row.event_time_us)) - left;
-  const lagUs = BigInt(lag);
-  const confirmed = edges[first + left + right + 1];
+  const confirmed = releases[first + left + right];
   if (first < 0 || confirmed === undefined || row.input_refs.length !== left + right + 1 ||
-    BigInt(row.available_at_us) !== confirmed + lagUs ||
+    BigInt(row.available_at_us) !== confirmed ||
     (row.start && BigInt(row.start.available_at_us) < BigInt(row.available_at_us))) fail();
   for (const [index, ref] of row.input_refs.entries()) {
     if (ref.coverage !== 'complete' || BigInt(ref.start_us) !== edges[first + index] ||
       BigInt(ref.end_us) !== edges[first + index + 1] ||
-      BigInt(ref.available_at_us) !== edges[first + index + 1] + lagUs) fail();
+      BigInt(ref.available_at_us) !== releases[first + index]) fail();
+  }
+}
+
+function checkFxEndpoints(row: ReturnType<typeof parseStudyOutcome>, edges: bigint[], releases: bigint[], maxDelay: string) {
+  const anchor = BigInt(row.available_at_us);
+  const start = releases.findIndex(at => at >= anchor);
+  const limit = edges.at(-1)!;
+  const delay = BigInt(maxDelay);
+  const check = (point: NonNullable<typeof row.start>, index: number, target: bigint) => {
+    const release = releases[index];
+    if (release === undefined || release >= limit || release - target > delay ||
+      BigInt(point.bar_start_us) !== edges[index] || BigInt(point.bar_end_us) !== edges[index + 1] ||
+      BigInt(point.available_at_us) !== release) fail();
+  };
+  if (row.start) check(row.start, start, anchor);
+  if (row.start && row.end) {
+    const target = releases[start] + BigInt(row.horizon_us);
+    const end = releases.findIndex(at => at >= target);
+    check(row.end, end, target);
+    const touch = row.path?.touch_available_at_us;
+    if (touch != null && !releases.slice(start + 1, end + 1).includes(BigInt(touch))) fail();
   }
 }
 
@@ -450,20 +483,22 @@ export function parseOutcomePage(value: unknown, detail: StreamedDetail, cursor:
   const {range, horizons_us, controls_us, series: {bars, spec}} = detail.protocol;
   const fx = detail.quality_scope === FX_SCOPE ? detail.protocol : null;
   const edges = fx ? fxProtocolEdges(fx) : [];
+  const releases = fx ? fxReleaseTimes(edges, bars.lag_us, fx.fx_release_delays) : [];
   const baseline = new Set(detail.quality_scope === FX_SCOPE
-    ? fxBaselineTimes(detail.protocol, edges) : baselineTimes(detail.protocol));
+    ? fxBaselineTimes(detail.protocol, edges, releases) : baselineTimes(detail.protocol));
   let bytes = 0;
   const keys = new Set<string>();
   for (const row of page.rows) {
     const key = [row.cohort, row.event_time_us, row.horizon_us].join(':');
     if (keys.has(key) || !horizons_us.includes(row.horizon_us) || BigInt(row.available_at_us) < BigInt(range.start_us) ||
       BigInt(row.available_at_us) >= BigInt(range.end_us)) fail();
-    if (row.cohort === 'event' && fx) checkFxEvent(row, spec, bars.lag_us, edges);
+    if (row.cohort === 'event' && fx) checkFxEvent(row, spec, edges, releases);
     else if (row.cohort === 'event') checkEvent(row, spec, bars.lag_us, range.start_us);
     else {
       const validSlot = row.cohort === 'baseline' ? baseline.has(row.event_time_us) : controls_us.includes(row.event_time_us);
       if (!validSlot || row.event_time_us !== row.available_at_us || row.input_refs.length !== 0) fail();
     }
+    if (fx?.fx_release_delays !== undefined) checkFxEndpoints(row, edges, releases, fx.max_delay_us);
     // A path is on every row of a run that asked for path outcomes, and on no other row.
     if ((row.path !== undefined) !== (detail.protocol.path_barriers !== undefined)) fail();
     keys.add(key);

@@ -3,6 +3,7 @@
 const HOUR_US = 60n * MINUTE_US;
 const DAY_US = 24n * HOUR_US;
 const MAX_BARS = 20_480;
+export const FX_LEGACY_LAG = '2460000000';
 const nyHour = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23',
 });
@@ -32,4 +33,22 @@ export function fxEdges({start, end}: FxPeriod, timeframe: string): bigint[] {
   }
   if (edges[0] !== start || edges.at(-1) !== end || edges.length < 2) throw Error('invalid_response');
   return edges;
+}
+
+export function fxReleaseTimes(edges: bigint[], lag: string, delays?: [string, string][]): bigint[] {
+  const lagUs = BigInt(lag);
+  const releases = edges.slice(1).map(edge => edge + lagUs);
+  let previous = -1;
+  for (const [slot, value] of delays ?? []) {
+    const index = Number(slot);
+    const delay = BigInt(value);
+    if (index <= previous || index >= releases.length || delay <= 0n || delay > BigInt(FX_LEGACY_LAG)) {
+      throw Error('invalid_response');
+    }
+    releases[index] += delay;
+    if (releases[index] > 9223372036854775807n) throw Error('invalid_response');
+    previous = index;
+  }
+  if (releases.some((value, i) => i > 0 && value < releases[i - 1])) throw Error('invalid_response');
+  return releases;
 }
