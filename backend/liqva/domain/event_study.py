@@ -1,6 +1,6 @@
 """Bounded descriptive labels over completed crypto bars; no execution or storage."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
@@ -362,6 +362,7 @@ class _Pending:
     horizon: int
     expected: int
     start: Endpoint | None = None
+    end_close: int | None = None  # Physical close of the scheduled exit bar.
     tracker: PathTracker | None = None
 
 
@@ -371,7 +372,11 @@ def scheduled_close(target: int, protocol: StudyProtocol) -> int:
 
 
 def scheduled_bar(target: int, protocol: StudyProtocol) -> tuple[int, int] | None:
-    """Return (physical close, release) of the first bar at the target."""
+    """Return (physical close, release) of the bar priced for a target.
+
+    Bars can share one FX release. The latest close of the first release at or after
+    the target is the current price then; earlier bars of the group are already stale.
+    """
     if protocol.fx_release_delays is None:
         release = scheduled_close(target, protocol)
         return release - protocol.series.bars.lag_us, release
@@ -379,7 +384,8 @@ def scheduled_bar(target: int, protocol: StudyProtocol) -> tuple[int, int] | Non
     index = bisect_left(releases, target)
     if index == len(ends) or releases[index] >= protocol.range.end_us:
         return None
-    return ends[index], releases[index]
+    release = releases[index]
+    return ends[bisect_right(releases, release) - 1], release
 
 
 def reserve_anchor(
@@ -569,10 +575,11 @@ def _run_study(
                     if end is not None and end[1] - target > protocol.max_delay_us:
                         finish(state, "excess_end_delay")
                         continue
+                    state.end_close = end[0] if end is not None else None
                 else:
                     if state.tracker is not None:
                         state.tracker.add(bar, available)
-                    if available >= state.start.available_at_us + state.horizon:
+                    if bar.end_us == state.end_close:
                         finish(state, None, endpoint)
                         continue
                 state.expected = protocol.series.bars.close_at_or_after(bar.end_us + 1)

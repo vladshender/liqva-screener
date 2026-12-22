@@ -446,9 +446,15 @@ function checkFxEvent(row: ReturnType<typeof parseStudyOutcome>, spec: StreamedS
   }
 }
 
+/** The latest close of the first release at or after the target, -1 when there is none. */
+function scheduledFxBar(releases: bigint[], target: bigint): number {
+  const release = releases.find(at => at >= target);
+  return release === undefined ? -1 : releases.lastIndexOf(release);
+}
+
 function checkFxEndpoints(row: ReturnType<typeof parseStudyOutcome>, edges: bigint[], releases: bigint[], maxDelay: string) {
   const anchor = BigInt(row.available_at_us);
-  const start = releases.findIndex(at => at >= anchor);
+  const start = scheduledFxBar(releases, anchor);
   const limit = edges.at(-1)!;
   const delay = BigInt(maxDelay);
   const check = (point: NonNullable<typeof row.start>, index: number, target: bigint) => {
@@ -460,9 +466,10 @@ function checkFxEndpoints(row: ReturnType<typeof parseStudyOutcome>, edges: bigi
   if (row.start) check(row.start, start, anchor);
   if (row.start && row.end) {
     const target = releases[start] + BigInt(row.horizon_us);
-    const end = releases.findIndex(at => at >= target);
+    const end = scheduledFxBar(releases, target);
     check(row.end, end, target);
     const touch = row.path?.touch_available_at_us;
+    // The entry closes its release group, so every path bar is released after the entry.
     if (touch != null && !releases.slice(start + 1, end + 1).includes(BigInt(touch))) fail();
   }
 }

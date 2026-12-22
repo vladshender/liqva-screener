@@ -171,8 +171,8 @@ def test_tied_releases_have_ordered_prices_and_artifact_checks(tmp_path):
     bars = list(prepared.bars)
     for index in (1, 2):
         bars[index] = replace(bars[index], algorithm_available_at_us=at(4))
-    # The second bar in the release group touches a barrier at the entry's
-    # release time, while the end uses a distinct release at the horizon.
+    # Bars 1-3 are released together. Bar 3 is the entry, so the older closes and
+    # the barrier reached by bar 2 belong to the time before it (R2-01).
     flat = Decimal("1.0")
     bars[1] = replace(bars[1], bar=replace(bars[1].bar, open=flat, high=flat, low=flat, close=flat))
     bars[2] = replace(bars[2], bar=replace(bars[2].bar, high=Decimal("1.5")))
@@ -181,11 +181,16 @@ def test_tied_releases_have_ordered_prices_and_artifact_checks(tmp_path):
         replace(prepared.protocol, fx_release_delays=[(1, 2 * MIN), (2, MIN)])
     rows, _ = _outcomes(protocol, tuple(bars))
     row = next(r for r in rows if r["cohort"] == "control" and r["horizon_us"] == str(MIN))
-    assert row["start"]["bar_end_us"] == str(at(2))
+    assert row["start"]["bar_end_us"] == str(at(4))
     assert row["end"]["bar_end_us"] == str(at(5))
-    assert row["path"]["touch_available_at_us"] == str(at(4))
+    assert row["path"]["touch"] == "none" and row["path"]["touch_available_at_us"] is None
     study_artifact._row(row, protocol)
-    for endpoint in ({"available_at_us": str(at(1))}, {"bar_end_us": str(at(3))}):
+    for endpoint in (
+        {"available_at_us": str(at(1))},
+        {"bar_end_us": str(at(3))},
+        {"bar_start_us": str(at(1)), "bar_end_us": str(at(2))},
+        {"bar_start_us": str(at(2)), "bar_end_us": str(at(3))},
+    ):
         with pytest.raises(ValueError):
             study_artifact._row({**row, "start": {**row["start"], **endpoint}}, protocol)
     for delays in ([["1", "120000000"]], [["1", "0"]], [["1", "-1"]]):
