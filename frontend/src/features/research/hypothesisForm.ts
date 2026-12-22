@@ -98,6 +98,13 @@ export function parameterProblem(field: ParameterField, value: string): string |
   return integerIn(value, swing ? limits.swing : limits.window) !== null ? null :
     `Введіть ціле число від 1 до ${swing ? '32' : '2 880'}.`;
 }
+/** Names used where a problem is reported away from its field, in the order of the form. */
+export const fieldNames = {
+  start: 'Від', end: 'До', returnBars: 'Чекати повернення', rejectionBars: 'Чекати відбиття', targetBars: 'Чекати цілі',
+  swingLeft: 'Swing: свічок до', swingRight: 'Swing: свічок після', wick: 'Тінь',
+} as const satisfies Record<'start' | 'end' | ParameterField, string>;
+export type FormField = keyof typeof fieldNames;
+export const quoted = (wrong: FormField[]) => wrong.map(field => `«${fieldNames[field]}»`).join(', ');
 /** The value shown in the field, whether or not it goes into the request. */
 export const parameterValue = (fields: HypothesisFields, field: ParameterField) =>
   field === 'returnBars' ? fields.returnBars ?? String(defaultReturnBars(fields.zone)) : fields[field];

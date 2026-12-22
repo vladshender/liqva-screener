@@ -3,7 +3,7 @@ import { autoSource, M1, parseFxSeries, TICKS, type FxSeries } from '../../api/f
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import { hypothesisBody } from '../../api/hypotheses';
 import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  ticksWithGaps, typicalParameters } from './hypothesisForm';
+  quoted, ticksWithGaps, typicalParameters } from './hypothesisForm';
 
 const us = (date: string) => BigInt(Date.parse(date.length === 10 ? date + 'T00:00:00Z' : date + ':00Z')) * 1000n;
 const series = catalog.data.series.map(parseFxSeries);
@@ -91,6 +91,7 @@ describe('parameters', () => {
       expect([low, high].map(value => parameterProblem(field, value))).toEqual([null, null]);
       for (const value of [below, above]) expect(parameterProblem(field, value)).toMatch(/^Введіть (ціле число від 1 до (2 880|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
     });
+  it('names wrong fields in one line', () => expect(quoted(['start', 'targetBars', 'wick'])).toBe('«Від», «Чекати цілі», «Тінь»'));
   it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem('wick', value)).not.toBeNull());
 });
 

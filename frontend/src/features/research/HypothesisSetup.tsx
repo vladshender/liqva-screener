@@ -5,7 +5,7 @@ import { hypothesisPreflight, type HypothesisPreflight } from '../../api/hypothe
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
 import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  ticksWithGaps, typicalParameters, type HypothesisFields, type ParameterField } from './hypothesisForm';
+  quoted, ticksWithGaps, typicalParameters, type FormField, type HypothesisFields, type ParameterField } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { barsDuration, checkProblem, conflictingLaunch, coveredPercent, damagedRequest, directionLabel, gappedTicks, refusalProblem, rejectedLaunch,
   unknownLaunch, weakestGrid, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
@@ -43,14 +43,15 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const [checked, setChecked] = useState<Checked | null>(null), [checking, setChecking] = useState(running !== null);
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
   const generation = useRef(0), alive = useRef(true), stale = useRef(running !== null);
-  const from = useRef<HTMLInputElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null);
+  const inputs = useRef<Partial<Record<FormField, HTMLInputElement | null>>>({});
 
   useEffect(() => {
     alive.current = true;
     void running?.finally(() => { if (alive.current) setChecking(false); });
     return () => { alive.current = false; };
   }, []);
-  useEffect(() => { if (focus) (focus.target === 'period' ? from : heading).current?.focus(); }, [focus]);
+  useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current.start : heading.current)?.focus(); }, [focus]);
 
   const series = catalog.data;
   const symbols = [...new Set(series?.map(s => s.profile.symbol))].sort();
@@ -136,6 +137,13 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
     checked.answer.available ? null : refusalProblem(checked.answer.reason, checked.answer.message, !!m1);
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
+  const wrongParameters = parameterLabels.map(([field]) => field).filter(field => parameterProblem(field, parameterValue(fields, field)));
+  const wrongFields: FormField[] = [...(['start', 'end'] as const).filter(field => bounds && problemId(field) !== null), ...wrongParameters];
+  const goToProblem = () => {
+    const [first] = wrongFields;
+    if (first !== 'start' && first !== 'end' && advanced.current) advanced.current.open = true;
+    inputs.current[first]?.focus();
+  };
   const returnBars = parameterValue(fields, 'returnBars');
   const candles = (value: string) => plural(Number(value) || 0, 'свічки', 'свічок', 'свічок');
 
@@ -179,7 +187,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
         <div className="study-fields">
           {(['start', 'end'] as const).map(field => <div key={field}>
             <label>{field === 'start' ? 'Від (UTC)' : 'До (UTC, не включно)'}
-              <input ref={field === 'start' ? from : undefined} type="datetime-local" value={fields[field]} disabled={!bounds}
+              <input ref={node => { inputs.current[field] = node; }} type="datetime-local" value={fields[field]} disabled={!bounds}
                 min={bounds ? fxInput(bounds.start) : undefined} max={bounds ? fxInput(bounds.end) : undefined}
                 aria-invalid={!!bounds && problemId(field) !== null} aria-describedby={problemId(field) ?? 'hypothesis-period-hint'}
                 onChange={e => change({[field]: e.target.value})} /></label>
@@ -199,11 +207,12 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
           <div><Choice label="Таймфрейм зони" value={fields.zone} values={[300, 3600]} name={zoneLabel} choose={zone => change({zone})} />
             <p className="hypothesis-hint">Кроки після зони завжди перевіряємо на свічках 5 хв.</p></div>
         </div>
-        <details className="study-advanced hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
-          <span>Повернення до {returnBars} {candles(returnBars)} · відбиття до {fields.rejectionBars} · ціль до {fields.targetBars} · Swing {fields.swingLeft} / {fields.swingRight} · тінь від {fields.wick} свічки</span></summary>
+        <details ref={advanced} className="study-advanced hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
+          {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters)}</span> :
+            <span>Повернення до {returnBars} {candles(returnBars)} · відбиття до {fields.rejectionBars} · ціль до {fields.targetBars} · Swing {fields.swingLeft} / {fields.swingRight} · тінь від {fields.wick} свічки</span>}</summary>
           <div className="hypothesis-parameter-grid">{parameterLabels.map(([field, label]) => {
             const value = parameterValue(fields, field), wrong = parameterProblem(field, value), note = wrong ?? (waits.includes(field) ? `= ${barsDuration(Number(value))}` : null);
-            return <div key={field}><label>{label}<input inputMode={field === 'wick' ? 'text' : 'numeric'} value={value} aria-invalid={!!wrong}
+            return <div key={field}><label>{label}<input ref={node => { inputs.current[field] = node; }} inputMode={field === 'wick' ? 'text' : 'numeric'} value={value} aria-invalid={!!wrong}
               aria-describedby={note ? `hypothesis-${field}-note` : undefined} onChange={e => change({[field]: e.target.value})} /></label>
               {note && <p id={`hypothesis-${field}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>{note}</p>}</div>;
           })}</div>
@@ -218,6 +227,8 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
         {preparing ? <div role="status"><strong>Готуємо запуск</strong>
           <p>Сервер ще раз читає дані. Це кілька секунд. Повторне натискання не створить другий запуск.</p></div> :
           problem ? <HypothesisProblem problem={problem} act={act} /> : <>
+            {wrongFields.length > 0 && <div className="hypothesis-note error"><p role="status">Спершу виправте: {quoted(wrongFields)}</p>
+              <button onClick={goToProblem}>Перейти до поля</button></div>}
             {checking && <div role="status"><strong>Перевіряємо дані…</strong>
               <p>{stale.current ? 'Форму змінено. Чекаємо, поки сервер завершить попередню перевірку.' : 'Читаємо вибраний період. Для року це кілька секунд.'}</p></div>}
             {checkIssue && <HypothesisProblem problem={checkIssue} act={act} disabled={checking} />}

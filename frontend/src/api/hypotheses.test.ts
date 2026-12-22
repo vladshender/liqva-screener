@@ -140,6 +140,8 @@ describe('hypothesis history', () => {
   it('separates a damaged row from complete ones', () => {
     const page = api.parseHypothesisHistory(recorded.history.json, null);
     expect(page.runs.map(row => row.overview?.candidates ?? null)).toEqual([null, 0, 1]);
+    expect(page.runs.map(row => row.overview?.reached ?? null)).toEqual([null, 0, 0]);
+    expect(page.runs[2].overview?.parameters).toEqual(recorded.detail_succeeded.json.data.request.parameters);
     expect(api.parseHypothesisHistory(recorded.page.json, null, 1).next_after).toBe(page.runs[0].id);
     expect(api.parseHypothesisHistory(recorded.emptyHistory.json, null).runs).toEqual([]);
   });
@@ -148,6 +150,12 @@ describe('hypothesis history', () => {
     ['a partly empty row', [{...rows[1], candidates: null}], null], ['a row with one value', [{...rows[0], symbol: 'EURUSD'}], null],
     ['a wrong order', [rows[1], rows[0]], null], ['a repeated row', [rows[1], rows[1]], null], ['the cursor row again', [rows[1]], rows[1].id],
     ['a reversed period', [{...rows[1], end_us: rows[1].start_us}], null],
+    ['more reached than zones', [{...rows[2], reached: 2}], null], ['a row without parameters', [{...rows[2], parameters: null}], null],
+    ['a row without reached', [Object.fromEntries(Object.entries(rows[2]).filter(([key]) => key !== 'reached'))], null],
+    ['an unknown parameter', [{...rows[2], parameters: {...rows[2].parameters, extra: 1}}], null],
+    ['a missing return_bars', [{...rows[2], parameters: {...rows[2].parameters, return_bars: undefined}}], null],
+    ['a shadow above the whole candle', [{...rows[2], parameters: {...rows[2].parameters, wick_numerator: 3}}], null],
+    ['a damaged row with parameters left', [{...rows[0], parameters: rows[2].parameters}], null],
   ])('rejects %s', (_name, runs, after) => {
     expect(() => api.parseHypothesisHistory(wire({runs, next_after: null}), after)).toThrow();
   });

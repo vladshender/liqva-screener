@@ -1,7 +1,7 @@
 """MT5 quote storage and historical comparison with pinned variant A Bid bars."""
 
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import ExitStack, closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from itertools import chain
@@ -32,6 +32,8 @@ MINUTE = fx_m1.MINUTE_US
 REVISION_PREFIX = "fx_tick_revision_"
 FIELDS = "stamp, ordinal, bid, ask, flags"
 BATCH = 4096
+# Lets a reader outlast the instant another connection takes or drops a file lock.
+READ_WAIT_SECONDS = 1.0
 ROW = Struct(">qqqqB")
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(format TEXT PRIMARY KEY) STRICT",
@@ -103,8 +105,11 @@ def _series_id(profile: fx_m1.Profile) -> str:
     return digest("fx_tick_series", _profile_payload(profile))
 
 
-def _file_info(path: Path) -> os.stat_result:
+def _file_info(path: Path, *, transient: bool = False) -> os.stat_result:
     info = path.lstat()
+    if transient and stat.S_ISREG(info.st_mode) and info.st_nlink == 0:
+        # SQLite in another connection removed the file between lookup and stat.
+        raise FileNotFoundError(path)
     if (
         not stat.S_ISREG(info.st_mode)
         or info.st_nlink != 1
@@ -135,7 +140,7 @@ def _root(path: Path, database: str = DATABASE) -> Path:
         f"{DATABASE}-journal",
     ):
         try:
-            _file_info(root / name)
+            _file_info(root / name, transient=name.startswith(f"{DATABASE}-"))
         except FileNotFoundError:
             pass
     return root
@@ -143,18 +148,33 @@ def _root(path: Path, database: str = DATABASE) -> Path:
 
 @contextmanager
 def _database(root: Path, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+    """One transaction: readers share SQLite's file lock, a writer excludes everyone."""
     if not write and not (root / DATABASE).is_file():
         raise ValueError("fx_ticks_store_missing")
-    with owner(root):
+    with owner(root) if write else nullcontext():
         path = _root(root) / DATABASE
-        uri = f"{path.as_uri()}?mode={'rwc' if write else 'ro'}"
-        with closing(sqlite3.connect(uri, uri=True, isolation_level=None)) as db:
-            db.execute("PRAGMA foreign_keys=ON")
-            if write:
-                db.execute("PRAGMA synchronous=FULL")
-                db.execute("PRAGMA temp_store=FILE")
-            else:
-                db.execute("BEGIN")
+        # A reader never changes facts, but after a killed import SQLite has to roll the
+        # leftover journal back before the previous revision can be read, so not mode=ro.
+        uri = f"{path.as_uri()}?mode={'rwc' if write else 'rw'}"
+        wait = 0 if write else READ_WAIT_SECONDS
+        with closing(sqlite3.connect(uri, uri=True, isolation_level=None, timeout=wait)) as db:
+            try:
+                db.execute("PRAGMA foreign_keys=ON")
+                if write:
+                    db.execute("PRAGMA synchronous=FULL")
+                    db.execute("PRAGMA temp_store=FILE")
+                    db.execute("BEGIN EXCLUSIVE")
+                else:
+                    db.execute("PRAGMA query_only=ON")
+                    db.execute("BEGIN")
+                    # BEGIN alone takes no lock; the first read does and keeps it.
+                    db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+                    raise
+                raise ValueError(
+                    "fx_ticks_store_being_read" if write else "fx_ticks_import_running"
+                ) from None
             yield db
 
 
@@ -428,7 +448,6 @@ def _derive_minutes(
 def ingest(root: Path, file: Path, profile: fx_m1.Profile) -> dict[str, object]:
     """Publish all new facts, one immutable manifest and the active pointer atomically."""
     with _database(_root(root), write=True) as db, db:
-        db.execute("BEGIN IMMEDIATE")
         for statement in DDL:
             db.execute(statement)
         db.execute("INSERT OR IGNORE INTO meta VALUES(?)", (STORE,))
@@ -651,7 +670,6 @@ def backfill(root: Path) -> dict[str, object]:
     if not (root / DATABASE).is_file():
         raise ValueError("fx_ticks_store_missing")
     with _database(root, write=True) as db, db:
-        db.execute("BEGIN IMMEDIATE")
         _check_format(db)
         _install_minutes(db)
         return _verify_database(db, build=True)
@@ -825,7 +843,7 @@ class Reader:
 
 @contextmanager
 def reader(root: Path, revision: str, *, raw: bool = False) -> Iterator[Reader]:
-    """Read one explicit revision under the same OS owner lock as the writer."""
+    """Read one explicit revision; other readers may run, a writer may not."""
     with _database(_root(root)) as db:
         _check_format(db)
         yield Reader(db, revision, raw=raw)
@@ -954,9 +972,7 @@ def reconcile_stores(
         m1_root = _root(m1_root, fx_m1.DATABASE)
         tick_root = _root(root)
         ticks = stack.enter_context(reader(tick_root, revision, raw=True))
-        if m1_root != tick_root:
-            if not (m1_root / fx_m1.DATABASE).is_file():
-                raise ValueError("fx_m1_store_missing")
-            stack.enter_context(owner(m1_root))
+        if m1_root != tick_root and not (m1_root / fx_m1.DATABASE).is_file():
+            raise ValueError("fx_m1_store_missing")
         m1 = stack.enter_context(fx_m1.reader(m1_root))
         return reconcile(ticks, m1, m1_series, m1_revision)

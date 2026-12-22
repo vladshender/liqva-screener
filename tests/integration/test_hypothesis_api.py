@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from liqva import hypothesis_history as history
 from liqva.api import ORIGIN, create_app
+from liqva.hypothesis_run import Rules
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_jobs import finished
@@ -59,8 +60,14 @@ def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_i
     jobs = HypothesisJobs(store)
     try:
         ids = [
-            finished(jobs, key, req.model_copy(update={"direction": side}))["run_id"]
-            for key, side in (("one", "long"), ("two", "short"), ("three", "long"))
+            finished(jobs, key, req.model_copy(update={"direction": side, "parameters": rules}))[
+                "run_id"
+            ]
+            for key, side, rules in (
+                ("one", "long", Rules()),
+                ("two", "short", Rules(return_bars=60, target_bars=48)),
+                ("three", "long", Rules()),
+            )
         ]
     finally:
         jobs.close()
@@ -73,7 +80,17 @@ def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_i
         "observation_tf_s": 300,
         "start_us": req.start_us,
         "end_us": req.end_us,
+        "parameters": {
+            "return_bars": None,
+            "rejection_bars": 12,
+            "target_bars": 96,
+            "swing_left": 2,
+            "swing_right": 2,
+            "wick_numerator": 1,
+            "wick_denominator": 2,
+        },
         "candidates": 1,
+        "reached": 0,
     }
     empty = dict.fromkeys(good)
     opened = []
@@ -94,7 +111,8 @@ def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_i
 
     with TestClient(create_app(owner, [], TOKEN), base_url=ORIGIN) as http:
         login(http)
-        short = {**good, "direction": "short", "candidates": 0}
+        changed = {**good["parameters"], "return_bars": 60, "target_bars": 48}
+        short = {**good, "direction": "short", "parameters": changed, "candidates": 0}
         assert fields(http) == [good, short, good]
         assert sorted(opened) == ["manifest.json"] * 3 + ["result.json"] * 3
 

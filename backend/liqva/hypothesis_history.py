@@ -128,7 +128,9 @@ OVERVIEW = (
     "observation_tf_s",
     "start_us",
     "end_us",
+    "parameters",
     "candidates",
+    "reached",
 )
 
 
@@ -143,11 +145,13 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
             raise ValueError("hypothesis_artifact_corrupt")
         value = json.loads(raw)
         request = value["request"]
+        summary = value["summary"]
         profile = json.loads(value["source"]["dataset"]["identity_json"])
         return {
             "symbol": profile["instrument"]["symbol"],
-            **{key: request[key] for key in OVERVIEW[1:-1]},
-            "candidates": value["summary"]["candidates"],
+            **{key: request[key] for key in OVERVIEW[1:-2]},
+            "candidates": summary["candidates"],
+            "reached": summary["terminal"]["reached"],
         }
     except (KeyError, OSError, TypeError, ValueError):
         return dict.fromkeys(OVERVIEW)

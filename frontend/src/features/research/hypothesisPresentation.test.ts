@@ -27,9 +27,22 @@ describe('hypothesis numbers', () => {
   });
   it.each([['1', '1 бар · 5 хв'], ['3', '3 бари · 15 хв'], ['6', '6 барів · 30 хв'], ['1.75', '1,75 бара · 8,75 хв'], ['2.5', '2,5 бара · 12,5 хв'],
     ['21', '21 бар · 105 хв'], ['11', '11 барів · 55 хв'], ['3.00', '3 бари · 15 хв']])('time %s', (value, text) => expect(view.barsToTarget(value)).toBe(text));
-  it.each([[1, '1 зона', '1 зони'], [2, '2 зони', '2 зон'], [5, '5 зон', '5 зон'], [11, '11 зон', '11 зон'], [21, '21 зона', '21 зони'],
-    [564, '564 зони', '564 зон'], [8200, '8 200 зон', '8 200 зон']])('declines %i zones', (n, nominative, genitive) => {
-    expect([plain(view.zonesNominative(n)), plain(view.zonesGenitive(n))]).toEqual([nominative, genitive]);
+  it.each([[1, '1 зони'], [2, '2 зон'], [5, '5 зон'], [11, '11 зон'], [21, '21 зони'],
+    [564, '564 зон'], [8200, '8 200 зон']])('declines %i zones', (n, genitive) => {
+    expect(plain(view.zonesGenitive(n))).toBe(genitive);
+  });
+  it.each([[8178, 566, 'Ціль: 566 з 8 178 (6,9%)'], [564, 0, 'Ціль: 0 з 564 (0%)'], [1, 1, 'Ціль: 1 з 1 (100%)'], [0, 0, 'Зон не знайдено']])(
+    'a history line for %i zones, %i reached', (candidates, reached, text) => expect(plain(view.reachedOf({candidates, reached}))).toBe(text));
+  const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
+  it.each<[string, 300 | 3600, Partial<Record<keyof typeof usual, number | null>>, string | null]>([
+    ['nothing', 300, {}, null], ['the usual return of a 5-minute zone', 300, {return_bars: 48}, null],
+    ['the usual return of an hour zone', 3600, {return_bars: 288}, null], ['the return of the other zone', 3600, {return_bars: 48}, 'чекати повернення 48'],
+    ['the same return for five minutes', 300, {return_bars: 288}, 'чекати повернення 288'], ['an equal shadow', 300, {wick_numerator: 2, wick_denominator: 4}, null],
+    ['two parameters', 300, {target_bars: 48, swing_left: 3, swing_right: 3}, 'чекати цілі 48 · Swing 3 / 3'], ['one side of Swing', 300, {swing_right: 4}, 'Swing 2 / 4'],
+    ['the rest', 300, {return_bars: 2880, rejection_bars: 6, wick_numerator: 0}, 'чекати повернення 2 880 · чекати відбиття 6 · тінь від 0/2'],
+  ])('names what was changed: %s', (_name, zone_tf_s, changes, text) => {
+    const value = view.changedParameters({zone_tf_s, parameters: {...usual, ...changes} as Parameters<typeof view.changedParameters>[0]['parameters']});
+    expect(value && plain(value)).toBe(text);
   });
   it('rounds the covered share down and picks the weaker grid', () => {
     const grid = {profile: 'fx-study-bar-admission-v1', release_policy: 'fx-monotone-bar-release-v1', calendar: 'fx-market-calendar-v1',

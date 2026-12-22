@@ -1,8 +1,9 @@
-import { hundredths, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type Step,
-  outcomes, steps, type ZoneTimeframe } from '../../api/hypotheses';
+import { defaultReturnBars, hundredths, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type SavedRules,
+  type Step, outcomes, steps, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
+import { typicalParameters } from './hypothesisForm';
 import { count, horizon, plural } from './presentation';
 
 export const zoneLabel = (zone: ZoneTimeframe) => zone === 3600 ? '1 год' : '5 хв';
@@ -20,7 +21,23 @@ export const runTitle = (symbol: string, run: Described) =>
 export const runPeriod = (run: Described) => periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
-export const zonesNominative = (n: number) => `${count(n)} ${plural(n, 'зона', 'зони', 'зон')}`;
+/** Only what differs from the usual parameters; null when nothing does. */
+export function changedParameters({zone_tf_s, parameters: p}: {zone_tf_s: ZoneTimeframe; parameters: SavedRules}): string | null {
+  const usual = typicalParameters, [n, d] = usual.wick.split('/').map(Number);
+  const changed = [
+    p.return_bars !== null && p.return_bars !== defaultReturnBars(zone_tf_s) && `чекати повернення ${count(p.return_bars)}`,
+    p.rejection_bars !== Number(usual.rejectionBars) && `чекати відбиття ${count(p.rejection_bars)}`,
+    p.target_bars !== Number(usual.targetBars) && `чекати цілі ${count(p.target_bars)}`,
+    (p.swing_left !== Number(usual.swingLeft) || p.swing_right !== Number(usual.swingRight)) && `Swing ${p.swing_left} / ${p.swing_right}`,
+    p.wick_numerator * d !== p.wick_denominator * n && `тінь від ${p.wick_numerator}/${p.wick_denominator}`,
+  ].filter(text => text !== false);
+  return changed.length ? changed.join(' · ') : null;
+}
+
+export const noZones = 'Зон не знайдено';
+/** The history line: how many of all zones reached the target. */
+export const reachedOf = ({candidates, reached}: {candidates: number; reached: number}) =>
+  candidates === 0 ? noZones : `Ціль: ${count(reached)} з ${count(candidates)} (${share(reached, candidates)})`;
 /** After «з», «від» and «для». */
 export const zonesGenitive = (n: number) => `${count(n)} ${plural(n, 'зони', 'зон', 'зон')}`;
 
