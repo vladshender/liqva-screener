@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { researchAvailability, researchHistory, researchResult, type StudyResult } from '../../api/research';
 import { streamedHistory, type StreamedDetail } from '../../api/streamedStudy';
 import { timeframeLabels } from './fxPresentation';
-import { horizon, readableUtc, studyRule, utc } from './presentation';
+import { horizon, readableUtc, runParameters, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
@@ -71,9 +71,10 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
           {history.data.runs.map(row => <tr key={row.id}>
             <th scope="row"><time dateTime={utc(row.created_us)}>{readableUtc(row.created_us)}</time></th>
             <td>{'summary' in row && <strong className="research-history-label">{historyRunLabel(row.summary)}</strong>}
+              {'summary' in row && row.summary && <span className="research-history-parameters">{runParameters(row.summary)}</span>}
               {'mode' in row && row.mode === 'synthetic' && <small>Внутрішні синтетичні дані</small>}
               <div className="research-history-actions"><a className="research-action-link" href={href(row.id, format)}
-                aria-label={`Відкрити результат запуску ${'summary' in row && row.summary?.market === 'fx' ? historyRunLabel(row.summary) : row.id}`} onClick={e => {
+                aria-label={`Відкрити результат запуску ${'summary' in row && row.summary ? `${historyRunLabel(row.summary)} · ${runParameters(row.summary)}` : row.id}`} onClick={e => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); select(row.id, format); }
               }}>Відкрити →</a>
               <details className="research-history-details"><summary>Точні дані</summary>

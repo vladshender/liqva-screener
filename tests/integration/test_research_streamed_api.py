@@ -357,6 +357,10 @@ def scenario(tmp, patch):
             "instrument_market": "spot",
             "timeframe_s": request["timeframe_s"],
             "series_family": None,
+            "rule": request.get("direction") or request["side"],
+            "start_us": request["start_us"],
+            "end_us": request["end_us"],
+            "horizons_us": request["horizons_us"],
         }
         assert records["synthetic"]["summary"] is None
         assert (

@@ -327,17 +327,49 @@ test('C3 keeps the frozen launch when the server is busy and retries it unchange
   expect(posted[1]).toEqual(posted[0]);
 });
 
+test('two similar FVG runs differ in the history line at every supported width', async ({page}) => {
+  const {record} = m1Run.data;
+  const fvgRun = {...record.summary, timeframe_s:'900', rule:'bearish', start_us:tz('2025-01-13T00:00'), end_us:tz('2025-01-26T00:00'),
+    horizons_us:['1800000000','7200000000']};
+  const crypto = {...fvgRun, market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', series_family:null, rule:'bullish'};
+  const eight = {...fvgRun, start_us:tz('2024-12-30T00:00'), horizons_us:Array.from({length:8},(_,i)=>String((i+1)*5_400_000_000))};
+  const rows = [fvgRun, {...fvgRun, end_us:tz('2025-01-20T00:00')}, crypto, eight, null].map((summary,i)=>
+    ({...record, id:`10000000-0000-4000-8000-00000000000${9-i}`, summary}));
+  await shell(page, () => options, rows);
+  await page.goto('/?view=research');
+  const history = topHistory(page);
+  const label = 'FX · EURUSD · 15 хв · хвилинні бари MT5';
+  const lines = ['FVG Bearish · 13.01–25.01.2025 · через 30 хв, 2 год','FVG Bearish · 13.01–19.01.2025 · через 30 хв, 2 год',
+    'FVG Bullish · 13.01–25.01.2025 · через 30 хв, 2 год'];
+  for (const line of lines) await expect(history.getByText(line,{exact:true})).toBeVisible();
+  for (const line of lines.slice(0,2)) {
+    await expect(history.getByRole('link',{name:`Відкрити результат запуску ${label} · ${line}`,exact:true})).toHaveCount(1);
+  }
+  await expect(history.getByRole('link',{name:`Відкрити результат запуску Crypto · BTCUSDT Perpetual · 15 хв · ${lines[2]}`,exact:true})).toHaveCount(1);
+  await expect(history.getByRole('link',{name:`Відкрити результат запуску ${rows[4].id}`,exact:true})).toHaveCount(1);
+  await expect(history.locator('.research-history-parameters')).toHaveCount(4);
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await history.locator('.research-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const summary = history.locator('tbody tr').first().locator('summary');
+    expect(await summary.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await screenshot(page,`B2-history-${width}`);
+  }
+});
+
 test('C4 pins the FX body and shows result, history and technical details', async ({page}) => {
   const record = m1Run.data.record;
   const summaries = [
     null,
     {...record.summary, series_family:'fx-ticks-bid-v1', timeframe_s:'3600'},
     {...record.summary, timeframe_s:'3600'},
-    {market:'crypto', symbol:'BTCUSDT', instrument_market:'spot', timeframe_s:'300', series_family:null},
-    {market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', timeframe_s:'300', series_family:null},
+    {...record.summary, market:'crypto', symbol:'BTCUSDT', instrument_market:'spot', timeframe_s:'300', series_family:null},
+    {...record.summary, market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', timeframe_s:'300', series_family:null},
   ];
-  const rows = summaries.map((summary,i)=>({...record,id:`10000000-0000-4000-8000-00000000000${i}`,summary}));
-  await shell(page, () => catalog.data.series, [...rows, record]);
+  // Newest first; one shared microsecond is ordered by id.
+  const rows = summaries.map((summary,i)=>({...record,id:`10000000-0000-4000-8000-00000000000${9-i}`,summary}));
+  await shell(page, () => catalog.data.series, [record, ...rows]);
   const checked: string[] = [], posted: string[] = [];
   await page.route('**'+stream+'/preflight', route => {
     checked.push(route.request().postData()!);
@@ -362,17 +394,19 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(history.locator('.research-scroll')).toHaveCSS('margin-top','8px');
   const historyRow = history.locator('tbody tr').first();
   const open = historyRow.getByRole('link'), exact = historyRow.locator('summary');
-  for (const width of [1440, 1024]) {
+  // Two lines of parameters, and a second label line in the narrower column.
+  for (const [width, height] of [[1440, 110], [1024, 130]]) {
     await page.setViewportSize({width,height:900});
     const [link, summary, line] = await Promise.all([open.boundingBox(), exact.boundingBox(), historyRow.boundingBox()]);
     expect(Math.abs(link!.y - summary!.y)).toBeLessThan(1);
-    expect(line!.height).toBeLessThan(102);
+    expect(line!.height).toBeLessThan(height);
     await exact.click();
     const details = historyRow.locator('details');
     const [open_, cell] = await Promise.all([details.boundingBox(), historyRow.locator('.research-history-actions').boundingBox()]);
     expect(Math.abs(open_!.width - cell!.width)).toBeLessThan(1);
-    const copy = await details.locator('.research-copy').first().boundingBox();
-    expect(copy!.y).toBeGreaterThanOrEqual(link!.y + link!.height);
+    // Opening may rewrap the lines above, so both boxes are read in the opened state.
+    const [copy, action] = await Promise.all([details.locator('.research-copy').first().boundingBox(), open.boundingBox()]);
+    expect(copy!.y).toBeGreaterThanOrEqual(action!.y + action!.height);
     expect(Math.abs(copy!.width - cell!.width)).toBeLessThan(1);
     expect(await details.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await history.locator('.research-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

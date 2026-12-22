@@ -309,7 +309,7 @@ test('saved FVG shows marker, confirmation, refs, empty statistics and the exact
     });
     return route.fulfill({json: fvg.bars});
   });
-  const openRun = (id: string) => page.getByRole('link', {name: 'Відкрити результат запуску ' + id}).click();
+  const openRun = (id: string) => page.locator(`a.research-action-link[href*="run=${id}"]`).click();
   await page.setViewportSize({width: 850, height: 900});
   await page.goto('/?view=research');
   await openRun(detail.data.record.id);
@@ -568,7 +568,7 @@ test('saved streamed statistics retry and keep late reads out of the next run', 
   second.protocol.series.bars.dataset.revision_id = 'streamed-study-fixture-v1';
   second.protocol.series.bars.quality.profile_id = 'streamed-study-fixture-v1';
   await page.route('**'+stream+'/history?**', route => route.fulfill({json: wire({
-    runs: [first.record, second.record].sort((a, b) => a.id.localeCompare(b.id)), next_after: null,
+    runs: [first.record, second.record].sort((a, b) => b.id.localeCompare(a.id)), next_after: null,
   })}));
   await page.route('**'+stream+'/history/'+child, route => route.fulfill({json: wire(first)}));
   await page.route('**'+stream+'/history/'+parent, route => route.fulfill({json: wire(second)}));

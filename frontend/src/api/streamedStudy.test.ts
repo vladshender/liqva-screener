@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import fixture from './research.fixture.json';
 import qualified from './qualifiedStudy.fixture.json';
 import fvg from './fvgStudy.fixture.json';
+import tickRun from './fixtures/fx-study/detail-ticks.json';
 import { matchesStudyRule, parseOutcomePage, parseStreamedDetail, parseStreamedHistory, parseStreamedPreflight, parseStreamedStatistics, parseStudyCapacity, streamedBody } from './streamedStudy';
 import { parseIntent, readIntent, saveIntent, STUDY_INTENT, studyFormat } from '../features/research/studyIntent';
 
 const hash = 'a'.repeat(64);
 const artifact = 'streamed-study-artifact-v1_' + hash;
+const parameters = {rule: 'high', start_us: '1', end_us: '2', horizons_us: ['1', '2']};
 const wrap = (data: unknown) => ({data, meta: fixture.child.meta});
 const id = fixture.child.data.record.id;
 
@@ -183,7 +185,7 @@ describe('streamed Research DTOs', () => {
     expect(() => parseIntent({...legacy, version: 'study-intent-streamed-v1'})).toThrow('invalid_response');
   });
 
-  it('validates synthetic lineage and requires ordered history keys', () => {
+  it('validates synthetic lineage and requires newest-first history', () => {
     const data = syntheticDetail();
     const parsed = parseStreamedDetail(wrap(data), id);
     expect(parsed.record.mode).toBe('synthetic');
@@ -193,32 +195,53 @@ describe('streamed Research DTOs', () => {
     expect(() => parseStreamedHistory(wrap({runs: [data.record], next_after: null}), id, 25)).toThrow('invalid_response');
     expect(() => parseStreamedHistory(wrap({runs: [data.record], next_after: id}), null, 25)).toThrow('invalid_response');
     expect(parseStreamedHistory(wrap({runs: [data.record], next_after: id}), null, 1).runs).toHaveLength(1);
+
+    const run = (n: number, created_us: string) => ({...data.record, id: id.slice(0, -1) + n, created_us});
+    const order = (...runs: object[]) => parseStreamedHistory(wrap({runs, next_after: null}), null, 25).runs.length;
+    expect(order(run(1, '30'), run(9, '20'), run(5, '20'), run(7, '10'))).toBe(4);
+    for (const [first, second] of [[run(1, '20'), run(2, '30')], [run(1, '20'), run(2, '20')], [run(1, '20'), run(1, '20')]]) {
+      expect(() => order(first, second)).toThrow('invalid_response');
+    }
   });
 
   it('accepts null and consistent FX and crypto run summaries', () => {
     const row = syntheticDetail().record;
     const fx = {market: 'fx', symbol: 'EURUSD', instrument_market: 'forex',
-      timeframe_s: '60', series_family: 'fx-ticks-bid-v1'};
+      timeframe_s: '60', series_family: 'fx-ticks-bid-v1', ...parameters};
     const crypto = {market: 'crypto', symbol: 'BTCUSDT', instrument_market: 'usd_m_perpetual',
-      timeframe_s: '300', series_family: null};
+      timeframe_s: '300', series_family: null, ...parameters};
     for (const summary of [null, fx, {...fx, series_family: 'fx-m1-bid-v1'}, crypto]) {
       const record = {...row, mode: summary === null ? 'synthetic' : 'native', summary};
       expect(parseStreamedHistory(wrap({runs: [record], next_after: null}), null, 25).runs).toEqual([record]);
     }
+    const {start_us, end_us, horizons_us} = fvg.bullish.body;
     expect(parseStreamedDetail(fvg.bullish.detail, fvg.bullish.detail.data.record.id).record.summary)
-      .toEqual({...crypto, instrument_market: 'spot', timeframe_s: '60'});
+      .toEqual({...crypto, instrument_market: 'spot', timeframe_s: '60', rule: 'bullish', start_us, end_us, horizons_us});
+  });
+
+  it.each([fvg.bullish.detail, tickRun])('rejects a detail whose summary describes another run', wire => {
+    const {summary, id} = wire.data.record;
+    const other = {...summary, symbol: 'ETHUSDT', timeframe_s: '300', rule: 'low', start_us: '0',
+      end_us: String(BigInt(summary.end_us) + 1n), horizons_us: ['1'], instrument_market: 'usd_m_perpetual'};
+    for (const key of ['symbol', 'timeframe_s', 'rule', 'start_us', 'end_us', 'horizons_us', 'instrument_market'] as const) {
+      const record = {...wire.data.record, summary: {...summary, [key]: other[key]}};
+      expect(() => parseStreamedDetail({...wire, data: {...wire.data, record}}, id), key).toThrow('invalid_response');
+    }
   });
 
   it('rejects invalid or inconsistent run summaries', () => {
     const row = syntheticDetail().record;
     const fx = {market: 'fx', symbol: 'EURUSD', instrument_market: 'forex',
-      timeframe_s: '60', series_family: 'fx-m1-bid-v1'};
+      timeframe_s: '60', series_family: 'fx-m1-bid-v1', ...parameters};
+    expect(() => parseStreamedHistory(wrap({runs: [{...row, mode: 'native', summary: fx}], next_after: null}), null, 25)).not.toThrow();
     const parse = (summary: unknown) =>
       parseStreamedHistory(wrap({runs: [{...row, mode: 'native', summary}], next_after: null}), null, 25);
     for (const summary of [
       {...fx, extra: true}, {...fx, series_family: 'unknown'}, {...fx, market: 'crypto'},
       {...fx, series_family: null}, {...fx, instrument_market: 'spot'},
       {...fx, symbol: 'eurusd'}, {...fx, timeframe_s: '1.5'}, undefined,
+      {...fx, rule: 'strict-three-candle-fvg-v1'}, {...fx, start_us: '2'}, {...fx, end_us: '-1'},
+      {...fx, horizons_us: []}, {...fx, horizons_us: ['0']}, {...fx, horizons_us: ['2', '1']}, {...fx, horizons_us: '1'},
     ]) expect(() => parse(summary)).toThrow('invalid_response');
   });
 

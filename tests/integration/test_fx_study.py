@@ -88,6 +88,10 @@ def test_fx_study_exact_http_outcomes_and_pinned_reproduction(tmp_path, monkeypa
             "instrument_market": "forex",
             "timeframe_s": "60",
             "series_family": "fx-m1-bid-v1",
+            "rule": "bearish" if fvg else "high",
+            "start_us": body["start_us"],
+            "end_us": body["end_us"],
+            "horizons_us": body["horizons_us"],
         }
         assert detail["fx_evidence"] == evidence
         assert detail["quality_scope"] == "fx-session-bar-coverage"
@@ -378,6 +382,10 @@ def test_tick_study_api_prefers_separate_pinned_series_and_retains_replay(tmp_pa
             "instrument_market": "forex",
             "timeframe_s": "60",
             "series_family": "fx-ticks-bid-v1",
+            "rule": "high",
+            "start_us": body["start_us"],
+            "end_us": body["end_us"],
+            "horizons_us": body["horizons_us"],
         }
         assert detail["fx_evidence"] == preflight["fx_evidence"]
         run = service.store.root / STREAM_DIRECTORY / run_id

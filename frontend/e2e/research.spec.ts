@@ -297,7 +297,7 @@ if (pilotRoot) {
 }
 
 test('bounded keyset pages, refresh and local outcome pagination', async ({page}) => {
-  const all = Array.from({length: 26}, (_, i) => ({...fixture.parent.data.record, id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`}));
+  const all = Array.from({length: 26}, (_, i) => ({...fixture.parent.data.record, id: `00000000-0000-4000-8000-${String(26 - i).padStart(12, '0')}`}));
   const cursors: (string | null)[] = [];
   const scaled = structuredClone(fixture.parent);
   // Test-only stress expansion of valid backend rows, never registered in a product Store.
@@ -308,7 +308,7 @@ test('bounded keyset pages, refresh and local outcome pagination', async ({page}
     const url = new URL(route.request().url());
     if (url.pathname === base + '/history') {
       const after = url.searchParams.get('after'); cursors.push(after); expect(url.searchParams.get('limit')).toBe('25');
-      return route.fulfill({json: {...fixture.history, data: all.filter(r => r.id > (after ?? '')).slice(0, 25)}});
+      return route.fulfill({json: {...fixture.history, data: all.filter(r => after === null || r.id < after).slice(0, 25)}});
     }
     return route.fulfill({json: scaled});
   });

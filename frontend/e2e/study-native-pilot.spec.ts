@@ -64,6 +64,10 @@ test('native pilot through the shipped Research UI and durable streamed API', as
   await page.reload();
   await ledger;
   const statistics = page.getByRole('tabpanel', {name: 'Статистика'}).getByRole('table');
+  // A run that finished before the reload stays a card; one still running opens by itself.
+  const openResult = page.getByRole('button', {name: 'Відкрити результат', exact: true});
+  await expect(openResult.or(statistics)).toBeVisible({timeout: 60_000});
+  if (await openResult.isVisible()) await openResult.click();
   await expect(statistics.locator('tbody tr')).toHaveCount(4, {timeout: 60_000});
   for (const [index, row] of reference.summaries.entries()) {
     if (row.mean_return === null) continue;
@@ -75,7 +79,7 @@ test('native pilot through the shipped Research UI and durable streamed API', as
   await capture('statistics-1440');
 
   await page.getByRole('button', {name: '← До історії'}).click();
-  const run = page.getByRole('link', {name: `Відкрити результат запуску ${runId}`});
+  const run = page.locator(`a.research-action-link[href*="run=${runId}"]`);
   await expect(run).toBeVisible();
   const detailResponse = page.waitForResponse(r => new URL(r.url()).pathname === api + '/history/' + runId);
   await run.click();

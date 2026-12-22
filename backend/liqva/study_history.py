@@ -33,10 +33,11 @@ from liqva.domain.v2 import digest
 from liqva.ingest import contained_open
 from liqva.ownership import owner
 from liqva.observability import event
-from liqva.storage import Store, canonical
+from liqva.storage import StorageError, Store, canonical
 from liqva.source_evidence import PROFILE, accepted_quality, quality_binding, synthetic_dataset
 from liqva.study_fixture import check_fixture_protocol, transport_inputs, write_fixture
 from liqva.study_job_contract import (
+    FvgStudyRequest,
     MAX_JOB_BODY,
     NativeStreamJob,
     StreamRequest,
@@ -363,17 +364,31 @@ def _list_runs(
     if after is not None:
         run_id(after)
     with metadata(root) as db:
-        if include_mode:
-            db.execute("BEGIN")
+        db.execute("BEGIN")
         schema = history_schema(db)
-        if not schema or version > schema:
+        known = bool(schema) and version <= schema
+        condition, values = "format=?", [version]
+        if after is not None:
+            # The cursor names the last row shown; its saved time places it in the order.
+            cursor = (
+                known
+                and db.execute(
+                    "SELECT created_us,id FROM study_runs WHERE format=? AND id=?", (version, after)
+                ).fetchone()
+            )
+            if not cursor:
+                raise StorageError("invalid_cursor")
+            condition += " AND (created_us,id)<(?,?)"
+            values += tuple(cursor)
+        if not known:
             return []
         columns = LEGACY_COLUMNS if version == 1 else STREAM_COLUMNS
         rows = [
             dict(r)
             for r in db.execute(
-                f"SELECT {columns} FROM study_runs WHERE format=? AND id>? ORDER BY id LIMIT ?",
-                (version, after or "", limit),
+                f"SELECT {columns} FROM study_runs WHERE {condition} "
+                "ORDER BY created_us DESC,id DESC LIMIT ?",
+                (*values, limit),
             )
         ]
         links = streamed_links(db) if include_mode else {}
@@ -728,7 +743,7 @@ def _stream_record(row: dict[str, Any]) -> dict[str, Any]:
 
 def _stream_summary(
     request: StreamRequest | None, manifest: dict[str, Any]
-) -> dict[str, str | None] | None:
+) -> dict[str, Any] | None:
     if not isinstance(request, NativeStreamJob):
         return None
     try:
@@ -743,15 +758,20 @@ def _stream_summary(
         "usd_m_perpetual",
     ):
         return None
-    family = request.study.series_family
+    study = request.study
+    family = study.series_family
     if (family is not None) != (instrument_market == "forex"):
         return None
     return {
         "market": "fx" if family is not None else "crypto",
         "symbol": symbol,
         "instrument_market": instrument_market,
-        "timeframe_s": request.study.timeframe_s,
+        "timeframe_s": study.timeframe_s,
         "series_family": family,
+        "rule": study.direction if isinstance(study, FvgStudyRequest) else study.side,
+        "start_us": study.start_us,
+        "end_us": study.end_us,
+        "horizons_us": study.horizons_us,
     }
 
 
