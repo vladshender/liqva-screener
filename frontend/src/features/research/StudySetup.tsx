@@ -18,6 +18,8 @@ const jobLabels: Record<string, string> = {
 };
 
 export type JobResult = {id: string; format: StudyFormat; expected?: NativeStudyIntent};
+/** `restored`: the run had already finished when this page loaded, so it is recorded but not opened. */
+export type ResultReason = 'explicit' | 'awaited' | 'restored';
 type Job = api.StudyJob & {mode?: 'native' | 'synthetic'};
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
@@ -62,7 +64,7 @@ const fxHorizon = (value: string) => {
 };
 const coverageRefusal = 'fx_study_insufficient_coverage';
 
-export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, explicit?:boolean)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode, market:StudySourceDraft['market'])=>ReactNode}) {
+export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, reason:ResultReason)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode, market:StudySourceDraft['market'])=>ReactNode}) {
   const [open,setOpen]=useState(false),[intent,setIntent]=useState<StudyIntent|null>(null),[storageError,setStorageError]=useState('');
   const [job,setJob]=useState<Job|null>(null),[error,setError]=useState<ReturnType<typeof requestFailure>|null>(null),[busy,setBusy]=useState(false),[reconnect,setReconnect]=useState(0);
   const [datasets,setDatasets]=useState<NativeDataset[]>([]),[after,setAfter]=useState<string|undefined>(),[next,setNext]=useState<string|null>(null),[input,setInput]=useState<NativeDataset|null>(null),[pin,setPin]=useState('');
@@ -76,7 +78,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const setFields=fx?setFxFields:setCryptoFields;
   const [permit,setPermit]=useState<{body:string;proof:ReturnType<typeof streamed.parseStreamedPreflight>}|null>(null);
   const [checking,setChecking]=useState(false);
-  const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),callback=useRef(onResult);callback.current=onResult;
+  const gate=useRef<AbortController|null>(null),preflight=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(true),notified=useRef(''),awaited=useRef(false),callback=useRef(onResult);callback.current=onResult;
   const [knownJob,setKnownJob]=useState<{id:string;format:StudyFormat}|null>(null);
   // Ephemeral proof from the latest same-key POST, never trusted from browser storage.
   // After reload the user may explicitly recheck that original body/key.
@@ -98,7 +100,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
     const params=new URLSearchParams(location.search),raw=params.get('job');
     const format=params.has('job_format')?'streamed':'legacy';
     if(params.has('job_format')&&(raw===null||params.getAll('job_format').length!==1||params.get('job_format')!=='streamed'))throw Error('job_context_conflict');
-    if(raw!==null){uuid(raw);if(params.getAll('job').length!==1||saved&&(saved.job_id!==raw||studyFormat(saved)!==format))throw Error('job_context_conflict');setKnownJob({id:raw,format});setOpen(true);}
+    if(raw!==null){uuid(raw);if(params.getAll('job').length!==1||saved&&(saved.job_id!==raw||studyFormat(saved)!==format))throw Error('job_context_conflict');setKnownJob({id:raw,format});awaited.current=true;setOpen(true);}
   }catch{setStorageError('Збережені параметри пошкоджено або посилання на запуск некоректне чи суперечить їм. Автоматично нічого не надіслано. Збережіть дані вкладки для відновлення.');}
     return()=>{alive.current=false;gate.current?.abort();preflight.current?.abort();};},[]);
   useEffect(()=>{if(!open||fx)return;const c=new AbortController();nativeDatasets({limit:5,after},c.signal).then(p=>{if(!c.signal.aborted){setDatasets(p.items);setNext(p.next_after);}}).catch(e=>{if(!c.signal.aborted)fail(e);});return()=>c.abort();},[open,after,fx]);
@@ -191,8 +193,9 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const accept=(value:Job,attempt=intent)=>{
     if(attempt?.version==='study-intent-streamed-v1'&&value.mode!=='native')throw Error('invalid_response');
     setJob(value);
+    if(!api.terminal(value))awaited.current=true;
     if(value.run_id&&notified.current!==value.run_id){
-      notified.current=value.run_id;callback.current(result(value.run_id,attempt));
+      notified.current=value.run_id;callback.current(result(value.run_id,attempt),awaited.current?'awaited':'restored');
     }
   };
   useEffect(()=>{if(!id||storageError)return;const c=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
@@ -235,7 +238,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
         : await api.studyStart(attempt.body,attempt.key,c.signal);
       if(c.signal.aborted||!alive.current)return;
       const accepted={...attempt,job_id:value.job_id};
-      persist(accepted);accept(value,accepted);setPermit(null);
+      persist(accepted);awaited.current=true;accept(value,accepted);setPermit(null);
     }catch(e){if(!c.signal.aborted&&alive.current){if(api.rejectedBeforeCreation(e)){setRejection(true);setPermit(null);}fail(e,'study-start');}}finally{if(gate.current===c)gate.current=null;if(alive.current)setBusy(false);}};
   const returnToSetup=()=>{if(gate.current||storageError||!rejection||!intent||intent.job_id||knownJob)return;
     try{clearIntent(sessionStorage,intent);
@@ -246,7 +249,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
     clearIntent(sessionStorage,intent);const url=new URL(location.href);
     url.searchParams.delete('job');url.searchParams.delete('job_format');
     history.replaceState(null,'',url.pathname+url.search);setIntent(null);setKnownJob(null);setJob(null);setMissing(false);
-    notified.current='';invalidate();setError(null);setOpen(true);
+    notified.current='';awaited.current=false;invalidate();setError(null);setOpen(true);
   }catch{setStorageError('Не вдалося очистити збережені відомості про завершений запуск.');}};
   const cancel=async()=>{if(!id||gate.current||!job||api.terminal(job)||job.state==='committing')return;const c=new AbortController();gate.current=c;setBusy(true);
     try{const cancelJob=format==='streamed'?streamed.streamedCancel:api.studyCancel;
@@ -266,7 +269,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
         {job&&!missing&&<p>{format==='legacy'?'Legacy':job.mode==='native'?'Native · Streamed':'Внутрішні синтетичні · Streamed'} · {job.state} · {job.stage}</p>}</details>
       {job&&!missing&&<><p>{job.state==='cancel_requested'?'Очікуємо завершення поточної роботи.':job.state==='committing'?'Результат зберігається. Скасування вже недоступне.':'Оновлення стану надходять із сервера.'}</p>
         {!fxDiagnostics&&job.error_code&&<details><summary>Технічні деталі</summary><code>{job.error_code}</code></details>}
-        {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),true)}>Відкрити результат</button>}
+        {job.run_id&&<button onClick={()=>callback.current(result(job.run_id!,intent),'explicit')}>Відкрити результат</button>}
         {!api.terminal(job)&&<button disabled={busy||job.state==='committing'||job.state==='cancel_requested'} onClick={cancel}>Скасувати дослідження</button>}
         {api.terminal(job)&&<button disabled={busy||!!storageError} onClick={leaveJob}>Нова спроба</button>}
       </>}

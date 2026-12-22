@@ -429,3 +429,91 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   withoutIdentifiers((await visibleResearchText(page)).replace(shown!,''));
   await screenshot(page,'C4-V-run-details');
 });
+
+const finishedJob = (job_id: string, state = 'succeeded') => wire({mode:'native',job_id,state,stage:state,
+  created_us:tickRun.data.record.created_us,updated_us:tickRun.data.record.created_us,error_code:null,
+  run_id:state==='succeeded'?tickRun.data.record.id:null});
+// Real sessionStorage and React state; only the HTTP answers are recorded.
+async function launchable(page: Page, state: () => string = () => 'succeeded') {
+  await shell(page, () => catalog.data.series);
+  await page.route('**'+stream+'/preflight', route => route.fulfill({json:tickCheck}));
+  const posted: string[] = [];
+  const jobId = (n: number) => `10000000-0000-4000-8000-0000000000${90+n}`;
+  await page.route('**'+stream+'/jobs', route => {
+    posted.push(route.request().headers()['idempotency-key']);
+    return route.fulfill({status:202,json:finishedJob(jobId(posted.length),state())});
+  });
+  await page.route('**'+stream+'/jobs/*', route =>
+    route.fulfill({json:finishedJob(new URL(route.request().url()).pathname.split('/').at(-1)!,state())}));
+  return {posted, jobId};
+}
+const hero = (page: Page) => page.locator('.research-hero');
+const jobCard = (page: Page) => page.getByRole('article',{name:'Стан запуску'});
+const historyRead = (page: Page) => expect(topHistory(page).getByText('Збережених досліджень ще немає.')).toBeVisible();
+
+test('a new attempt follows a finished FX launch without reloading the page', async ({page}) => {
+  const {posted} = await launchable(page);
+  let loads = 0;
+  page.on('load', () => loads++);
+  await openForm(page);
+  await fillTickForm(page);
+  for (const attempt of [1, 2]) {
+    await verify(page).click();
+    await run(page).click();
+    await expect(hero(page)).toContainText('Дані: тіки (Bid)');
+    expect(posted).toHaveLength(attempt);
+    await byName(page,'← До історії').click();
+    await expect(jobCard(page)).toContainText('Результат збережено');
+    await byName(page,'Нова спроба').click();
+    await expect(jobCard(page)).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(verify(page)).toBeEnabled();
+  }
+  await screenshot(page,'A1-form-after-new-attempt');
+  expect(new Set(posted).size).toBe(2);
+  expect(loads).toBe(1);
+});
+
+test('a rejected FX launch returns to the form without reloading the page', async ({page}) => {
+  await launchable(page);
+  await page.route('**'+stream+'/jobs', route =>
+    route.fulfill({status:409,json:{error:{code:'study_unavailable'}}}));
+  await openForm(page);
+  await fillTickForm(page);
+  await verify(page).click();
+  await run(page).click();
+  await byName(page,'Повернутися до форми').click();
+  await expect(byName(page,'Повторити той самий запит')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
+});
+
+test('a reload keeps the finished launch as a card and opens only an awaited or linked result', async ({page}) => {
+  let state = 'succeeded';
+  const {jobId} = await launchable(page, () => state);
+  await openForm(page);
+  await fillTickForm(page);
+  await verify(page).click();
+  await run(page).click();
+  await expect(hero(page)).toBeVisible();
+
+  await page.goto('/?view=research');
+  await expect(jobCard(page)).toContainText('Результат збережено');
+  await historyRead(page);
+  await expect(hero(page)).toHaveCount(0);
+  await byName(page,'Оновити стан').click();
+  await expect(byName(page,'Оновити стан')).toBeEnabled();
+  await expect(hero(page)).toHaveCount(0);
+  await byName(page,'Відкрити результат').click();
+  await expect(hero(page)).toBeVisible();
+
+  // Unfinished at load: this page waits for the end, so the result opens.
+  state = 'running';
+  await page.goto('/?view=research');
+  await expect(jobCard(page)).toContainText('Дослідження триває');
+  state = 'succeeded';
+  await expect(hero(page)).toBeVisible();
+
+  await page.goto('/?view=research&job_format=streamed&job='+jobId(1));
+  await expect(hero(page)).toBeVisible();
+});

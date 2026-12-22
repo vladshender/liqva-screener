@@ -11,7 +11,7 @@ import { ResultLimits, ResultOverview } from './ResultOverview';
 import { ResultTabs } from './ResultTabs';
 import { RunDetails } from './RunDetails';
 import { StreamedResult } from './StreamedResult';
-import { StudySetup, type JobResult } from './StudySetup';
+import { StudySetup, type JobResult, type ResultReason } from './StudySetup';
 import type { StudyFormat } from './studyIntent';
 
 export function historyRunLabel(summary: StreamedDetail['record']['summary']) {
@@ -38,9 +38,9 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
     return {runs, next_after: runs.length === 25 ? runs.at(-1)!.id : null};
   }, runId ? null : format + ':' + (after ?? 'first'), sessionLost);
   const chooseHistory = (next: StudyFormat) => { setFormat(next); setCursors([null]); };
-  const onJobResult = (result: JobResult, explicit?: boolean) => {
+  const onJobResult = (result: JobResult, reason: ResultReason) => {
     setJobResult(result);
-    if (!runId || explicit) {
+    if (reason === 'explicit' || (reason === 'awaited' && !runId)) {
       chooseHistory(result.format);
       select(result.id, result.format);
     }

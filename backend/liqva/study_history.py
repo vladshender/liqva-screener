@@ -295,18 +295,26 @@ def metadata(root: Path) -> Iterator[sqlite3.Connection]:
 def check_owner_paths(root: Path) -> None:
     """Before offline Store startup as well as reads; never follow linked owner files."""
     safe_directory(root)
-    for name in (
-        "writer.lock",
-        "control.sqlite3",
-        "control.sqlite3-wal",
-        "control.sqlite3-shm",
-        "control.sqlite3-journal",
-    ):
-        path = safe_directory(root / name)
-        if path.exists():
-            with contained_open(root, path.name) as handle:
-                if os.fstat(handle.fileno()).st_nlink != 1:
-                    raise ValueError("study_owner_file_link")
+    for name in ("writer.lock", "control.sqlite3"):
+        _check_owner_file(root, name)
+    # SQLite removes these when its last connection closes, at any point of the check.
+    for name in ("control.sqlite3-wal", "control.sqlite3-shm", "control.sqlite3-journal"):
+        try:
+            _check_owner_file(root, name)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            # Removal after the open also fails the handle check; a file still there is a real error.
+            if os.path.lexists(root / name):
+                raise
+
+
+def _check_owner_file(root: Path, name: str) -> None:
+    path = safe_directory(root / name)
+    if path.exists():
+        with contained_open(root, path.name) as handle:
+            if os.fstat(handle.fileno()).st_nlink != 1:
+                raise ValueError("study_owner_file_link")
 
 
 def history_schema(db: sqlite3.Connection) -> int:
