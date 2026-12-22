@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from liqva.domain.v2 import FX  # noqa: E402
 from liqva.fx_m1 import Profile, SERVERS  # noqa: E402
-from liqva.fx_ticks import ingest, reconcile_stores, verify  # noqa: E402
+from liqva.fx_ticks import backfill, ingest, reconcile_stores, verify  # noqa: E402
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -24,6 +24,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--server", choices=sorted(SERVERS), required=True)
     check = commands.add_parser("verify")
     check.add_argument("--root", type=Path, required=True)
+    fill = commands.add_parser("backfill")
+    fill.add_argument("--root", type=Path, required=True)
     compare = commands.add_parser("reconcile")
     compare.add_argument("--root", type=Path, required=True)
     compare.add_argument("--revision", required=True)
@@ -35,6 +37,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "ingest":
             result = ingest(args.root, args.file, Profile.mt5(args.symbol, args.server))
+        elif args.command == "backfill":
+            result = backfill(args.root)
         elif args.command == "verify":
             result = verify(args.root)
         else:
