@@ -28,6 +28,7 @@ from liqva.domain.completed_bars import CompletedBar
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain.hypothesis import evaluate
+from liqva.domain.hypothesis_comparison import compare
 from liqva.domain.hypothesis_types import HypothesisResult, SetupSpec, _wire
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.setups.base import Setup
@@ -283,10 +284,11 @@ def compute(
     obs, bars, _ = grids[300]
     zone, zbars, _ = grids[req.zone_tf_s]
     progress("evaluating", 300, int(req.end_us))
+    rows = [BarRecord(obs, b) for b in bars]
     result = evaluate(
         req.spec(),
         obs,
-        (BarRecord(obs, b) for b in bars),
+        rows,
         zone_series=zone if zone != obs else None,
         zone_bars=(BarRecord(zone, b) for b in zbars) if zone != obs else None,
         as_of_us=int(req.end_us) - 1,
@@ -301,6 +303,7 @@ def compute(
         events=tuple(e for e in result.events if e.candidate in keys),
         censored=tuple(c for c in result.censored if c.candidate in keys),
     )
+    comparison = compare(result, rows, TimeRange(int(req.start_us), int(req.end_us)))
     progress("writing", 300, int(req.end_us))
     checksum = hashlib.sha256()
     with (directory / "events.jsonl").open("xb") as out:
@@ -318,6 +321,7 @@ def compute(
         "source_id": result.source_id,
         "source": evidence,
         "summary": report(result),
+        "comparison": comparison,
         "censored": _wire([asdict(c) for c in result.censored]),
         "events_sha256": checksum.hexdigest(),
         "event_count": len(result.events),

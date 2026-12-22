@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './client';
+import compared from './fixtures/hypothesis/comparison.json';
 import recorded from './fixtures/hypothesis/recorded.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import * as api from './hypotheses';
@@ -133,6 +134,37 @@ describe('hypothesis result', () => {
     ['data.source.dataset.revision_id', '10000000-0000-4000-8000-000000000000'], ['data.format', 'fx-hypothesis-v2'], ['data.events_sha256', 'x'],
   ])('rejects a result with %s = %j', (path, value) => {
     expect(() => api.parseHypothesisDetail(changed(detail, [path, value]))).toThrow();
+  });
+});
+
+describe('comparison with random candles', () => {
+  const value = compared.interval.data.comparison;
+  it('is read from new results and absent from older ones', () => {
+    const detail = api.parseHypothesisDetail(compared.interval);
+    expect(detail.comparison?.difference_pp).toBe(value.difference_pp);
+    expect(detail.comparison?.entries).toBe(detail.summary.reached_state.tracking);
+    expect(api.parseHypothesisDetail(recorded.detail_succeeded.json).comparison).toBeNull();
+    expect(api.hypothesisComparison(compared.empty).difference_ci_reason).toBe('insufficient_days');
+  });
+  it.each<[string, [string, unknown][]]>([
+    ['entries that do not add up', [['excluded.no_stop_distance', value.excluded.no_stop_distance + 1]]],
+    ['outcomes that do not add up', [['random.terminal.expired', value.random.terminal.expired + 1]]],
+    ['a share of other entries', [['setup.reached_share.denominator', value.compared + 1]]],
+    ['a share that is not its count', [['setup.reached_share.numerator', value.setup.terminal.reached + 1]]],
+    ['half an interval', [['difference_ci_low_pp', null]]],
+    ['an interval with a reason', [['difference_ci_reason', 'insufficient_days']]],
+    ['no interval and no reason', [['difference_ci_low_pp', null], ['difference_ci_high_pp', null]]],
+    ['a reversed interval', [['difference_ci_low_pp', value.difference_ci_high_pp], ['difference_ci_high_pp', value.difference_ci_low_pp]]],
+    ['a missing difference', [['difference_pp', null]]],
+    ['a numeric difference', [['difference_pp', 1.5]]],
+    ['another profile', [['profile', 'other-v1']]],
+    ['an unknown field', [['score', 1]]],
+  ])('rejects %s', (_name, changes) => {
+    expect(() => api.hypothesisComparison(changed(value, ...changes))).toThrow('invalid_response');
+  });
+  it('must cover every entry of the summary', () => {
+    const detail = changed(compared.interval, ['data.comparison', compared.empty]);
+    expect(() => api.parseHypothesisDetail(detail)).toThrow('invalid_response');
   });
 });
 

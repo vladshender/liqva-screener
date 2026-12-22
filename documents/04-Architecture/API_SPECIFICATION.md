@@ -351,6 +351,35 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 Публікація та restore opt-in run вимагають retained
 `backend/liqva/domain/study_baseline.py` у source closure.
 
+#### Гіпотези · `/api/v2/research/hypotheses`
+
+Запуск, перебіг, історія й переходи описані в
+[E3-BACKEND-01](../07-Implementation/E3-BACKEND-01.md). E3-COMPOSE-01 додає:
+
+- `GET /setups` — каталог сетапів. Рядок: `id`, `name`, `description`, `steps`
+  (`state`, `name`, `note` у порядку проходження) і `parameters`
+  (`name`, `label`, `type`, `minimum`, `maximum`, `note` і `default` окремо для TF 300 і 3600 с).
+- Необов'язкове поле запиту `setup`. Без нього діє `fvg-retest-rejection-swing-v1`.
+  Явно названий перший сетап дає ті самі байти запиту й ту саму ідентичність.
+  Невідомий сетап або параметр іншого сетапу — відмова 422.
+- Рядок історії має `setup` лише для запуску з іншим сетапом. Його `parameters` — параметри
+  цього сетапу.
+- Для `swing-sweep-reclaim-v1` перехід може мати `level` (ціна й час Swing), `stop`
+  і `merged_into`; підсумок має окремий стан `merged`.
+- `GET /history/{id}` нового запуску має `comparison`. У старих результатах поля немає,
+  вони не перераховуються.
+
+##### `comparison` · порівняння з випадковими входами
+
+`entries` — кандидати, що отримали ціль; `compared` — ті, що увійшли в порівняння;
+`excluded` — решта: `no_stop_distance` (немає відстані до стопа) і `few_random_candles`
+(менше 20 інших свічок цієї години). `setup` і `random` мають `terminal` та `reached_share`
+(`numerator`, `denominator`). `difference_pp` — різниця часток у відсоткових пунктах,
+`difference_ci_low_pp` / `difference_ci_high_pp` — її 95% інтервал. Менше 30 днів із входами:
+меж немає, `difference_ci_reason` = `insufficient_days`. Медіани відстаней до цілі й стопа —
+у ціні, `median_target_to_stop` — їх відношення по входах. `limits` показуємо дослівно.
+Десяткові числа — рядки.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.

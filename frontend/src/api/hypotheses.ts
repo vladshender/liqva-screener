@@ -164,6 +164,31 @@ export function hypothesisSummary(value: unknown) {
 }
 export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 
+// ---- entries against random candles; runs saved before it was introduced do not have it
+const entryStates = ['reached', 'invalidated', 'ambiguous', 'expired', 'market_closed', 'unknown', 'censored'] as const;
+const entryGroup = shape({terminal: tally(entryStates, count), reached_share: share});
+const points = pattern(/^-?(0|[1-9][0-9]{0,2})\.[0-9]{12}$/), positive = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{1,9}$/);
+const comparisonFields = shape({
+  profile: one('same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1'), entries: count, compared: count, random_per_entry: choice(20),
+  excluded: shape({no_stop_distance: count, few_random_candles: count}), setup: entryGroup, random: entryGroup,
+  difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points),
+  difference_ci_reason: nullable(one('insufficient_days')), days: count,
+  median_target_distance: nullable(positive), median_stop_distance: nullable(positive), median_target_to_stop: nullable(positive), limits: text,
+});
+export function hypothesisComparison(value: unknown) {
+  const c = comparisonFields(value), {compared, difference_ci_low_pp: low, difference_ci_high_pp: high} = c;
+  if (c.entries !== compared + c.excluded.no_stop_distance + c.excluded.few_random_candles || c.days > compared) fail();
+  for (const [group, size] of [[c.setup, compared], [c.random, compared * c.random_per_entry]] as const) {
+    if (entryStates.reduce((sum, key) => sum + group.terminal[key], 0) !== size || group.reached_share.denominator !== size ||
+      group.reached_share.numerator !== group.terminal.reached) fail();
+  }
+  if ([c.difference_pp, c.median_target_distance, c.median_stop_distance, c.median_target_to_stop].some(v => (v === null) !== (compared === 0))) fail();
+  if ((low === null) !== (high === null) || (low === null) !== (c.difference_ci_reason !== null) ||
+    low !== null && high !== null && Number(low) > Number(high)) fail();
+  return c;
+}
+export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
+
 const specFields = shape({
   direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300), return_bars: windowBars, ...ruleFields,
   target_max_age_us: choice(86_400_000_000), active_limit: choice(256),
@@ -186,13 +211,15 @@ const parseDetail = shape({
   events_sha256: hash, event_count: count,
 });
 export function parseHypothesisDetail(value: unknown) {
-  const detail = parseDetail(unwrap(value)), {request: body, spec, summary} = detail;
+  const {comparison: compared, ...saved} = object(unwrap(value));
+  const detail = parseDetail(saved), {request: body, spec, summary} = detail;
+  const comparison = compared === undefined ? null : hypothesisComparison(compared);
   const {return_bars, ...rules} = body.parameters;
   const expected: Record<string, unknown> = {...rules, return_bars: return_bars ?? defaultReturnBars(body.zone_tf_s),
     direction: body.direction, zone_tf_s: body.zone_tf_s};
   if (Object.entries(expected).some(([key, v]) => spec[key as keyof typeof spec] !== v) ||
-    detail.censored.length !== summary.terminal.censored) fail();
-  return {...detail, source: parseSource(detail.source, body)};
+    detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
+  return {...detail, comparison, source: parseSource(detail.source, body)};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 

@@ -1,0 +1,308 @@
+{
+ "interval": {
+  "data": {
+   "format": "fx-hypothesis-v1",
+   "request": {
+    "series_family": "fx-m1-bid-v1",
+    "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+    "revision_id": "f6251ee3-fdf5-48ce-9037-895a0707181f",
+    "manifest_sha256": "68db0b25cc2c4c022e64d89beb9c3f9db9459fc022d948b081973b3d9998fcd6",
+    "start_us": "1740787200000000",
+    "end_us": "1748736000000000",
+    "direction": "long",
+    "zone_tf_s": 300,
+    "observation_tf_s": 300,
+    "parameters": {
+     "return_bars": null,
+     "rejection_bars": 12,
+     "wick_numerator": 1,
+     "wick_denominator": 2,
+     "target_bars": 96,
+     "swing_left": 2,
+     "swing_right": 2
+    }
+   },
+   "spec": {
+    "direction": "long",
+    "zone_tf_s": 300,
+    "observation_tf_s": 300,
+    "target_bars": 96,
+    "swing_left": 2,
+    "swing_right": 2,
+    "target_max_age_us": 86400000000,
+    "active_limit": 256,
+    "strict_invalidation_close": true,
+    "strict_target_selection": true,
+    "target_hit_inclusive": true,
+    "version": "fvg-retest-rejection-swing-v1",
+    "swing_rule": "strict-window-swing-v1",
+    "window_rule": "whole-bar-release-half-open-v1",
+    "priority_rule": "invalidation-first-ambiguous-target-v1",
+    "target_rule": "nearest-latest-pivot-freeze-v1",
+    "quality_rule": "unknown-on-gap-reset-swings-v1",
+    "order_rule": "release-close-swing-bar-zone-v1",
+    "return_bars": 48,
+    "rejection_bars": 12,
+    "wick_numerator": 1,
+    "wick_denominator": 2,
+    "return_inclusive": true,
+    "require_zone_contact": true,
+    "strict_rejection_close": true,
+    "fvg_rule": "strict-three-candle-fvg-v1"
+   },
+   "spec_id": "hypothesis-spec_a950464dc4552c4c91711101058acec9f94f596ba72837dca497b14890faeade",
+   "source_id": "hypothesis-source_bc0274002893cc66a693bb38891df742dfbecd0672231342dd920a446cf8297c",
+   "source": {
+    "dataset": {
+     "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+     "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+     "revision_id": "f6251ee3-fdf5-48ce-9037-895a0707181f",
+     "manifest_sha256": "68db0b25cc2c4c022e64d89beb9c3f9db9459fc022d948b081973b3d9998fcd6",
+     "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"MetaQuotes-Demo\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+     "provenance_json": "{}",
+     "pin_id": null
+    },
+    "grids": [
+     {
+      "timeframe_s": 300,
+      "profile": "fx-study-bar-admission-v1",
+      "release_policy": "fx-monotone-bar-release-v1",
+      "session_bars": 18684,
+      "usable_bars": 18623,
+      "warmup_start_us": "1740614400000000",
+      "calendar": "fx-market-calendar-v1",
+      "gap_rule": "fx-gap-rule-v1"
+     }
+    ]
+   },
+   "summary": {
+    "candidates": 1913,
+    "reached_state": {
+     "await_return": 1913,
+     "await_rejection": 1360,
+     "tracking": 277,
+     "confirmed": 291,
+     "reached": 136,
+     "invalidated": 1174,
+     "ambiguous": 6,
+     "expired": 522,
+     "no_target": 14,
+     "market_closed": 13,
+     "unknown": 48,
+     "censored": 0
+    },
+    "terminal": {
+     "reached": 136,
+     "invalidated": 1174,
+     "ambiguous": 6,
+     "expired": 522,
+     "no_target": 14,
+     "market_closed": 13,
+     "unknown": 48,
+     "censored": 0
+    },
+    "censored_phase": {
+     "await_return": 0,
+     "await_rejection": 0,
+     "tracking": 0
+    },
+    "reached_share": {
+     "await_return": {
+      "numerator": 1913,
+      "denominator": 1913
+     },
+     "await_rejection": {
+      "numerator": 1360,
+      "denominator": 1913
+     },
+     "tracking": {
+      "numerator": 277,
+      "denominator": 1913
+     },
+     "confirmed": {
+      "numerator": 291,
+      "denominator": 1913
+     },
+     "reached": {
+      "numerator": 136,
+      "denominator": 1913
+     },
+     "invalidated": {
+      "numerator": 1174,
+      "denominator": 1913
+     },
+     "ambiguous": {
+      "numerator": 6,
+      "denominator": 1913
+     },
+     "expired": {
+      "numerator": 522,
+      "denominator": 1913
+     },
+     "no_target": {
+      "numerator": 14,
+      "denominator": 1913
+     },
+     "market_closed": {
+      "numerator": 13,
+      "denominator": 1913
+     },
+     "unknown": {
+      "numerator": 48,
+      "denominator": 1913
+     },
+     "censored": {
+      "numerator": 0,
+      "denominator": 1913
+     }
+    },
+    "terminal_share": {
+     "reached": {
+      "numerator": 136,
+      "denominator": 1913
+     },
+     "invalidated": {
+      "numerator": 1174,
+      "denominator": 1913
+     },
+     "ambiguous": {
+      "numerator": 6,
+      "denominator": 1913
+     },
+     "expired": {
+      "numerator": 522,
+      "denominator": 1913
+     },
+     "no_target": {
+      "numerator": 14,
+      "denominator": 1913
+     },
+     "market_closed": {
+      "numerator": 13,
+      "denominator": 1913
+     },
+     "unknown": {
+      "numerator": 48,
+      "denominator": 1913
+     },
+     "censored": {
+      "numerator": 0,
+      "denominator": 1913
+     }
+    },
+    "bars_to_target": {
+     "observations": 136,
+     "p25": "1",
+     "median": "2.5",
+     "p75": "5"
+    },
+    "interpretation": "Описовий результат без контрольної групи, спреду й моделі виконання. Прибуток не обчислюється."
+   },
+   "comparison": {
+    "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+    "entries": 277,
+    "compared": 276,
+    "excluded": {
+     "no_stop_distance": 1,
+     "few_random_candles": 0
+    },
+    "random_per_entry": 20,
+    "setup": {
+     "terminal": {
+      "reached": 136,
+      "invalidated": 131,
+      "ambiguous": 6,
+      "expired": 3,
+      "market_closed": 0,
+      "unknown": 0,
+      "censored": 0
+     },
+     "reached_share": {
+      "numerator": 136,
+      "denominator": 276
+     }
+    },
+    "random": {
+     "terminal": {
+      "reached": 2782,
+      "invalidated": 2557,
+      "ambiguous": 95,
+      "expired": 10,
+      "market_closed": 30,
+      "unknown": 46,
+      "censored": 0
+     },
+     "reached_share": {
+      "numerator": 2782,
+      "denominator": 5520
+     }
+    },
+    "difference_pp": "-1.123188405797",
+    "difference_ci_low_pp": "-8.303525153990",
+    "difference_ci_high_pp": "5.574542187948",
+    "difference_ci_reason": null,
+    "days": 68,
+    "median_target_distance": "0.000220000",
+    "median_stop_distance": "0.000125000",
+    "median_target_to_stop": "1.5590",
+    "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю."
+   },
+   "censored": [],
+   "events_sha256": "3519ac09da2c459c50f9cb6e2d6aa24d3b203bca7c19d6b82dc6c7ffacecbd1f",
+   "event_count": 5754
+  },
+  "meta": {
+   "request_id": "10000000-0000-4000-8000-000000000001",
+   "truncated": false
+  }
+ },
+ "empty": {
+  "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+  "entries": 1,
+  "compared": 0,
+  "excluded": {
+   "no_stop_distance": 0,
+   "few_random_candles": 1
+  },
+  "random_per_entry": 20,
+  "setup": {
+   "terminal": {
+    "reached": 0,
+    "invalidated": 0,
+    "ambiguous": 0,
+    "expired": 0,
+    "market_closed": 0,
+    "unknown": 0,
+    "censored": 0
+   },
+   "reached_share": {
+    "numerator": 0,
+    "denominator": 0
+   }
+  },
+  "random": {
+   "terminal": {
+    "reached": 0,
+    "invalidated": 0,
+    "ambiguous": 0,
+    "expired": 0,
+    "market_closed": 0,
+    "unknown": 0,
+    "censored": 0
+   },
+   "reached_share": {
+    "numerator": 0,
+    "denominator": 0
+   }
+  },
+  "difference_pp": null,
+  "difference_ci_low_pp": null,
+  "difference_ci_high_pp": null,
+  "difference_ci_reason": "insufficient_days",
+  "days": 0,
+  "median_target_distance": null,
+  "median_stop_distance": null,
+  "median_target_to_stop": null,
+  "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю."
+ }
+}

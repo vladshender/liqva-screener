@@ -36,7 +36,9 @@ SWING, BAR, ORIGIN = range(3)
 Fact = tuple[tuple[int, int, int], BarRecord | OriginFact]
 
 
-def _input(records: Iterable[BarRecord], series: BarSeriesRef, cutoff: int) -> Iterator[BarRecord]:
+def admitted(
+    records: Iterable[BarRecord], series: BarSeriesRef, cutoff: int
+) -> Iterator[BarRecord]:
     previous = release = -1
     for row in records:
         if not isinstance(row, BarRecord) or row.series != series:
@@ -381,12 +383,12 @@ def evaluate(
             [(s.config_id, s.lag_us, s.algorithm) for s in (formation, bars)],
         ],
     )
-    rows = _input(observations, bars, as_of_us)
+    rows = admitted(observations, bars, as_of_us)
     zone_rows: Iterator[BarRecord]
     if zone_bars is None:
         zone_rows, rows = tee(rows)
     else:
-        zone_rows = _input(zone_bars, formation, as_of_us)
+        zone_rows = admitted(zone_bars, formation, as_of_us)
     rows, swing_rows = tee(rows)
     machine = _Machine(spec, bars, source_id)
     streams = (

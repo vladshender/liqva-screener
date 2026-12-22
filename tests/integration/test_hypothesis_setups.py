@@ -2,6 +2,7 @@
 
 from dataclasses import fields
 from datetime import datetime, timezone
+import json
 from random import Random
 
 from fastapi.testclient import TestClient
@@ -181,6 +182,16 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
         assert value["spec"]["reclaim_bars"] == 4
         assert value["summary"]["terminal"]["merged"] and value["summary"]["terminal"]["reached"]
         assert sum(value["summary"]["terminal"].values()) == value["summary"]["candidates"]
+        for job in (first, fvg):
+            saved = jobs.read(job["run_id"])
+            comparison = saved["comparison"]
+            tracked = saved["summary"]["reached_state"]["tracking"]
+            assert comparison["entries"] == tracked > 0
+            left_out = sum(comparison["excluded"].values())
+            assert comparison["compared"] == tracked - left_out > 0
+            assert comparison["difference_ci_reason"] == "insufficient_days"
+            words = json.dumps(comparison, ensure_ascii=False).lower()
+            assert not any(word in words for word in ("перевага", "прибуток", "значуще"))
         assert "merged" not in jobs.read(fvg["run_id"])["summary"]["terminal"]
     finally:
         jobs.close()

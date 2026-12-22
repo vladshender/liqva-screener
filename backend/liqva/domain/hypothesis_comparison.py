@@ -1,0 +1,249 @@
+"""Entries of a setup against random candles of the same hour, under the same exit rules."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any
+
+from liqva.domain.features import BarRecord
+from liqva.domain.hypothesis import admitted
+from liqva.domain.hypothesis_types import HypothesisResult, Transition
+from liqva.domain.study_statistics import (
+    MIN_EVIDENCE,
+    SCALE,
+    Cluster,
+    _indices,
+    _mean_interval,
+    _seed,
+    _words,
+)
+from liqva.domain.v2 import TimeRange, digest
+
+PROFILE = "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1"
+PER_ENTRY = 20
+HOUR = 3_600_000_000
+DAY = 24 * HOUR
+UNIT = 10**8  # Every admitted price is a whole number of these units.
+OUTCOMES = (
+    "reached",
+    "invalidated",
+    "ambiguous",
+    "expired",
+    "market_closed",
+    "unknown",
+    "censored",
+)
+LIMITS = (
+    "Порівняння описове: не враховує спред, комісії та виконання. "
+    "Випадкові входи підібрано за годиною, а не за волатильністю."
+)
+
+
+@dataclass(frozen=True)
+class Entry:
+    candidate: str
+    bar_us: int
+    reward: int  # From the entry to the target, in units.
+    risk: int  # From the stop to the entry; not positive when there is no room for one.
+    outcome: str
+
+
+def units(price: Decimal) -> int:
+    numerator, denominator = price.as_integer_ratio()
+    value, rest = divmod(numerator * UNIT, denominator)
+    assert not rest
+    return value
+
+
+def entries(result: HypothesisResult) -> list[Entry]:
+    """Every candidate that got a target: the last known close, its target and its stop."""
+    sign = 1 if result.spec.direction == "long" else -1
+    zones: dict[str, Transition] = {}
+    found: dict[str, Transition] = {}
+    outcomes = {pending.candidate: "censored" for pending in result.censored}
+    for event in result.events:
+        if event.zone is not None:
+            zones[event.candidate] = event
+        if event.state == "tracking":
+            found[event.candidate] = event
+        elif event.previous == "tracking":
+            outcomes[event.candidate] = event.state
+    rows = []
+    for key, event in found.items():
+        prices, stop = event.inputs[0].prices, event.stop
+        if stop is None:
+            zone = zones[key].zone
+            assert zone is not None
+            stop = zone.lower if sign > 0 else zone.upper
+        assert prices is not None and event.target is not None
+        close = units(prices.close)
+        rows.append(
+            Entry(
+                key,
+                event.event_time_us,
+                sign * (units(event.target.price) - close),
+                sign * (close - units(stop)),
+                outcomes[key],
+            )
+        )
+    return rows
+
+
+class Market:
+    """Oriented integer prices of the visible 5-minute candles and the shared exit rules."""
+
+    def __init__(self, result: HypothesisResult, rows: Sequence[BarRecord]) -> None:
+        spec = result.spec
+        if not (spec.strict_invalidation_close and spec.target_hit_inclusive):
+            raise ValueError("unsupported_comparison_policy")
+        self.series, self.window = result.series[0], spec.target_bars
+        long = spec.direction == "long"
+        self.bars: list[tuple[int, int, int, str | None, int, int]] = []
+        # The same admitted view of the rows as in the evaluation.
+        for row in admitted(rows, self.series, result.as_of_us):
+            bar, issue = row.value.bar, row.unavailable_reason
+            high = close = 0
+            if issue is not None:
+                issue = "market_closed" if issue == "declared_closed" else "unknown"
+            else:
+                assert bar.high is not None and bar.low is not None and bar.close is not None
+                high = units(bar.high) if long else -units(bar.low)
+                close = units(bar.close) if long else -units(bar.close)
+            self.bars.append((bar.start_us, bar.end_us, row.available_at_us, issue, high, close))
+
+    def outcome(self, index: int, reward: int, risk: int) -> str:
+        """Follow one entry made at the close of a candle that is the last one known then."""
+        _, _, decision, _, _, close = self.bars[index]
+        target, stop, step = close + reward, close - risk, self.series.step
+        first = self.series.close_at_or_after(decision)
+        deadline = first + (self.window + 1) * step
+        expected = first
+        for i in range(index + 1, len(self.bars)):
+            start, end, release, issue, high, close = self.bars[i]
+            early = start < first
+            if not early:
+                if start > expected and expected + step < deadline:
+                    return "unknown"
+                if release >= deadline:
+                    return "expired"
+                expected = end
+            if issue is not None:
+                return issue
+            if high >= target:
+                return "ambiguous" if early or close < stop else "reached"
+            if close < stop:
+                return "invalidated"
+        return "censored"
+
+    def pools(self, period: TimeRange) -> dict[int, list[int]]:
+        """Candles that could carry an entry, by UTC hour: usable and last known at release."""
+        pools: dict[int, list[int]] = {}
+        last = len(self.bars) - 1
+        for i, (start, end, release, issue, *_) in enumerate(self.bars):
+            if (
+                issue is None
+                and start >= period.start_us
+                and end <= period.end_us
+                and (i == last or self.bars[i + 1][2] != release)
+            ):
+                pools.setdefault(start // HOUR % 24, []).append(i)
+        return pools
+
+
+def _median(values: Sequence[int | Fraction]) -> Fraction | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    pair = ordered[middle], ordered[middle if len(ordered) % 2 else middle - 1]
+    return Fraction(pair[0] + pair[1]) / 2
+
+
+def _text(value: Fraction | None, digits: int) -> str | None:
+    if value is None:
+        return None
+    return format(Decimal(round(value * 10**digits)).scaleb(-digits), "f")
+
+
+def compare(
+    result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange
+) -> dict[str, Any]:
+    """Paired by entry: its own outcome minus the mean of its random candles."""
+    market = Market(result, rows)
+    pools = market.pools(period)
+    identity = digest(
+        "hypothesis-comparison",
+        [result.spec.spec_id, result.source_id, period.start_us, period.end_us, PROFILE],
+    )
+    found = entries(result)
+    setup, random = dict.fromkeys(OUTCOMES, 0), dict.fromkeys(OUTCOMES, 0)
+    compared: list[Entry] = []
+    days: dict[int, Cluster] = {}
+    flat = scarce = 0
+    for entry in found:
+        if entry.risk <= 0:
+            flat += 1
+            continue
+        pool = pools.get(entry.bar_us // HOUR % 24, [])
+        own = {i for i in pool if market.bars[i][0] == entry.bar_us}
+        if len(pool) - len(own) < PER_ENTRY:
+            scarce += 1
+            continue
+        chosen = dict.fromkeys(own)
+        hits = 0
+        for position in _indices(_words(_seed(identity, entry.candidate, 0)), len(pool)):
+            index = pool[position]
+            if index in chosen:
+                continue
+            chosen[index] = None
+            state = market.outcome(index, entry.reward, entry.risk)
+            random[state] += 1
+            hits += state == "reached"
+            if len(chosen) == PER_ENTRY + len(own):
+                break
+        setup[entry.outcome] += 1
+        compared.append(entry)
+        day = days.setdefault(entry.bar_us // DAY, Cluster())
+        # Percentage points in the integer scale of the shared bootstrap.
+        day.event_sum += (PER_ENTRY * (entry.outcome == "reached") - hits) * (
+            100 * SCALE // PER_ENTRY
+        )
+        day.event_count += 1
+    size = len(compared)
+    low = high = None
+    if len(days) >= MIN_EVIDENCE:
+        clusters = [days[key] for key in sorted(days)]
+        low, high = _mean_interval(clusters, _seed(identity, "setup-minus-random", 0))
+    difference = (
+        Fraction(sum(day.event_sum for day in days.values()), size * SCALE) if size else None
+    )
+    return {
+        "profile": PROFILE,
+        "entries": len(found),
+        "compared": size,
+        "excluded": {"no_stop_distance": flat, "few_random_candles": scarce},
+        "random_per_entry": PER_ENTRY,
+        "setup": {
+            "terminal": setup,
+            "reached_share": {"numerator": setup["reached"], "denominator": size},
+        },
+        "random": {
+            "terminal": random,
+            "reached_share": {"numerator": random["reached"], "denominator": size * PER_ENTRY},
+        },
+        "difference_pp": _text(difference, 12),
+        "difference_ci_low_pp": low,
+        "difference_ci_high_pp": high,
+        "difference_ci_reason": None if low is not None else "insufficient_days",
+        "days": len(days),
+        "median_target_distance": _text(_scaled([e.reward for e in compared]), 9),
+        "median_stop_distance": _text(_scaled([e.risk for e in compared]), 9),
+        "median_target_to_stop": _text(_median([Fraction(e.reward, e.risk) for e in compared]), 4),
+        "limits": LIMITS,
+    }
+
+
+def _scaled(values: list[int]) -> Fraction | None:
+    middle = _median(values)
+    return None if middle is None else middle / UNIT
