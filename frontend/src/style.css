@@ -160,10 +160,11 @@
 .study-form .research-warning button, .study-preflight .research-warning button { margin: 6px 8px 0 0; }
 .study-form label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); }
 .study-form input[readonly] { background: var(--raised); }
-.study-form input:is(:not([type]), [type="text"], [type="datetime-local"]):disabled {
+.study-form input:is(:not([type]), [type="text"], [type="datetime-local"]):disabled, .study-form select:disabled {
   background: var(--raised); color: var(--muted); opacity: .7; cursor: not-allowed;
 }
-.study-form input[aria-invalid="true"] { border-color: var(--negative); }
+/* 2px to the eye without resizing the field; the focus outline sits further out. */
+.study-form input[aria-invalid="true"] { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
 .study-side { display: grid; min-width: 0; gap: 14px; }
 .study-preflight p { margin-block: 6px; }
 .study-preflight .study-actions { margin-top: 10px; }
@@ -181,7 +182,12 @@
 .research-availability button { margin-left: 7px; min-height: 28px; padding: 3px 8px; }
 .research-history .section-heading { flex-wrap: wrap; gap: 8px; }
 .research-history-label { display: block; margin-bottom: 4px; }
-.research-history-details > summary { width: fit-content; color: var(--muted); font-size: var(--type-12); }
+/* The link floats beside the summary; both are one height, so opened details get the full width below. */
+.research-history-actions { display: flow-root; }
+.research-history-actions > .research-action-link { float: left; height: 32px; margin-right: 8px; }
+.research-history-details > summary { display: flex; align-items: center; width: fit-content; height: 32px; min-height: 32px; color: var(--muted); font-size: var(--type-12); }
+.research .research-history-details > summary { padding-block: 0; }
+.research-history .observation-filters + .research-scroll { margin-top: var(--space-8); }
 .research-action-link { display: inline-block; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); text-decoration: none; font-weight: 650; }
 .research-message { padding: 14px; background: var(--raised); border-radius: 8px; margin: 12px 0; }
 .research-message button { margin: 5px 8px 0 0; }

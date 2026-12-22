@@ -17,7 +17,7 @@ export function FxRunDetails({detail, href}: {
   const {dataset, quality} = protocol.series.bars;
   const excluded = excludedBarRanges(protocol.range, quality.spans);
   return <>
-  <a className="research-action-link" href={href}>Посилання на результат</a>
+  <Copy label="Посилання на результат" value={location.origin + location.pathname + href} />
   <div className="research-protocol"><dl>
     <dt>Максимальна затримка входу</dt><dd>{horizon(protocol.max_delay_us)}</dd>
     <dt>Перетин спостережень</dt><dd>{protocol.overlap === 'allow' ? 'Дозволено' : 'Відхиляти'}</dd>

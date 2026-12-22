@@ -72,7 +72,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
             <th scope="row"><time dateTime={utc(row.created_us)}>{readableUtc(row.created_us)}</time></th>
             <td>{'summary' in row && <strong className="research-history-label">{historyRunLabel(row.summary)}</strong>}
               {'mode' in row && row.mode === 'synthetic' && <small>Внутрішні синтетичні дані</small>}
-              <a className="research-action-link" href={href(row.id, format)}
+              <div className="research-history-actions"><a className="research-action-link" href={href(row.id, format)}
                 aria-label={`Відкрити результат запуску ${'summary' in row && row.summary?.market === 'fx' ? historyRunLabel(row.summary) : row.id}`} onClick={e => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); select(row.id, format); }
               }}>Відкрити →</a>
@@ -81,7 +81,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
               <Copy label="Run UUID" value={row.id} />
               {'result_id' in row ? <Copy label="Result ID" value={row.result_id} /> : <Copy label="Artifact ID" value={row.artifact_id} />}
               {row.parent_id && <Copy label="Parent UUID" value={row.parent_id} />}
-              <Copy label="Created UTC μs" value={row.created_us} /></details></td>
+              <Copy label="Created UTC μs" value={row.created_us} /></details></div></td>
           </tr>)}
         </tbody></table></div>}
       <p className="muted research-caption">До 25 записів на сторінці.</p>
