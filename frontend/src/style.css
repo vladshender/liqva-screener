@@ -164,7 +164,13 @@
   background: var(--raised); color: var(--muted); opacity: .7; cursor: not-allowed;
 }
 /* 2px to the eye without resizing the field; the focus outline sits further out. */
-.study-form input[aria-invalid="true"] { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
+.study-form :is(input, select)[aria-invalid="true"] { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
+.study-field-error { margin: 0 0 8px; color: var(--negative); font-size: var(--type-12); }
+.study-alert { margin: 12px 0; }
+.study-alert-text { padding: 9px 13px; border: 1px solid var(--negative); border-radius: 9px; background: var(--negative-bg); }
+.study-alert-text strong { color: var(--negative); }
+.study-alert-text p { margin-top: 2px; }
+.study-alert .study-actions { margin-top: 10px; }
 .study-side { display: grid; min-width: 0; gap: 14px; }
 .study-preflight p { margin-block: 6px; }
 .study-preflight .study-actions { margin-top: 10px; }

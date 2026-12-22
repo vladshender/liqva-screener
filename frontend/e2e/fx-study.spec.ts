@@ -573,3 +573,85 @@ test('a reload keeps the finished launch as a card and opens only an awaited or 
   await page.goto('/?view=research&job_format=streamed&job='+jobId(1));
   await expect(hero(page)).toBeVisible();
 });
+
+const horizonField = (page: Page) => page.getByLabel(/^Час оцінки/);
+test('SF-1 stops a period with too many candles and offers both ways out', async ({page}) => {
+  const long = cover('2024-01-01T00:00','2026-01-01T00:00');
+  await shell(page, () => [{...m1, coverage:long}]);
+  let checks = 0;
+  await page.route('**'+stream+'/preflight', route => { checks++; return route.fulfill({json:refusal}); });
+  await openForm(page);
+  const timeframe = page.getByLabel('Таймфрейм свічок');
+  await start(page).fill('2025-01-01T00:00');
+  await end(page).fill('2026-01-01T00:00');
+  await timeframe.selectOption('60');
+  await expect(page.getByRole('alert')).toContainText('Забагато свічок для таймфрейму 1 хв');
+  await expect(page.getByRole('alert')).toContainText(/525\s600 свічок, дослідження приймає до 20\s480\. Скоротіть період до 14 днів або виберіть таймфрейм 1 год\./);
+  await expect(timeframe).toHaveAttribute('aria-invalid','true');
+  await expect(timeframe).toHaveCSS('box-shadow','rgb(170, 38, 56) 0px 0px 0px 1px');
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page,'S1-SF1');
+  await byName(page,'Вибрати 1 год').click();
+  await expect(timeframe).toHaveValue('3600');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
+  await timeframe.selectOption('60');
+  await byName(page,'Скоротити до 14 днів').click();
+  await expect(end(page)).toHaveValue('2025-01-15T00:00');
+  await expect(verify(page)).toBeEnabled();
+
+  await timeframe.selectOption('3600');
+  await start(page).fill('2024-01-01T00:00');
+  await end(page).fill('2025-02-05T00:00');
+  await expect(page.getByRole('alert')).toContainText('Дослідження FX приймає до 400 днів.');
+  await expect(end(page)).toHaveAttribute('aria-invalid','true');
+  await byName(page,'Скоротити до 400 днів').click();
+  await expect(end(page)).toHaveValue('2025-02-04T00:00');
+  await expect(verify(page)).toBeEnabled();
+  expect(checks).toBe(0);
+});
+
+test('SF-2 and SF-3 name the wrong period and evaluation time in FX and Crypto', async ({page}) => {
+  await shell(page);
+  await openForm(page);
+  await start(page).fill('2025-02-01T00:00');
+  await end(page).fill('2025-01-06T00:00');
+  await expect(page.getByRole('alert')).toContainText('Кінець раніше за початок');
+  await expect(page.getByText('Період поза даними')).toHaveCount(0);
+  await expect(end(page)).toHaveAttribute('aria-invalid','true');
+  await expect(start(page)).toHaveAttribute('aria-invalid','false');
+  await screenshot(page,'S1-SF2');
+  await end(page).fill('2025-02-01T00:00');
+  await expect(page.getByRole('alert')).toContainText('Початок і кінець збігаються');
+  await end(page).fill('2025-02-08T00:00');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  for (const [value, text] of [['','Вкажіть хоча б один час оцінки, наприклад 1, 4.'],
+    ['4, 1','Розташуйте часи за зростанням, без повторів.'],
+    ['1, abc','«abc» — не час. Введіть число годин або додайте «хв»: 1, 4 або 30 хв.']]) {
+    await horizonField(page).fill(value);
+    await expect(page.getByText(text,{exact:true})).toBeVisible();
+    await expect(horizonField(page)).toHaveAttribute('aria-invalid','true');
+    await expect(horizonField(page)).toHaveAccessibleDescription(text);
+    await expect(verify(page)).toBeDisabled();
+  }
+  await screenshot(page,'S1-SF3');
+  await horizonField(page).fill('1, 4');
+  await expect(verify(page)).toBeEnabled();
+
+  await byName(page,'Crypto').click();
+  await end(page).fill('2025-01-01T00:00');
+  await expect(page.locator('.study-alert')).toContainText('Початок і кінець збігаються');
+  await end(page).fill('2025-01-20T00:00');
+  await expect(page.locator('.study-alert')).toContainText('Забагато свічок для таймфрейму 1 хв');
+  await horizonField(page).fill('30 хв');
+  await expect(page.getByText('«30 хв» — не час. Введіть число хвилин: 5, 15.',{exact:true})).toBeVisible();
+});
+
+test('SF-4 history keeps the seconds of a whole minute', async ({page}) => {
+  const rows = ['2026-12-22T12:26:42','2026-12-22T12:26:00'].map((time,i)=>
+    ({...m1Run.data.record, id:`10000000-0000-4000-8000-00000000000${9-i}`, created_us:tz(time)}));
+  await shell(page, () => options, rows);
+  await page.goto('/?view=research');
+  for (const time of ['22.12.2026, 12:26:42','22.12.2026, 12:26:00']) await expect(topHistory(page).getByText(time,{exact:true})).toBeVisible();
+  await screenshot(page,'S1-SF4');
+});

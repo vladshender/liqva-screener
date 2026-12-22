@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { researchAvailability, researchHistory, researchResult, type StudyResult } from '../../api/research';
 import { streamedHistory, type StreamedDetail } from '../../api/streamedStudy';
 import { timeframeLabels } from './fxPresentation';
-import { horizon, readableUtc, runParameters, studyRule, utc } from './presentation';
+import { historyTime, horizon, readableUtc, runParameters, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
@@ -69,7 +69,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
       {history.data.runs.length === 0 ? <p className="research-message">{after === null ? 'Збережених досліджень ще немає.' : 'Більше записів немає.'}</p> :
         <div className="research-scroll" tabIndex={0} aria-label="Історія запусків, таблиця"><table className="research-table"><caption className="sr-only">Збережені Event Study</caption><thead><tr><th scope="col">Створено (UTC)</th><th scope="col">Результат</th></tr></thead><tbody>
           {history.data.runs.map(row => <tr key={row.id}>
-            <th scope="row"><time dateTime={utc(row.created_us)}>{readableUtc(row.created_us)}</time></th>
+            <th scope="row"><time dateTime={utc(row.created_us)}>{historyTime(row.created_us)}</time></th>
             <td>{'summary' in row && <strong className="research-history-label">{historyRunLabel(row.summary)}</strong>}
               {'summary' in row && row.summary && <span className="research-history-parameters">{runParameters(row.summary)}</span>}
               {'mode' in row && row.mode === 'synthetic' && <small>Внутрішні синтетичні дані</small>}
