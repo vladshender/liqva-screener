@@ -6,9 +6,12 @@ import tickRun from './fixtures/fx-study/detail-ticks.json';
 import m1Run from './fixtures/fx-study/detail-m1.json';
 import tickCheck from './fixtures/fx-study/preflight-ticks.json';
 import refused from './fixtures/fx-study/preflight-refused.json';
+import release from './fixtures/fx-study/detail-release.json';
+import grid from './fixtures/fx-study/release-grid.json';
 import fvg from './fvgStudy.fixture.json';
 import { parseOutcomePage, parseStreamedDetail, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
 import { parseIntent } from '../features/research/studyIntent';
+import { fxEdges, fxReleaseTimes } from './fxGrid';
 import { barsGenitive, defaultFxPeriod, excludedBarRanges, fxCoverageText, fxCoveredPercent, fxHorizonInput, windowNoun } from '../features/research/fxPresentation';
 
 it('parses backend FX success/refusal and preserves crypto preflight', () => {
@@ -56,6 +59,68 @@ it('reads actual FX statistics and paged observations for a saved run', () => {
   const detail = parseStreamedDetail(m1Run, m1Run.data.record.id);
   expect(parseStreamedStatistics(m1Stats, detail).record.id).toBe(detail.record.id);
   expect(parseOutcomePage(m1Outcomes, detail, null, 5).rows).toHaveLength(5);
+});
+
+it('accepts variable FX release and rejects inconsistent versions, schedules and rows', () => {
+  const wire = release.detail, id = wire.data.record.id;
+  const detail = parseStreamedDetail(wire, id);
+  expect(parseStreamedPreflight(release.preflight)).toEqual(release.preflight.data);
+  expect(parseOutcomePage(release.outcomes, detail, null, 12).rows).toHaveLength(12);
+  const badVersion = structuredClone(wire);
+  badVersion.data.fx_evidence.release_policy = 'foreign-v1';
+  expect(() => parseStreamedDetail(badVersion, id)).toThrow();
+  const badSchedule = structuredClone(wire);
+  badSchedule.data.protocol.fx_release_delays = [['0', '120000000']];
+  expect(() => parseStreamedDetail(badSchedule, id)).toThrow();
+  const badRow = structuredClone(release.outcomes);
+  const row = badRow.data.rows.find(item => item.start !== null)!;
+  row.start!.available_at_us = String(BigInt(row.start!.available_at_us) + 1n);
+  expect(() => parseOutcomePage(badRow, detail, null, 12)).toThrow();
+});
+
+// R2-01: a page of the given rows, with the byte count and cursor the parser checks.
+const releaseDetail = parseStreamedDetail(release.detail, release.detail.data.record.id);
+const releasePage = (rows: object[], detail = releaseDetail) => parseOutcomePage({...release.outcomes,
+  data: {...release.outcomes.data, rows, content_bytes: rows.reduce((sum, row) => sum + JSON.stringify(row).length + 1, 0),
+    next_cursor: release.outcomes.data.artifact_id + ':' + rows.length}}, detail, null, 12);
+const minute = (value: string, count: number) => String(BigInt(value) + BigInt(count) * 60_000_000n);
+const earlier = <T extends {bar_start_us: string; bar_end_us: string}>(point: T) =>
+  ({...point, bar_start_us: minute(point.bar_start_us, -1), bar_end_us: minute(point.bar_end_us, -1)});
+
+it('prices an FX entry at the last bar of its release and rejects an older one', () => {
+  // Bar 12 is released together with bar 13; the entry close is bar 13.
+  const release14 = minute(release.detail.data.protocol.range.start_us, 14);
+  const row = release.outcomes.data.rows.find(item => item.start?.available_at_us === release14 && item.end !== null)!;
+  expect(row.start!.bar_end_us).toBe(release14);
+  expect(releasePage([row]).rows).toHaveLength(1);
+  expect(() => releasePage([{...row, start: earlier(row.start!)}])).toThrow();
+});
+
+it('counts an FX barrier touch only strictly after the entry release', () => {
+  const release14 = minute(release.detail.data.protocol.range.start_us, 14);
+  const row = release.outcomes.data.rows.find(item => item.start?.available_at_us === release14 && item.end !== null)!;
+  const touched = (at: string) => [{...row, path: {...row.path, mfe_ratio: '0.000600000000', touch: 'upper', touch_available_at_us: at}}];
+  expect(() => releasePage(touched(release14))).toThrow();
+  expect(releasePage(touched(minute(release14, 1))).rows).toHaveLength(1);
+  expect(() => releasePage(touched(minute(row.end!.available_at_us, 1)))).toThrow();
+});
+
+it('prices an FX exit at the last bar of its release and rejects an older one', () => {
+  // Bars 4 and 5 share the release at minute 6, where the two-minute horizon from minute 4 ends.
+  const detail = structuredClone(releaseDetail);
+  if (!('fx_release_delays' in detail.protocol)) throw Error('expected an FX release schedule');
+  detail.protocol.fx_release_delays = [['4', '60000000'], ...detail.protocol.fx_release_delays!];
+  const start = minute(release.detail.data.protocol.range.start_us, 4);
+  const row = release.outcomes.data.rows.find(item => item.start?.available_at_us === start && item.horizon_us === '120000000')!;
+  expect(row.end!.bar_end_us).toBe(minute(start, 2));
+  expect(releasePage([row], detail).rows).toHaveLength(1);
+  expect(() => releasePage([{...row, end: earlier(row.end!)}], detail)).toThrow();
+});
+
+it.each(grid)('matches the backend $timeframe-second grid and releases on the $transition transition', v => {
+  const edges = fxEdges({start: BigInt(v.start), end: BigInt(v.end)}, v.timeframe);
+  expect(edges.map(String)).toEqual(v.edges);
+  expect(fxReleaseTimes(edges, '0', v.release_delays.map(([index, delay]) => [index, delay])).map(String)).toEqual(v.releases);
 });
 
 it('keeps the crypto zero-lag rule and rejects FX evidence in crypto detail', () => {

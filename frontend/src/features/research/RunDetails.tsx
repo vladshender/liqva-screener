@@ -30,6 +30,7 @@ export function FxRunDetails({detail, href}: {
       <dt>Родина серії</dt><dd>{evidence.family}</dd>
       <dt>Правило пропусків</dt><dd>{evidence.gap_rule}</dd>
       <dt>Календар</dt><dd>{evidence.market_calendar}</dd>
+      {'release_policy' in evidence && <><dt>Політика доступності</dt><dd>{evidence.release_policy}</dd></>}
     </dl>
     <Copy label="Серія" value={dataset.series_id} />
     <Copy label="Ревізія" value={dataset.revision_id} />

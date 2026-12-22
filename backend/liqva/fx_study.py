@@ -14,7 +14,7 @@ from liqva.domain.completed_bars import CompletedBar, QualityPolicy, QualitySpan
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.event_source import detector_for
 from liqva.domain.event_study import StudyProtocol
-from liqva.domain.features import FX_STUDY_LAG_US, FX_STUDY_QUALITY
+from liqva.domain.features import FX_STUDY_LAG_US, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain.indicators import Bar
 from liqva.domain.v2 import TimeRange
 from liqva.storage import StorageError, canonical
@@ -89,21 +89,36 @@ def _list_m1(root: Path) -> list[dict[str, Any]]:
         return result
 
 
-def _completed(item: fx_m1.FxBar, bounds: TimeRange) -> CompletedBar:
+def _completed(item: fx_m1.FxBar, bounds: TimeRange, release: int) -> CompletedBar:
     bar = item.bar
-    deadline = bar.end_us + FX_STUDY_LAG_US
-    # Every consumer judges the same close grid. Freeze quality by the release
-    # deadline and by the Study cutoff, including when a missing run is still open.
+    cutoff = min(release, bounds.end_us)
     if item.session_minutes and (
-        item.available_at_us > min(deadline, bounds.end_us) or bar.coverage != Coverage.COMPLETE
+        release > bounds.end_us
+        or item.available_at_us > cutoff
+        or bar.coverage != Coverage.COMPLETE
     ):
         reason = (
             "fx_coverage_pending"
-            if item.available_at_us > min(deadline, bounds.end_us)
+            if release > bounds.end_us or item.available_at_us > cutoff
             else bar.reasons
         )
         bar = Bar(bar.start_us, bar.end_us, Coverage.UNKNOWN, reason)
-    return CompletedBar(bar, None, None, None, bounds.start_us, False, deadline, fx_m1.NO_VOLUME)
+    return CompletedBar(bar, None, None, None, bounds.start_us, False, release, fx_m1.NO_VOLUME)
+
+
+def _release_bars(
+    source: list[fx_m1.FxBar],
+    bounds: TimeRange,
+) -> tuple[tuple[CompletedBar, ...], tuple[tuple[int, int], ...]]:
+    release = 0
+    bars, delays = [], []
+    for index, item in enumerate(source):
+        close = item.bar.end_us
+        release = max(release, close, item.available_at_us)
+        bars.append(_completed(item, bounds, release))
+        if release != close:
+            delays.append((index, release - close))
+    return tuple(bars), tuple(delays)
 
 
 def _quality(bars: tuple[CompletedBar, ...]) -> QualityPolicy:
@@ -122,7 +137,7 @@ def _quality(bars: tuple[CompletedBar, ...]) -> QualityPolicy:
     return QualityPolicy(FX_STUDY_QUALITY, tuple(spans))
 
 
-def _identity(body: NativeStudyRequest) -> dict[str, object]:
+def _identity(body: NativeStudyRequest, *, variable: bool) -> dict[str, object]:
     return {
         "family": body.series_family,
         "gap_rule": fx_m1.GAP_RULE,
@@ -134,14 +149,23 @@ def _identity(body: NativeStudyRequest) -> dict[str, object]:
         "start_us": body.start_us,
         "end_us": body.end_us,
         "timeframe_s": body.timeframe_s,
-        "release_lag_us": str(FX_STUDY_LAG_US),
+        **(
+            {"release_policy": FX_STUDY_RELEASE}
+            if variable
+            else {"release_lag_us": str(FX_STUDY_LAG_US)}
+        ),
     }
 
 
-def _binding(evidence: dict[str, Any], quality: QualityPolicy) -> str:
-    return hashlib.sha256(
-        canonical({"evidence": evidence, "quality": quality.payload()}).encode()
-    ).hexdigest()
+def _binding(
+    evidence: dict[str, Any],
+    quality: QualityPolicy,
+    delays: tuple[tuple[int, int], ...] | None,
+) -> str:
+    fields: dict[str, object] = {"evidence": evidence, "quality": quality.payload()}
+    if delays is not None:
+        fields["fx_release_delays"] = delays
+    return hashlib.sha256(canonical(fields).encode()).hexdigest()
 
 
 def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> Prepared:
@@ -169,14 +193,14 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
             check()
             source = reader.completed(revision, bounds, int(body.timeframe_s), study=True)
     check()
-    bars = tuple(_completed(item, bounds) for item in source)
+    bars, delays = _release_bars(source, bounds)
     session = sum(item.session_minutes > 0 for item in source)
     usable = sum(item.bar.coverage == Coverage.COMPLETE for item in bars)
     if not session or 100 * usable < MIN_COVERAGE * session:
         raise CoverageError(usable, session)
     quality = _quality(bars)
     evidence: dict[str, Any] = {
-        **_identity(body),
+        **_identity(body, variable=True),
         "profile": identity,
         "session_bars": session,
         "usable_bars": usable,
@@ -191,7 +215,7 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
         canonical(identity),
         canonical({"fx_study": evidence}),
     )
-    series = body.protocol(ref, quality).series
+    series = body.protocol(ref, quality, delays).series
     left, right = detector_for(series).window(series.spec)
     unknown = [0]
     for item in bars:
@@ -202,7 +226,9 @@ def prepare(root: Path, body: NativeStudyRequest, check: Callable[[], None]) -> 
         if bars[i + right].algorithm_available_at_us < bounds.end_us
     )
     ref = replace(ref, provenance_json=canonical({"fx_study": evidence}))
-    return Prepared(body.protocol(ref, quality), bars, evidence, _binding(evidence, quality))
+    return Prepared(
+        body.protocol(ref, quality, delays), bars, evidence, _binding(evidence, quality, delays)
+    )
 
 
 def verify_protocol(body: NativeStudyRequest, protocol: StudyProtocol) -> None:
@@ -222,12 +248,14 @@ def verify_protocol(body: NativeStudyRequest, protocol: StudyProtocol) -> None:
         expected_series = profile.series_id
     counts = ("session_bars", "usable_bars", "partial_bars", "gap_affected_detection_windows")
     size = body.bar_count()
+    delays = protocol.fx_release_delays
+    expected = _identity(body, variable=delays is not None)
     if (
         not body.fx
         or body.required_features
         or not series.fx
-        or any(proof.get(key) != value for key, value in _identity(body).items())
-        or set(proof) != {*_identity(body), "profile", *counts}
+        or any(proof.get(key) != value for key, value in expected.items())
+        or set(proof) != {*expected, "profile", *counts}
         or any(type(proof[key]) is not int or not 0 <= proof[key] <= size for key in counts)
         or not 0 < proof["session_bars"]
         or not proof["partial_bars"] <= proof["usable_bars"] <= proof["session_bars"]
@@ -240,7 +268,7 @@ def verify_protocol(body: NativeStudyRequest, protocol: StudyProtocol) -> None:
         or ref.revision_id != body.revision_id
         or ref.manifest_sha256 != body.manifest_sha256
         or ref.pin_id is not None
-        or protocol != body.protocol(ref, quality)
-        or _binding(proof, quality) != body.quality_sha256
+        or protocol != body.protocol(ref, quality, delays)
+        or _binding(proof, quality, delays) != body.quality_sha256
     ):
         raise ValueError("fx_study_execution_proof")

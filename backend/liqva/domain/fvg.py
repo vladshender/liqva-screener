@@ -129,6 +129,8 @@ class FvgResult:
     def confirmation_lag_us(self) -> int | None:
         if self.available_at_us is None:
             return None
+        if self.series.bars.variable_release:
+            return self.available_at_us - self.input_refs[-2].end_us
         return self.available_at_us - self.event_time_us - self.series.bars.step
 
 
@@ -182,6 +184,12 @@ def iter_fvgs(
             raise ValueError("fvg_input_ref_mismatch")
         if window and record.event_time_us <= window[-1].event_time_us:
             raise ValueError("nonmonotone_fvg_input")
+        if (
+            series.bars.variable_release
+            and window
+            and record.available_at_us < window[-1].available_at_us
+        ):
+            raise ValueError("nonmonotone_fvg_availability")
         window.append(record)
         if len(window) == 1:
             continue
