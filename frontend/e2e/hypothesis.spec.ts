@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import recorded from '../src/api/fixtures/hypothesis/recorded.json' with {type:'json'};
+import compared from '../src/api/fixtures/hypothesis/comparison.json' with {type:'json'};
 import gbpusd from '../src/api/fixtures/hypothesis/summary-gbpusd.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
@@ -652,6 +653,18 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   await expect(result(page)).toContainText('Ціна дійшла до цілі у 0 з 564 зон (0%).');
   await expect(result(page)).toContainText('Немає що рахувати: жодна зона не досягла цілі.');
   await screenshot(page, 'H6-none-reached');
+});
+
+test('a result saved with a comparison opens as before and runs of other setups stay out of the list', async ({page}) => {
+  const api = await shell(page), saved = compared.interval.data;
+  api.history = () => history([row(other(3), '2026-12-22T15:00:00', {setup:'swing-sweep-reclaim-v1', parameters:{sweep_bars:288}}),
+    row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long'})]);
+  api.detail = () => ok(saved);
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('listitem')).toHaveCount(1);
+  await list(page).getByRole('link').click();
+  await expect(result(page).getByRole('table')).toHaveCount(2);
+  await expect(result(page)).toContainText(`Ціна дійшла до цілі у ${saved.summary.terminal.reached} з`);
 });
 
 test('9 fits the page at every supported width', async ({page}) => {

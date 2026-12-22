@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E3-COMPOSE-01 · спільний механізм сетапів · 22.12.2026
+
+`feat/e3-compose-01` від `origin/main=3c0bb5b`, три локальні коміти (A, B, C), чекає review.
+[Receipt](../07-Implementation/E3-COMPOSE-01.md).
+
 #### SKYDIVE-FIX-03 · виправлення після тесту «Гіпотези» · 22.12.2026
 
 `fix/skydive-qa-02` від `origin/main=e19f75e`, два локальні коміти (A; B і C), чекає review.

@@ -152,6 +152,8 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
             **{key: request[key] for key in OVERVIEW[1:-2]},
             "candidates": summary["candidates"],
             "reached": summary["terminal"]["reached"],
+            # Rows of the first setup, saved before there was a choice, do not name it.
+            **({"setup": request["setup"]} if "setup" in request else {}),
         }
     except (KeyError, OSError, TypeError, ValueError):
         return dict.fromkeys(OVERVIEW)

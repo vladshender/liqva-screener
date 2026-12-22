@@ -10,33 +10,74 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializeAsAny,
+    SerializerFunctionWrapHandler,
+    ValidationInfo,
+    create_model,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from liqva import fx_m1, fx_study, fx_ticks
 from liqva.domain.completed_bars import CompletedBar
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain.hypothesis import evaluate
-from liqva.domain.hypothesis_types import HypothesisResult, HypothesisSpec, _wire
+from liqva.domain.hypothesis_comparison import compare
+from liqva.domain.hypothesis_types import HypothesisResult, SetupSpec, _wire
+from liqva.domain.setups import DEFAULT, SETUPS
+from liqva.domain.setups.base import Setup
 from liqva.domain.v2 import TimeRange, digest
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
 from liqva.study_worker import encoded
 
 DAY = 86_400_000_000
-Window = Annotated[int, Field(ge=1, le=2880)]
 Stamp = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 
 
-class Rules(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    return_bars: Window | None = None
-    rejection_bars: Window = 12
-    target_bars: Window = 96
-    swing_left: Annotated[int, Field(ge=1, le=32)] = 2
-    swing_right: Annotated[int, Field(ge=1, le=32)] = 2
-    wick_numerator: Annotated[int, Field(ge=0, le=1000)] = 1
-    wick_denominator: Annotated[int, Field(ge=1, le=1000)] = 2
+def _parameters(setup: Setup) -> type[BaseModel]:
+    """None stands for a usual value that depends on the timeframe of the origin."""
+    fields: dict[str, Any] = {}
+    for item in setup.all_parameters:
+        usual = {setup.usual(item.name, tf) for tf in (300, 3600)}
+        kind = Annotated[int, Field(ge=item.minimum, le=item.maximum)]
+        fields[item.name] = (kind, usual.pop()) if len(usual) == 1 else (kind | None, None)
+    return create_model("Rules", __config__=ConfigDict(extra="forbid", strict=True), **fields)
+
+
+PARAMETERS = {key: _parameters(setup) for key, setup in SETUPS.items()}
+Rules = PARAMETERS[DEFAULT]
+
+
+def catalogue() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": key,
+            "name": setup.name,
+            "description": setup.description,
+            "steps": [asdict(step) for step in setup.all_steps],
+            "parameters": [
+                {
+                    "name": item.name,
+                    "label": item.label,
+                    "type": "integer",
+                    "minimum": item.minimum,
+                    "maximum": item.maximum,
+                    # The usual value for each timeframe the origin can be found on.
+                    "default": {str(tf): setup.usual(item.name, tf) for tf in (300, 3600)},
+                    "note": item.note,
+                }
+                for item in setup.all_parameters
+            ],
+        }
+        for key, setup in SETUPS.items()
+    ]
 
 
 class HypothesisRequest(BaseModel):
@@ -50,10 +91,31 @@ class HypothesisRequest(BaseModel):
     direction: Literal["long", "short"]
     zone_tf_s: Literal[300, 3600]
     observation_tf_s: Literal[300] = 300
-    parameters: Rules = Rules()
+    # Absent for the first setup, so its saved requests keep their bytes and identity.
+    setup: str | None = None
+    parameters: SerializeAsAny[BaseModel] = Field(default={}, validate_default=True)
 
-    def spec(self) -> HypothesisSpec:
-        return HypothesisSpec(
+    @field_validator("setup")
+    @classmethod
+    def known_setup(cls, value: str | None) -> str | None:
+        if value is not None and value not in SETUPS:
+            raise ValueError("unknown_hypothesis_setup")
+        return None if value == DEFAULT else value
+
+    @field_validator("parameters", mode="plain")
+    @classmethod
+    def setup_parameters(cls, value: object, info: ValidationInfo) -> BaseModel:
+        return PARAMETERS[info.data.get("setup") or DEFAULT].model_validate(value)
+
+    @model_serializer(mode="wrap")
+    def without_default_setup(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        value: dict[str, Any] = handler(self)
+        if value["setup"] is None:
+            del value["setup"]
+        return value
+
+    def spec(self) -> SetupSpec:
+        return SETUPS[self.setup or DEFAULT].spec(
             direction=self.direction,
             zone_tf_s=self.zone_tf_s,
             **self.parameters.model_dump(exclude_none=True),
@@ -222,10 +284,11 @@ def compute(
     obs, bars, _ = grids[300]
     zone, zbars, _ = grids[req.zone_tf_s]
     progress("evaluating", 300, int(req.end_us))
+    rows = [BarRecord(obs, b) for b in bars]
     result = evaluate(
         req.spec(),
         obs,
-        (BarRecord(obs, b) for b in bars),
+        rows,
         zone_series=zone if zone != obs else None,
         zone_bars=(BarRecord(zone, b) for b in zbars) if zone != obs else None,
         as_of_us=int(req.end_us) - 1,
@@ -240,11 +303,12 @@ def compute(
         events=tuple(e for e in result.events if e.candidate in keys),
         censored=tuple(c for c in result.censored if c.candidate in keys),
     )
+    comparison = compare(result, rows, TimeRange(int(req.start_us), int(req.end_us)))
     progress("writing", 300, int(req.end_us))
     checksum = hashlib.sha256()
     with (directory / "events.jsonl").open("xb") as out:
         for event in result.events:
-            line = encoded(_wire(asdict(event))) + b"\n"
+            line = encoded(_wire(event.payload())) + b"\n"
             if out.tell() + len(line) > 256 * 1024**2:
                 raise ValueError("hypothesis_artifact_limit")
             checksum.update(line)
@@ -257,6 +321,7 @@ def compute(
         "source_id": result.source_id,
         "source": evidence,
         "summary": report(result),
+        "comparison": comparison,
         "censored": _wire([asdict(c) for c in result.censored]),
         "events_sha256": checksum.hexdigest(),
         "event_count": len(result.events),

@@ -13,7 +13,7 @@ from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty
 from liqva.api.research import result
 from liqva.hypothesis_history import artifact_dir, overview
-from liqva.hypothesis_run import HypothesisRequest, compute
+from liqva.hypothesis_run import HypothesisRequest, catalogue, compute
 from liqva.ingest import contained_open
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from liqva.storage import StorageError
@@ -25,6 +25,12 @@ router = APIRouter(prefix="/api/v2/research/hypotheses")
 def service(request: Request) -> HypothesisJobs:
     jobs: HypothesisJobs = request.app.state.hypothesis_jobs
     return jobs
+
+
+@router.get("/setups")
+def setups(request: Request) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, {"setups": catalogue()})
 
 
 @router.post("/preflight")

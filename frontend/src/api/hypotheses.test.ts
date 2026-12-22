@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './client';
+import compared from './fixtures/hypothesis/comparison.json';
 import recorded from './fixtures/hypothesis/recorded.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import * as api from './hypotheses';
@@ -136,6 +137,37 @@ describe('hypothesis result', () => {
   });
 });
 
+describe('comparison with random candles', () => {
+  const value = compared.interval.data.comparison;
+  it('is read from new results and absent from older ones', () => {
+    const detail = api.parseHypothesisDetail(compared.interval);
+    expect(detail.comparison?.difference_pp).toBe(value.difference_pp);
+    expect(detail.comparison?.entries).toBe(detail.summary.reached_state.tracking);
+    expect(api.parseHypothesisDetail(recorded.detail_succeeded.json).comparison).toBeNull();
+    expect(api.hypothesisComparison(compared.empty).difference_ci_reason).toBe('insufficient_days');
+  });
+  it.each<[string, [string, unknown][]]>([
+    ['entries that do not add up', [['excluded.no_stop_distance', value.excluded.no_stop_distance + 1]]],
+    ['outcomes that do not add up', [['random.terminal.expired', value.random.terminal.expired + 1]]],
+    ['a share of other entries', [['setup.reached_share.denominator', value.compared + 1]]],
+    ['a share that is not its count', [['setup.reached_share.numerator', value.setup.terminal.reached + 1]]],
+    ['half an interval', [['difference_ci_low_pp', null]]],
+    ['an interval with a reason', [['difference_ci_reason', 'insufficient_days']]],
+    ['no interval and no reason', [['difference_ci_low_pp', null], ['difference_ci_high_pp', null]]],
+    ['a reversed interval', [['difference_ci_low_pp', value.difference_ci_high_pp], ['difference_ci_high_pp', value.difference_ci_low_pp]]],
+    ['a missing difference', [['difference_pp', null]]],
+    ['a numeric difference', [['difference_pp', 1.5]]],
+    ['another profile', [['profile', 'other-v1']]],
+    ['an unknown field', [['score', 1]]],
+  ])('rejects %s', (_name, changes) => {
+    expect(() => api.hypothesisComparison(changed(value, ...changes))).toThrow('invalid_response');
+  });
+  it('must cover every entry of the summary', () => {
+    const detail = changed(compared.interval, ['data.comparison', compared.empty]);
+    expect(() => api.parseHypothesisDetail(detail)).toThrow('invalid_response');
+  });
+});
+
 describe('hypothesis history', () => {
   it('separates a damaged row from complete ones', () => {
     const page = api.parseHypothesisHistory(recorded.history.json, null);
@@ -158,6 +190,14 @@ describe('hypothesis history', () => {
     ['a damaged row with parameters left', [{...rows[0], parameters: rows[2].parameters}], null],
   ])('rejects %s', (_name, runs, after) => {
     expect(() => api.parseHypothesisHistory(wire({runs, next_after: null}), after)).toThrow();
+  });
+  it('leaves out runs of other setups and keeps the cursor behind them', () => {
+    const other = {...rows[1], setup: 'swing-sweep-reclaim-v1', parameters: {sweep_bars: 288, reclaim_bars: null}};
+    const page = api.parseHypothesisHistory(wire({runs: [rows[0], other], next_after: other.id}), null, 2);
+    expect(page.runs.map(row => row.id)).toEqual([rows[0].id]);
+    expect(page.next_after).toBe(other.id);
+    expect(() => api.parseHypothesisHistory(wire({runs: [other, rows[0]], next_after: null}), null)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: [{...other, setup: 'Sweep'}], next_after: null}), null)).toThrow();
   });
   it('rejects a cursor that is not the last row of a full page', () => {
     expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[2].id}), null)).toThrow();

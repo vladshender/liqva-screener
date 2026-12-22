@@ -164,6 +164,31 @@ export function hypothesisSummary(value: unknown) {
 }
 export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 
+// ---- entries against random candles; runs saved before it was introduced do not have it
+const entryStates = ['reached', 'invalidated', 'ambiguous', 'expired', 'market_closed', 'unknown', 'censored'] as const;
+const entryGroup = shape({terminal: tally(entryStates, count), reached_share: share});
+const points = pattern(/^-?(0|[1-9][0-9]{0,2})\.[0-9]{12}$/), positive = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{1,9}$/);
+const comparisonFields = shape({
+  profile: one('same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1'), entries: count, compared: count, random_per_entry: choice(20),
+  excluded: shape({no_stop_distance: count, few_random_candles: count}), setup: entryGroup, random: entryGroup,
+  difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points),
+  difference_ci_reason: nullable(one('insufficient_days')), days: count,
+  median_target_distance: nullable(positive), median_stop_distance: nullable(positive), median_target_to_stop: nullable(positive), limits: text,
+});
+export function hypothesisComparison(value: unknown) {
+  const c = comparisonFields(value), {compared, difference_ci_low_pp: low, difference_ci_high_pp: high} = c;
+  if (c.entries !== compared + c.excluded.no_stop_distance + c.excluded.few_random_candles || c.days > compared) fail();
+  for (const [group, size] of [[c.setup, compared], [c.random, compared * c.random_per_entry]] as const) {
+    if (entryStates.reduce((sum, key) => sum + group.terminal[key], 0) !== size || group.reached_share.denominator !== size ||
+      group.reached_share.numerator !== group.terminal.reached) fail();
+  }
+  if ([c.difference_pp, c.median_target_distance, c.median_stop_distance, c.median_target_to_stop].some(v => (v === null) !== (compared === 0))) fail();
+  if ((low === null) !== (high === null) || (low === null) !== (c.difference_ci_reason !== null) ||
+    low !== null && high !== null && Number(low) > Number(high)) fail();
+  return c;
+}
+export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
+
 const specFields = shape({
   direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300), return_bars: windowBars, ...ruleFields,
   target_max_age_us: choice(86_400_000_000), active_limit: choice(256),
@@ -186,13 +211,15 @@ const parseDetail = shape({
   events_sha256: hash, event_count: count,
 });
 export function parseHypothesisDetail(value: unknown) {
-  const detail = parseDetail(unwrap(value)), {request: body, spec, summary} = detail;
+  const {comparison: compared, ...saved} = object(unwrap(value));
+  const detail = parseDetail(saved), {request: body, spec, summary} = detail;
+  const comparison = compared === undefined ? null : hypothesisComparison(compared);
   const {return_bars, ...rules} = body.parameters;
   const expected: Record<string, unknown> = {...rules, return_bars: return_bars ?? defaultReturnBars(body.zone_tf_s),
     direction: body.direction, zone_tf_s: body.zone_tf_s};
   if (Object.entries(expected).some(([key, v]) => spec[key as keyof typeof spec] !== v) ||
-    detail.censored.length !== summary.terminal.censored) fail();
-  return {...detail, source: parseSource(detail.source, body)};
+    detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
+  return {...detail, comparison, source: parseSource(detail.source, body)};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 
@@ -203,14 +230,16 @@ const overviewFields = {
 };
 const parseOverview = shape(overviewFields);
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
+const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/);
 const parseRow = (value: unknown) => {
-  const {id, created_us, ...rest} = object(value);
+  const {id, created_us, setup, ...rest} = object(value);
+  if (setup !== undefined) return {id: uuid(id), created_us: time(created_us), overview: null, setup: setupId(setup)};
   const damaged = Object.keys(overviewFields).length === Object.keys(rest).length &&
     Object.keys(overviewFields).every(key => rest[key] === null);
   const overview = damaged ? null : parseOverview(rest);
   if (overview && (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us) ||
     overview.parameters.wick_numerator > overview.parameters.wick_denominator)) fail();
-  return {id: uuid(id), created_us: time(created_us), overview};
+  return {id: uuid(id), created_us: time(created_us), overview, setup: null};
 };
 export type HypothesisRow = ReturnType<typeof parseRow>;
 export const HISTORY_PAGE = 25;
@@ -222,7 +251,8 @@ export function parseHypothesisHistory(value: unknown, after: string | null, lim
       next.created_us === row.created_us && next.id >= row.id)) fail();
   }
   if (page.next_after !== null && (page.runs.length !== limit || page.next_after !== page.runs.at(-1)?.id)) fail();
-  return page;
+  // This screen knows one setup, whose rows do not name it. Runs of the others keep their place in the paging only.
+  return {...page, runs: page.runs.filter(row => row.setup === null)};
 }
 
 // ---- requests
