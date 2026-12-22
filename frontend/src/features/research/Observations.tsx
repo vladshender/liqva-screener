@@ -108,7 +108,7 @@ export function ObservationDetails({row, quote, withDate, openDetails, chartHref
     {chartHref && <>
       <h4>Свічки формування</h4>
       <ul>{row.input_refs.map((ref, i) => <li key={ref.start_us}>C{i + 1} · <time dateTime={utc(ref.start_us)}>{at(ref.start_us)} UTC</time></li>)}</ul>
-      <a href={chartHref}>Відкрити три свічки в Inspector</a>
+      <a href={chartHref}>Відкрити три свічки на графіку</a>
       <p className="muted">Для меж зони потрібні свічки з доступної кваліфікованої ревізії. У збереженому результаті є їхні точні посилання.</p>
     </>}
     <h4>Точні дані</h4>

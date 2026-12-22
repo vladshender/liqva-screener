@@ -74,6 +74,10 @@ class RunSummary(StrictModel):
     instrument_market: Literal["forex", "spot", "usd_m_perpetual"]
     timeframe_s: IntegerText
     series_family: FXSeriesFamily | None
+    rule: Literal["high", "low", "bullish", "bearish"]
+    start_us: IntegerText
+    end_us: IntegerText
+    horizons_us: Annotated[list[IntegerText], Field(min_length=1, max_length=MAX_HORIZONS)]
 
 
 class Run(StrictModel):

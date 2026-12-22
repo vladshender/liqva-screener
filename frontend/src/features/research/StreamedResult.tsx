@@ -8,8 +8,8 @@ import { ObservationDetails, ObservationRows } from './Observations';
 import { ResultTabs } from './ResultTabs';
 import { returnAxis, ReturnScale, ReturnTrack } from './ReturnTrack';
 import { FxRunDetails, RunRuleDetails } from './RunDetails';
-import { fxCoverageText, fxDuration, fxLimitations, timeframeLabels } from './fxPresentation';
-import { horizon, percentage, readableUtc, reasonLabel, studyRule, utc } from './presentation';
+import { fxCoverageText, fxLimitations, timeframeLabels } from './fxPresentation';
+import { horizon, percentage, readableUtc, reasonLabel, sharePercentage, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import type { JobResult } from './StudySetup';
 
@@ -67,7 +67,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         <strong>{instrument.symbol}</strong>
         {fx ? <><span className="research-chip">FX</span>
           <span className="research-chip">Дані: {fx.family === 'fx-ticks-bid-v1' ? 'тіки (Bid)' : 'хвилинні бари MT5 (Bid)'}</span>
-          <span>{readableUtc(start)} — {readableUtc(end)} UTC · свічки {timeframeLabels[bars.timeframe_s]} · оцінка через {protocol.horizons_us.map(fxDuration).join(', ')}</span>
+          <span>{readableUtc(start)} — {readableUtc(end)} UTC · свічки {timeframeLabels[bars.timeframe_s]} · оцінка через {protocol.horizons_us.map(horizon).join(', ')}</span>
         </> : <><span className="research-chip">{instrument.market === 'spot' ? 'Spot' : 'USD-M Perpetual'}</span>
         <span className="research-chip">{record.mode === 'native' ? 'Історичні криптодані' : 'Внутрішні синтетичні дані'}</span>
         <span>Binance · {readableUtc(start)} — {readableUtc(end)} UTC</span>
@@ -135,35 +135,39 @@ function StreamedStatisticsPanel({detail, read}: {
   detail: StreamedDetail; read: {data?: StreamedStatistics; error?: unknown; retry: () => void};
 }) {
   const {data, error, retry} = read;
+  // Without requested points the control group is empty by definition, so it is not a result.
+  const shown = (row: {cohort: string}) => row.cohort !== 'control' || detail.protocol.controls_us.length > 0;
+  const cells = data?.cells.filter(shown) ?? [];
   return <section className="research-panel">
     <h3>Описові зміни ціни</h3>
     <p className="muted">{specRule(detail.protocol.series.spec).priceNote} P25 і P75 окреслюють центральні 50% оцінених змін.</p>
     {error ? <LoadFailure error={error} retry={retry} /> : !data ? <p role="status">Завантаження статистики…</p> : <>
       <TrialStrip data={data} />
-      {data.cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
-      {data.cells.some(cell => cell.mean_return !== null) && <MeanPlot cells={data.cells} />}
+      {cells.every(cell => !cell.eligible) && <p>Немає оцінених змін ціни.</p>}
+      {cells.some(cell => cell.mean_return !== null) && <MeanPlot cells={cells} />}
       <div className="research-scroll" tabIndex={0} aria-label="Підсумки Event Study">
         <table className="research-table"><thead><tr>
-          {['Група', 'Горизонт', 'Точки', 'Оцінено', 'Кластери', 'Цензуровано', 'Виключено', 'Перетини',
+          {['Група', 'Горизонт', 'Усього', 'Оцінено', 'Незалежні групи', 'Не оцінено', 'Через якість даних', 'Через перетин',
             'Напрям зміни', 'Середнє · 95% інтервал', 'Медіана', 'Мін. / Макс.', 'P25 / P75'].map(label => <th key={label} scope="col">{label}</th>)}
-        </tr></thead><tbody>{data.cells.map(cell => <tr key={cell.cohort + cell.horizon_us}>
+        </tr></thead><tbody>{cells.map(cell => <tr key={cell.cohort + cell.horizon_us}>
           <th scope="row"><span className={`research-cohort ${cell.cohort}`}>{cohortLabels[cell.cohort]}</span>
             {cell.insufficient_evidence && <><br /><Insufficient /></>}</th><td>{horizon(cell.horizon_us)}</td>
           <td>{cell.anchors}</td><td>{cell.eligible}</td><td>{cell.independent_clusters}</td><td>{cell.censored}</td><td>{cell.excluded}</td><td>{cell.overlap_rejected}</td>
           <td>{([['Зростання', cell.positive], ['Падіння', cell.negative], ['Без зміни', cell.zero]] as const).map(([label, sign]) =>
             <div key={label}>{label} <span title={sign.share ?? undefined}>{sign.share === null ? `${sign.count} · Недоступно` :
-              `${sign.count}/${cell.eligible} (${percentage(sign.share).replace(/^\+/, '')})`}</span></div>)}</td>
+              `${sign.count}/${cell.eligible} (${sharePercentage(sign.share)})`}</span></div>)}</td>
           <td className="mono"><ReturnValue ratio={cell.mean_return} />
             {cell.eligible > 0 && <Interval low={cell.mean_ci_low} high={cell.mean_ci_high}
-              missing="Інтервал недоступний: менше 2 кластерів" />}</td>
+              missing="Інтервал недоступний: менше 2 незалежних груп" />}</td>
           <td className="mono"><ReturnValue ratio={cell.median_return} /></td>
           <td className="mono"><ReturnValue ratio={cell.minimum_return} /><br /><ReturnValue ratio={cell.maximum_return} /></td>
           <td className="mono"><ReturnValue ratio={cell.p25_return} /><br /><ReturnValue ratio={cell.p75_return} /></td>
         </tr>)}</tbody></table>
       </div>
-      <p className="muted">Частки та розподіл охоплюють оцінені точки. Виключені точки й відхилені перетини входять до цензурованих.
-        95% інтервал — кластерний bootstrap (2000 повторів) по групах точок, чиї вікна оцінки перетинаються; це міра
-        невизначеності середнього, а не прогноз. «Мало даних» — менше 30 незалежних кластерів або оцінених точок.</p>
+      <p className="muted">«Усього» = «Оцінено» + «Не оцінено». «Через якість даних» і «Через перетин» — частини «Не оцінено», решта причин нижче.
+        Напрям зміни й розподіл рахуються лише за оціненими точками. «Незалежні групи» — точки, чиї вікна оцінки
+        перетинаються, зібрані в одну групу. 95% інтервал побудовано за цими групами (bootstrap, 2000 повторів); це міра
+        невизначеності середнього, а не прогноз. «Мало даних» — менше 30 незалежних груп або оцінених точок.</p>
       {data.comparisons.length > 0 && <>
         <h4>{detail.protocol.baseline ? 'Порівняння когорт' : 'Порівняння із заданими точками'}</h4>
         <p className="muted">Описова різниця середніх змін ціни між подіями й {detail.protocol.baseline ? 'точками порівняння' : 'заданими точками'}.</p>
@@ -184,8 +188,8 @@ function StreamedStatisticsPanel({detail, read}: {
         })}</ul>
       </>}
     </>}
-    <details><summary>Причини цензурування</summary>{detail.summaries.map(s => <p key={s.cohort + s.horizon_us} className="mono">
-      {cohortLabels[s.cohort]} / {s.horizon_us} μs · {Object.entries(s.censored_reasons).map(([code, count]) => `${detail.fx_evidence ? reasonLabel(code) : code} × ${count}`).join(', ') || 'немає'}
+    <details><summary>Чому не оцінено</summary>{detail.summaries.filter(shown).map(s => <p key={s.cohort + s.horizon_us} className="mono">
+      {cohortLabels[s.cohort]} / {horizon(s.horizon_us)} · {Object.entries(s.censored_reasons).map(([code, count]) => `${detail.fx_evidence ? reasonLabel(code) : code} × ${count}`).join(', ') || 'немає'}
     </p>)}</details>
   </section>;
 }
@@ -205,7 +209,7 @@ const points = (ratio: string) => percentage(ratio).replace(/%$/, ' в. п.');
 const sign = (ratio: string) => ratio.startsWith('-') ? -1 : /[1-9]/.test(ratio) ? 1 : 0;
 const coversZero = (low: string, high: string) => sign(low) <= 0 && sign(high) >= 0;
 const differenceReasons = {
-  insufficient_clusters: 'Інтервал недоступний: менше 2 незалежних кластерів',
+  insufficient_clusters: 'Інтервал недоступний: менше 2 незалежних груп',
   resample_missing_cohort: 'Інтервал недоступний: у частині повторів бракує однієї з груп',
 } as const;
 
@@ -225,7 +229,7 @@ function MeanPlot({cells}: {cells: StreamedStatistics['cells']}) {
 }
 
 function Insufficient() {
-  return <span className="research-evidence" title="Менше 30 незалежних кластерів або оцінених точок">Мало даних</span>;
+  return <span className="research-evidence" title="Менше 30 незалежних груп або оцінених точок">Мало даних</span>;
 }
 
 function Interval({low, high, missing, points: asPoints = false}: {

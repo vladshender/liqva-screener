@@ -182,10 +182,11 @@
 .research-availability button { margin-left: 7px; min-height: 28px; padding: 3px 8px; }
 .research-history .section-heading { flex-wrap: wrap; gap: 8px; }
 .research-history-label { display: block; margin-bottom: 4px; }
+.research-history-parameters { display: block; margin-bottom: 4px; color: var(--muted); font-size: var(--type-12); }
 /* The link floats beside the summary; both are one height, so opened details get the full width below. */
 .research-history-actions { display: flow-root; }
 .research-history-actions > .research-action-link { float: left; height: 32px; margin-right: 8px; }
-.research-history-details > summary { display: flex; align-items: center; width: fit-content; height: 32px; min-height: 32px; color: var(--muted); font-size: var(--type-12); }
+.research-history-details > summary { display: flex; align-items: center; width: fit-content; height: 32px; min-height: 32px; color: var(--muted); font-size: var(--type-12); white-space: nowrap; }
 .research .research-history-details > summary { padding-block: 0; }
 .research-history .observation-filters + .research-scroll { margin-top: var(--space-8); }
 .research-action-link { display: inline-block; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); text-decoration: none; font-weight: 650; }

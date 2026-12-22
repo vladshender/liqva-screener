@@ -17,7 +17,7 @@ function Shell({ status, view, navigate, selectedResult, children }: { status: s
         <button aria-current={view === 'inspector' ? 'location' : undefined} onClick={() => navigate('inspector')}><span className="nav-symbol" aria-hidden="true">⌁</span>Графіки ринку</button>
         <button aria-current={view === 'research' ? 'page' : undefined} onClick={() => navigate('research')}><span className="nav-symbol" aria-hidden="true">◎</span>Дослідження</button></nav>}
       <p className="sidebar-note"><strong>Локальний простір</strong><br />Історичні дані</p></aside>
-    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view === 'inspector' ? 'Графіки ринку / Market Inspector' : view === 'data' ? 'Дані / Каталог історії' : 'Локальна сесія'}</span>
+    <div className="app-content"><header className={selectedResult ? 'sr-only' : 'app-header'}><span className="workspace-name">{view === 'research' ? 'Дослідження / Створення та історія' : view === 'inspector' ? 'Графіки ринку / Графік' : view === 'data' ? 'Дані / Каталог історії' : 'Локальна сесія'}</span>
       <p role="status" className="server-status" data-ok={status === 'Локальний сервер працює'} title={status}>Локальний research · <span className="sr-only">{status}</span><span aria-hidden="true" className="server-dot">●</span></p></header>
       <main id="workspace" tabIndex={-1}>{children}</main>
       <footer><span>Liqva / Personal Trading Research Laboratory</span><span>TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></span></footer>

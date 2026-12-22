@@ -63,7 +63,9 @@ export function saveIntent(storage: Storage, value: StudyIntent) {
   if (storage.getItem(STUDY_INTENT) !== raw) throw Error('study_intent_not_saved');
 }
 export function clearIntent(storage: Storage, intent: StudyIntent | null) {
-  if (JSON.stringify(readIntent(storage)) !== JSON.stringify(intent)) throw Error('intent_changed');
+  // Both sides go through the parser: the caller's object may list the same fields in another order.
+  const current = intent === null ? null : parseIntent(intent);
+  if (JSON.stringify(readIntent(storage)) !== JSON.stringify(current)) throw Error('intent_changed');
   storage.removeItem(STUDY_INTENT);
   if (storage.getItem(STUDY_INTENT) !== null) throw Error('intent_not_removed');
 }

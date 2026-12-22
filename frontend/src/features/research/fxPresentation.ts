@@ -1,6 +1,6 @@
 import type { FxEvidence } from '../../api/streamedStudy';
 import { TICKS, seriesBounds, type FxPeriod, type FxSeries } from '../../api/fxSeries';
-import { horizon, utc } from './presentation';
+import { utc } from './presentation';
 
 export const fxLimitations = 'Лише ціни Bid · обсяг угод недоступний · спред і Ask у дослідженні не враховуються';
 export const fxSourceLabel = (family: FxSeries['series_family']) =>
@@ -8,11 +8,10 @@ export const fxSourceLabel = (family: FxSeries['series_family']) =>
 export const timeframeLabels: Record<string, string> = {
   '60': '1 хв', '300': '5 хв', '900': '15 хв', '3600': '1 год', '14400': '4 год', '86400': '1 день',
 };
-export const fxDuration = (us: string) =>
-  BigInt(us) % 3_600_000_000n === 0n ? `${BigInt(us) / 3_600_000_000n} год` : horizon(us);
 
-// Study inputs express either hours or minutes with up to six decimal places.
+// Study inputs express whole hours as a bare number, anything else as minutes with up to six decimals.
 export function fxHorizonInput(us: string) {
+  if (BigInt(us) % 3_600_000_000n === 0n) return String(BigInt(us) / 3_600_000_000n);
   const microMinutes = BigInt(us) / 60n;
   const fraction = String(microMinutes % 1_000_000n).padStart(6, '0').replace(/0+$/, '');
   return `${microMinutes / 1_000_000n}${fraction ? '.' + fraction : ''} хв`;

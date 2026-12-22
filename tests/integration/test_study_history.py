@@ -7,6 +7,8 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
 from uuid import uuid4
 
 import pytest
@@ -569,3 +571,178 @@ def test_uuid_collision_never_cleans_or_overwrites_preexisting_directory(
         history.save(example_result(), evidence)
     assert sentinel.read_bytes() == b"original-orphan-bytes"
     assert history.list() == []
+
+
+SIDECARS = ("control.sqlite3-wal", "control.sqlite3-shm", "control.sqlite3-journal")
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+@pytest.mark.parametrize("step", ["lstat", "open"])
+def test_sidecar_removed_between_check_and_open_is_not_damage(tmp_path, monkeypatch, name, step):
+    for file in ("writer.lock", "control.sqlite3", name):
+        (tmp_path / file).write_bytes(b"")
+    removed = []
+    if step == "open":
+        original = h.contained_open
+
+        def vanish(root, relative):
+            if relative == name:
+                (root / relative).unlink()
+                removed.append(relative)
+            return original(root, relative)
+
+        monkeypatch.setattr(h, "contained_open", vanish)
+    else:
+        lstat = Path.lstat
+
+        def vanish_lstat(self):
+            if self.name == name and not removed:
+                self.unlink()
+                removed.append(name)
+            return lstat(self)
+
+        monkeypatch.setattr(Path, "lstat", vanish_lstat)
+    h.check_owner_paths(tmp_path)
+    assert removed == [name]
+
+
+@pytest.mark.parametrize("name", ["writer.lock", "control.sqlite3"])
+def test_main_owner_file_removed_between_check_and_open_still_fails(tmp_path, monkeypatch, name):
+    for file in ("writer.lock", "control.sqlite3"):
+        (tmp_path / file).write_bytes(b"")
+    original = h.contained_open
+
+    def vanish(root, relative):
+        if relative == name:
+            (root / relative).unlink()
+        return original(root, relative)
+
+    monkeypatch.setattr(h, "contained_open", vanish)
+    with pytest.raises(FileNotFoundError):
+        h.check_owner_paths(tmp_path)
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+def test_sidecar_errors_other_than_absence_are_reported(tmp_path, monkeypatch, name):
+    for file in ("writer.lock", "control.sqlite3", name):
+        (tmp_path / file).write_bytes(b"")
+    original = h.contained_open
+
+    def denied(root, relative):
+        if relative == name:
+            raise PermissionError(13, "denied")
+        return original(root, relative)
+
+    monkeypatch.setattr(h, "contained_open", denied)
+    with pytest.raises(PermissionError):
+        h.check_owner_paths(tmp_path)
+
+
+def failing_checks(monkeypatch, root, name, code, failures):
+    """Fail the first checks of one existing owner file and list every check of it."""
+    for file in {"writer.lock", "control.sqlite3", name}:
+        (root / file).write_bytes(b"")
+    original, checks = h.contained_open, []
+
+    def check(base, relative):
+        if relative == name:
+            checks.append(relative)
+            if len(checks) <= failures:
+                raise ValueError(code)
+        return original(base, relative)
+
+    monkeypatch.setattr(h, "contained_open", check)
+    return checks
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+@pytest.mark.parametrize("failures", [1, 4])
+def test_sidecar_replaced_during_check_is_not_damage(tmp_path, monkeypatch, name, code, failures):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures)
+    h.check_owner_paths(tmp_path)
+    assert len(checks) == failures + 1
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+def test_sidecar_failing_every_check_is_reported(tmp_path, monkeypatch, name, code):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures=100)
+    with pytest.raises(ValueError, match=code):
+        h.check_owner_paths(tmp_path)
+    assert len(checks) == 5
+
+
+@pytest.mark.parametrize("name", ["writer.lock", "control.sqlite3"])
+@pytest.mark.parametrize("code", ["study_owner_file_link", "source_handle_outside_root"])
+def test_main_owner_file_is_checked_once(tmp_path, monkeypatch, name, code):
+    checks = failing_checks(monkeypatch, tmp_path, name, code, failures=1)
+    with pytest.raises(ValueError, match=code):
+        h.check_owner_paths(tmp_path)
+    assert len(checks) == 1
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+def test_hardlinked_sidecar_is_refused(tmp_path, name):
+    root = tmp_path / "owner"
+    root.mkdir()
+    for file in ("writer.lock", "control.sqlite3"):
+        (root / file).write_bytes(b"")
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"")
+    try:
+        os.link(outside, root / name)
+    except OSError:
+        pytest.skip("physical hardlinks unavailable in restricted Windows context")
+    with pytest.raises(ValueError, match="study_owner_file_link"):
+        h.check_owner_paths(root)
+
+
+@pytest.mark.parametrize("name", SIDECARS)
+def test_redirected_sidecar_is_refused(tmp_path, name):
+    root = tmp_path / "owner"
+    root.mkdir()
+    for file in ("writer.lock", "control.sqlite3"):
+        (root / file).write_bytes(b"")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    if sys.platform == "win32":
+        import _winapi
+
+        # A junction is a reparse point that needs no symlink privilege.
+        _winapi.CreateJunction(str(outside), str(root / name))
+    else:
+        (root / name).symlink_to(outside)
+    with pytest.raises(ValueError, match="output_link"):
+        h.check_owner_paths(root)
+
+
+def test_history_reads_during_writes_report_no_damage(owned, evidence):
+    """Connections closing in the writer make SQLite create and drop its sidecar files."""
+    store, history = owned
+    saved = history.save(example_result(), evidence)["id"]
+    stop = threading.Event()
+    failures, writes = [], []
+
+    def write():
+        try:
+            while not stop.is_set():
+                with store.db() as db:
+                    db.execute("CREATE TABLE IF NOT EXISTS stress(n INTEGER)")
+                    db.execute("INSERT INTO stress VALUES (1)")
+                writes.append(1)
+        except Exception as exc:
+            failures.append(exc)
+
+    writer = threading.Thread(target=write)
+    writer.start()
+    reads, deadline = 0, time.monotonic() + 4
+    try:
+        while time.monotonic() < deadline:
+            assert [row["id"] for row in history.list()] == [saved]
+            reads += 1
+    finally:
+        stop.set()
+        writer.join()
+    assert not failures
+    assert reads > 20 and len(writes) > 20

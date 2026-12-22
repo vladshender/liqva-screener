@@ -13,7 +13,13 @@
         "symbol": "EURUSD",
         "instrument_market": "forex",
         "timeframe_s": "14400",
-        "series_family": "fx-m1-bid-v1"
+        "series_family": "fx-m1-bid-v1",
+        "rule": "high",
+        "start_us": "1741384800000000",
+        "end_us": "1741899600000000",
+        "horizons_us": [
+          "14400000000"
+        ]
       }
     },
     "protocol": {

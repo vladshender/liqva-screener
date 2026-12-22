@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { researchAvailability, researchHistory, researchResult, type StudyResult } from '../../api/research';
 import { streamedHistory, type StreamedDetail } from '../../api/streamedStudy';
 import { timeframeLabels } from './fxPresentation';
-import { horizon, readableUtc, studyRule, utc } from './presentation';
+import { horizon, readableUtc, runParameters, studyRule, utc } from './presentation';
 import { useRead } from './read';
 import { Copy } from './Copy';
 import { LoadFailure } from './LoadFailure';
@@ -11,7 +11,7 @@ import { ResultLimits, ResultOverview } from './ResultOverview';
 import { ResultTabs } from './ResultTabs';
 import { RunDetails } from './RunDetails';
 import { StreamedResult } from './StreamedResult';
-import { StudySetup, type JobResult } from './StudySetup';
+import { StudySetup, type JobResult, type ResultReason } from './StudySetup';
 import type { StudyFormat } from './studyIntent';
 
 export function historyRunLabel(summary: StreamedDetail['record']['summary']) {
@@ -38,9 +38,9 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
     return {runs, next_after: runs.length === 25 ? runs.at(-1)!.id : null};
   }, runId ? null : format + ':' + (after ?? 'first'), sessionLost);
   const chooseHistory = (next: StudyFormat) => { setFormat(next); setCursors([null]); };
-  const onJobResult = (result: JobResult, explicit?: boolean) => {
+  const onJobResult = (result: JobResult, reason: ResultReason) => {
     setJobResult(result);
-    if (!runId || explicit) {
+    if (reason === 'explicit' || (reason === 'awaited' && !runId)) {
       chooseHistory(result.format);
       select(result.id, result.format);
     }
@@ -71,9 +71,10 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
           {history.data.runs.map(row => <tr key={row.id}>
             <th scope="row"><time dateTime={utc(row.created_us)}>{readableUtc(row.created_us)}</time></th>
             <td>{'summary' in row && <strong className="research-history-label">{historyRunLabel(row.summary)}</strong>}
+              {'summary' in row && row.summary && <span className="research-history-parameters">{runParameters(row.summary)}</span>}
               {'mode' in row && row.mode === 'synthetic' && <small>Внутрішні синтетичні дані</small>}
               <div className="research-history-actions"><a className="research-action-link" href={href(row.id, format)}
-                aria-label={`Відкрити результат запуску ${'summary' in row && row.summary?.market === 'fx' ? historyRunLabel(row.summary) : row.id}`} onClick={e => {
+                aria-label={`Відкрити результат запуску ${'summary' in row && row.summary ? `${historyRunLabel(row.summary)} · ${runParameters(row.summary)}` : row.id}`} onClick={e => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); select(row.id, format); }
               }}>Відкрити →</a>
               <details className="research-history-details"><summary>Точні дані</summary>

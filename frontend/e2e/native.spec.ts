@@ -63,7 +63,9 @@ test('native metadata selection, pages, old pin and unavailable states', async (
   await expect(series).toHaveCount(itemsFixture.slice(0,5).filter((d:any)=>d.manifest.identity.instrument.market==='usd_m_perpetual').length);
   expect(datasetReads).toBe(initialReads);
   await filter.selectOption('all');
-  await expect(page.getByRole('heading',{name:'Дані для графіків · попереднє сховище'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Дані для графіків',exact:true})).toBeVisible();
+  await expect(page.getByText('Дані для FX-досліджень вибирають на сторінці «Дослідження». Тут — дані для графіків і Crypto.',{exact:true})).toBeVisible();
+  await expect(page.locator('.data-hub')).not.toContainText(/Inspector|Forex|попереднє сховище/);
   await expect(page.getByText('Серій для графіків немає. Імпортуйте зареєстроване джерело.')).toBeVisible();
   await page.getByText('Каталог інструментів · доступність для графіків').click();
   await expect(page.getByText(/ETHUSDT · spot · Серію для графіків ще не імпортовано/)).toBeVisible();

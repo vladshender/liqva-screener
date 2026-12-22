@@ -293,6 +293,7 @@ test('C3 separates busy Study preflight from the local import queue', async ({pa
   await expect(run(page)).toBeDisabled();
   await screenshot(page,'C3-study-job-busy');
   await byName(page,'Дані').click();
+  await screenshot(page,'C6-data');
   await byName(page,'Імпортувати Spot raw').click();
   await expect(page.getByRole('region',{name:'Локальний імпорт'}).getByRole('alert')).toHaveText('Черга імпорту заповнена.');
 });
@@ -327,17 +328,49 @@ test('C3 keeps the frozen launch when the server is busy and retries it unchange
   expect(posted[1]).toEqual(posted[0]);
 });
 
+test('two similar FVG runs differ in the history line at every supported width', async ({page}) => {
+  const {record} = m1Run.data;
+  const fvgRun = {...record.summary, timeframe_s:'900', rule:'bearish', start_us:tz('2025-01-13T00:00'), end_us:tz('2025-01-26T00:00'),
+    horizons_us:['1800000000','7200000000']};
+  const crypto = {...fvgRun, market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', series_family:null, rule:'bullish'};
+  const eight = {...fvgRun, start_us:tz('2024-12-30T00:00'), horizons_us:Array.from({length:8},(_,i)=>String((i+1)*5_400_000_000))};
+  const rows = [fvgRun, {...fvgRun, end_us:tz('2025-01-20T00:00')}, crypto, eight, null].map((summary,i)=>
+    ({...record, id:`10000000-0000-4000-8000-00000000000${9-i}`, summary}));
+  await shell(page, () => options, rows);
+  await page.goto('/?view=research');
+  const history = topHistory(page);
+  const label = 'FX · EURUSD · 15 хв · хвилинні бари MT5';
+  const lines = ['FVG Bearish · 13.01–25.01.2025 · через 30 хв, 2 год','FVG Bearish · 13.01–19.01.2025 · через 30 хв, 2 год',
+    'FVG Bullish · 13.01–25.01.2025 · через 30 хв, 2 год'];
+  for (const line of lines) await expect(history.getByText(line,{exact:true})).toBeVisible();
+  for (const line of lines.slice(0,2)) {
+    await expect(history.getByRole('link',{name:`Відкрити результат запуску ${label} · ${line}`,exact:true})).toHaveCount(1);
+  }
+  await expect(history.getByRole('link',{name:`Відкрити результат запуску Crypto · BTCUSDT Perpetual · 15 хв · ${lines[2]}`,exact:true})).toHaveCount(1);
+  await expect(history.getByRole('link',{name:`Відкрити результат запуску ${rows[4].id}`,exact:true})).toHaveCount(1);
+  await expect(history.locator('.research-history-parameters')).toHaveCount(4);
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await history.locator('.research-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const summary = history.locator('tbody tr').first().locator('summary');
+    expect(await summary.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await screenshot(page,`B2-history-${width}`);
+  }
+});
+
 test('C4 pins the FX body and shows result, history and technical details', async ({page}) => {
   const record = m1Run.data.record;
   const summaries = [
     null,
     {...record.summary, series_family:'fx-ticks-bid-v1', timeframe_s:'3600'},
     {...record.summary, timeframe_s:'3600'},
-    {market:'crypto', symbol:'BTCUSDT', instrument_market:'spot', timeframe_s:'300', series_family:null},
-    {market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', timeframe_s:'300', series_family:null},
+    {...record.summary, market:'crypto', symbol:'BTCUSDT', instrument_market:'spot', timeframe_s:'300', series_family:null},
+    {...record.summary, market:'crypto', symbol:'BTCUSDT', instrument_market:'usd_m_perpetual', timeframe_s:'300', series_family:null},
   ];
-  const rows = summaries.map((summary,i)=>({...record,id:`10000000-0000-4000-8000-00000000000${i}`,summary}));
-  await shell(page, () => catalog.data.series, [...rows, record]);
+  // Newest first; one shared microsecond is ordered by id.
+  const rows = summaries.map((summary,i)=>({...record,id:`10000000-0000-4000-8000-00000000000${9-i}`,summary}));
+  await shell(page, () => catalog.data.series, [record, ...rows]);
   const checked: string[] = [], posted: string[] = [];
   await page.route('**'+stream+'/preflight', route => {
     checked.push(route.request().postData()!);
@@ -362,17 +395,19 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(history.locator('.research-scroll')).toHaveCSS('margin-top','8px');
   const historyRow = history.locator('tbody tr').first();
   const open = historyRow.getByRole('link'), exact = historyRow.locator('summary');
-  for (const width of [1440, 1024]) {
+  // Two lines of parameters, and a second label line in the narrower column.
+  for (const [width, height] of [[1440, 110], [1024, 130]]) {
     await page.setViewportSize({width,height:900});
     const [link, summary, line] = await Promise.all([open.boundingBox(), exact.boundingBox(), historyRow.boundingBox()]);
     expect(Math.abs(link!.y - summary!.y)).toBeLessThan(1);
-    expect(line!.height).toBeLessThan(102);
+    expect(line!.height).toBeLessThan(height);
     await exact.click();
     const details = historyRow.locator('details');
     const [open_, cell] = await Promise.all([details.boundingBox(), historyRow.locator('.research-history-actions').boundingBox()]);
     expect(Math.abs(open_!.width - cell!.width)).toBeLessThan(1);
-    const copy = await details.locator('.research-copy').first().boundingBox();
-    expect(copy!.y).toBeGreaterThanOrEqual(link!.y + link!.height);
+    // Opening may rewrap the lines above, so both boxes are read in the opened state.
+    const [copy, action] = await Promise.all([details.locator('.research-copy').first().boundingBox(), open.boundingBox()]);
+    expect(copy!.y).toBeGreaterThanOrEqual(action!.y + action!.height);
     expect(Math.abs(copy!.width - cell!.width)).toBeLessThan(1);
     expect(await details.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await history.locator('.research-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -402,6 +437,13 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(page.locator('.research-hero')).toContainText('Дані: хвилинні бари MT5 (Bid)');
   await expect(page.getByText(/Неповні дані: 1 з 120 барів виключено/)).toHaveCSS('color','rgb(121, 69, 25)');
   await expect(page.getByText('Дослідницький режим')).toBeVisible();
+  // This run asked for no comparison points, so the empty group is not listed anywhere.
+  expect(m1Run.data.protocol.controls_us).toEqual([]);
+  const panel = page.getByRole('tabpanel',{name:'Статистика'});
+  await expect(panel).not.toContainText('Задані точки');
+  await expect(panel.locator('tbody tr')).toHaveCount(m1Stats.data.cells.filter(cell => cell.cohort !== 'control').length);
+  await panel.getByText('Чому не оцінено',{exact:true}).click();
+  await expect(panel).not.toContainText(/μs|кластер|ензур/i);
   await screenshot(page,'C4-A-result');
   await byName(page,'Дані запуску').click();
   const details = page.getByRole('dialog',{name:'Дані запуску'});
@@ -428,4 +470,106 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   // The copyable result address is the only identifier shown outside technical details.
   withoutIdentifiers((await visibleResearchText(page)).replace(shown!,''));
   await screenshot(page,'C4-V-run-details');
+});
+
+const finishedJob = (job_id: string, state = 'succeeded') => wire({mode:'native',job_id,state,stage:state,
+  created_us:tickRun.data.record.created_us,updated_us:tickRun.data.record.created_us,error_code:null,
+  run_id:state==='succeeded'?tickRun.data.record.id:null});
+// Real sessionStorage and React state; only the HTTP answers are recorded.
+async function launchable(page: Page, state: () => string = () => 'succeeded') {
+  await shell(page, () => catalog.data.series);
+  await page.route('**'+stream+'/preflight', route => route.fulfill({json:tickCheck}));
+  const posted: string[] = [];
+  const jobId = (n: number) => `10000000-0000-4000-8000-0000000000${90+n}`;
+  await page.route('**'+stream+'/jobs', route => {
+    posted.push(route.request().headers()['idempotency-key']);
+    return route.fulfill({status:202,json:finishedJob(jobId(posted.length),state())});
+  });
+  await page.route('**'+stream+'/jobs/*', route =>
+    route.fulfill({json:finishedJob(new URL(route.request().url()).pathname.split('/').at(-1)!,state())}));
+  return {posted, jobId};
+}
+const hero = (page: Page) => page.locator('.research-hero');
+const jobCard = (page: Page) => page.getByRole('article',{name:'Стан запуску'});
+const historyRead = (page: Page) => expect(topHistory(page).getByText('Збережених досліджень ще немає.')).toBeVisible();
+
+test('a new attempt follows a finished FX launch without reloading the page', async ({page}) => {
+  const {posted} = await launchable(page);
+  let loads = 0;
+  page.on('load', () => loads++);
+  await openForm(page);
+  await fillTickForm(page);
+  for (const attempt of [1, 2]) {
+    await verify(page).click();
+    await run(page).click();
+    await expect(hero(page)).toContainText('Дані: тіки (Bid)');
+    expect(posted).toHaveLength(attempt);
+    await byName(page,'← До історії').click();
+    await expect(jobCard(page)).toContainText('Результат збережено');
+    await byName(page,'Нова спроба').click();
+    await expect(jobCard(page)).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(verify(page)).toBeEnabled();
+  }
+  await screenshot(page,'A1-form-after-new-attempt');
+  expect(new Set(posted).size).toBe(2);
+  expect(loads).toBe(1);
+});
+
+test('a reload restores whole hours as hours and other horizons as minutes', async ({page}) => {
+  const {posted} = await launchable(page, () => 'running');
+  await openForm(page);
+  await fillTickForm(page);
+  const horizons = page.getByLabel('Час оцінки (год, через кому)');
+  await horizons.fill('30 хв, 1, 1.5');
+  await verify(page).click();
+  await run(page).click();
+  await expect(jobCard(page)).toContainText('Дослідження триває');
+  expect(posted).toHaveLength(1);
+  await openForm(page);
+  await expect(horizons).toHaveValue('30 хв, 1, 90 хв');
+});
+
+test('a rejected FX launch returns to the form without reloading the page', async ({page}) => {
+  await launchable(page);
+  await page.route('**'+stream+'/jobs', route =>
+    route.fulfill({status:409,json:{error:{code:'study_unavailable'}}}));
+  await openForm(page);
+  await fillTickForm(page);
+  await verify(page).click();
+  await run(page).click();
+  await byName(page,'Повернутися до форми').click();
+  await expect(byName(page,'Повторити той самий запит')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
+});
+
+test('a reload keeps the finished launch as a card and opens only an awaited or linked result', async ({page}) => {
+  let state = 'succeeded';
+  const {jobId} = await launchable(page, () => state);
+  await openForm(page);
+  await fillTickForm(page);
+  await verify(page).click();
+  await run(page).click();
+  await expect(hero(page)).toBeVisible();
+
+  await page.goto('/?view=research');
+  await expect(jobCard(page)).toContainText('Результат збережено');
+  await historyRead(page);
+  await expect(hero(page)).toHaveCount(0);
+  await byName(page,'Оновити стан').click();
+  await expect(byName(page,'Оновити стан')).toBeEnabled();
+  await expect(hero(page)).toHaveCount(0);
+  await byName(page,'Відкрити результат').click();
+  await expect(hero(page)).toBeVisible();
+
+  // Unfinished at load: this page waits for the end, so the result opens.
+  state = 'running';
+  await page.goto('/?view=research');
+  await expect(jobCard(page)).toContainText('Дослідження триває');
+  state = 'succeeded';
+  await expect(hero(page)).toBeVisible();
+
+  await page.goto('/?view=research&job_format=streamed&job='+jobId(1));
+  await expect(hero(page)).toBeVisible();
 });

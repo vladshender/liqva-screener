@@ -1,6 +1,6 @@
 import { integer, object, request, text } from './client';
 import { array, hash, nativeInstrumentId, nativeSeriesId, one, pattern, shape, uuid } from './native';
-import { parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort, studyTimeframe } from './research';
+import { checkHistoryOrder, parseSwingSpec, parseStudyOutcome, parseStudyProtocol, parseStudySummary, studyCohort, studyTimeframe } from './research';
 import { parseStreamedSpec, specRule, type StreamedSpec } from './studyRules';
 import { parseFvgStudyBody, parseFxStudyBody, parseJobData, parseStudyBody, unwrapStudy } from './studyJobs';
 
@@ -124,6 +124,7 @@ const summary = shape({
   instrument_market: one('forex', 'spot', 'usd_m_perpetual'),
   timeframe_s: integer,
   series_family: nullable(one('fx-ticks-bid-v1', 'fx-m1-bid-v1')),
+  rule: one('high', 'low', 'bullish', 'bearish'), start_us: time, end_us: time, horizons_us: array(time, 8),
 });
 const record = shape({
   id: uuid, created_us: time, parent_id: nullable(uuid), mode, artifact_id: artifactId,
@@ -132,18 +133,31 @@ const record = shape({
     const parsed = summary(value);
     const fx = parsed.market === 'fx';
     if (fx !== (parsed.series_family !== null) || fx !== (parsed.instrument_market === 'forex')) fail();
+    if (BigInt(parsed.start_us) >= BigInt(parsed.end_us) || !parsed.horizons_us.length ||
+      parsed.horizons_us.some((us, i) => BigInt(us) <= BigInt(i ? parsed.horizons_us[i - 1] : 0))) fail();
     return parsed;
   }),
 });
+// The history line must describe the very run its details show.
+function summaryMatches(run: ReturnType<typeof record>, family: string | null, {range, horizons_us, series: {bars, spec}}: {
+  range: {start_us: string; end_us: string}; horizons_us: string[];
+  series: {spec: StreamedSpec; bars: {timeframe_s: string; dataset: {instrument: {symbol: string; market: string}}}};
+}) {
+  const {summary} = run;
+  if (summary === null) return true;
+  const {symbol, market} = bars.dataset.instrument;
+  return run.mode === 'native' && summary.series_family === family && summary.symbol === symbol &&
+    summary.instrument_market === market && summary.timeframe_s === bars.timeframe_s &&
+    summary.rule === specRule(spec).choice(spec) &&
+    summary.start_us === range.start_us && summary.end_us === range.end_us &&
+    JSON.stringify(summary.horizons_us) === JSON.stringify(horizons_us);
+}
 export function parseStreamedHistory(value: unknown, after: string | null, limit: number) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail();
-  let previous = after === null ? '' : uuid(after);
+  if (after !== null) uuid(after);
   const page = shape({runs: array(record, limit), next_after: nullable(uuid)})(unwrapStudy(value));
-  for (const row of page.runs) {
-    if (row.id <= previous || row.id === row.parent_id) fail();
-    previous = row.id;
-  }
-  if (page.next_after !== (page.runs.length === limit ? previous : null)) fail();
+  checkHistoryOrder(page.runs, after);
+  if (page.next_after !== (page.runs.length === limit ? page.runs[limit - 1].id : null)) fail();
   return page;
 }
 
@@ -193,7 +207,7 @@ function parseCryptoStreamedDetail(value: unknown, id: string) {
     source_record_sha256: native ? hash : one(null), prepared_bars_sha256: native ? hash : nullable(hash),
     fx_evidence: one(null),
   })(data);
-  if (run.id !== uuid(id) || run.parent_id === run.id) fail();
+  if (run.id !== uuid(id) || run.parent_id === run.id || !summaryMatches(run, null, detail.protocol)) fail();
   const {range, series, controls_us, horizons_us, max_delay_us, overlap, baseline, path_barriers} = detail.protocol;
   const {bars, spec} = series;
   if (path_barriers !== undefined && !native) fail();
@@ -284,8 +298,7 @@ function parseFxDetail(data: unknown, id: string) {
   if (variable !== (protocol.fx_release_delays !== undefined) || bars.lag_us !== (variable ? '0' : FX_LEGACY_LAG) ||
     run.id !== uuid(id) || run.parent_id === run.id || run.mode !== 'native' ||
     bars.quality.profile_id !== FX_QUALITY || evidence.profile.symbol !== dataset.instrument.symbol) fail();
-  if (run.summary && (run.summary.market !== 'fx' || run.summary.symbol !== dataset.instrument.symbol ||
-    run.summary.series_family !== evidence.family || run.summary.timeframe_s !== bars.timeframe_s)) fail();
+  if (!summaryMatches(run, evidence.family, protocol)) fail();
   const path = path_barriers === undefined ? {} : {path: Object.fromEntries(
     Object.entries(path_barriers).filter(([, bps]) => bps !== null))};
   const body = streamedBody({...range, series_id: dataset.series_id, revision_id: dataset.revision_id,

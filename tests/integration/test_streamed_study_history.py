@@ -365,8 +365,8 @@ def test_shared_capacity_lineage_collisions_and_owner(small, monkeypatch):
     first = history.save_streamed_fixture(source)
     second = history.save_streamed_fixture(source, parent_run_id=first["id"])
     assert first["id"] != second["id"] and first["artifact_id"] == second["artifact_id"]
-    assert history.list_streamed(limit=1)[0]["id"] == min(first["id"], second["id"])
-    assert len(history.list_streamed(after=min(first["id"], second["id"]))) == 1
+    assert [row["id"] for row in history.list_streamed(limit=1)] == [second["id"]]
+    assert [row["id"] for row in history.list_streamed(after=second["id"])] == [first["id"]]
     with pytest.raises(ValueError, match="study_artifact_cursor"):
         history.page_streamed(
             first["id"], cursor=codec.PageCursor(codec.FORMAT + "_" + "f" * 64, 0)
@@ -514,3 +514,73 @@ def test_required_file_damage_fails_reads_backup_and_restore(tmp_path, damage):
         assert not destination.exists()
     finally:
         store.close()
+
+
+def add_runs(store, source_id, runs):
+    """Saved rows with chosen ids and times; listing reads the catalog, not the artifacts."""
+    columns = h.STREAM_COLUMNS
+    with store.db() as db:
+        for identifier, created_us in runs:
+            db.execute(
+                f"INSERT INTO study_runs({columns}) SELECT {columns.replace('created_us', '?')} "
+                "FROM study_runs WHERE id=?".replace("SELECT id,", "SELECT ?,"),
+                (identifier, created_us, source_id),
+            )
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["legacy", "streamed"])
+def test_history_is_newest_first_with_stable_pages(small, streamed):
+    source, store, history = small
+    streamed_id = history.save_streamed_fixture(source)["id"]
+    legacy_id = history.save(example_result(), h.example_provenance())["id"]
+    mine, other = (streamed_id, legacy_id) if streamed else (legacy_id, streamed_id)
+    listing = history.list_streamed if streamed else history.list
+
+    def run(n):
+        return f"{n:08x}-0000-4000-8000-000000000000"
+
+    # The id order contradicts time; three runs share one microsecond across a page border.
+    times = {run(9): 10, run(1): 40, run(5): 20, run(2): 20, run(7): 20, run(3): 30}
+    add_runs(store, mine, times.items())
+    expected = [mine, run(1), run(3), run(7), run(5), run(2), run(9)]
+    assert [row["id"] for row in listing()] == expected
+    for limit in (1, 2, 3, 4):
+        seen, after = [], None
+        while page := listing(after=after, limit=limit):
+            seen += [row["id"] for row in page]
+            after = page[-1]["id"]
+        assert seen == expected
+
+    first = [row["id"] for row in listing(limit=4)]
+    newest = run(4)
+    with store.db() as db:
+        (latest,) = db.execute("SELECT max(created_us) FROM study_runs").fetchone()
+    add_runs(store, mine, [(newest, latest + 1)])
+    assert first + [row["id"] for row in listing(after=first[-1])] == expected
+    assert listing(limit=1)[0]["id"] == newest
+    assert listing(after=run(9)) == []
+    for unknown in (str(uuid4()), other):
+        with pytest.raises(StorageError, match="^invalid_cursor$"):
+            listing(after=unknown)
+
+
+def test_history_cursor_needs_a_saved_run(tmp_path, monkeypatch):
+    unknown = str(uuid4())
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        for path in (BASE + "/history", BASE + "/streamed/history"):
+            response = client.get(path, headers=headers, params={"after": unknown})
+            assert response.status_code == 400
+            assert response.json()["error"]["code"] == "invalid_cursor"
+        history = h.StudyHistory(service.store)
+        first = history.save(example_result(), h.example_provenance())["id"]
+        second = history.save(example_result(), h.example_provenance())["id"]
+        rows = client.get(BASE + "/history", headers=headers).json()["data"]
+        assert [row["id"] for row in rows] == [second, first]
+        root = service.store.root
+    code = "from liqva.study_history import main; main()"
+    listed = child(code, "list", "--owner-root", root, "--after", second)
+    assert listed.returncode == 0, listed.stderr
+    assert [row["id"] for row in json.loads(listed.stdout)] == [first]
+    refused = child(code, "list", "--owner-root", root, "--after", unknown)
+    assert refused.returncode != 0 and b"invalid_cursor" in refused.stderr

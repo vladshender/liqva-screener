@@ -157,10 +157,18 @@ export function parseAvailability(v: unknown) {
     revision_id: one(null), manifest_sha256: one(null), executor: one('built-in-study-executor-v1')})(base),
     quality_sha256:quality_sha256===undefined?null:one(null)(quality_sha256),quality_scope:quality_scope===undefined?null:one(null)(quality_scope)};
 }
+/** Newest first; equal times are ordered by id. The cursor row itself never comes back. */
+export function checkHistoryOrder(rows: {id: string; parent_id: string | null; created_us: string}[], after: string | null) {
+  for (const [i, row] of rows.entries()) {
+    const next = rows[i + 1];
+    if (row.id === after || row.id === row.parent_id) fail();
+    if (next && (BigInt(next.created_us) > BigInt(row.created_us) ||
+      next.created_us === row.created_us && next.id >= row.id)) fail();
+  }
+}
 export function parseHistory(v: unknown, after: string | null = null, limit = 25): StudyRecord[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail(); if (after !== null) uuid(after);
-  const rows = array(record, limit)(envelope(v)); let previous = after ?? '';
-  for (const row of rows) { if (row.id <= previous || row.id === row.parent_id) fail(); previous = row.id; } return rows;
+  const rows = array(record, limit)(envelope(v)); checkHistoryOrder(rows, after); return rows;
 }
 export function parseResult(v: unknown, id: string): StudyResult {
   if (new TextEncoder().encode(JSON.stringify(v)).length > 4 * 1024 * 1024) fail();

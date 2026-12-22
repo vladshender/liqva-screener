@@ -141,7 +141,8 @@ it('rounds coverage conservatively and inflects bars and windows', () => {
   expect(fxCoverageText(evidence, true)).toBe('Неповні дані: 1 з 480 барів виключено (0,3%) · 2 вікна виявлення не оцінено');
   expect([1,11,21,480].map(barsGenitive)).toEqual(['бару','барів','бару','барів']);
   expect([1,2,5,11,21].map(windowNoun)).toEqual(['вікно','вікна','вікон','вікон','вікно']);
-  expect(['90000000', '1800003600'].map(fxHorizonInput)).toEqual(['1.5 хв','30.00006 хв']);
+  expect(['90000000', '1800003600', '1800000000', '5400000000', '3600000000', '14400000000'].map(fxHorizonInput))
+    .toEqual(['1.5 хв','30.00006 хв','30 хв','90 хв','1','4']);
 });
 
 it('coalesces absent bars and displays at most 20 ranges', () => {
