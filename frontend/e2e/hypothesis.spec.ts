@@ -275,6 +275,7 @@ test('5 cancels a run and explains the ones that ended without a result', async 
   api.job = () => jobAnswer('cancelRequested');
   await byName(page, 'Скасувати запуск').click();
   await expect(byName(page, 'Скасовуємо…')).toBeDisabled();
+  await expect(tab(page).getByText('Якщо він уже завершився, результат збережеться.')).toBeVisible();
   await screenshot(page, 'H2-cancelling');
   api.job = () => jobAnswer('cancelled');
   await expect(tab(page).getByText('Запуск скасовано')).toBeVisible();
@@ -302,10 +303,21 @@ test('6 explains refusals of the check and of the launch', async ({page}) => {
   await openForm(page);
   await verify(page).click();
   await expect(alert).toContainText('Сервер досліджень зайнятийПовторіть перевірку пізніше.');
+  // One button repeats the check; a changed form brings the usual one back.
+  await expect(verify(page)).toHaveCount(0);
+  await expect(launch(page)).toBeDisabled();
   await screenshot(page, 'H6-check-busy');
+  await byName(page, 'Long · вгору').click();
+  await expect(alert).toHaveCount(0);
+  await expect(launch(page)).toBeDisabled();
+  await verify(page).click();
+  await expect(alert).toContainText('Сервер досліджень зайнятий');
+  await byName(page, 'Short · вниз').click();
+  await verify(page).click();
   api.check = () => recorded.missingRevision;
   await byName(page, 'Повторити перевірку').click();
-  await expect(alert).toContainText('Оновіть список даних.');
+  await expect(alert).toContainText('Оновіть список даних і перевірте період ще раз.');
+  await expect(verify(page)).toBeEnabled();
   await screenshot(page, 'H6-data-changed');
   await byName(page, 'Оновити список даних').click();
   api.check = () => recorded.coverage;
@@ -330,7 +342,7 @@ test('6 explains refusals of the check and of the launch', async ({page}) => {
   await byName(page, 'Повернутися до форми').click();
   api.start = refuse('study_job_limit');
   await start(page);
-  await expect(alert).toContainText('Вичерпано ліміт у 1 000 запусків гіпотез.');
+  await expect(alert).toContainText('Досягнуто 1 000 запусків гіпотез. Нові недоступні');
   await screenshot(page, 'H6-limit');
   await byName(page, 'Повернутися до форми').click();
   api.start = refuse('idempotency_conflict');
@@ -381,7 +393,7 @@ test('a wrong link asks for no run and a hidden tab reads no history', async ({p
   const api = await shell(page);
   await page.goto('/?view=research&tab=hypothesis&hypothesis_run=broken');
   await expect(tab(page).getByRole('alert')).toHaveText('Посилання на гіпотезу некоректне. Виберіть запис з історії.');
-  await expect(list(page)).toContainText('Збережених гіпотез ще немає.');
+  await expect(list(page)).toContainText('Збережених гіпотез ще немає.Тут з’являться лише завершені запуски.');
   expect(api.calls.map(call => call.path)).toEqual(['/history']);
   api.job = () => recorded.missing;
   await page.goto('/?view=research&tab=hypothesis&hypothesis_job='+JOB);
@@ -483,8 +495,12 @@ test('5 shows the result when the cancel came too late', async ({page}) => {
 test('7 shows damaged and empty results without numbers it cannot vouch for', async ({page}) => {
   const api = await shell(page);
   const first = Array.from({length:25}, (_, i) => row(`30000000-0000-4000-8000-0000000000${String(99-i)}`, '2026-12-22T14:42:19', i === 1 ? empty : {}));
-  api.history = after => after ? recorded.cursor : history(first, first[24].id);
+  api.history = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
   await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('alert')).toContainText('Не вдалося завантажити історію');
+  await screenshot(page, 'H5-history-loading-error');
+  api.history = after => after ? recorded.cursor : history(first, first[24].id);
+  await byName(page, 'Повторити запит').click();
   await expect(list(page).getByRole('listitem')).toHaveCount(25);
   const damaged = list(page).getByRole('listitem').nth(1);
   await expect(damaged).toContainText('Результат пошкодженоПараметри цього запуску прочитати не вдалося.');
@@ -492,6 +508,14 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   await byName(page, 'Наступні →').click();
   await expect(list(page).getByRole('alert')).toContainText('Сторінка історії застаріла.');
   await byName(page, 'До початку історії').click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(25);
+  api.history = after => after ? history([row(other(6), '2026-12-22T14:12:40'), row(other(5), '2026-12-22T14:05:11', {direction:'long'})]) : history(first, first[24].id);
+  await byName(page, 'Наступні →').click();
+  await expect(list(page).getByText('Стор. 2')).toBeVisible();
+  await expect(list(page).getByRole('listitem')).toHaveCount(2);
+  await expect(byName(page, 'Наступні →')).toBeDisabled();
+  await screenshot(page, 'H5-history-pages');
+  await byName(page, '← Попередні').click();
   await expect(list(page).getByRole('listitem')).toHaveCount(25);
   api.history = () => history([row(other(4), '2026-12-22T14:55:07'), row(other(3), '2026-12-22T14:42:19', empty),
     row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', series_family:'fx-ticks-bid-v1', end_us:us('2025-02-01'), candidates:770}),

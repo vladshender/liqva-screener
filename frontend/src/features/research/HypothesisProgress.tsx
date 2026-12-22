@@ -35,7 +35,7 @@ export function HypothesisProgress({launch, m1, act, open}: {
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>
       {current ? <Stages job={job} current={current} hour={intent?.body.zone_tf_s === 3600} end={intent?.body.end_us} /> :
-        <p>Чекаємо, поки сервер зупинить розрахунок. Результату не буде.</p>}
+        <p className="hypothesis-stopping">Чекаємо, поки сервер зупинить розрахунок. Якщо він уже завершився, результат збережеться.</p>}
       <p className="hypothesis-hint">Сторінку можна перезавантажити: стан запуску відновиться. Якщо закрити вкладку, готовий результат буде в історії.</p>
       <div className="study-actions"><button disabled={stopping} onClick={launch.cancel}>{stopping ? 'Скасовуємо…' : 'Скасувати запуск'}</button></div>
     </>}

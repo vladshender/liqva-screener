@@ -28,7 +28,7 @@ export function HypothesisHistory({visible, version, returnTo, open, sessionLost
     <div className="section-heading"><h3>Історія гіпотез</h3><button onClick={first}>Оновити</button></div>
     {history.error ? <HypothesisProblem problem={historyProblem(history.error)} act={action => action === 'first-page' ? first() : history.retry()} /> :
       !runs ? <p role="status">Завантажуємо історію…</p> : runs.length === 0 ? after === null ?
-        <p><strong>Збережених гіпотез ще немає.</strong><br />Налаштуйте послідовність ліворуч і запустіть її. Тут з’являться лише завершені запуски.</p> :
+        <p><strong>Збережених гіпотез ще немає.</strong><br />Тут з’являться лише завершені запуски.</p> :
         <p>Більше записів немає.</p> :
         <ul ref={list}>{runs.map(row => <Row key={row.id} row={row} open={open} />)}</ul>}
     {(cursors.length > 1 || history.data?.next_after) && <div className="native-pages">

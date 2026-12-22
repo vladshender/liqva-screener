@@ -205,7 +205,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
               {note && <p id={`hypothesis-${field}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>{note}</p>}</div>;
           })}</div>
           <div className="hypothesis-parameter-foot"><p className="hypothesis-hint">Для зони 1 год типове повернення — 288 свічок (24 год). Swing, старший за 24 год, ціллю не буває.</p>
-            <button onClick={() => change(typicalParameters)}>Типові значення</button></div>
+            <button className="research-text-button" onClick={() => change(typicalParameters)}>Типові значення</button></div>
         </details>
       </fieldset>
     </section>
@@ -229,7 +229,9 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
           </>}
         {launch.storageError && <p role="alert" className="error">{launch.storageError}</p>}
         {preparing ? <div className="study-actions"><button disabled>Готуємо запуск…</button></div> : !problem && <div className="study-actions hypothesis-start">
-          <button disabled={!body || checking || launch.locked} onClick={check}>{checking ? 'Перевіряємо…' : 'Перевірити дані'}</button>
+          {/* «Повторити перевірку» in the refusal is the same action. */}
+          {!checkIssue?.actions.includes('recheck') &&
+            <button disabled={!body || checking || launch.locked} onClick={check}>{checking ? 'Перевіряємо…' : 'Перевірити дані'}</button>}
           <button className="primary" disabled={!body || !passed || launch.locked} onClick={() => { if (body && passed) launch.start(body, symbol); }}>Запустити гіпотезу</button>
         </div>}
         <p className="hypothesis-hint">Рік даних рахується приблизно пів хвилини. Результат описовий: прибуток не обчислюється.</p>

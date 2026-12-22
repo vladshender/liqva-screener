@@ -103,7 +103,7 @@ const coverageProblem = (note: string | null, actions: HypothesisAction[]) =>
   problem('Забагато пропусків у даних', note ? /[.!?]$/.test(note) ? note : note + '.' : 'Недостатньо повних даних за період.',
     COVERAGE, actions, 'warning');
 const changedData = (code: string, actions: HypothesisAction[]) =>
-  problem('Дані змінилися або недоступні', 'Ці дані змінилися або недоступні. Оновіть список даних.', code, actions, 'warning');
+  problem('Дані змінилися або недоступні', 'Оновіть список даних і перевірте період ще раз.', code, actions, 'warning');
 const invalidParameters = (actions: HypothesisAction[]) =>
   problem('Параметри не прийнято', 'Сервер не прийняв параметри. Перевірте період і додаткові параметри.', 'invalid_parameters', actions);
 const codeOf = (error: unknown) => {
@@ -131,8 +131,8 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
     case 'job_busy': return problem('Сервер досліджень зайнятий', 'Запуск не створено, параметри збережено.', code, ['repeat', 'form'], 'warning');
     case COVERAGE: return coverageProblem(note, m1 ? ['period', 'm1'] : ['period']);
     case 'study_unavailable': return changedData(code, ['catalog', 'form']);
-    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Вичерпано ліміт у 1 000 запусків гіпотез. ' +
-      'Нові запуски недоступні, збережені результати відкриваються як раніше.', code, ['form']);
+    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків гіпотез. ' +
+      'Нові недоступні, збережені результати відкриваються як раніше.', code, ['form']);
     case 'disk_capacity': case 'disk_free_floor':
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['repeat', 'form']);
     case 'invalid_parameters': return invalidParameters(['form']);
@@ -150,7 +150,7 @@ export const unknownLaunch = (error: unknown) => problem('Невідомо, чи
 export function endedRun(code: string | null, message: string | null, m1: boolean): HypothesisProblem {
   switch (code) {
     case COVERAGE: return coverageProblem(message, m1 ? ['period', 'm1'] : ['period']);
-    case 'study_timeout': return problem('Розрахунок зупинено', 'Розрахунок тривав понад хвилину, тому сервер його зупинив. ' +
+    case 'study_timeout': return problem('Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. ' +
       'Виберіть коротший період.', code, ['period']);
     case 'cancelled': return problem('Запуск скасовано', 'Результат не збережено.', code, ['form'], 'neutral');
     case 'process_interrupted': return problem('Запуск перервано', 'Застосунок закрили під час розрахунку. Результат не збережено.', code, ['form'], 'warning');

@@ -52,15 +52,15 @@ describe('hypothesis problems', () => {
     expect(words(view.refusalProblem('fx_study_insufficient_coverage', 'Недостатньо повних даних за період (84% з потрібних 90%)', true)))
       .toEqual(['Забагато пропусків у даних', 'Недостатньо повних даних за період (84% з потрібних 90%).', ['period', 'm1']]);
     expect(words(view.refusalProblem('fx_m1_revision_unavailable', null, false)))
-      .toEqual(['Дані змінилися або недоступні', 'Ці дані змінилися або недоступні. Оновіть список даних.', ['catalog']]);
+      .toEqual(['Дані змінилися або недоступні', 'Оновіть список даних і перевірте період ще раз.', ['catalog']]);
     expect(view.checkProblem(refused('invalid_parameters', 422), false).text).toBe('Сервер не прийняв параметри. Перевірте період і додаткові параметри.');
     expect(view.checkProblem(new ApiError('rate_limited', 429, 7), false)).toMatchObject({text: 'Сервер зайнятий, повторіть через 7 с.', actions: ['reload']});
     expect(view.checkProblem(new DOMException('late', 'TimeoutError'), false).text).toBe('Сервер не відповів вчасно. Повторіть запит.');
   });
   it.each<[string, string, view.HypothesisAction[]]>([
     ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'form']],
-    ['study_unavailable', 'Ці дані змінилися або недоступні. Оновіть список даних.', ['catalog', 'form']],
-    ['study_job_limit', 'Вичерпано ліміт у 1 000 запусків гіпотез. Нові запуски недоступні, збережені результати відкриваються як раніше.', ['form']],
+    ['study_unavailable', 'Оновіть список даних і перевірте період ще раз.', ['catalog', 'form']],
+    ['study_job_limit', 'Досягнуто 1 000 запусків гіпотез. Нові недоступні, збережені результати відкриваються як раніше.', ['form']],
     ['disk_capacity', 'Звільніть місце й повторіть запуск.', ['repeat', 'form']], ['disk_free_floor', 'Звільніть місце й повторіть запуск.', ['repeat', 'form']],
     ['invalid_parameters', 'Сервер не прийняв параметри. Перевірте період і додаткові параметри.', ['form']],
   ])('explains a refused launch: %s', (code, text, actions) => {
@@ -73,7 +73,7 @@ describe('hypothesis problems', () => {
   });
   it.each<[string, string, string]>([
     ['study_unavailable', 'Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.'],
-    ['study_timeout', 'Розрахунок зупинено', 'Розрахунок тривав понад хвилину, тому сервер його зупинив. Виберіть коротший період.'],
+    ['study_timeout', 'Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. Виберіть коротший період.'],
     ['process_interrupted', 'Запуск перервано', 'Застосунок закрили під час розрахунку. Результат не збережено.'],
     ['restored_interrupted', 'Запуск перервано', 'Дані відновлено з копії, зробленої під час розрахунку. Результат не збережено.'],
     ['cancelled', 'Запуск скасовано', 'Результат не збережено.'],
