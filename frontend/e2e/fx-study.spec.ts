@@ -293,6 +293,7 @@ test('C3 separates busy Study preflight from the local import queue', async ({pa
   await expect(run(page)).toBeDisabled();
   await screenshot(page,'C3-study-job-busy');
   await byName(page,'Дані').click();
+  await screenshot(page,'C6-data');
   await byName(page,'Імпортувати Spot raw').click();
   await expect(page.getByRole('region',{name:'Локальний імпорт'}).getByRole('alert')).toHaveText('Черга імпорту заповнена.');
 });
@@ -436,6 +437,13 @@ test('C4 pins the FX body and shows result, history and technical details', asyn
   await expect(page.locator('.research-hero')).toContainText('Дані: хвилинні бари MT5 (Bid)');
   await expect(page.getByText(/Неповні дані: 1 з 120 барів виключено/)).toHaveCSS('color','rgb(121, 69, 25)');
   await expect(page.getByText('Дослідницький режим')).toBeVisible();
+  // This run asked for no comparison points, so the empty group is not listed anywhere.
+  expect(m1Run.data.protocol.controls_us).toEqual([]);
+  const panel = page.getByRole('tabpanel',{name:'Статистика'});
+  await expect(panel).not.toContainText('Задані точки');
+  await expect(panel.locator('tbody tr')).toHaveCount(m1Stats.data.cells.filter(cell => cell.cohort !== 'control').length);
+  await panel.getByText('Чому не оцінено',{exact:true}).click();
+  await expect(panel).not.toContainText(/μs|кластер|ензур/i);
   await screenshot(page,'C4-A-result');
   await byName(page,'Дані запуску').click();
   const details = page.getByRole('dialog',{name:'Дані запуску'});
@@ -506,6 +514,20 @@ test('a new attempt follows a finished FX launch without reloading the page', as
   await screenshot(page,'A1-form-after-new-attempt');
   expect(new Set(posted).size).toBe(2);
   expect(loads).toBe(1);
+});
+
+test('a reload restores whole hours as hours and other horizons as minutes', async ({page}) => {
+  const {posted} = await launchable(page, () => 'running');
+  await openForm(page);
+  await fillTickForm(page);
+  const horizons = page.getByLabel('Час оцінки (год, через кому)');
+  await horizons.fill('30 хв, 1, 1.5');
+  await verify(page).click();
+  await run(page).click();
+  await expect(jobCard(page)).toContainText('Дослідження триває');
+  expect(posted).toHaveLength(1);
+  await openForm(page);
+  await expect(horizons).toHaveValue('30 хв, 1, 90 хв');
 });
 
 test('a rejected FX launch returns to the form without reloading the page', async ({page}) => {

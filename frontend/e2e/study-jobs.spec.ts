@@ -119,7 +119,7 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(page.getByText('Дослідницький режим')).toBeVisible();
   await expect(page.getByText(/спроба 1 з 3 для цього правила й версії даних · 3 на версії даних/)).toBeVisible();
   await expect(page.getByText(/^95%: −4,6537% … \+3,9607%$/)).toBeVisible();
-  await expect(page.getByText('Інтервал недоступний: менше 2 кластерів').first()).toBeVisible();
+  await expect(page.getByText('Інтервал недоступний: менше 2 незалежних груп').first()).toBeVisible();
   await expect(page.getByText('Інтервал недоступний: у частині повторів бракує однієї з груп').first()).toBeVisible();
   const flags = await page.getByText('Мало даних', {exact: true}).count();
   expect(flags).toBeGreaterThanOrEqual(3);  // every insufficient cell, plus comparisons
@@ -128,6 +128,10 @@ test('saved baseline labels the systematic cohort in statistics and observations
   await expect(eventWhisker).toHaveCount(1);
   await expect(eventWhisker).toHaveClass(/insufficient/);
   expect(await eventWhisker.evaluate(el => getComputedStyle(el, '::before').borderTopStyle)).toBe('dashed');
+  await expect(page.getByRole('columnheader')).toHaveText(['Група', 'Горизонт', 'Усього', 'Оцінено', 'Незалежні групи', 'Не оцінено',
+    'Через якість даних', 'Через перетин', 'Напрям зміни', 'Середнє · 95% інтервал', 'Медіана', 'Мін. / Макс.', 'P25 / P75']);
+  await expect(page.getByText('Чому не оцінено', {exact: true})).toBeVisible();
+  await expect(page.locator('.research-result')).not.toContainText(/кластер|ензур/i);
   const controlRow = plot.locator('.research-mean-row').filter({hasText: 'Задані точки'});
   await expect(controlRow).toHaveCount(1);
   await expect(controlRow.locator('.research-whisker')).toHaveCount(0);
@@ -337,7 +341,7 @@ test('saved FVG shows marker, confirmation, refs, empty statistics and the exact
   await observation.getByText('Вхідні свічки (3)', {exact: true}).click();
   await expect(observation.getByTestId('study-input-ref')).toHaveCount(3);
   await expect(observation.getByTestId('study-input-ref').nth(1)).toContainText('1735689660000000');
-  const chart = observation.getByRole('link', {name: 'Відкрити три свічки в Inspector'});
+  const chart = observation.getByRole('link', {name: 'Відкрити три свічки на графіку'});
   const params = new URLSearchParams((await chart.getAttribute('href'))!);
   expect(params.get('native_revision')).toBe(body.revision_id);
   expect(params.get('native_series')).toBe(body.series_id);

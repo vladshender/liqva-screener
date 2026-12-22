@@ -88,7 +88,7 @@ test('configuration states, bounded manual pages, stale plan and fresh consent',
   await start.focus();await expect(start).toBeFocused();await screenshots(page,'plan');
   state.config.config.fingerprint='b'.repeat(64);await start.click();await expect(plan).toHaveCount(0);expect(state.posts).toHaveLength(0);
   state.wrongPlan=true;await panel.getByRole('button',{name:'Переглянути план'}).click();await expect(panel.getByRole('alert')).toBeVisible();await expect(start).toHaveCount(0);
-  await expect(page.getByRole('heading',{name:'Історичні серії'})).toBeVisible();await expect(page.getByRole('heading',{name:'Дані для графіків · попереднє сховище'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Історичні серії'})).toBeVisible();await expect(page.getByRole('heading',{name:'Дані для графіків',exact:true})).toBeVisible();
 });
 test('busy admission and malformed response retain one exact pending intent without phantom job',async({page})=>{
   const {state,panel}=await setup(page,{busy:true});

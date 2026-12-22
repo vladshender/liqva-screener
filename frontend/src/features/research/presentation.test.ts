@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { horizon, percentage, readableUtc, runParameters, utc } from './presentation';
+import { horizon, percentage, readableUtc, runParameters, sharePercentage, utc } from './presentation';
 
 describe('saved study presentation', () => {
   it.each([
@@ -15,6 +15,13 @@ describe('saved study presentation', () => {
     [null, 'Недоступно'],
   ])('presents %s without binary rounding or a false zero', (value, label) => {
     expect(percentage(value)).toBe(label);
+  });
+
+  it.each([
+    ['0.567164179104', '56,7%'], ['0.432835820896', '43,3%'], ['1.000000000000', '100,0%'], ['0.000000000000', '0,0%'],
+    ['0.000976562500', '0,1%'], ['0.333500000000', '33,4%'], ['0.333499999999', '33,3%'], ['0.999999999999', '100,0%'],
+  ])('shows the share %s with one decimal', (value, label) => {
+    expect(sharePercentage(value)).toBe(label);
   });
 
   it('tells two similar runs apart by rule, inclusive period and horizons', () => {

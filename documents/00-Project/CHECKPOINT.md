@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### SKYDIVE-FIX-01 · знахідки тестування Study · 22.12.2026
+
+`fix/skydive-qa-01` від `origin/main=3812202`, три локальні коміти (A, B, C), чекає review.
+[Receipt](../07-Implementation/SKYDIVE-FIX-01.md).
+
 #### FX Study · UI-polish 02 · 22.12.2026
 
 PR #62 (FX UI-polish) злито в `main`: `0066c53`. Наступна дельта Д1–Д7 —

@@ -292,7 +292,7 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       const sections = await p.locator('#datasets-title, #import-title').evaluateAll(nodes => nodes.map(n => n.id));
       expect(sections).toEqual(['datasets-title', 'import-title']);
       await p.screenshot({ path: resolve(evidence, `ui-r02-data-${width}-dpr${dpr}.png`), fullPage: true });
-      await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити Inspector →' }).click();
+      await p.locator('.dataset').first().getByRole('button', { name: 'Відкрити графік →' }).click();
       await expect(p.getByTestId('chart-spot')).toBeVisible();
       await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
       expect(new URL(p.url()).search).toBe(identity);

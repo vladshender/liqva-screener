@@ -32,6 +32,12 @@ export function percentage(value: string | null): string {
   return `${sign}${rounded / 10_000n}${parts ? ',' + parts : ''}%`;
 }
 
+/** A share of evaluated points with one decimal, rounded half-up: «56,7%». */
+export function sharePercentage(value: string): string {
+  const tenths = (ratioUnits(value) + 500_000_000n) / 1_000_000_000n;
+  return `${tenths / 10n},${tenths % 10n}%`;
+}
+
 // Date is presentation only. Keep the exact microseconds in the expanded details.
 export function utc(value: string): string {
   const t = BigInt(value);

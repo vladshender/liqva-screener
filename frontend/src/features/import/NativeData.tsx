@@ -142,7 +142,7 @@ export function NativeData({refreshToken, chartSeries, openChart}:{refreshToken:
         {datasets.items.length > 0 && <p className="warning catalog-warning"><strong>Повноту даних не підтверджено</strong><br/>Дати належать розділам маніфесту. Кількість записів aggTrade не визначає кількість виконаних угод.</p>}
       </>}
       {chartSeries}
-      <p className="catalog-fx">Для Forex потрібні кваліфіковані історичні Bid/Ask-котирування й читач. Обсяг виконань, Delta, CVD та кластерні метрики потребують кваліфікованого потоку crypto-угод.</p>
+      <p className="catalog-fx">Дані для FX-досліджень вибирають на сторінці «Дослідження». Тут — дані для графіків і Crypto.</p>
     </section>
     <section id="version-panel" className="data-card" aria-labelledby="version-title">
       <h3 id="version-title">Вибрана версія</h3>

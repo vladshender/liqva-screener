@@ -88,16 +88,16 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
     </header>
     <div className="data-grid">
     <NativeData refreshToken={nativeRefresh} openChart={openNative} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
-      <h4 id="datasets-title">Дані для графіків · попереднє сховище</h4>
+      <h4 id="datasets-title">Дані для графіків</h4>
       <p className="muted">Графіки використовують окремо імпортовані серії.</p>
       {catalog.length > 0 && <details><summary>Каталог інструментів · доступність для графіків</summary>{catalog.map(i => <p key={i.instrument_id}>{i.instrument.symbol} · {i.instrument.market} · {datasets.some(s => s.instrument_id === i.instrument_id) ? 'Імпортована серія у списку нижче' : 'Серію для графіків ще не імпортовано'}. {i.instrument.market === 'forex' ? 'Bid/Ask-котирування. Обсяг виконань, Delta та CVD недоступні.' : 'Виконані угоди. Якість перевіряється окремо.'} Модель не кваліфікована.</p>)}</details>}
       {!datasets.length && <p className="muted">Серій для графіків немає. Імпортуйте зареєстроване джерело.</p>}
       {datasets.map(s => <article className="dataset" key={s.series_id} data-selected={selection[s.market] === s.series_id}><div><h3>{s.instrument.symbol} · {marketName(s.market)} / {s.feed.toUpperCase()}</h3>
-        <p className="dataset-state">{selection[s.market] === s.series_id ? 'Вибрано для Inspector' : 'Не вибрано для Inspector'} · {s.available ? 'ревізія доступна' : 'ревізія недоступна'}</p>
+        <p className="dataset-state">{selection[s.market] === s.series_id ? 'Вибрано для графіка' : 'Не вибрано для графіка'} · {s.available ? 'ревізія доступна' : 'ревізія недоступна'}</p>
         <p className="source-label">UTC {utc(s.from_us).slice(0, 10)} — {utc((BigInt(s.to_us) - 1n).toString()).slice(0, 10)}</p>
         {!s.available && <p className="warning">Ревізія недоступна. Повторний імпорт у цей store її не відновлює.</p>}
         <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
-        <button className="primary" onClick={() => openLab(s)}>Відкрити Inspector →</button></article>)}
+        <button className="primary" onClick={() => openLab(s)}>Відкрити графік →</button></article>)}
     </section>} />
     <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} headingRef={syncHeading} />
     <section className="data-card local-import" aria-labelledby="import-title">
