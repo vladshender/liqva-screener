@@ -22,7 +22,8 @@ export function historyRunLabel(summary: StreamedDetail['record']['summary']) {
   return `Crypto · ${symbol} ${summary.instrument_market === 'spot' ? 'Spot' : 'Perpetual'} · ${timeframe}`;
 }
 
-export function Research({runId, runFormat, invalidRun, select, href, goData, sessionLost}: {
+export function Research({visible, runId, runFormat, invalidRun, select, href, goData, sessionLost}: {
+  visible: boolean;
   runId: string | null; runFormat: StudyFormat; invalidRun: boolean;
   select: (id: string | null, format?: StudyFormat) => void;
   href: (id: string, format?: StudyFormat) => string; goData: () => void; sessionLost: (error: unknown) => void;
@@ -31,16 +32,16 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
   const [jobResult, setJobResult] = useState<JobResult>();
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const after = cursors.at(-1) ?? null;
-  const available = useRead(researchAvailability, 'availability', sessionLost);
+  const available = useRead(researchAvailability, visible ? 'availability' : null, sessionLost);
   const history = useRead(async signal => {
     if (format === 'streamed') return streamedHistory(after, signal);
     const runs = await researchHistory(after, signal);
     return {runs, next_after: runs.length === 25 ? runs.at(-1)!.id : null};
-  }, runId ? null : format + ':' + (after ?? 'first'), sessionLost);
+  }, runId || !visible ? null : format + ':' + (after ?? 'first'), sessionLost);
   const chooseHistory = (next: StudyFormat) => { setFormat(next); setCursors([null]); };
   const onJobResult = (result: JobResult, reason: ResultReason) => {
     setJobResult(result);
-    if (reason === 'explicit' || (reason === 'awaited' && !runId)) {
+    if (reason === 'explicit' || (reason === 'awaited' && !runId && visible)) {
       chooseHistory(result.format);
       select(result.id, result.format);
     }
@@ -52,7 +53,7 @@ export function Research({runId, runFormat, invalidRun, select, href, goData, se
         expected={jobResult?.id === runId && jobResult.format === 'streamed' ? jobResult.expected : undefined} /> :
         <SavedResult key={'legacy:' + runId} id={runId} href={href} select={select} sessionLost={sessionLost} />)}
     <div hidden={!!runId} className="research-workbench">
-    <StudySetup sessionLost={sessionLost} onResult={onJobResult} historyVisible={!runId} historyPanel={(capacity, market) => <section className="research-panel research-history" aria-label="Історія запусків">
+    <StudySetup sessionLost={sessionLost} onResult={onJobResult} historyVisible={visible && !runId} historyPanel={(capacity, market) => <section className="research-panel research-history" aria-label="Історія запусків">
     <div className="section-heading"><div><h3>Історія запусків</h3>{capacity}</div><button onClick={() => { if (after !== null) setCursors([null]); else history.retry(); available.retry(); }}>Оновити історію</button></div>
     <div className="observation-filters" role="group" aria-label="Формат історії">
       <button aria-pressed={format === 'streamed'} onClick={() => chooseHistory('streamed')}>Поточний формат</button>

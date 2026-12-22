@@ -5,7 +5,10 @@ import type { StudyFormat } from '../features/research/studyIntent';
 
 export type InspectorQuery = { start: string; end: string; tf: TF };
 export type NativeInspectorRoute = { kind: 'native'; ref: NativeReference; range: NativeRange } | { kind: 'invalid' };
-export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; runFormat: StudyFormat; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null };
+export type ResearchTab = 'events' | 'hypothesis';
+export type HypothesisRoute = { run: string | null; job: string | null; invalid: boolean };
+export const noHypothesis: HypothesisRoute = { run: null, job: null, invalid: false };
+export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; runFormat: StudyFormat; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null; tab: ResearchTab; hypothesis: HypothesisRoute };
 
 const nativeKeys = ['mode', 'native_series', 'native_revision', 'native_from_us', 'native_to_us', 'native_tf'] as const;
 function readNative(params: URLSearchParams): NativeInspectorRoute | null {
@@ -17,6 +20,15 @@ function readNative(params: URLSearchParams): NativeInspectorRoute | null {
     nativeRevisionPath(ref.series_id, ref.revision_id);
     return range ? { kind: 'native', ref, range } : { kind: 'invalid' };
   } catch { return { kind: 'invalid' }; }
+}
+
+const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** One unusable parameter invalidates the whole link: the page must not guess which run was meant. */
+function readHypothesis(params: URLSearchParams): { tab: ResearchTab; hypothesis: HypothesisRoute } {
+  const tab = params.getAll('tab'), run = params.getAll('hypothesis_run'), job = params.getAll('hypothesis_job');
+  if (!run.length && !job.length && (!tab.length || tab.length === 1 && tab[0] === 'events')) return { tab: 'events', hypothesis: noHypothesis };
+  const valid = tab.length === 1 && tab[0] === 'hypothesis' && [run, job].every(ids => !ids.length || ids.length === 1 && uuidPattern.test(ids[0]));
+  return { tab: 'hypothesis', hypothesis: valid ? { run: run[0] ?? null, job: job[0] ?? null, invalid: false } : { ...noHypothesis, invalid: true } };
 }
 
 export function inspectorQuery(start: string, end: string, tf: string): InspectorQuery | null {
@@ -36,10 +48,10 @@ export function readNavigation(search: string, datasets: Series[]): Navigation {
   const fallback = { start: initial, end: (BigInt(initial) + 15n * 60000000n).toString(), tf: '1m' as TF };
   const rawRun = params.get('run');
   const format = params.getAll('run_format');
-  const runId = rawRun && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawRun) && params.getAll('run').length === 1 &&
+  const runId = rawRun && uuidPattern.test(rawRun) && params.getAll('run').length === 1 &&
     (format.length === 0 || (format.length === 1 && format[0] === 'streamed')) ? rawRun : null;
   const view = params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data';
-  return { view, native: view === 'inspector' ? readNative(params) : null,
+  return { view, ...readHypothesis(params), native: view === 'inspector' ? readNative(params) : null,
     runId, runFormat: format[0] === 'streamed' ? 'streamed' : 'legacy',
     invalidRun: (params.has('run') || params.has('run_format')) && runId === null, selection,
     query: inspectorQuery(params.get('from_us') ?? fallback.start, params.get('to_us') ?? fallback.end, params.get('tf') ?? '1m') ?? fallback };
@@ -59,9 +71,19 @@ export function navigationSearch(state: Navigation): string {
   const route = state.view === 'inspector' ? state.native : null;
   const native: Record<string, string> = route?.kind === 'native' ? nativeInspectorParams(route.ref, route.range)
     : route?.kind === 'invalid' ? { mode: 'native' } : {};
-  return '?' + new URLSearchParams({ view: state.view, ...native, ...(state.view === 'research' && state.runId ?
-    { run: state.runId, ...(state.runFormat === 'streamed' ? {run_format: 'streamed'} : {}) } : {}), spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
+  const { run, job } = state.hypothesis;
+  const research: Record<string, string> = state.view !== 'research' ? {} : state.tab === 'hypothesis' ?
+    { tab: 'hypothesis', ...(run ? { hypothesis_run: run } : {}), ...(job ? { hypothesis_job: job } : {}) } : state.runId ?
+    { run: state.runId, ...(state.runFormat === 'streamed' ? {run_format: 'streamed'} : {}) } : {};
+  return '?' + new URLSearchParams({ view: state.view, ...native, ...research, spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
     from_us: state.query.start, to_us: state.query.end, tf: state.query.tf });
+}
+
+/** Study keeps its own job link in the address; moving around the Hypothesis tab must not drop it. */
+export function withStudyJob(search: string, current: string): string {
+  const params = new URLSearchParams(search), from = new URLSearchParams(current);
+  for (const key of ['job', 'job_format']) for (const value of from.getAll(key)) params.append(key, value);
+  return '?' + params;
 }
 
 export function consumeStartupToken(): string | null {

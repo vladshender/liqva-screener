@@ -136,7 +136,8 @@ function parseJob(value: unknown): Job {
     revision_id: nullable(v.revision_id, id), cancellation_requested: bool(v.cancellation_requested) };
 }
 export class ApiError extends Error {
-  constructor(public code: string, public status: number, public retryAfter = 0) { super(code); }
+  /** `note`: the server's own sentence, kept only where the interface shows it. */
+  constructor(public code: string, public status: number, public retryAfter = 0, public note: string | null = null) { super(code); }
 }
 let csrf = '';
 export async function request(path: string, signal?: AbortSignal, body?: object, key?: string, version: 'v1' | 'v2' = 'v1'): Promise<unknown> {
@@ -148,7 +149,8 @@ export async function request(path: string, signal?: AbortSignal, body?: object,
   if (!response.ok) {
     const e = object(object(value).error);
     const retry = response.headers.get('Retry-After');
-    throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0);
+    const note = e.code === 'fx_study_insufficient_coverage' && typeof e.message === 'string' && e.message.length <= 512 ? e.message : null;
+    throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0, note);
   }
   return value;
 }

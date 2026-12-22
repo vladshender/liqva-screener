@@ -1,0 +1,1086 @@
+{
+ "body": {
+  "series_family": "fx-m1-bid-v1",
+  "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+  "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+  "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+  "start_us": "1741579200000000",
+  "end_us": "1741593600000000",
+  "direction": "long",
+  "zone_tf_s": 3600,
+  "observation_tf_s": 300,
+  "parameters": {}
+ },
+ "catalog": {
+  "status": 200,
+  "json": {
+   "data": {
+    "series": [
+     {
+      "series_family": "fx-m1-bid-v1",
+      "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+      "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+      "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+      "profile": {
+       "basis": "bid",
+       "digits": 5,
+       "family": "fx-m1-bid-v1",
+       "instrument": {
+        "asset_class": "forex",
+        "base_currency": "EUR",
+        "identity_version": "instrument-v2",
+        "market": "forex",
+        "provider": "mt5",
+        "quote_currency": "USD",
+        "settlement_currency": null,
+        "symbol": "EURUSD",
+        "venue": "otc"
+       },
+       "server": "Synthetic-Server",
+       "server_profile": {
+        "tick_counts": true,
+        "verified": "documents/07-Implementation/FX-M1-01A.md",
+        "week_open": "server_midnight",
+        "zone": "Europe/Athens"
+       },
+       "symbol": "EURUSD",
+       "version": "mt5-m1-bars-csv-v1"
+      },
+      "coverage": {
+       "start_us": "1741579200000000",
+       "end_us": "1741593600000000",
+       "loaded_minutes": "240",
+       "observed_minutes": "239"
+      },
+      "volume_unavailable_reason": "fx_quote_bars_no_executed_volume"
+     }
+    ]
+   },
+   "meta": {
+    "request_id": "2da04d4e-960d-4c4e-98fb-4eef0fb48bb7",
+    "series_id": null,
+    "revision_id": null,
+    "config_hash": null,
+    "next_cursor": null,
+    "truncated": false,
+    "quality_summary": null
+   }
+  }
+ },
+ "emptyHistory": {
+  "status": 200,
+  "json": {
+   "data": {
+    "runs": [],
+    "next_after": null
+   },
+   "meta": {
+    "request_id": "3c6c5a63-09cf-4a1a-99e0-4c9563a47711",
+    "truncated": false
+   }
+  }
+ },
+ "preflight": {
+  "status": 200,
+  "json": {
+   "data": {
+    "available": true,
+    "reason": null,
+    "source": {
+     "dataset": {
+      "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+      "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+      "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+      "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+      "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"Synthetic-Server\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+      "provenance_json": "{}",
+      "pin_id": null
+     },
+     "grids": [
+      {
+       "timeframe_s": 300,
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 48,
+       "usable_bars": 48,
+       "warmup_start_us": "1741406400000000",
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1"
+      },
+      {
+       "timeframe_s": 3600,
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 4,
+       "usable_bars": 4,
+       "warmup_start_us": "1741406400000000",
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1"
+      }
+     ]
+    }
+   },
+   "meta": {
+    "request_id": "37844bf0-4ffd-46e4-ba20-17de73a58911",
+    "truncated": false
+   }
+  }
+ },
+ "preflight5m": {
+  "status": 200,
+  "json": {
+   "data": {
+    "available": true,
+    "reason": null,
+    "source": {
+     "dataset": {
+      "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+      "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+      "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+      "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+      "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"Synthetic-Server\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+      "provenance_json": "{}",
+      "pin_id": null
+     },
+     "grids": [
+      {
+       "timeframe_s": 300,
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 48,
+       "usable_bars": 48,
+       "warmup_start_us": "1741406400000000",
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1"
+      }
+     ]
+    }
+   },
+   "meta": {
+    "request_id": "c699c1fb-f1ce-4908-aead-66d8da5d5a97",
+    "truncated": false
+   }
+  }
+ },
+ "coverage": {
+  "status": 200,
+  "json": {
+   "data": {
+    "available": false,
+    "reason": "fx_study_insufficient_coverage",
+    "message": "Недостатньо повних даних за період (14% з потрібних 90%)"
+   },
+   "meta": {
+    "request_id": "c0a8e492-5b1e-4a41-8aea-9b4519bb09a4",
+    "truncated": false
+   }
+  }
+ },
+ "startCoverage": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "fx_study_insufficient_coverage",
+    "message": "Недостатньо повних даних за період (14% з потрібних 90%)",
+    "details": [],
+    "request_id": "1523b2f9-9b40-41f7-a664-1ddc4a45fdb8"
+   }
+  }
+ },
+ "missingRevision": {
+  "status": 200,
+  "json": {
+   "data": {
+    "available": false,
+    "reason": "fx_m1_revision_unavailable"
+   },
+   "meta": {
+    "request_id": "6dd83cbf-cb88-40c4-a17b-b517cbd325fa",
+    "truncated": false
+   }
+  }
+ },
+ "startUnavailable": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "study_unavailable",
+    "message": "study unavailable",
+    "details": [],
+    "request_id": "2353ef22-0cbf-48ec-9848-552f56b075d7"
+   }
+  }
+ },
+ "invalid": {
+  "status": 422,
+  "json": {
+   "error": {
+    "code": "invalid_parameters",
+    "message": "invalid parameters",
+    "details": [
+     {
+      "field": "body",
+      "reason": "value_error"
+     }
+    ],
+    "request_id": "7ec47694-b053-4f47-9b30-0237891969a7"
+   }
+  }
+ },
+ "busy": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "job_busy",
+    "message": "job busy",
+    "details": [],
+    "request_id": "7396aefd-b0e6-49b2-9d0b-69f7c13653db"
+   }
+  }
+ },
+ "startBusy": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "job_busy",
+    "message": "job busy",
+    "details": [],
+    "request_id": "f69f98ee-332a-4e0a-8311-35733c83bd72"
+   }
+  }
+ },
+ "started": {
+  "status": 202,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "running",
+    "stage": "running",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899174701",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "69c301d5-049b-4e2a-8981-af3b2d2be995",
+    "truncated": false
+   }
+  }
+ },
+ "reading": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": {
+     "stage": "reading",
+     "timeframe_s": 300,
+     "through_us": "1741593600000000"
+    },
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "running",
+    "stage": "reading",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899174701",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "69284271-8d85-42ab-85fc-c53528f26131",
+    "truncated": false
+   }
+  }
+ },
+ "readingHour": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": {
+     "stage": "reading",
+     "timeframe_s": 3600,
+     "through_us": "1741582800000000"
+    },
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "running",
+    "stage": "reading",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899174701",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "89c377d3-6da6-4355-9084-936197429d8c",
+    "truncated": false
+   }
+  }
+ },
+ "evaluating": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": {
+     "stage": "evaluating",
+     "timeframe_s": 300,
+     "through_us": "1741593600000000"
+    },
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "running",
+    "stage": "evaluating",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899174701",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "ece7c41a-83db-4e4d-9f29-7a271917bcf0",
+    "truncated": false
+   }
+  }
+ },
+ "writing": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": {
+     "stage": "writing",
+     "timeframe_s": 300,
+     "through_us": "1741593600000000"
+    },
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "running",
+    "stage": "writing",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899174701",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "ac1b969f-d469-49eb-989b-2462ca3c315e",
+    "truncated": false
+   }
+  }
+ },
+ "failed": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "failed",
+    "stage": "failed",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958899285664",
+    "error_code": "study_unavailable",
+    "message": null
+   },
+   "meta": {
+    "request_id": "18291d92-05ba-47fe-b9e8-0743104e0709",
+    "truncated": false
+   }
+  }
+ },
+ "timeout": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "8cc9698b-96f0-4e78-a2fe-dd81b4fbce3d",
+    "state": "failed",
+    "stage": "failed",
+    "run_id": null,
+    "created_us": "1797958899324491",
+    "updated_us": "1797958899364858",
+    "error_code": "study_timeout",
+    "message": null
+   },
+   "meta": {
+    "request_id": "98d67bfe-c2b2-40a7-b978-9a4e874b4021",
+    "truncated": false
+   }
+  }
+ },
+ "cancelRequested": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "062b28cf-60ba-460c-937b-93dbd3687150",
+    "state": "cancel_requested",
+    "stage": "cancel_requested",
+    "run_id": null,
+    "created_us": "1797958899393972",
+    "updated_us": "1797958899432022",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "6e8e2327-4f5d-4c02-a12b-346dac9cffab",
+    "truncated": false
+   }
+  }
+ },
+ "cancelled": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "062b28cf-60ba-460c-937b-93dbd3687150",
+    "state": "cancelled",
+    "stage": "cancelled",
+    "run_id": null,
+    "created_us": "1797958899393972",
+    "updated_us": "1797958919449573",
+    "error_code": "cancelled",
+    "message": null
+   },
+   "meta": {
+    "request_id": "93d35464-6dec-4310-a42c-d369f4538b02",
+    "truncated": false
+   }
+  }
+ },
+ "job_succeeded": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
+    "state": "succeeded",
+    "stage": "succeeded",
+    "run_id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
+    "created_us": "1797958919485982",
+    "updated_us": "1797958919638709",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "f8c8b1c7-de1f-46f6-bdb9-754809fd3972",
+    "truncated": false
+   }
+  }
+ },
+ "detail_succeeded": {
+  "status": 200,
+  "json": {
+   "data": {
+    "censored": [
+     {
+      "candidate": "hypothesis-zone_a5f925d2ade6036d27fc8429702c1b7797357145208798f0a916ffd33feacd9e",
+      "deadline_us": "1741594800000000",
+      "phase": "await_rejection",
+      "reason": "end_of_input"
+     }
+    ],
+    "event_count": 2,
+    "events_sha256": "f560361913a8a4cb6a5c3289ce451cdbae0c71517cfe30b0a4d5984a266e0ccf",
+    "format": "fx-hypothesis-v1",
+    "request": {
+     "direction": "long",
+     "end_us": "1741593600000000",
+     "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+     "observation_tf_s": 300,
+     "parameters": {
+      "rejection_bars": 12,
+      "return_bars": null,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96,
+      "wick_denominator": 2,
+      "wick_numerator": 1
+     },
+     "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+     "series_family": "fx-m1-bid-v1",
+     "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+     "start_us": "1741579200000000",
+     "zone_tf_s": 3600
+    },
+    "source": {
+     "dataset": {
+      "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"Synthetic-Server\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+      "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+      "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+      "pin_id": null,
+      "provenance_json": "{}",
+      "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+      "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894"
+     },
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 48,
+       "timeframe_s": 300,
+       "usable_bars": 48,
+       "warmup_start_us": "1741406400000000"
+      },
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 4,
+       "timeframe_s": 3600,
+       "usable_bars": 4,
+       "warmup_start_us": "1741406400000000"
+      }
+     ]
+    },
+    "source_id": "hypothesis-source_3819c4e6dee1499a2a9f7a18d5b1e0e35eb54a0a031ad8ea2cd0bb727ebcc29d",
+    "spec": {
+     "active_limit": 256,
+     "direction": "long",
+     "fvg_rule": "strict-three-candle-fvg-v1",
+     "observation_tf_s": 300,
+     "order_rule": "release-close-swing-bar-zone-v1",
+     "priority_rule": "invalidation-first-ambiguous-target-v1",
+     "quality_rule": "unknown-on-gap-reset-swings-v1",
+     "rejection_bars": 12,
+     "require_zone_contact": true,
+     "return_bars": 288,
+     "return_inclusive": true,
+     "strict_invalidation_close": true,
+     "strict_rejection_close": true,
+     "strict_target_selection": true,
+     "swing_left": 2,
+     "swing_right": 2,
+     "swing_rule": "strict-window-swing-v1",
+     "target_bars": 96,
+     "target_hit_inclusive": true,
+     "target_max_age_us": 86400000000,
+     "target_rule": "nearest-latest-pivot-freeze-v1",
+     "version": "fvg-retest-rejection-swing-v1",
+     "wick_denominator": 2,
+     "wick_numerator": 1,
+     "window_rule": "whole-bar-release-half-open-v1",
+     "zone_tf_s": 3600
+    },
+    "spec_id": "hypothesis-spec_62c2206b79b138bec1c77cf90e43346e388c48b40a09e3320ca42d49abdfc9a2",
+    "summary": {
+     "bars_to_target": {
+      "median": null,
+      "observations": 0,
+      "p25": null,
+      "p75": null
+     },
+     "candidates": 1,
+     "censored_phase": {
+      "await_rejection": 1,
+      "await_return": 0,
+      "tracking": 0
+     },
+     "interpretation": "Описовий результат без контрольної групи, спреду й моделі виконання. Прибуток не обчислюється.",
+     "reached_share": {
+      "ambiguous": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "await_rejection": {
+       "denominator": 1,
+       "numerator": 1
+      },
+      "await_return": {
+       "denominator": 1,
+       "numerator": 1
+      },
+      "censored": {
+       "denominator": 1,
+       "numerator": 1
+      },
+      "confirmed": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "expired": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "invalidated": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "market_closed": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "no_target": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "reached": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "tracking": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "unknown": {
+       "denominator": 1,
+       "numerator": 0
+      }
+     },
+     "reached_state": {
+      "ambiguous": 0,
+      "await_rejection": 1,
+      "await_return": 1,
+      "censored": 1,
+      "confirmed": 0,
+      "expired": 0,
+      "invalidated": 0,
+      "market_closed": 0,
+      "no_target": 0,
+      "reached": 0,
+      "tracking": 0,
+      "unknown": 0
+     },
+     "terminal": {
+      "ambiguous": 0,
+      "censored": 1,
+      "expired": 0,
+      "invalidated": 0,
+      "market_closed": 0,
+      "no_target": 0,
+      "reached": 0,
+      "unknown": 0
+     },
+     "terminal_share": {
+      "ambiguous": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "censored": {
+       "denominator": 1,
+       "numerator": 1
+      },
+      "expired": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "invalidated": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "market_closed": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "no_target": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "reached": {
+       "denominator": 1,
+       "numerator": 0
+      },
+      "unknown": {
+       "denominator": 1,
+       "numerator": 0
+      }
+     }
+    }
+   },
+   "meta": {
+    "request_id": "093a2128-667d-42d0-9f43-951ccefe8b39",
+    "truncated": false
+   }
+  }
+ },
+ "job_empty": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "2f615449-4d7b-41be-9a14-cc98e55b196f",
+    "state": "succeeded",
+    "stage": "succeeded",
+    "run_id": "2f615449-4d7b-41be-9a14-cc98e55b196f",
+    "created_us": "1797958919690181",
+    "updated_us": "1797958919841926",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "f253d2b7-6c95-4643-af95-2ad89af712c1",
+    "truncated": false
+   }
+  }
+ },
+ "detail_empty": {
+  "status": 200,
+  "json": {
+   "data": {
+    "censored": [],
+    "event_count": 0,
+    "events_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "format": "fx-hypothesis-v1",
+    "request": {
+     "direction": "short",
+     "end_us": "1741593600000000",
+     "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+     "observation_tf_s": 300,
+     "parameters": {
+      "rejection_bars": 12,
+      "return_bars": null,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96,
+      "wick_denominator": 2,
+      "wick_numerator": 1
+     },
+     "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+     "series_family": "fx-m1-bid-v1",
+     "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894",
+     "start_us": "1741579200000000",
+     "zone_tf_s": 3600
+    },
+    "source": {
+     "dataset": {
+      "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"Synthetic-Server\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+      "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+      "manifest_sha256": "0509c5354cbaa510be7da511d72ff0fce1ad3334e03c741be64aba78e37dadc3",
+      "pin_id": null,
+      "provenance_json": "{}",
+      "revision_id": "79d75ac4-6bd0-418f-b6a9-81f9269a40eb",
+      "series_id": "s2_97e9067ccc4abc4cd945a7191f6cebbd583f287ce76405c4610b342e84ac5894"
+     },
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 48,
+       "timeframe_s": 300,
+       "usable_bars": 48,
+       "warmup_start_us": "1741406400000000"
+      },
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 4,
+       "timeframe_s": 3600,
+       "usable_bars": 4,
+       "warmup_start_us": "1741406400000000"
+      }
+     ]
+    },
+    "source_id": "hypothesis-source_3819c4e6dee1499a2a9f7a18d5b1e0e35eb54a0a031ad8ea2cd0bb727ebcc29d",
+    "spec": {
+     "active_limit": 256,
+     "direction": "short",
+     "fvg_rule": "strict-three-candle-fvg-v1",
+     "observation_tf_s": 300,
+     "order_rule": "release-close-swing-bar-zone-v1",
+     "priority_rule": "invalidation-first-ambiguous-target-v1",
+     "quality_rule": "unknown-on-gap-reset-swings-v1",
+     "rejection_bars": 12,
+     "require_zone_contact": true,
+     "return_bars": 288,
+     "return_inclusive": true,
+     "strict_invalidation_close": true,
+     "strict_rejection_close": true,
+     "strict_target_selection": true,
+     "swing_left": 2,
+     "swing_right": 2,
+     "swing_rule": "strict-window-swing-v1",
+     "target_bars": 96,
+     "target_hit_inclusive": true,
+     "target_max_age_us": 86400000000,
+     "target_rule": "nearest-latest-pivot-freeze-v1",
+     "version": "fvg-retest-rejection-swing-v1",
+     "wick_denominator": 2,
+     "wick_numerator": 1,
+     "window_rule": "whole-bar-release-half-open-v1",
+     "zone_tf_s": 3600
+    },
+    "spec_id": "hypothesis-spec_058c562cc7dd3b2bd6d4aafeba4e5634e6f503b062a5e7b2c468d72874e6ab43",
+    "summary": {
+     "bars_to_target": {
+      "median": null,
+      "observations": 0,
+      "p25": null,
+      "p75": null
+     },
+     "candidates": 0,
+     "censored_phase": {
+      "await_rejection": 0,
+      "await_return": 0,
+      "tracking": 0
+     },
+     "interpretation": "Описовий результат без контрольної групи, спреду й моделі виконання. Прибуток не обчислюється.",
+     "reached_share": {
+      "ambiguous": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "await_rejection": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "await_return": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "censored": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "confirmed": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "expired": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "invalidated": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "market_closed": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "no_target": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "reached": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "tracking": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "unknown": {
+       "denominator": 0,
+       "numerator": 0
+      }
+     },
+     "reached_state": {
+      "ambiguous": 0,
+      "await_rejection": 0,
+      "await_return": 0,
+      "censored": 0,
+      "confirmed": 0,
+      "expired": 0,
+      "invalidated": 0,
+      "market_closed": 0,
+      "no_target": 0,
+      "reached": 0,
+      "tracking": 0,
+      "unknown": 0
+     },
+     "terminal": {
+      "ambiguous": 0,
+      "censored": 0,
+      "expired": 0,
+      "invalidated": 0,
+      "market_closed": 0,
+      "no_target": 0,
+      "reached": 0,
+      "unknown": 0
+     },
+     "terminal_share": {
+      "ambiguous": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "censored": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "expired": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "invalidated": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "market_closed": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "no_target": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "reached": {
+       "denominator": 0,
+       "numerator": 0
+      },
+      "unknown": {
+       "denominator": 0,
+       "numerator": 0
+      }
+     }
+    }
+   },
+   "meta": {
+    "request_id": "6214394f-1e0d-4625-9c27-942992109989",
+    "truncated": false
+   }
+  }
+ },
+ "lateCancel": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
+    "state": "succeeded",
+    "stage": "succeeded",
+    "run_id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
+    "created_us": "1797958919485982",
+    "updated_us": "1797958919638709",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "f16e2668-22fb-4840-a996-e2dc24b57ed0",
+    "truncated": false
+   }
+  }
+ },
+ "history": {
+  "status": 200,
+  "json": {
+   "data": {
+    "runs": [
+     {
+      "id": "e01617e7-1782-4366-bed1-c65a44facb8f",
+      "created_us": "1797958920057790",
+      "symbol": null,
+      "series_family": null,
+      "direction": null,
+      "zone_tf_s": null,
+      "observation_tf_s": null,
+      "start_us": null,
+      "end_us": null,
+      "candidates": null
+     },
+     {
+      "id": "2f615449-4d7b-41be-9a14-cc98e55b196f",
+      "created_us": "1797958919841926",
+      "symbol": "EURUSD",
+      "series_family": "fx-m1-bid-v1",
+      "direction": "short",
+      "zone_tf_s": 3600,
+      "observation_tf_s": 300,
+      "start_us": "1741579200000000",
+      "end_us": "1741593600000000",
+      "candidates": 0
+     },
+     {
+      "id": "08fbcb95-f90a-4170-b13b-4b5f16b4a93c",
+      "created_us": "1797958919638709",
+      "symbol": "EURUSD",
+      "series_family": "fx-m1-bid-v1",
+      "direction": "long",
+      "zone_tf_s": 3600,
+      "observation_tf_s": 300,
+      "start_us": "1741579200000000",
+      "end_us": "1741593600000000",
+      "candidates": 1
+     }
+    ],
+    "next_after": null
+   },
+   "meta": {
+    "request_id": "5fd6fb78-c401-47e5-b643-3868035bf338",
+    "truncated": false
+   }
+  }
+ },
+ "page": {
+  "status": 200,
+  "json": {
+   "data": {
+    "runs": [
+     {
+      "id": "e01617e7-1782-4366-bed1-c65a44facb8f",
+      "created_us": "1797958920057790",
+      "symbol": null,
+      "series_family": null,
+      "direction": null,
+      "zone_tf_s": null,
+      "observation_tf_s": null,
+      "start_us": null,
+      "end_us": null,
+      "candidates": null
+     }
+    ],
+    "next_after": "e01617e7-1782-4366-bed1-c65a44facb8f"
+   },
+   "meta": {
+    "request_id": "332fb2a4-e257-452e-8ad3-883b3b1257a9",
+    "truncated": false
+   }
+  }
+ },
+ "corrupt": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "study_unavailable",
+    "message": "study unavailable",
+    "details": [],
+    "request_id": "0473444b-3aa6-4332-bf12-483e5ed90fa9"
+   }
+  }
+ },
+ "cursor": {
+  "status": 400,
+  "json": {
+   "error": {
+    "code": "invalid_cursor",
+    "message": "invalid cursor",
+    "details": [],
+    "request_id": "5e0ea9d1-c90d-463c-9145-71652195e421"
+   }
+  }
+ },
+ "missing": {
+  "status": 404,
+  "json": {
+   "error": {
+    "code": "not_found",
+    "message": "not found",
+    "details": [],
+    "request_id": "8a077179-88fe-452c-8130-38b69e3c0f22"
+   }
+  }
+ },
+ "interrupted": {
+  "status": 200,
+  "json": {
+   "data": {
+    "progress": null,
+    "job_id": "a73e0324-a82f-40e1-8f46-9c70edf1c2a8",
+    "state": "interrupted",
+    "stage": "interrupted",
+    "run_id": null,
+    "created_us": "1797958899174701",
+    "updated_us": "1797958920206421",
+    "error_code": "process_interrupted",
+    "message": null
+   },
+   "meta": {
+    "request_id": "46bf39e6-6cf0-4e8b-910e-b120e7d6cbfb",
+    "truncated": false
+   }
+  }
+ }
+}

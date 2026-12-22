@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Series } from '../api/v2';
-import { inspectorQuery, navigationSearch, readNavigation } from './navigation';
+import { inspectorQuery, navigationSearch, readNavigation, withStudyJob } from './navigation';
 import { nativeInputUs } from '../features/markets/nativeRange';
 import { seconds } from '../features/markets/plot';
 
@@ -69,5 +69,30 @@ describe('native chart history', () => {
     expect(readNavigation(missing.toString(), datasets).native).toEqual({ kind: 'invalid' });
     const duplicate = new URLSearchParams(params); duplicate.append(key, params.get(key)!);
     expect(readNavigation(duplicate.toString(), datasets).native).toEqual({ kind: 'invalid' });
+  });
+});
+
+describe('hypothesis tab', () => {
+  const run = '6e269b75-c5c6-475b-8d83-0c38d0f05dc7', job = '45a6f41b-044e-4c4c-9141-1f9d5582ecc8';
+  it('opens on events and roundtrips the tab, the result and the run in progress', () => {
+    expect(readNavigation('?view=research', datasets)).toMatchObject({tab: 'events', hypothesis: {run: null, job: null, invalid: false}});
+    for (const query of ['', '&hypothesis_run=' + run, '&hypothesis_job=' + job, `&hypothesis_run=${run}&hypothesis_job=${job}`]) {
+      const route = readNavigation('?view=research&tab=hypothesis' + query, datasets);
+      expect(route).toMatchObject({tab: 'hypothesis', hypothesis: {run: query.includes('_run') ? run : null, job: query.includes('_job') ? job : null, invalid: false}});
+      expect(navigationSearch(route)).toContain('?view=research&tab=hypothesis' + query + '&spot=');
+      expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
+    }
+  });
+  it.each(['tab=hypothesis&hypothesis_run=x', `tab=hypothesis&hypothesis_run=${run}&hypothesis_run=${run}`, 'tab=hypothesis&hypothesis_job=', `tab=hypothesis&hypothesis_run=${run}&hypothesis_job=x`,
+    'tab=hypothesis&tab=hypothesis', 'tab=zones', `hypothesis_run=${run}`, `tab=events&hypothesis_job=${job}`])('refuses the whole link %s', query => {
+    const route = readNavigation('?view=research&' + query, datasets);
+    expect(route).toMatchObject({tab: 'hypothesis', hypothesis: {run: null, job: null, invalid: true}});
+    expect(navigationSearch(route)).not.toMatch(/hypothesis_/);
+  });
+  it('leaves the Study addresses as they were', () => {
+    const search = `?view=research&run=${run}&run_format=streamed&spot=spot-id&perp=perp-id&from_us=1794873600000000&to_us=1794874500000000&tf=1m`;
+    expect(navigationSearch(readNavigation(search, datasets))).toBe(search);
+    expect(withStudyJob('?view=research&tab=hypothesis', `?view=research&job=${job}&job_format=streamed&tf=1m`)).toBe(`?view=research&tab=hypothesis&job=${job}&job_format=streamed`);
+    expect(withStudyJob('?view=research', '?view=research&tf=1m')).toBe('?view=research');
   });
 });
