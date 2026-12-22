@@ -251,13 +251,9 @@ def _path(
 
 
 def _valid_touch(at: int, protocol: StudyProtocol, start: Endpoint, end: Endpoint) -> bool:
-    if not start.available_at_us <= at <= end.available_at_us:
+    # The entry is the last bar of its release, so every path bar is released later.
+    if not start.available_at_us < at <= end.available_at_us:
         return False
-    if at == start.available_at_us:
-        if protocol.fx_release_delays is None:
-            return False
-        next_close = protocol.series.bars.close_at_or_after(start.bar_end_us + 1)
-        return next_close <= end.bar_end_us and protocol.release_at(next_close) == at
     scheduled = scheduled_bar(at, protocol)
     return scheduled is not None and scheduled[1] == at
 

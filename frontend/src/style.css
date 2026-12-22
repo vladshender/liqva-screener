@@ -154,9 +154,17 @@
 .study-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 14px; }
 .study-period-note { grid-column: 1 / -1; }
 .study-source-label { margin-block: 10px 4px; }
+.study-source-note { margin: 12px 0; padding: 9px 13px; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.study-source-note p { margin: 0; }
+.study-source-note button { margin-top: 6px; }
 .study-form .research-warning button, .study-preflight .research-warning button { margin: 6px 8px 0 0; }
 .study-form label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); }
 .study-form input[readonly] { background: var(--raised); }
+.study-form input:is(:not([type]), [type="text"], [type="datetime-local"]):disabled, .study-form select:disabled {
+  background: var(--raised); color: var(--muted); opacity: .7; cursor: not-allowed;
+}
+/* 2px to the eye without resizing the field; the focus outline sits further out. */
+.study-form input[aria-invalid="true"] { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
 .study-side { display: grid; min-width: 0; gap: 14px; }
 .study-preflight p { margin-block: 6px; }
 .study-preflight .study-actions { margin-top: 10px; }
@@ -166,12 +174,20 @@
 .study-form .section-heading { flex-wrap: wrap; }
 .study-form fieldset h4 { margin-top: 10px; padding-top: 9px; }
 .study-checked { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: var(--active); color: var(--accent); }
+.research-coverage-warning { color: var(--warning); font-weight: 600; }
 .study-form .study-check { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; }
 .study-check input { flex: none; margin: 0; }
 .study-frozen { display: block; overflow-wrap: anywhere; white-space: pre-wrap; margin: 12px 0; }
 .research-availability { color: var(--muted); font-size: var(--type-12); margin: 8px 0 10px; }
 .research-availability button { margin-left: 7px; min-height: 28px; padding: 3px 8px; }
 .research-history .section-heading { flex-wrap: wrap; gap: 8px; }
+.research-history-label { display: block; margin-bottom: 4px; }
+/* The link floats beside the summary; both are one height, so opened details get the full width below. */
+.research-history-actions { display: flow-root; }
+.research-history-actions > .research-action-link { float: left; height: 32px; margin-right: 8px; }
+.research-history-details > summary { display: flex; align-items: center; width: fit-content; height: 32px; min-height: 32px; color: var(--muted); font-size: var(--type-12); }
+.research .research-history-details > summary { padding-block: 0; }
+.research-history .observation-filters + .research-scroll { margin-top: var(--space-8); }
 .research-action-link { display: inline-block; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); text-decoration: none; font-weight: 650; }
 .research-message { padding: 14px; background: var(--raised); border-radius: 8px; margin: 12px 0; }
 .research-message button { margin: 5px 8px 0 0; }

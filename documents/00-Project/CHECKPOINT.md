@@ -1,11 +1,16 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
-#### FX-M1-01c L1 · локальний кандидат
+#### FX Study · UI-polish 02 · 22.12.2026
 
-`feat/fx-m1-01c-l1` від `4417166`, код `cd38523`.
-[Receipt з перевірками та скріншотами](../07-Implementation/FX-M1-01C-L1.md).
-**STOP для R1 review Tech Lead і звірки дизайну.** CI очікує дозволу PO
-на push і PR.
+PR #62 (FX UI-polish) злито в `main`: `0066c53`. Наступна дельта Д1–Д7 —
+`fix/fx-study-ui-polish-02`, локальні коміти, чекає R1.
+[Receipt](../07-Implementation/FX-STUDY-UI-POLISH-02.md).
+
+#### FX-M1-01c · історія й UI · 22.12.2026
+
+FX-M1-01c L0 (#59, `8c6eeac`), hotfix (#60, `4417166`) і L1 (#61,
+`36e7125`) увійшли до `main`. [Попередній receipt L1](../07-Implementation/FX-M1-01C-L1.md).
+FX UI-polish: [receipt](../07-Implementation/FX-STUDY-UI-POLISH.md), чекає CI та дизайн-звірки.
 
 #### STUDY-DETAIL-HOTFIX-01 · збережені результати Study
 
