@@ -76,21 +76,27 @@ def artifact_dir(identifier: str) -> str:
     return "hypotheses/" + identifier
 
 
-def verify(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
-    prefix = artifact_dir(identifier)
-    with contained_open(root, prefix + "/" + MANIFEST) as handle:
+def manifest_hashes(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
+    with contained_open(root, artifact_dir(identifier) + "/" + MANIFEST) as handle:
         raw = handle.read(4097)
+    # The database binds these bytes; nothing is parsed before the match.
+    if len(raw) > 4096 or hashlib.sha256(raw).hexdigest() != manifest_sha:
+        raise ValueError("invalid_hypothesis_artifact")
     manifest = json.loads(raw)
     if (
-        len(raw) > 4096
-        or hashlib.sha256(raw).hexdigest() != manifest_sha
-        or set(manifest) != {"id", "files", "format"}
+        set(manifest) != {"id", "files", "format"}
         or manifest["id"] != identifier
         or manifest["format"] != "fx-hypothesis-v1"
         or set(manifest["files"]) != set(FILES)
     ):
         raise ValueError("invalid_hypothesis_artifact")
     hashes: dict[str, str] = manifest["files"]
+    return hashes
+
+
+def verify(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
+    prefix = artifact_dir(identifier)
+    hashes = manifest_hashes(root, identifier, manifest_sha)
     for file, limit in FILES.items():
         if checksum(root, prefix + "/" + file, limit) != hashes[file]:
             raise ValueError("hypothesis_artifact_corrupt")
@@ -105,6 +111,39 @@ def verified_result(root: Path, identifier: str, sha: str) -> dict[str, Any]:
             return value
     except (KeyError, OSError, TypeError, ValueError):
         raise StorageError("study_unavailable") from None
+
+
+OVERVIEW = (
+    "symbol",
+    "series_family",
+    "direction",
+    "zone_tf_s",
+    "observation_tf_s",
+    "start_us",
+    "end_us",
+    "candidates",
+)
+
+
+def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
+    """List fields from the verified manifest and result only; events are never opened."""
+    try:
+        expected = manifest_hashes(root, identifier, manifest_sha)["result.json"]
+        limit = FILES["result.json"]
+        with contained_open(root, artifact_dir(identifier) + "/result.json") as handle:
+            raw = handle.read(limit + 1)
+        if len(raw) > limit or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError("hypothesis_artifact_corrupt")
+        value = json.loads(raw)
+        request = value["request"]
+        profile = json.loads(value["source"]["dataset"]["identity_json"])
+        return {
+            "symbol": profile["instrument"]["symbol"],
+            **{key: request[key] for key in OVERVIEW[1:-1]},
+            "candidates": value["summary"]["candidates"],
+        }
+    except (KeyError, OSError, TypeError, ValueError):
+        return dict.fromkeys(OVERVIEW)
 
 
 def publish(directory: Path, identifier: str) -> str:

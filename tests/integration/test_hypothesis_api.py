@@ -1,7 +1,10 @@
 from fastapi.testclient import TestClient
 
+from liqva import hypothesis_history as history
 from liqva.api import ORIGIN, create_app
+from liqva.services.hypothesis_jobs import HypothesisJobs
 from tests.integration.test_api import TOKEN, login
+from tests.integration.test_hypothesis_jobs import finished
 
 pytest_plugins = ["tests.integration.test_hypothesis_jobs"]
 
@@ -48,6 +51,62 @@ def test_full_http_history_and_bound_pages(hypothesis_input):
         )
         assert http.get(url + "/transitions?cursor=wrong").status_code == 400
         assert http.get(url + "/transitions?limit=101").status_code == 422
+
+
+def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_input, monkeypatch):
+    store, req = hypothesis_input
+    owner = store.root
+    jobs = HypothesisJobs(store)
+    try:
+        ids = [
+            finished(jobs, key, req.model_copy(update={"direction": side}))["run_id"]
+            for key, side in (("one", "long"), ("two", "short"), ("three", "long"))
+        ]
+    finally:
+        jobs.close()
+        store.close()
+    good = {
+        "symbol": "EURUSD",
+        "series_family": "fx-m1-bid-v1",
+        "direction": "long",
+        "zone_tf_s": 3600,
+        "observation_tf_s": 300,
+        "start_us": req.start_us,
+        "end_us": req.end_us,
+        "candidates": 1,
+    }
+    empty = dict.fromkeys(good)
+    opened = []
+    original = history.contained_open
+
+    def tracked(root, path):
+        opened.append(path.rsplit("/", 1)[1])
+        return original(root, path)
+
+    monkeypatch.setattr(history, "contained_open", tracked)
+
+    def fields(http):
+        response = http.get(BASE + "/history")
+        assert response.status_code == 200, response.text
+        rows = {r.pop("id"): r for r in response.json()["data"]["runs"]}
+        assert all(r.pop("created_us") for r in rows.values())
+        return [rows[i] for i in ids]
+
+    with TestClient(create_app(owner, [], TOKEN), base_url=ORIGIN) as http:
+        login(http)
+        short = {**good, "direction": "short", "candidates": 0}
+        assert fields(http) == [good, short, good]
+        assert sorted(opened) == ["manifest.json"] * 3 + ["result.json"] * 3
+
+        # A plausible edit of an unsigned value is damage, not data.
+        result = owner / "hypotheses" / ids[0] / "result.json"
+        result.write_bytes(
+            result.read_bytes().replace(b'"direction":"long"', b'"direction":"shrt"')
+        )
+        (owner / "hypotheses" / ids[2] / "manifest.json").write_bytes(b"[" * 4000)
+        assert fields(http) == [empty, short, empty]
+        (owner / "hypotheses" / ids[1] / "result.json").unlink()
+        assert fields(http) == [empty, empty, empty]
 
 
 def test_quartiles_from_confirmed_to_reached():

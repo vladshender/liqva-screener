@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse
 from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty
 from liqva.api.research import result
-from liqva.hypothesis_history import artifact_dir
+from liqva.hypothesis_history import artifact_dir, overview
 from liqva.hypothesis_run import HypothesisRequest, compute
 from liqva.ingest import contained_open
 from liqva.services.hypothesis_jobs import HypothesisJobs
@@ -95,7 +95,7 @@ def history(
             where = "WHERE (created_us,id) < (?,?)"
             params = tuple(pivot)
         rows = db.execute(
-            "SELECT id,created_us FROM hypothesis_runs "
+            "SELECT id,created_us,manifest_sha256 FROM hypothesis_runs "
             + where
             + " ORDER BY created_us DESC,id DESC LIMIT ?",
             (*params, limit + 1),
@@ -104,7 +104,12 @@ def history(
         request,
         {
             "runs": [
-                {"id": row["id"], "created_us": str(row["created_us"])} for row in rows[:limit]
+                {
+                    "id": row["id"],
+                    "created_us": str(row["created_us"]),
+                    **overview(jobs.store.root, row["id"], row["manifest_sha256"]),
+                }
+                for row in rows[:limit]
             ],
             "next_after": rows[limit - 1]["id"] if len(rows) > limit else None,
         },
