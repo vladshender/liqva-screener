@@ -10,6 +10,8 @@ import {readableUtc} from './presentation';
 import {allSeriesBounds, defaultFxPeriod, fxCoverageText, fxCoveredPercent, fxDate, fxHorizonInput, fxInput,
   fxLimitations, fxSourceLabel, timeframeLabels} from './fxPresentation';
 import {requestFailure,type FailureContext} from './LoadFailure';
+import {PeriodAlert} from './PeriodAlert';
+import {horizonProblem, periodOrder, studyHorizon, studyLimit, type PeriodFix} from './studyChecks';
 import {clearIntent,readIntent,readStudySource,saveIntent,saveStudySource,studyFormat,type NativeStudyIntent,type StudyFormat,type StudyIntent,type StudySourceDraft} from './studyIntent';
 
 const jobLabels: Record<string, string> = {
@@ -57,11 +59,6 @@ const initialFields = {start:'2025-01-01T00:00',end:'2025-01-01T00:07',tf:'60',l
   rule:'high',horizons:'1,2',controls:'',delay:'0',overlap:'reject',path:'',upper:'',lower:'',baseline:''};
 const initialFxFields = {...initialFields, start: '', end: '', tf: '3600', horizons: '1, 4'};
 const fxDefault: StudySourceDraft = {market:'fx', symbol:'', sourceMode:'auto'};
-const fxHorizon = (value: string) => {
-  const match = /^(.*?)(?:\s+(хв|год))?$/.exec(value.trim())!;
-  const minutes = api.minutes(match[1]);
-  return match[2] === 'хв' ? minutes : String(BigInt(minutes) * 60n);
-};
 const coverageRefusal = 'fx_study_insufficient_coverage';
 
 export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{sessionLost:(e:unknown)=>void;onResult:(result:JobResult, reason:ResultReason)=>void;historyVisible:boolean;historyPanel:(capacity:ReactNode, market:StudySourceDraft['market'])=>ReactNode}) {
@@ -165,22 +162,29 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const source=period&&manual?(covers(manual,period)?manual:null):auto?.source??null;
   const narrow=period&&auto?.partial?intersection(seriesBounds(auto.partial),period):null;
   const canNarrow=!!(narrow&&narrow.end-narrow.start>=BigInt(fields.tf)*1_000_000n);
-  const periodIssue=fx&&bounds&&period?(period.end<=period.start?'order':period.end>bounds.end?'end':
-    period.start<bounds.start?'start':!source?'gap':null):null;
+  const outside=fx&&bounds&&period?(period.end>bounds.end?'end':period.start<bounds.start?'start':null):null;
+  const order=period&&periodOrder(period);
+  const limit=period&&!order&&!outside?studyLimit(period,fields.tf,fx):null;
+  const periodIssue=order?'order':outside??(fx&&bounds&&period&&!limit&&!source?'gap':null);
+  const horizonIssue=horizonProblem(fields.horizons,fx,period);
+  const applyFix=({end,timeframe}:PeriodFix)=>{
+    invalidate();setError(null);
+    setFields(f=>({...f,...(end===undefined?{}:{end:fxInput(end)}),...(timeframe===undefined?{}:{tf:timeframe})}));
+  };
   // Informational only: an unavailable count never blocks the form.
   useEffect(()=>{if(!historyVisible)return;const c=new AbortController();streamed.streamedCapacity(c.signal).then(v=>{if(!c.signal.aborted)setCapacity(v);}).catch(()=>{if(!c.signal.aborted)setCapacity(null);});return()=>c.abort();},[historyVisible,job?.job_id,job?.state]);
   const frozen=intent?.body;
   const selectedRule=frozen?('direction' in frozen?frozen.direction:frozen.side):fields.rule;
   const fvg=selectedRule==='bullish'||selectedRule==='bearish';
   let body:streamed.StreamedBody|null=null;
-  const sourceFields=fx?(source&&!periodIssue?{
+  const sourceFields=fx?(source?{
     series_family:source.series_family,series_id:source.series_id,revision_id:source.revision_id,
     manifest_sha256:source.manifest_sha256,
   }:null):input?{series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256}:null;
-  try{if(sourceFields)body=streamed.streamedBody({...sourceFields,
+  try{if(sourceFields&&!periodIssue&&!limit&&!horizonIssue)body=streamed.streamedBody({...sourceFields,
     start_us:api.utcInput(fields.start),end_us:api.utcInput(fields.end),timeframe_s:fields.tf,
     ...(fvg?{rule:FVG_RULE,direction:selectedRule}:{left:fields.left,right:fields.right,side:selectedRule}),
-    horizons_us:fields.horizons.split(',').map(x=>fx?fxHorizon(x):api.minutes(x.trim())),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap,...pathRequest(fields),...(fields.baseline==='on'?{baseline:true}:{})});}catch{/* invalid form is never a request */}
+    horizons_us:fields.horizons.split(',').map(x=>studyHorizon(x,fx)),controls_us:fields.controls.trim()?fields.controls.split(',').map(x=>x.trim()):[],max_delay_us:api.minutes(fields.delay),overlap:fields.overlap,...pathRequest(fields),...(fields.baseline==='on'?{baseline:true}:{})});}catch{/* invalid form is never a request */}
   const canonical=body?JSON.stringify(body):'',id=intent?.job_id??knownJob?.id;
   const format=intent?studyFormat(intent):knownJob?.format??'streamed';
   const fxDiagnostics=intent?'market' in intent:fx&&!knownJob;
@@ -348,28 +352,34 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
         {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}
           <input ref={k==='start'?from:undefined} type="datetime-local" value={fields[k]} disabled={fx&&!bounds}
             min={fx&&bounds?fxInput(bounds.start):undefined} max={fx&&bounds?fxInput(bounds.end):undefined}
-            aria-invalid={fx&&!!periodIssue&&(periodIssue===k||periodIssue==='gap'||periodIssue==='order'&&k==='end')}
+            aria-invalid={periodIssue===k||periodIssue==='gap'||k==='end'&&(!!order||limit?.field==='end')}
             aria-describedby={fx&&bounds?'fx-period-hint':undefined} onChange={e=>change(k,e.target.value)}/></label>)}
         {fx&&bounds&&<div className="study-period-note">
           <p id="fx-period-hint" className="muted">Дані {symbol} є з {fxDate(bounds.start)} до {fxDate(bounds.end-1n)} (UTC)
             {!manual&&tickBounds&&(tickBounds.start>bounds.start||tickBounds.end<bounds.end)&&
               `; тіки — з ${fxDate(tickBounds.start,false)} до ${fxDate(tickBounds.end-1n)}`}</p>
-          {periodIssue&&period&&<div role="alert" className="research-warning">
-            <strong>Період поза даними</strong>
-            {periodIssue==='order'?<p>Кінець періоду має бути пізніше за початок.</p>:
-              periodIssue==='end'?<><p>Дані {symbol} закінчуються {fxDate(bounds.end-1n)}. Виберіть кінець не пізніше {readableUtc(String(bounds.end))} (UTC).</p>
-                <button onClick={()=>usePeriod({...period,end:bounds.end})}>Поставити кінець даних</button></>:
-              periodIssue==='start'?<><p>Дані {symbol} починаються {fxDate(bounds.start)}. Виберіть початок не раніше {readableUtc(String(bounds.start))} (UTC).</p>
-                <button onClick={()=>usePeriod({...period,start:bounds.start})}>Поставити початок даних</button></>:
-              <p>Виберіть період, який покриває одне з доступних джерел.</p>}
-          </div>}
+          {outside&&period&&<PeriodAlert title="Період поза даними" actions={outside==='end'
+            ?<button onClick={()=>usePeriod({...period,end:bounds.end})}>Поставити кінець даних</button>
+            :<button onClick={()=>usePeriod({...period,start:bounds.start})}>Поставити початок даних</button>}>
+            <p>{outside==='end'
+              ?`Дані ${symbol} закінчуються ${fxDate(bounds.end-1n)}. Виберіть кінець не пізніше ${readableUtc(String(bounds.end))} (UTC).`
+              :`Дані ${symbol} починаються ${fxDate(bounds.start)}. Виберіть початок не раніше ${readableUtc(String(bounds.start))} (UTC).`}</p>
+          </PeriodAlert>}
+          {periodIssue==='gap'&&<PeriodAlert title="Період поза даними">
+            <p>Виберіть період, який покриває одне з доступних джерел.</p></PeriodAlert>}
         </div>}
-        <div><label>Таймфрейм свічок <select disabled={fx&&!bounds} value={fields.tf} onChange={e=>change('tf',e.target.value)} aria-describedby="study-timeframe-period">
+        {order&&<div className="study-period-note"><PeriodAlert title={order.title}><p>{order.text}</p></PeriodAlert></div>}
+        <div><label>Таймфрейм свічок <select disabled={fx&&!bounds} value={fields.tf} onChange={e=>change('tf',e.target.value)} aria-invalid={limit?.field==='tf'} aria-describedby="study-timeframe-period">
           {Object.entries(timeframeLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select></label>
           <p id="study-timeframe-period" className="muted">{timeframePeriod(fields.tf,fx)}</p>
         </div>
-        <label>Час оцінки ({fx?'год':'хв'}, через кому)<input disabled={fx&&!bounds} value={fields.horizons} onChange={e=>change('horizons',e.target.value)}/>{fx&&<small>Для хвилин додайте «хв» після числа.</small>}</label>
+        <div><label>Час оцінки ({fx?'год':'хв'}, через кому)<input disabled={fx&&!bounds} value={fields.horizons} onChange={e=>change('horizons',e.target.value)}
+            aria-invalid={!!horizonIssue} aria-describedby={horizonIssue?'study-horizons-error':undefined}/>{fx&&<small>Для хвилин додайте «хв» після числа.</small>}</label>
+          {horizonIssue&&<p id="study-horizons-error" className="study-field-error">{horizonIssue}</p>}
+        </div>
+        {limit&&<div className="study-period-note"><PeriodAlert title={limit.title}
+          actions={limit.fixes.map(fix=><button key={fix.label} onClick={()=>applyFix(fix)}>{fix.label}</button>)}><p>{limit.text}</p></PeriodAlert></div>}
         </div>
         <label>Точки порівняння (UTC μs, необов’язково)<input disabled={fx&&!bounds} value={fields.controls} onChange={e=>change('controls',e.target.value)}/></label>
         <p className="muted">Вводьте час як мікросекунди UTC. Точки й інтервали мають іти за зростанням без повторів.</p>
@@ -391,7 +401,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
       {open&&<section className="research-panel study-preflight"><h3>Перевірка перед запуском</h3><p>До 20 480 свічок, 8 інтервалів оцінки і 256 заданих точок.</p>
         {!body&&!fx&&<p>Виберіть версію й коректні межі UTC, вирівняні за таймфреймом.</p>}
         {checking&&<p role="status">Перевірка вибраного діапазону…</p>}
-        {fx&&!body&&source&&!periodIssue&&<p>Перевірте період та інтервали оцінки.</p>}
+        {fx&&!body&&source&&!periodIssue&&!limit&&!horizonIssue&&<p>Перевірте період та інтервали оцінки.</p>}
         {permit&&permit.body===canonical&&(fx?<div role="status" className={permit.proof.available?'study-checked':'research-warning'}>
           {permit.proof.available&&permit.proof.fx_evidence ? <>
             <strong>Перевірку пройдено</strong>

@@ -1,0 +1,123 @@
+{
+ "bars_to_target": {
+  "observations": 567,
+  "p25": "1",
+  "median": "3",
+  "p75": "6"
+ },
+ "candidates": 8200,
+ "censored_phase": {
+  "await_rejection": 0,
+  "await_return": 0,
+  "tracking": 0
+ },
+ "interpretation": "Описовий результат без контрольної групи, спреду й моделі виконання. Прибуток не обчислюється.",
+ "reached_share": {
+  "ambiguous": {
+   "numerator": 2,
+   "denominator": 8200
+  },
+  "await_rejection": {
+   "numerator": 5549,
+   "denominator": 8200
+  },
+  "await_return": {
+   "numerator": 8200,
+   "denominator": 8200
+  },
+  "censored": {
+   "numerator": 0,
+   "denominator": 8200
+  },
+  "confirmed": {
+   "numerator": 1254,
+   "denominator": 8200
+  },
+  "expired": {
+   "numerator": 1993,
+   "denominator": 8200
+  },
+  "invalidated": {
+   "numerator": 5450,
+   "denominator": 8200
+  },
+  "market_closed": {
+   "numerator": 83,
+   "denominator": 8200
+  },
+  "no_target": {
+   "numerator": 51,
+   "denominator": 8200
+  },
+  "reached": {
+   "numerator": 567,
+   "denominator": 8200
+  },
+  "tracking": {
+   "numerator": 1203,
+   "denominator": 8200
+  },
+  "unknown": {
+   "numerator": 54,
+   "denominator": 8200
+  }
+ },
+ "reached_state": {
+  "ambiguous": 2,
+  "await_rejection": 5549,
+  "await_return": 8200,
+  "censored": 0,
+  "confirmed": 1254,
+  "expired": 1993,
+  "invalidated": 5450,
+  "market_closed": 83,
+  "no_target": 51,
+  "reached": 567,
+  "tracking": 1203,
+  "unknown": 54
+ },
+ "terminal": {
+  "ambiguous": 2,
+  "censored": 0,
+  "expired": 1993,
+  "invalidated": 5450,
+  "market_closed": 83,
+  "no_target": 51,
+  "reached": 567,
+  "unknown": 54
+ },
+ "terminal_share": {
+  "ambiguous": {
+   "numerator": 2,
+   "denominator": 8200
+  },
+  "censored": {
+   "numerator": 0,
+   "denominator": 8200
+  },
+  "expired": {
+   "numerator": 1993,
+   "denominator": 8200
+  },
+  "invalidated": {
+   "numerator": 5450,
+   "denominator": 8200
+  },
+  "market_closed": {
+   "numerator": 83,
+   "denominator": 8200
+  },
+  "no_target": {
+   "numerator": 51,
+   "denominator": 8200
+  },
+  "reached": {
+   "numerator": 567,
+   "denominator": 8200
+  },
+  "unknown": {
+   "numerator": 54,
+   "denominator": 8200
+  }
+ }
+}

@@ -52,6 +52,20 @@ export function readableUtc(value: string): string {
   return `${day}.${month}.${year}, ${clock.endsWith(':00') ? clock.slice(0, 5) : clock}`;
 }
 
+/** History rows always carry seconds, so equal minutes stay distinguishable. */
+export function historyTime(value: string): string {
+  const readable = readableUtc(value);
+  return readable + (readable.length === 17 ? ':00' : '');
+}
+
+const whole = new Intl.NumberFormat('uk');
+export const count = (value: number): string => whole.format(value);
+const forms = new Intl.PluralRules('uk');
+export function plural(value: number, one: string, few: string, many: string): string {
+  const form = forms.select(value);
+  return form === 'one' ? one : form === 'few' ? few : many;
+}
+
 export function displayTime(value: string, withDate: boolean): string {
   const readable = readableUtc(value);
   return withDate ? readable : readable.split(', ')[1];
