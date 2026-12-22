@@ -105,13 +105,17 @@ def test_slow_asof_oracle_and_every_physical_prefix(block):
         full = evaluate(spec, series, rows, as_of_us=rows[-1].available_at_us)
         ref_rows = [candle(row, spec.direction) for row in rows]
         for i, last in enumerate(rows, 1):
+            if i < len(rows) and rows[i].available_at_us == last.available_at_us:
+                continue
             data = ref_rows[:i]
             expected, pending = reference(data, data, spec)
             partial = evaluate(spec, series, rows[:i], as_of_us=last.available_at_us)
             actual, open_phases = normalized(partial, spec.direction)
             assert sorted(actual, key=lambda e: e[0]) == expected, (seed, i)
             assert open_phases == pending, (seed, i)
-            assert partial.events == full.events[: len(partial.events)], (seed, i)
+            assert partial.events == tuple(
+                e for e in full.events if e.decision_us <= last.available_at_us
+            ), (seed, i)
         assert all(e.decision_us <= full.as_of_us for e in full.events)
 
 

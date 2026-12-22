@@ -11,6 +11,10 @@ from liqva.domain.fvg import FvgSpec, FvgZone
 from liqva.domain.v2 import MAX_TIME_US, digest
 
 
+class _DefaultWindow(int):
+    pass
+
+
 @dataclass(frozen=True)
 class HypothesisSpec:
     """Versioned candidate defaults. Semantic policy names are closed for v1."""
@@ -18,7 +22,7 @@ class HypothesisSpec:
     direction: Literal["long", "short"] = "long"
     zone_tf_s: int = 300
     observation_tf_s: int = 300
-    return_bars: int = 48
+    return_bars: int = _DefaultWindow(48)
     rejection_bars: int = 12
     target_bars: int = 96
     swing_left: int = 2
@@ -45,6 +49,8 @@ class HypothesisSpec:
     order_rule: Literal["release-close-swing-bar-zone-v1"] = "release-close-swing-bar-zone-v1"
 
     def __post_init__(self) -> None:
+        if isinstance(self.return_bars, _DefaultWindow):
+            object.__setattr__(self, "return_bars", 288 if self.zone_tf_s == 3600 else 48)
         if (
             self.direction not in ("long", "short")
             or self.observation_tf_s != 300
@@ -54,7 +60,7 @@ class HypothesisSpec:
             raise ValueError("invalid_hypothesis_series")
         for field in fields(self):
             value = getattr(self, field.name)
-            if type(value) is not type(field.default):
+            if type(value) is not (int if field.name == "return_bars" else type(field.default)):
                 raise ValueError("invalid_hypothesis_parameter")
             if (field.name.endswith("_rule") or field.name == "version") and value != field.default:
                 raise ValueError("unsupported_hypothesis_policy")
@@ -187,7 +193,16 @@ class HypothesisResult:
         """Each edge in this acyclic graph can be taken once per candidate."""
         active = ("await_return", "await_rejection", "tracking")
         terminal = dict.fromkeys(
-            ("reached", "invalidated", "ambiguous", "expired", "no_target", "unknown", "censored"),
+            (
+                "reached",
+                "invalidated",
+                "ambiguous",
+                "expired",
+                "no_target",
+                "market_closed",
+                "unknown",
+                "censored",
+            ),
             0,
         )
         reached = dict.fromkeys((*active, "confirmed", *terminal), 0)

@@ -190,13 +190,13 @@ def test_equal_swing_close_no_target_and_stale_age(direction):
     assert first(run(candles, direction=direction))[-1].state == "no_target"
     allowed = first(run(candles, direction=direction, options={"strict_target_selection": False}))
     assert allowed[-1].state == "tracking"
-    for age, state in ((2 * STEP, "tracking"), (2 * STEP - 1, "unknown")):
+    for age, state in ((2 * STEP, "tracking"), (2 * STEP - 1, "no_target")):
         event = first(
             run(FORM + [RETURN, REJECTION], direction=direction, options={"target_max_age_us": age})
         )[-1]
         assert event.state == state
-        if state == "unknown":
-            assert event.reason == "stale_swing"
+        if state == "no_target":
+            assert event.reason == "no_qualifying_swing"
 
 
 @pytest.mark.parametrize("direction", ["long", "short"])
@@ -215,8 +215,8 @@ def test_target_selects_nearest_and_latest_equal_pivot(direction):
     selected = next(
         e.target for e in result.events if e.candidate == zone.candidate and e.state == "tracking"
     )
-    assert selected.price == D(113 if direction == "long" else 87)
-    assert selected.pivot_us == BASE + 3 * STEP
+    assert selected.price == D(120 if direction == "long" else 80)
+    assert selected.pivot_us == BASE + 6 * STEP
 
 
 def test_warmup_is_unknown_and_incomplete_target_is_censored():
@@ -259,12 +259,11 @@ def test_denominators_are_candidates_including_unknown_and_censored():
         assert summary.terminal["unknown"] == (1 if kwargs else 0)
 
 
-def test_equal_release_later_physical_close_cannot_supply_a_closer_target():
-    result = run(FORM + [RETURN, REJECTION, IDLE, TARGET, TARGET], delays={4: 2 * STEP, 5: STEP})
+def test_equal_release_later_physical_close_can_supply_a_closer_target():
+    result = run(FORM + [RETURN, REJECTION, IDLE, IDLE, TARGET], delays={4: 2 * STEP, 5: STEP})
     events = first(result)
-    # The high of the rejection candle itself only becomes a swing on the next
-    # physical close, in the same batch. Nor can either overlapping bar hit the target.
-    assert events[3].target.price == D(120)
+    # The next close confirms the rejection candle as a swing in this batch.
+    assert events[3].target.price == D(107)
     assert events[3].decision_us == BASE + 7 * STEP
     assert events[-1].state == "reached" and events[-1].event_time_us == BASE + 7 * STEP
     payload = json.loads(result.canonical())

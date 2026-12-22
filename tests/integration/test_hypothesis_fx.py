@@ -102,6 +102,6 @@ def test_weekend_across_dst_terminates_existing_zone(tmp_path, close, switch):
     )
     assert [(e.state, e.decision_us) for e in result.events] == [
         ("await_return", close),
-        ("unknown", close + 5 * MIN),
+        ("market_closed", close + 5 * MIN),
     ]
     assert result.events[-1].reason == "declared_closed"

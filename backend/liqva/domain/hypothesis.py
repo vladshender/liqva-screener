@@ -1,11 +1,12 @@
 """Causal, historical-only evaluation on completed SDK bars."""
 
 from bisect import bisect_left, bisect_right, insort
+from collections import deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal
 from heapq import merge
-from itertools import tee
+from itertools import groupby, tee
 
 from liqva.domain.event_study import checked_endpoint_price
 from liqva.domain.features import (
@@ -34,6 +35,8 @@ class _Candidate:
     phase: str
     next_start: int
     deadline: int
+    basis_end: int
+    decision: int
     target: Target | None = None
 
 
@@ -111,6 +114,17 @@ class _Machine:
                 insort(self.levels, fact.value)
             self.swings[fact.value] = fact
 
+    def breached(self, row: BarRecord) -> None:
+        if row.unavailable_reason:
+            return
+        extreme = row.value.bar.high if self.long else row.value.bar.low
+        assert extreme is not None
+        cut = bisect_left(self.levels, extreme) if self.long else bisect_right(self.levels, extreme)
+        gone = slice(None, cut) if self.long else slice(cut, None)
+        for price in self.levels[gone]:
+            del self.swings[price]
+        del self.levels[gone]
+
     def _select_target(
         self, candidate: _Candidate, row: BarRecord, inputs: tuple[InputBar, ...]
     ) -> None:
@@ -124,6 +138,14 @@ class _Machine:
             index = (
                 bisect_left(self.levels, close) if strict else bisect_right(self.levels, close)
             ) - 1
+        while 0 <= index < len(self.levels):
+            level = self.swings[self.levels[index]]
+            assert level.available_at_us is not None
+            if row.available_at_us - level.available_at_us <= self.spec.target_max_age_us:
+                break
+            del self.swings[self.levels.pop(index)]
+            if not self.long:
+                index -= 1
         deadline = None
         if latest is None or latest.unavailable_reason:
             state, reason = "unknown", latest.unavailable_reason if latest else "swing_warmup"
@@ -136,16 +158,12 @@ class _Machine:
             swing = self.swings[price]
             assert swing.available_at_us is not None
             refs = tuple(InputBar.from_ref(ref) for ref in swing.input_refs)
-            if row.available_at_us - swing.available_at_us > self.spec.target_max_age_us:
-                state, reason = "unknown", "stale_swing"
-                inputs += refs
-            else:
-                state, reason = "tracking", "swing_frozen"
-                candidate.target = Target(price, swing.event_time_us, swing.available_at_us, refs)
-                candidate.next_start, deadline = self._window(
-                    row.available_at_us, self.spec.target_bars
-                )
-                candidate.phase, candidate.deadline = state, deadline
+            state, reason = "tracking", "swing_frozen"
+            candidate.target = Target(price, swing.event_time_us, swing.available_at_us, refs)
+            candidate.next_start, deadline = self._window(
+                row.available_at_us, self.spec.target_bars
+            )
+            candidate.phase, candidate.deadline = state, deadline
         if state != "tracking":
             del self.active[candidate.key]
         assert reason is not None
@@ -169,15 +187,17 @@ class _Machine:
         # The spec bounds and the 5m grid keep this UTC offset within int64.
         return first, first + (count + 1) * self.bars.step
 
-    def form(self, fvg: FvgResult) -> None:
+    def form(self, fvg: FvgResult) -> _Candidate | None:
         zone, decision = fvg.value, fvg.available_at_us
         if not isinstance(zone, FvgZone) or decision is None:
-            return
+            return None
         if len(self.active) >= self.spec.active_limit:
             raise ValueError("hypothesis_active_limit")
         key = digest("hypothesis-zone", [self.namespace, fvg.event_time_us])
         first, deadline = self._window(decision, self.spec.return_bars)
-        self.active[key] = _Candidate(key, zone, "await_return", first, deadline)
+        self.active[key] = _Candidate(
+            key, zone, "await_return", first, deadline, fvg.input_refs[-1].end_us, decision
+        )
         self.events.append(
             Transition(
                 key,
@@ -192,37 +212,73 @@ class _Machine:
             )
         )
 
-    def observe(self, row: BarRecord) -> None:
-        for candidate in tuple(self.active.values()):
-            if row.event_time_us < candidate.next_start:
-                continue
-            state, reason = self._decision(candidate, row)
+        return self.active[key]
+
+    def observe(
+        self,
+        candidate: _Candidate,
+        row: BarRecord,
+        last: BarRecord,
+        remaining: list[BarRecord],
+        decision: int,
+    ) -> None:
+        if row.value.bar.end_us <= candidate.basis_end:
+            return
+        catchup = row.event_time_us < candidate.next_start
+        state, reason = self._decision(candidate, row)
+        if catchup:
+            if state in ("await_rejection", "confirmed"):
+                return
+            if state == "reached" and row.event_time_us < candidate.decision < row.value.bar.end_us:
+                state, reason = "ambiguous", "target_in_decision_bar"
+        else:
             candidate.next_start = row.value.bar.end_us
-            if state is None:
-                continue
-            inputs = (InputBar.observation(row),)
-            self.events.append(
-                Transition(
-                    candidate.key,
-                    candidate.phase,
-                    state,
-                    reason,
-                    row.event_time_us,
-                    row.available_at_us,
-                    candidate.deadline,
-                    inputs,
-                    target=candidate.target,
-                )
+        if state is None:
+            return
+        inputs = (InputBar.observation(row),)
+        self.events.append(
+            Transition(
+                candidate.key,
+                candidate.phase,
+                state,
+                reason,
+                row.event_time_us,
+                decision,
+                candidate.deadline,
+                inputs,
+                target=candidate.target,
             )
-            if state == "await_rejection":
-                candidate.phase = state
-                candidate.next_start, candidate.deadline = self._window(
-                    row.available_at_us, self.spec.rejection_bars
-                )
-            elif state == "confirmed":
-                self._select_target(candidate, row, inputs)
-            else:
-                del self.active[candidate.key]
+        )
+        candidate.basis_end, candidate.decision = row.value.bar.end_us, decision
+        if state == "await_rejection":
+            candidate.phase = state
+            candidate.next_start, candidate.deadline = self._window(
+                decision, self.spec.rejection_bars
+            )
+        elif state == "confirmed":
+            candidate.phase = state
+            candidate.next_start, candidate.deadline = self._window(decision, self.spec.target_bars)
+            # Quality and invalidation precede target selection over the entire release.
+            for later in remaining:
+                end_state, why = self._decision(candidate, later)
+                if end_state in ("unknown", "invalidated", "market_closed"):
+                    self.events.append(
+                        Transition(
+                            candidate.key,
+                            state,
+                            end_state,
+                            why,
+                            later.event_time_us,
+                            decision,
+                            candidate.deadline,
+                            (InputBar.observation(later),),
+                        )
+                    )
+                    del self.active[candidate.key]
+                    return
+            self._select_target(candidate, last, (InputBar.observation(last),))
+        else:
+            del self.active[candidate.key]
 
     def _decision(self, candidate: _Candidate, row: BarRecord) -> tuple[str | None, str]:
         if (
@@ -230,10 +286,12 @@ class _Machine:
             and candidate.next_start + self.bars.step < candidate.deadline
         ):
             return "unknown", "missing_slot"
-        if row.available_at_us >= candidate.deadline:
+        if row.event_time_us >= candidate.next_start and row.available_at_us >= candidate.deadline:
             return "expired", "window_expired"
         if reason := row.unavailable_reason:
-            return "unknown", row.value.bar.reasons or reason
+            return (
+                "market_closed" if reason == "declared_closed" else "unknown"
+            ), row.value.bar.reasons or reason
         bar, spec = row.value.bar, self.spec
         opening, high, low, close = bar.open, bar.high, bar.low, bar.close
         assert opening is not None and high is not None and low is not None and close is not None
@@ -334,13 +392,32 @@ def evaluate(
     )
     machine = _Machine(spec, bars, source_id)
     streams: tuple[Iterable[BarRecord | FvgResult | FeatureResult], ...] = (rows, zones, swings)
-    for fact in merge(*streams, key=_order):
-        if isinstance(fact, BarRecord):
-            machine.observe(fact)
-        elif isinstance(fact, FeatureResult):
-            machine.swing(fact)
-        else:
-            machine.form(fact)
+    recent: deque[BarRecord] = deque()
+    for decision, facts in groupby(merge(*streams, key=_order), key=lambda f: _order(f)[0]):
+        group = list(facts)
+        batch = [f for f in group if isinstance(f, BarRecord)]
+        for fact in group:
+            if isinstance(fact, FeatureResult):
+                machine.swing(fact)
+            elif isinstance(fact, BarRecord):
+                machine.breached(fact)
+        index = 0
+        for fact in group:
+            if isinstance(fact, BarRecord):
+                recent.append(fact)
+                index += 1
+                for candidate in tuple(machine.active.values()):
+                    machine.observe(candidate, fact, batch[-1], batch[index:], decision)
+            elif isinstance(fact, FvgResult):
+                end = fact.input_refs[-1].end_us
+                while recent and recent[0].value.bar.end_us <= end:
+                    recent.popleft()
+                formed = machine.form(fact)
+                if formed is not None:
+                    for previous in recent:
+                        machine.observe(formed, previous, previous, [], decision)
+                        if formed.key not in machine.active:
+                            break
     censored = tuple(Censored(c.key, c.phase, c.deadline) for c in machine.active.values())
     series = (bars,) if zone_series is None else (bars, formation)
     return HypothesisResult(spec, source_id, series, as_of_us, tuple(machine.events), censored)

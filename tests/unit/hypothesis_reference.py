@@ -35,9 +35,7 @@ def candle(record, direction):
 
 
 def target_at(observations, decision_bar, left, right, max_age):
-    prefix = [
-        b for b in observations if (b.release, b.end) <= (decision_bar.release, decision_bar.end)
-    ]
+    prefix = [b for b in observations if b.release <= decision_bar.release]
     candidates = []
     issue = "swing_warmup"
     for p in range(len(prefix) - right):
@@ -54,28 +52,52 @@ def target_at(observations, decision_bar, left, right, max_age):
             candidates.append((prefix[p].high, prefix[p].start, window[-1].release))
     if issue:
         return "unknown", issue, None
-    eligible = [s for s in candidates if s[0] > decision_bar.close]
+    eligible = [
+        s
+        for s in candidates
+        if s[0] > prefix[-1].close
+        and decision_bar.release - s[2] <= max_age
+        and not any(b.high > s[0] for b in prefix if b.start > s[1])
+    ]
     if not eligible:
         return "no_target", "no_qualifying_swing", None
     level = min(eligible, key=lambda s: (s[0], -s[1]))
-    if decision_bar.release - level[2] > max_age:
-        return "unknown", "stale_swing", None
     return "tracking", "swing_frozen", level
 
 
-def scan(bars, t, length, step, match):
+def scan(bars, t, length, step, match, basis_end):
     # Independently construct the allowed physical slots for this phase.
     first = t + (-t) % step
     starts = range(first, first + length * step, step)
     deadline = starts.stop + step
     visible = [b for b in bars if b.start >= first]
+    for b in bars:
+        if b.end <= basis_end or b.start >= first:
+            continue
+        if b.issue:
+            return (
+                b,
+                "market_closed" if b.issue == "declared_closed" else "unknown",
+                b.issue,
+                deadline,
+            )
+        result = match(b)
+        if result and result[0] in ("ambiguous", "reached", "invalidated"):
+            if result[0] == "reached" and b.start < t < b.end:
+                return b, "ambiguous", "target_in_decision_bar", deadline
+            return b, *result, deadline
     for ordinal, b in enumerate(visible):
         if ordinal < len(starts) and b.start != starts[ordinal]:
             return b, "unknown", "missing_slot", deadline
         if b.release >= deadline:
             return b, "expired", "window_expired", deadline
         if b.issue:
-            return b, "unknown", b.issue, deadline
+            return (
+                b,
+                "market_closed" if b.issue == "declared_closed" else "unknown",
+                b.issue,
+                deadline,
+            )
         if outcome := match(b):
             return b, *outcome, deadline
     return None, "censored", "end_of_input", deadline
@@ -128,23 +150,44 @@ def reference(zone_bars, bars, spec):
         events.append(
             (pivot.start, None, phase, "fvg_formed", pivot.start, t, formed_deadline, None)
         )
+        basis_end = z.end
         for length, match in [
             (spec.return_bars, enter),
             (spec.rejection_bars, reject),
             (spec.target_bars, outcome),
         ]:
-            b, state, reason, deadline = scan(bars, t, length, step, match)
+            b, state, reason, deadline = scan(bars, t, length, step, match, basis_end)
             if b is None:
                 pending[pivot.start] = (phase, deadline)
                 break
-            events.append((pivot.start, phase, state, reason, b.start, b.release, deadline, target))
-            phase, t = state, b.release
+            t = max(t, b.release)
+            events.append((pivot.start, phase, state, reason, b.start, t, deadline, target))
+            phase, basis_end = state, b.end
             if state == "confirmed":
+                batch_tail = [later for later in bars if later.release == t and later.end > b.end]
+                blocker = next((x for x in batch_tail if x.issue or x.close < far), None)
+                if blocker:
+                    why = blocker.issue or "close_beyond_far"
+                    stop = "unknown" if blocker.issue else "invalidated"
+                    until = t + (-t) % step + (spec.target_bars + 1) * step
+                    events.append((pivot.start, phase, stop, why, blocker.start, t, until, None))
+                    break
                 phase, why, target = target_at(
                     bars, b, spec.swing_left, spec.swing_right, spec.target_max_age_us
                 )
                 until = t + (-t) % step + (spec.target_bars + 1) * step if target else None
-                events.append((pivot.start, state, phase, why, b.start, t, until, target))
+                events.append(
+                    (
+                        pivot.start,
+                        state,
+                        phase,
+                        why,
+                        (batch_tail or [b])[-1].start,
+                        t,
+                        until,
+                        target,
+                    )
+                )
             if phase not in ("await_rejection", "tracking"):
                 break
     return events, pending
