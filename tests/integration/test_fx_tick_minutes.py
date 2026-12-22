@@ -125,3 +125,157 @@ def test_legacy_and_interrupted_backfill(tmp_path, monkeypatch):
         assert [stored(db, i) for i in (1, 2)] == before
     with fx_ticks.reader(root, first["revision_id"]) as reader:
         assert reader.completed(reader.bounds, 60, study=True) == slow
+
+
+@pytest.mark.parametrize(
+    "mutation", ["price", "delete", "extra", "foreign", "hash", "missing_seal", "tick", "chain"]
+)
+def test_reader_integrity_boundaries(tmp_path, mutation):
+    from liqva.sdk_fx_bars import FXBarRequest
+
+    root, export = tmp_path / "store", tmp_path / "ticks.csv"
+    fx_ticks.ingest(root, source(export, row("12:00:00.000"), row("12:01:00.000")), PROFILE)
+    pin = fx_ticks.ingest(root, source(export, row("12:01:00.000"), row("12:03:00.000")), PROFILE)
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        statements = {
+            "price": (
+                "DROP TRIGGER minute_bars_UPDATE",
+                "UPDATE minute_bars SET high=high+1 WHERE seq=2",
+            ),
+            "delete": ("DROP TRIGGER minute_bars_DELETE", "DELETE FROM minute_bars WHERE seq=2"),
+            "extra": (
+                "INSERT INTO minute_bars SELECT 2,minute+1,open,high,low,close,changes,spread FROM minute_bars WHERE seq=1",
+            ),
+            "foreign": (
+                "DROP TRIGGER minute_bars_UPDATE",
+                "UPDATE minute_bars SET seq=1 WHERE seq=2 AND minute=(SELECT max(minute) FROM minute_bars)",
+            ),
+            "hash": (
+                "DROP TRIGGER minute_sets_UPDATE",
+                "UPDATE minute_sets SET sha=(SELECT sha FROM minute_sets WHERE seq=1) WHERE seq=2",
+            ),
+            "missing_seal": (
+                "DROP TRIGGER minute_sets_DELETE",
+                "DELETE FROM minute_sets WHERE seq=2",
+            ),
+            "tick": ("DROP TRIGGER ticks_UPDATE", "UPDATE ticks SET ask=ask+1 WHERE seq=1"),
+            "chain": (
+                "DROP TRIGGER revisions_UPDATE",
+                "UPDATE revisions SET last_us=last_us+1000 WHERE seq=1",
+            ),
+        }
+        for sql in statements[mutation]:
+            db.execute(sql)
+    if mutation == "tick":
+        with fx_ticks.reader(root, pin["revision_id"]) as reader:
+            assert reader.completed(reader.bounds, 60, study=True)
+            with pytest.raises(ValueError, match="fx_ticks_manifest_mismatch"):
+                list(
+                    reader.completed_bars(
+                        FXBarRequest(reader.bounds, 60, "bid", reader.bounds.end_us)
+                    )
+                )
+    else:
+        with pytest.raises(ValueError, match="fx_ticks_(minute|manifest)"):
+            with fx_ticks.reader(root, pin["revision_id"]):
+                pytest.fail("damaged revision opened")
+    with pytest.raises(ValueError):
+        fx_ticks.verify(root)
+
+
+def test_study_and_catalog_do_not_read_ticks(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    root = tmp_path / "store"
+    pin = fx_ticks.ingest(
+        root, source(tmp_path / "ticks.csv", row("12:00:00.000"), row("12:02:00.000")), PROFILE
+    )
+    database = fx_ticks._database
+
+    @contextmanager
+    def guard(*args, **kwargs):
+        with database(*args, **kwargs) as db:
+            db.set_authorizer(
+                lambda action, table, *_: sqlite3.SQLITE_DENY
+                if action == sqlite3.SQLITE_READ and table == "ticks"
+                else sqlite3.SQLITE_OK
+            )
+            yield db
+
+    monkeypatch.setattr(fx_ticks, "_database", guard)
+    assert list(fx_ticks.active_study_series(root))[0]["coverage"]["observed_minutes"] == "1"
+    with fx_ticks.reader(root, pin["revision_id"]) as reader:
+        assert reader.quality(reader.bounds)
+        assert reader.completed(reader.bounds, 60, study=True)
+
+
+@pytest.mark.parametrize("tf", [900, 3600, 14400])
+@pytest.mark.parametrize("fvg", [False, True], ids=["swing", "fvg"])
+def test_study_evidence_binding_and_artifact_are_identical(tmp_path, tf, fvg):
+    from itertools import batched
+    from datetime import datetime, timedelta
+
+    from liqva import fx_study, study_artifact
+    from liqva.domain.features import BarRecord
+    from liqva.domain.event_source import detector_for
+    from liqva.study_job_contract import FvgStudyRequest, StreamedStudyRequest
+
+    root = tmp_path / "fx"
+    start = datetime(2025, 1, 6, 2)
+    ticks = []
+    for n in range(3 * 1440 + 1):
+        t = start + timedelta(minutes=n)
+        bid = 20000 + (n // 47 % 5) * 25
+        ticks.append(
+            row(
+                t.strftime("%H:%M:00.000"),
+                f"1.{bid:05}",
+                f"1.{bid + 2:05}",
+                day=t.strftime("%Y.%m.%d"),
+            )
+        )
+    pin = fx_ticks.ingest(root, source(tmp_path / "input.csv", *ticks), PROFILE)
+    sha = pin["revision_id"].removeprefix(fx_ticks.REVISION_PREFIX)
+    fields = dict(
+        series_family=fx_ticks.FAMILY,
+        series_id=fx_ticks.study_series_id(PROFILE),
+        revision_id=fx_ticks.study_revision_id(sha),
+        manifest_sha256=sha,
+        start_us=str(utc(2, 0)),
+        end_us=str(utc(22, 0, day=8)),
+        timeframe_s=str(tf),
+        horizons_us=[str(tf * 1000000)],
+        max_delay_us="0",
+        controls_us=[],
+        overlap="allow",
+    )
+    req = (
+        FvgStudyRequest.model_validate(
+            dict(**fields, rule="strict-three-candle-fvg-v1", direction="bullish")
+        )
+        if fvg
+        else StreamedStudyRequest.model_validate(dict(**fields, left="1", right="1", side="high"))
+    )
+
+    def run(name):
+        prepared = fx_study.prepare(root, req, lambda: None)
+        series = prepared.protocol.series
+
+        def records():
+            return (BarRecord(series.bars, b) for b in prepared.bars)
+
+        directory = tmp_path / name
+        study_artifact.write_artifact(
+            directory,
+            batched(records(), 13),
+            detector_for(series).results(records(), series, check=lambda: None),
+            prepared.protocol,
+        )
+        return prepared, {
+            file.name: file.read_bytes() for file in directory.iterdir() if file.is_file()
+        }
+
+    fast = run("fast")
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        old_format(db)
+    assert fast == run("legacy")

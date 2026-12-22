@@ -187,7 +187,7 @@ def test_verify_detects_substitution(tmp_path, mutation):
         fx_ticks.verify(root)
     if mutation == "tick":
         with pytest.raises(ValueError, match="fx_ticks_manifest_mismatch"):
-            with fx_ticks.reader(root, result["revision_id"]):
+            with fx_ticks.reader(root, result["revision_id"], raw=True):
                 pytest.fail("substituted facts should not be available")
 
 

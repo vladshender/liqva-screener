@@ -533,14 +533,19 @@ def active_study_series(root: Path) -> Iterator[dict[str, object]]:
             loaded = _minute_spans(_source_spans(db, series, seq), inward=True)
             if not loaded:
                 continue
-            observed = sum(
-                db.execute(
-                    "SELECT COUNT(DISTINCT stamp / ?) FROM ticks "
-                    "WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=?",
-                    (MINUTE, series, span.start_us, span.end_us, seq),
+            if _minute_set(db, seq) is not None:
+                observed = db.execute(
+                    "SELECT count(*) FROM minute_bars WHERE seq=?", (seq,)
                 ).fetchone()[0]
-                for span in loaded
-            )
+            else:
+                observed = sum(
+                    db.execute(
+                        "SELECT COUNT(DISTINCT stamp / ?) FROM ticks "
+                        "WHERE series_id=? AND stamp>=? AND stamp<? AND seq<=?",
+                        (MINUTE, series, span.start_us, span.end_us, seq),
+                    ).fetchone()[0]
+                    for span in loaded
+                )
             manifest = revision.removeprefix(REVISION_PREFIX)
             yield {
                 "series_family": FAMILY,
@@ -561,16 +566,20 @@ def active_study_series(root: Path) -> Iterator[dict[str, object]]:
 
 
 def _verify_series(
-    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int
+    db: sqlite3.Connection, series: str, profile_wire: str, *, through: int, full: bool = True
 ) -> tuple[fx_m1.Profile, int]:
     profile = _load_profile(series, profile_wire)
     parent = None
     count = 0
-    owned_rows = dict(
-        db.execute(
-            "SELECT seq, COUNT(*) FROM ticks WHERE series_id=? AND seq<=? GROUP BY seq",
-            (series, through),
+    owned_rows = (
+        dict(
+            db.execute(
+                "SELECT seq, COUNT(*) FROM ticks WHERE series_id=? AND seq<=? GROUP BY seq",
+                (series, through),
+            )
         )
+        if full
+        else {}
     )
     for seq, revision, raw_sha, start, end, wire in db.execute(
         "SELECT seq,id,source_sha,first_us,last_us,manifest FROM revisions "
@@ -581,35 +590,40 @@ def _verify_series(
         size = manifest.get("source_bytes") if isinstance(manifest, dict) else None
         if type(size) is not int or not 0 < size <= MAX_FILE:
             raise ValueError("fx_ticks_manifest_mismatch")
-        facts = _summarize(
-            Tick(*row)
-            for row in db.execute(
-                f"{SELECT_TICKS} AND seq<=? ORDER BY stamp,ordinal", (series, start, end, seq)
-            )
-        )
-        # Every stored tick must belong to the source span that introduced it.
-        added = owned_rows.get(seq, 0)
-        in_span = db.execute(
-            "SELECT COUNT(*) FROM ticks WHERE seq=? AND stamp BETWEEN ? AND ?", (seq, start, end)
-        ).fetchone()[0]
-        expected = {
+        metadata = {
             "store": STORE,
             "series_id": series,
             "parent": parent,
             "source_sha256": raw_sha,
             "source_bytes": size,
-            "added_rows": added,
-            **asdict(facts),
+            "first_us": str(start),
+            "last_us": str(end),
         }
         if (
-            facts.rows < 1
-            or facts.first_us != str(start)
-            or facts.last_us != str(end)
-            or in_span != added
-            or canonical(expected) != wire
-            or digest("fx_tick_revision", expected) != revision
+            any(manifest.get(k) != v for k, v in metadata.items())
+            or canonical(manifest) != wire
+            or digest("fx_tick_revision", manifest) != revision
         ):
             raise ValueError("fx_ticks_manifest_mismatch")
+        if full:
+            facts = _summarize(
+                Tick(*row)
+                for row in db.execute(
+                    f"{SELECT_TICKS} AND seq<=? ORDER BY stamp,ordinal", (series, start, end, seq)
+                )
+            )
+            # Every stored tick must belong to the source span that introduced it.
+            added = owned_rows.get(seq, 0)
+            in_span = db.execute(
+                "SELECT COUNT(*) FROM ticks WHERE seq=? AND stamp BETWEEN ? AND ?",
+                (seq, start, end),
+            ).fetchone()[0]
+            if (
+                facts.rows < 1
+                or in_span != added
+                or canonical({**metadata, "added_rows": added, **asdict(facts)}) != wire
+            ):
+                raise ValueError("fx_ticks_manifest_mismatch")
         parent = revision
         count += 1
     if parent is None:
@@ -680,7 +694,7 @@ class ObservedBar:
 
 
 class Reader:
-    def __init__(self, db: sqlite3.Connection, revision: str) -> None:
+    def __init__(self, db: sqlite3.Connection, revision: str, *, raw: bool = False) -> None:
         self._db = db
         row = db.execute(
             "SELECT seq, series_id, profile FROM revisions JOIN series "
@@ -690,7 +704,16 @@ class Reader:
         if row is None:
             raise ValueError("fx_ticks_revision_missing")
         self._seq, self._series, wire = row
-        self.profile, _ = _verify_series(db, self._series, wire, through=self._seq)
+        self._profile_wire = wire
+        self._seal = _minute_set(db, self._seq)
+        self._ticks_verified = raw or self._seal is None
+        self.profile, _ = _verify_series(
+            db, self._series, wire, through=self._seq, full=self._ticks_verified
+        )
+        if self._seal is not None:
+            closed, expected = self._seal
+            if _minute_digest(revision, closed, _stored_minutes(db, self._seq)) != expected:
+                raise ValueError("fx_ticks_minute_mismatch")
         self.spans = _source_spans(db, self._series, self._seq)
         self.observed = _minute_spans(self.spans, inward=False)
         self.loaded = _minute_spans(self.spans, inward=True)
@@ -700,6 +723,10 @@ class Reader:
     def check_sessions(self) -> None:
         # Legacy 02a revisions can contain closed-time quotes. They remain auditable,
         # but never enter the admission rules used by Study.
+        if self._seal is not None:
+            if self._seal[0] is not None:
+                raise ValueError(f"fx_m1_quotes_in_closed_session:{self._seal[0]}")
+            return
         for span in self.spans:
             _check_sessions(
                 self.profile,
@@ -713,7 +740,16 @@ class Reader:
             )
 
     def _minutes(self, interval: TimeRange, check: Callable[[], None]) -> Iterator[fx_m1.M1Bar]:
-        return _tick_minutes(self._db, self._series, self._seq, self.spans, interval, check)
+        if self._seal is None:
+            yield from _tick_minutes(self._db, self._series, self._seq, self.spans, interval, check)
+            return
+        for row in self._db.execute(
+            f"SELECT {MINUTE_FIELDS} FROM minute_bars WHERE seq=? AND minute>=? "
+            "AND minute<? ORDER BY minute",
+            (self._seq, interval.start_us, interval.end_us),
+        ):
+            check()
+            yield fx_m1.M1Bar(*row)
 
     def quality(self, interval: TimeRange) -> list[tuple[TimeRange, str]]:
         self.check_sessions()
@@ -746,6 +782,9 @@ class Reader:
         )
 
     def completed_bars(self, request: FXBarRequest) -> Iterator[ObservedBar]:
+        if not self._ticks_verified:
+            _verify_series(self._db, self._series, self._profile_wire, through=self._seq)
+            self._ticks_verified = True
         bounds = request.scan_range
         if bounds is None:
             return
@@ -776,11 +815,11 @@ class Reader:
 
 
 @contextmanager
-def reader(root: Path, revision: str) -> Iterator[Reader]:
+def reader(root: Path, revision: str, *, raw: bool = False) -> Iterator[Reader]:
     """Read one explicit revision under the same OS owner lock as the writer."""
     with _database(_root(root)) as db:
         _check_format(db)
-        yield Reader(db, revision)
+        yield Reader(db, revision, raw=raw)
 
 
 def _union(spans: Iterable[TimeRange]) -> list[TimeRange]:
@@ -905,7 +944,7 @@ def reconcile_stores(
     with ExitStack() as stack:
         m1_root = _root(m1_root, fx_m1.DATABASE)
         tick_root = _root(root)
-        ticks = stack.enter_context(reader(tick_root, revision))
+        ticks = stack.enter_context(reader(tick_root, revision, raw=True))
         if m1_root != tick_root:
             if not (m1_root / fx_m1.DATABASE).is_file():
                 raise ValueError("fx_m1_store_missing")
