@@ -163,7 +163,7 @@ def report(result: HypothesisResult) -> dict[str, Any]:
         if event.state == "tracking":
             starts[event.candidate] = -(-event.decision_us // step) * step
         if event.state == "reached":
-            elapsed.append(max(0, (event.event_time_us + step - starts[event.candidate]) // step))
+            elapsed.append((event.event_time_us + step - starts[event.candidate]) // step)
     elapsed.sort()
 
     def quartile(k: int) -> str | None:

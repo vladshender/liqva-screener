@@ -164,6 +164,8 @@ class _Machine:
                 row.available_at_us, self.spec.target_bars
             )
             candidate.phase, candidate.deadline = state, deadline
+            # Every bar of this release was already checked for quality and invalidation.
+            candidate.basis_end = row.value.bar.end_us
         if state != "tracking":
             del self.active[candidate.key]
         assert reason is not None
@@ -229,8 +231,14 @@ class _Machine:
         if catchup:
             if state in ("await_rejection", "confirmed"):
                 return
-            if state == "reached" and row.event_time_us < candidate.decision < row.value.bar.end_us:
-                state, reason = "ambiguous", "target_in_decision_bar"
+            if state == "reached":
+                # No bar opened before the decision can prove a touch after it.
+                state = "ambiguous"
+                reason = (
+                    "target_in_decision_bar"
+                    if row.value.bar.end_us > candidate.decision
+                    else "target_before_decision"
+                )
         else:
             candidate.next_start = row.value.bar.end_us
         if state is None:

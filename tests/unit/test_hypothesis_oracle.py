@@ -71,9 +71,17 @@ def fixture(seed):
     candles[insert : insert + 6] = FORM + [RETURN, REJECTION, rng.choice([IDLE, TARGET, INVALID])]
     delays = {}
     prev = 0
+    late = seed % 4 < 2  # both directions
+    if late:
+        candles[insert + 5] = rng.choice([TARGET, INVALID, (102, 120, 98, 99)])
     for i in range(n):
         # Monotone releases, exact ties and non-aligned release instants.
         lag = rng.choice([0, 0, 0, STEP // 3, STEP, 2 * STEP])
+        if late and i == insert + 4:
+            lag = STEP + rng.choice([0, STEP // 3])
+        elif late and i == insert + 5:
+            # Closed no later than the decision, released with it or after it.
+            lag = rng.choice([STEP // 3, STEP, 2 * STEP])
         prev = max(prev, (i + 1) * STEP + lag)
         delays[i] = prev - (i + 1) * STEP
     direction = "short" if seed % 2 else "long"
@@ -86,11 +94,11 @@ def fixture(seed):
     )
     spec = HypothesisSpec(
         direction=direction,
-        return_bars=rng.randrange(1, 9),
-        rejection_bars=rng.randrange(1, 7),
-        target_bars=rng.randrange(1, 8),
-        swing_left=rng.randrange(1, 4),
-        swing_right=rng.randrange(1, 4),
+        return_bars=rng.randrange(3 if late else 1, 9),
+        rejection_bars=rng.randrange(3 if late else 1, 7),
+        target_bars=rng.randrange(3 if late else 1, 8),
+        swing_left=1 if late else rng.randrange(1, 4),
+        swing_right=1 if late else rng.randrange(1, 4),
         target_max_age_us=rng.choice([0, 2 * STEP, 10 * STEP, 86_400_000_000]),
         wick_numerator=rng.randrange(4),
         wick_denominator=3,
@@ -117,6 +125,25 @@ def test_slow_asof_oracle_and_every_physical_prefix(block):
                 e for e in full.events if e.decision_us <= last.available_at_us
             ), (seed, i)
         assert all(e.decision_us <= full.as_of_us for e in full.events)
+
+
+def test_generated_rows_cover_bars_closed_before_the_decision():
+    seen = {"long": set(), "short": set()}
+    for seed in range(512):
+        series, rows, spec = fixture(seed)
+        result = evaluate(spec, series, rows, as_of_us=rows[-1].available_at_us)
+        tracked = {}
+        for e in result.events:
+            if e.state == "tracking":
+                tracked[e.candidate] = e.decision_us
+            elif e.candidate in tracked:
+                bar, decision = e.inputs[0], tracked[e.candidate]
+                if bar.end_us <= decision:
+                    seen[spec.direction].add(e.reason)
+                if e.state == "reached":
+                    assert bar.start_us >= decision
+    for reasons in seen.values():
+        assert {"target_before_decision", "target_and_invalidation"} <= reasons
 
 
 @pytest.mark.parametrize("seed", range(16))

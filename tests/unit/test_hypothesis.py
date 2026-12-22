@@ -200,7 +200,7 @@ def test_equal_swing_close_no_target_and_stale_age(direction):
 
 
 @pytest.mark.parametrize("direction", ["long", "short"])
-def test_target_selects_nearest_and_latest_equal_pivot(direction):
+def test_breached_nearer_levels_cannot_supply_target(direction):
     history = [
         (99, 100, 98, 99),
         (111, 113, 109, 112),

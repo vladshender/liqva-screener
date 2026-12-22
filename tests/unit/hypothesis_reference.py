@@ -83,8 +83,11 @@ def scan(bars, t, length, step, match, basis_end):
             )
         result = match(b)
         if result and result[0] in ("ambiguous", "reached", "invalidated"):
-            if result[0] == "reached" and b.start < t < b.end:
-                return b, "ambiguous", "target_in_decision_bar", deadline
+            if result[0] == "reached":
+                if b.release <= t:
+                    continue  # already visible when the target was chosen
+                why = "target_before_decision" if b.end <= t else "target_in_decision_bar"
+                return b, "ambiguous", why, deadline
             return b, *result, deadline
     for ordinal, b in enumerate(visible):
         if ordinal < len(starts) and b.start != starts[ordinal]:
@@ -168,7 +171,13 @@ def reference(zone_bars, bars, spec):
                 blocker = next((x for x in batch_tail if x.issue or x.close < far), None)
                 if blocker:
                     why = blocker.issue or "close_beyond_far"
-                    stop = "unknown" if blocker.issue else "invalidated"
+                    stop = (
+                        "market_closed"
+                        if blocker.issue == "declared_closed"
+                        else "unknown"
+                        if blocker.issue
+                        else "invalidated"
+                    )
                     until = t + (-t) % step + (spec.target_bars + 1) * step
                     events.append((pivot.start, phase, stop, why, blocker.start, t, until, None))
                     break
