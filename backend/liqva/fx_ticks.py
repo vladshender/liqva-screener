@@ -363,16 +363,25 @@ def _stored_minutes(db: sqlite3.Connection, seq: int) -> sqlite3.Cursor:
     )
 
 
-def _minute_set(db: sqlite3.Connection, seq: int) -> tuple[int | None, str] | None:
+def _minute_set(
+    db: sqlite3.Connection, seq: int, *, rebuild: bool = False
+) -> tuple[int | None, str] | None:
     if not _minute_tables(db):
         return None
     seal = db.execute("SELECT closed_stamp,sha FROM minute_sets WHERE seq=?", (seq,)).fetchone()
     pending = db.execute("SELECT 1 FROM minute_pending WHERE seq=?", (seq,)).fetchone()
-    if (seal is None) != bool(pending) or (
-        pending and db.execute("SELECT 1 FROM minute_bars WHERE seq=? LIMIT 1", (seq,)).fetchone()
+    if seal is not None:
+        if pending:
+            raise ValueError("fx_ticks_minute_set_missing")
+        return seal[0], seal[1]
+    # An older version can import a revision without minutes or a pending mark. Only
+    # backfill, which has verified the ticks, may treat that revision as not built yet.
+    if (
+        not (pending or rebuild)
+        or db.execute("SELECT 1 FROM minute_bars WHERE seq=? LIMIT 1", (seq,)).fetchone()
     ):
         raise ValueError("fx_ticks_minute_set_missing")
-    return (seal[0], seal[1]) if seal else None
+    return None
 
 
 def _derive_minutes(
@@ -666,7 +675,7 @@ def _verify_database(db: sqlite3.Connection, *, build: bool) -> dict[str, object
         for seq, revision in db.execute(
             "SELECT seq,id FROM revisions WHERE series_id=? ORDER BY seq", (series,)
         ):
-            missing = _minute_set(db, seq) is None
+            missing = _minute_set(db, seq, rebuild=build) is None
             if build or not missing:
                 _derive_minutes(db, profile, series, seq, revision, publish=missing)
     if not count:

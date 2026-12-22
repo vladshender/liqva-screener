@@ -127,6 +127,103 @@ def test_legacy_and_interrupted_backfill(tmp_path, monkeypatch):
         assert reader.completed(reader.bounds, 60, study=True) == slow
 
 
+def unsealed_store(tmp_path, *, middle):
+    """Import one revision as a version without minute tables would: no bars, seal or mark."""
+    root, export = tmp_path / "store", tmp_path / "export.csv"
+    facts = [(i * 20000, 100000 + i * 7 % 5, 100003 + i * 7 % 5) for i in range(22)]
+    rows = [
+        row(
+            f"12:{ms // 60000:02}:{ms // 1000 % 60:02}.000",
+            f"1.{bid - 100000:05}",
+            f"1.{ask - 100000:05}",
+        )
+        for ms, bid, ask in facts
+    ]
+    spans = [(0, 7), (6, 14), (13, 21)][: 3 if middle else 2]
+    pins = []
+    for i, (left, right) in enumerate(spans):
+        with pytest.MonkeyPatch.context() as patch:
+            if i == 1:
+                patch.setattr(fx_ticks, "_install_minutes", lambda db: None)
+                patch.setattr(fx_ticks, "_derive_minutes", lambda *args, **kwargs: None)
+            pins.append(
+                fx_ticks.ingest(root, source(export, *rows[left : right + 1]), PROFILE)[
+                    "revision_id"
+                ]
+            )
+    return root, pins, [independent_minutes(facts, spans[: i + 1]) for i in range(len(spans))]
+
+
+def dump(root):
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        return list(db.iterdump())
+
+
+@pytest.mark.parametrize("middle", [False, True], ids=["latest", "middle"])
+def test_backfill_repairs_revision_imported_without_minutes(tmp_path, middle):
+    root, pins, expected = unsealed_store(tmp_path, middle=middle)
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        assert stored(db, 2) == []
+        assert db.execute("SELECT seq FROM minute_sets ORDER BY seq").fetchall() == (
+            [(1,), (3,)] if middle else [(1,)]
+        )
+        assert db.execute("SELECT * FROM minute_pending").fetchall() == []
+        tables = ("revisions", "ticks", "active")
+        before = [db.execute(f"SELECT * FROM {name}").fetchall() for name in tables]
+    with pytest.raises(ValueError, match="fx_ticks_minute_set_missing"):
+        with fx_ticks.reader(root, pins[1]):
+            pytest.fail("revision without minutes opened")
+    with pytest.raises(ValueError, match="fx_ticks_minute_set_missing"):
+        fx_ticks.verify(root)
+    if not middle:
+        with pytest.raises(ValueError, match="fx_ticks_minute_set_missing"):
+            list(fx_ticks.active_study_series(root))
+
+    result = {"pass": True, "series": 1, "revisions": len(pins)}
+    assert fx_ticks.backfill(root) == fx_ticks.verify(root) == result
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        assert [stored(db, seq) for seq in range(1, len(pins) + 1)] == expected
+        assert [db.execute(f"SELECT * FROM {name}").fetchall() for name in tables] == before
+    for pin in pins:
+        with fx_ticks.reader(root, pin) as reader:
+            assert reader.completed(reader.bounds, 60, study=True)
+    assert len(list(fx_ticks.active_study_series(root))) == 1
+    repaired = dump(root)
+    assert fx_ticks.backfill(root) == result
+    assert dump(root) == repaired
+
+
+@pytest.mark.parametrize("damage", ["bars_without_seal", "tick", "interrupted"])
+def test_backfill_failure_leaves_unsealed_revision_unchanged(tmp_path, monkeypatch, damage):
+    root, pins, expected = unsealed_store(tmp_path, middle=True)
+    error, reason = ValueError, "fx_ticks_minute_set_missing"
+    with sqlite3.connect(root / fx_ticks.DATABASE) as db:
+        if damage == "bars_without_seal":
+            # Even one correct minute must not be adopted without its seal.
+            db.execute("INSERT INTO minute_bars VALUES(2,?,?,?,?,?,?,?)", expected[1][0])
+        elif damage == "tick":
+            db.execute("DROP TRIGGER ticks_UPDATE")
+            db.execute("UPDATE ticks SET ask=ask+1 WHERE seq=2")
+            reason = "fx_ticks_manifest_mismatch"
+    if damage == "interrupted":
+        error, reason = KeyboardInterrupt, None
+        derive = fx_ticks._derive_minutes
+
+        def interrupt(*args, **kwargs):
+            derive(*args, **kwargs)
+            if kwargs["publish"]:
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(fx_ticks, "_derive_minutes", interrupt)
+    before = dump(root)
+    with pytest.raises(error, match=reason):
+        fx_ticks.backfill(root)
+    assert dump(root) == before
+    with pytest.raises(ValueError, match="fx_ticks_minute_set_missing"):
+        with fx_ticks.reader(root, pins[1]):
+            pytest.fail("revision without minutes opened")
+
+
 @pytest.mark.parametrize(
     "mutation", ["price", "delete", "extra", "foreign", "hash", "missing_seal", "tick", "chain"]
 )
