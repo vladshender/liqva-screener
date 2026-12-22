@@ -77,7 +77,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
         {protocol.baseline && <span className="research-chip">Систематичні точки</span>}
       </div>
       {fx&&<><p className="muted">{fxLimitations}</p>
-        {fxCoverageText(fx,true)&&<p>{fxCoverageText(fx,true)}</p>}</>}
+        {fxCoverageText(fx,true)&&<p className="research-coverage-warning">{fxCoverageText(fx,true)}</p>}</>}
       <h2 ref={title} tabIndex={-1}>{studyRule(specRule(spec).choice(spec))} · {instrument.symbol}</h2>
       <p className="muted research-disclaimer">Описовий результат дослідження, не прибуток угод.
         {protocol.path_barriers && ' Ціна старту не є ціною виконання; ціль та інвалідація — описові мітки.'}</p>
@@ -87,7 +87,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
       observations={<StreamedObservations detail={detail} withDate={withDate} openDetails={openDetails} sessionLost={sessionLost} />} />
     <dialog ref={dialog} className="research-dialog" aria-labelledby="run-details-title">
       <form method="dialog" className="section-heading"><h3 id="run-details-title">Дані запуску</h3><button autoFocus aria-label="Закрити дані запуску">×</button></form>
-      {detail.quality_scope === 'fx-session-bar-coverage' ? <FxRunDetails detail={detail} /> : <>
+      {detail.quality_scope === 'fx-session-bar-coverage' ? <FxRunDetails detail={detail} href={href(record.id)} /> : <>
       <Copy label="Run UUID" value={record.id} />
       <Copy label="Посилання на результат" value={location.origin + location.pathname + href(record.id)} />
       <Copy label="Revision" value={bars.dataset.revision_id} />
