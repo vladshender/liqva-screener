@@ -1,0 +1,80 @@
+"""Saved runs written directly: a verified artifact and its rows, without a calculation."""
+
+import hashlib
+import json
+from uuid import UUID, uuid4
+
+from liqva import hypothesis_history as history
+from liqva.hypothesis_run import HypothesisRequest
+from liqva.study_worker import encoded
+
+BODY = {
+    "series_family": "fx-m1-bid-v1",
+    "series_id": "s2_" + "0" * 64,
+    "revision_id": "10000000-0000-4000-8000-000000000000",
+    "manifest_sha256": "0" * 64,
+    "start_us": "1735689600000000",
+    "end_us": "1767218400000000",  # 2025-01-01 .. 2025-12-31 22:00
+    "direction": "long",
+    "zone_tf_s": 300,
+}
+
+
+def interval(low, high):
+    known = low is not None
+    return {
+        "compared": 100 if known else 0,
+        "difference_pp": low,
+        "difference_ci_low_pp": low,
+        "difference_ci_high_pp": high,
+    }
+
+
+def saved_value(comparison, *, symbol="EURUSD", **request):
+    req = HypothesisRequest.model_validate({**BODY, **request})
+    value = {
+        "format": "fx-hypothesis-v1",
+        "events_sha256": hashlib.sha256(b"").hexdigest(),
+        "event_count": 0,
+        "request": req.model_dump(),
+        "spec_id": req.spec().spec_id,
+        "source": {"dataset": {"identity_json": json.dumps({"instrument": {"symbol": symbol}})}},
+        "summary": {"candidates": 0, "terminal": {"reached": 0}},
+    }
+    # A result saved before comparisons existed has no such key at all.
+    return value if comparison == "absent" else {**value, "comparison": comparison}
+
+
+def save(store, value, created_us, identifier=None, key=None):
+    identifier = str(UUID(int=identifier)) if identifier is not None else str(uuid4())
+    stage = store.root / "hypotheses" / (".stage-" + identifier)
+    stage.mkdir(parents=True)
+    body = encoded(value["request"])
+    history.put(stage / "request.json", body)
+    history.put(stage / "source.json", b"{}")
+    history.put(stage / "events.jsonl", b"")
+    history.put(stage / "result.json", encoded(value))
+    sha = history.publish(stage, identifier)
+    with store.db() as db:
+        db.execute("INSERT INTO hypothesis_runs VALUES(?,?,?)", (identifier, sha, created_us))
+        db.execute(
+            "INSERT INTO hypothesis_jobs VALUES(?,?,?,'succeeded',?,?,NULL,NULL,?)",
+            (
+                identifier,
+                key or identifier,
+                hashlib.sha256(body).hexdigest(),
+                created_us,
+                created_us,
+                identifier,
+            ),
+        )
+    return identifier
+
+
+def unfinished(store, state, created_us):
+    identifier = str(uuid4())
+    with store.db() as db:
+        db.execute(
+            "INSERT INTO hypothesis_jobs VALUES(?,?,?,?,?,?,NULL,NULL,NULL)",
+            (identifier, identifier, "0" * 64, state, created_us, created_us),
+        )

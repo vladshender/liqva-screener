@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 from threading import Event, Lock, Thread
 import time
@@ -12,16 +13,24 @@ from uuid import uuid4
 
 from liqva import fx_study, hypothesis_history as history
 from liqva.crypto_ingest import safe_directory
-from liqva.hypothesis_run import HypothesisRequest, compute
+from liqva import hypothesis_trials as trials
+from liqva.hypothesis_run import HypothesisRequest, compute, loaded_data
 from liqva.storage import Store, StorageError
 from liqva.study_lifetime import ChildLifetime, reap_worker, spawn_worker
 from liqva.study_worker import encoded
 from liqva.services.study_jobs import CHILD_SECONDS, now
 
 
+class FinalExists(StorageError):
+    def __init__(self, run_id: str) -> None:
+        super().__init__("final_exists")
+        self.run_id = run_id
+
+
 class HypothesisJobs:
     def __init__(self, store: Store) -> None:
         self.store = store
+        self.attempts = trials.Attempts(store)
         self.base = safe_directory(store.root / "hypotheses")
         self.gate = Lock()
         self.stop = Event()
@@ -74,6 +83,88 @@ class HypothesisJobs:
             "message": row["message"],
         }
 
+    def admit(self, req: HypothesisRequest) -> None:
+        """Keep the reserved year closed to everything but the final check of a saved variant.
+
+        Runs before any price is read and before anything is created.
+        """
+        if req.final_of is None:
+            if int(req.end_us) > trials.RESERVED.start_us:
+                raise StorageError("reserved_period")
+            return
+        if (int(req.start_us), int(req.end_us)) != (trials.FINAL.start_us, trials.FINAL.end_us):
+            raise StorageError("reserved_period")
+        try:
+            value = self.read(req.final_of)
+            origin = HypothesisRequest.model_validate(value["request"])
+        except (StorageError, ValueError):
+            raise StorageError("final_origin_unavailable") from None
+        if origin.final_of is not None:
+            raise StorageError("final_origin_unavailable")
+        if (req.series_family, req.series_id, req.spec()) != (
+            origin.series_family,
+            origin.series_id,
+            origin.spec(),
+        ):
+            raise StorageError("final_mismatch")
+        existing = self.attempts.final_run(trials.Attempt.of(value).variant)
+        if existing is not None:
+            raise FinalExists(existing)
+        comparison = value.get("comparison")
+        if comparison is None or comparison["difference_ci_low_pp"] is None:
+            raise StorageError("final_no_interval")
+        root = self.store.root / "fx-m1"
+        try:
+            profile, order, loaded = loaded_data(root, req)
+            _, first, _ = loaded_data(root, origin)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise StorageError("study_unavailable") from exc
+        if order < first:
+            raise StorageError("final_mismatch")
+        if not trials.covers(profile, loaded, trials.FINAL):
+            raise StorageError("final_data_incomplete")
+
+    def final_check(self, identifier: str) -> dict[str, Any]:
+        """Whether a saved run can go to the reserved year now, and the request that does it."""
+        saved = self.read(identifier)["request"]
+        answer: dict[str, Any] = {
+            "holdout": trials.HOLDOUT,
+            "reason": None,
+            "run_id": None,
+            "request": None,
+        }
+        try:
+            active = next(
+                (
+                    entry
+                    for entry in fx_study.list_series(self.store.root / "fx-m1")
+                    if entry["series_id"] == saved["series_id"]
+                ),
+                saved,
+            )
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise StorageError("study_unavailable") from exc
+        try:
+            req = HypothesisRequest.model_validate(
+                {
+                    **saved,
+                    "revision_id": active["revision_id"],
+                    "manifest_sha256": active["manifest_sha256"],
+                    "start_us": str(trials.FINAL.start_us),
+                    "end_us": str(trials.FINAL.end_us),
+                    "final_of": identifier,
+                }
+            )
+        except ValueError:  # A setup or a limit this version no longer has.
+            return {**answer, "reason": "final_origin_unavailable"}
+        try:
+            self.admit(req)
+        except FinalExists as exc:
+            return {**answer, "reason": str(exc), "run_id": exc.run_id}
+        except StorageError as exc:
+            return {**answer, "reason": str(exc)}
+        return {**answer, "request": req.model_dump()}
+
     def start(self, key: str, req: HypothesisRequest) -> dict[str, Any]:
         body = encoded(req.model_dump())
         sha = hashlib.sha256(body).hexdigest()
@@ -88,6 +179,7 @@ class HypothesisJobs:
                     return self.detail(existing["id"])
                 if db.execute("SELECT count(*) FROM hypothesis_jobs").fetchone()[0] >= 1000:
                     raise StorageError("study_job_limit")
+            self.admit(req)
             if self.closed or not self.store.heavy.acquire(blocking=False):
                 raise StorageError("job_busy")
             identifier = str(uuid4())

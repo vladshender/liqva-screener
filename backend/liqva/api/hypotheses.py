@@ -15,7 +15,7 @@ from liqva.api.research import result
 from liqva.hypothesis_history import artifact_dir, overview
 from liqva.hypothesis_run import HypothesisRequest, catalogue, compute
 from liqva.ingest import contained_open
-from liqva.services.hypothesis_jobs import HypothesisJobs
+from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs
 from liqva.storage import StorageError
 from liqva.study_artifact import MAX_PAGE_BYTES, MAX_PAGE_ROWS
 
@@ -37,6 +37,12 @@ def setups(request: Request) -> dict[str, object]:
 def preflight(request: Request, body: HypothesisRequest) -> dict[str, object]:
     query_fields(request, set())
     jobs = service(request)
+    try:
+        jobs.admit(body)
+    except FinalExists as exc:
+        return result(request, {"available": False, "reason": str(exc), "run_id": exc.run_id})
+    except StorageError as exc:
+        return result(request, {"available": False, "reason": str(exc)})
     with jobs.gate:
         if jobs.closed or not jobs.store.heavy.acquire(blocking=False):
             raise StorageError("job_busy")
@@ -65,6 +71,8 @@ def start(
         return result(request, service(request).start(idempotency_key, body))
     except fx_study.CoverageError as exc:
         return error_response(request, str(exc), status=409, message=exc.message)
+    except FinalExists as exc:
+        return error_response(request, str(exc), details=[{"run_id": exc.run_id}])
     except StorageError as exc:
         if str(exc) in {"disk_capacity", "disk_free_floor"}:
             return error_response(request, str(exc), status=409)
@@ -127,6 +135,12 @@ def summary(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     data = service(request).read(require_uuid(run_id))
     return result(request, data)
+
+
+@router.get("/history/{run_id}/final")
+def final(request: Request, run_id: str) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, service(request).final_check(require_uuid(run_id)))
 
 
 @router.get("/history/{run_id}/transitions")
