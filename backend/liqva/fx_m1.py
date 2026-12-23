@@ -57,6 +57,9 @@ MAX_PLAUSIBLE_MINUTES = int(PLAUSIBLE_TICKS)
 NEIGHBOUR_MINUTES = 10
 # A source covers the session edge if its first/last bar is this close to it.
 EDGE_TOLERANCE_MINUTES = 30
+# Import skips a server's stray quotes in a holiday closure; more than this in one closure
+# looks like a wrong server time zone, so the file is refused.
+MAX_CLOSURE_ROWS = 120
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS series(series_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL)",
@@ -499,14 +502,45 @@ def _read_source(path: Path) -> bytes:
     return data
 
 
+def _drop_holiday_quotes(profile: Profile, bars: tuple[M1Bar, ...]) -> tuple[M1Bar, ...]:
+    """Bars without stray quotes in holiday closures; any other closed minute refuses the file.
+
+    A closure is one FX day. Its minutes that the week leaves closed anyway (a weekend, or
+    before the server's week opens) are not the holiday's.
+    """
+    outside = _outside_sessions(profile, [bar.time_us for bar in bars])
+    if not outside:
+        return bars
+    holiday: set[int] = set()
+    for closed in _closures(TimeRange(outside[0], outside[-1] + MINUTE_US)):
+        day = _utc(closed.end_us).astimezone(zone_info("America/New_York")).date()
+        if day.weekday() > 4:
+            continue
+        start_us = closed.start_us
+        if day.weekday() == 0 and profile.source.week_open == "server_midnight":
+            midnight = local_us(datetime(day.year, day.month, day.day), profile.zone)
+            start_us = max(start_us, midnight)
+        rows = [value for value in outside if start_us <= value < closed.end_us]
+        if len(rows) > MAX_CLOSURE_ROWS:
+            raise ValueError(f"fx_m1_quotes_in_closed_session:{rows[0]}")
+        holiday.update(rows)
+    refused = [value for value in outside if value not in holiday]
+    kept = tuple(bar for bar in bars if bar.time_us not in holiday)
+    if refused or not kept:
+        raise ValueError(f"fx_m1_quotes_in_closed_session:{(refused or outside)[0]}")
+    return kept
+
+
 def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
-    """Append one export as a new revision; identical overlap is accepted, changes are not."""
+    """Append one export as a new revision; identical overlap is accepted, changes are not.
+
+    Stray quotes in holiday closures are counted in closed_rows and not stored.
+    """
     data = _read_source(file)
     sha = hashlib.sha256(data).hexdigest()
-    bars = decode(data, profile)
-    closed = _outside_sessions(profile, [bar.time_us for bar in bars])
-    if closed:
-        raise ValueError(f"fx_m1_quotes_in_closed_session:{closed[0]}")
+    decoded = decode(data, profile)
+    bars = _drop_holiday_quotes(profile, decoded)
+    closed_rows = len(decoded) - len(bars)
     root.mkdir(parents=True, exist_ok=True)
     with owner(root), closing(_connect(root, write=True)) as db:
         series_id = profile.series_id
@@ -524,7 +558,12 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
                 "SELECT 1 FROM sources WHERE series_id=? AND sha256=?", [series_id, sha]
             ).fetchone():
                 db.execute("ROLLBACK")
-                return {"status": "unchanged", "series_id": series_id, "source_sha256": sha}
+                return {
+                    "status": "unchanged",
+                    "series_id": series_id,
+                    "source_sha256": sha,
+                    "closed_rows": closed_rows,
+                }
             order = db.execute("SELECT COALESCE(MAX(source_order),0)+1 FROM sources").fetchone()[0]
             db.execute(
                 "INSERT INTO sources VALUES(?,?,?,?,?,?,?)",
@@ -533,7 +572,7 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
                     series_id,
                     sha,
                     len(data),
-                    len(bars),
+                    len(decoded),
                     *coverage(profile, bars[0].time_us, bars[-1].time_us + MINUTE_US),
                 ],
             )
@@ -576,7 +615,8 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
         "revision_id": revision,
         "manifest_sha256": manifest,
         "source_sha256": sha,
-        "source_rows": len(bars),
+        "source_rows": len(decoded),
+        "closed_rows": closed_rows,
         "added_rows": added,
         "overlap_rows": len(bars) - added,
         "revision_rows": rows,
