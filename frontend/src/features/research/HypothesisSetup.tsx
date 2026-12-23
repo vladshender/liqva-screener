@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
-import { hypothesisPreflight, type HypothesisPreflight } from '../../api/hypotheses';
+import { hypothesisPreflight, type HypothesisPreflight, type Setup } from '../../api/hypotheses';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
-import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  quoted, ticksWithGaps, typicalParameters, type FormField, type HypothesisFields, type ParameterField } from './hypothesisForm';
+import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
+  parameterNumbers, parameterProblem, parameterValue, quoted, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { barsDuration, checkProblem, conflictingLaunch, coveredPercent, damagedRequest, directionLabel, gappedTicks, refusalProblem, rejectedLaunch,
   unknownLaunch, weakestGrid, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
@@ -16,24 +16,14 @@ import { PeriodAlert } from './PeriodAlert';
 import { plural, readableUtc } from './presentation';
 import { useRead } from './read';
 
-const sequence = [
-  ['Зона FVG', 'Три свічки утворили зону'], ['Повернення', 'Ціна торкнулася ближньої межі зони'],
-  ['Відбиття', 'Свічка торкнулася зони й закрилася поза нею, є тінь'], ['Ціль', 'Найближчий свіжий Swing на шляху ціни'],
-];
-const parameterLabels: [ParameterField, string][] = [
-  ['returnBars', 'Чекати повернення, свічок 5 хв'], ['rejectionBars', 'Чекати відбиття, свічок 5 хв'], ['targetBars', 'Чекати цілі, свічок 5 хв'],
-  ['swingLeft', 'Swing: свічок до'], ['swingRight', 'Swing: свічок після'], ['wick', 'Тінь: частка свічки, від'],
-];
-const waits: ParameterField[] = ['returnBars', 'rejectionBars', 'targetBars'];
-
 // The server reads the period to the end whatever the browser does, so a second check would only wait behind
 // the first one. The marker outlives the component: coming back to the page must not start another check.
 let running: Promise<unknown> | null = null;
 
 type Checked = {answer: HypothesisPreflight} | {error: unknown};
 
-export function HypothesisSetup({launch, history, refreshHistory, open, sessionLost}: {
-  launch: HypothesisLaunch; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
+export function HypothesisSetup({setups, launch, history, refreshHistory, open, sessionLost}: {
+  setups: Setup[]; launch: HypothesisLaunch; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const [catalogVersion, reloadCatalog] = useState(0);
   const catalog = useRead(streamedFxSeries, String(catalogVersion), sessionLost);
@@ -44,7 +34,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
   const generation = useRef(0), alive = useRef(true), stale = useRef(running !== null);
   const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null);
-  const inputs = useRef<Partial<Record<FormField, HTMLInputElement | null>>>({});
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     alive.current = true;
@@ -67,7 +57,8 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const issues = period && bounds ? hypothesisPeriodProblems(period, fields.zone, bounds, symbol) : [];
   const uncovered = !!(period && bounds && !issues.length && !source);
   const gapped = uncovered && !manual ? ticksWithGaps(options, period!) : null, gap = uncovered && !gapped;
-  const body = period && source && !issues.length ? hypothesisRequest(fields, source, period) : null;
+  const setup = setups.find(s => s.id === fields.setup), parameters = setup ? parameterFields(setup) : [];
+  const body = setup && period && source && !issues.length ? hypothesisRequest(fields, setup, source, period) : null;
   const m1 = source?.series_family === TICKS ? auto?.m1 ?? null : null;
 
   const invalidate = () => { generation.current++; stale.current = true; setChecked(null); };
@@ -83,7 +74,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
   const request = launch.intent;
   useEffect(() => {
     if (!request || body && JSON.stringify(body) === JSON.stringify(request.body)) return;
-    invalidate(); setFields(fieldsFrom(request.body)); setSymbol(request.symbol); setMode(request.body.series_id);
+    invalidate(); setFields(fieldsFrom(request.body, setups)); setSymbol(request.symbol); setMode(request.body.series_id);
   }, [request?.key]);
   useEffect(() => {
     if (!series) return;
@@ -137,23 +128,23 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
     checked.answer.available ? null : refusalProblem(checked.answer.reason, checked.answer.message, !!m1);
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
-  const wrongParameters = parameterLabels.map(([field]) => field).filter(field => parameterProblem(field, parameterValue(fields, field)));
-  const wrongFields: FormField[] = [...(['start', 'end'] as const).filter(field => bounds && problemId(field) !== null), ...wrongParameters];
+  const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field)));
+  const wrongFields = [...([['start', 'Від'], ['end', 'До']] as const).filter(([field]) => bounds && problemId(field) !== null).map(([key, label]) => ({key, label})),
+    ...wrongParameters];
   const goToProblem = () => {
     const [first] = wrongFields;
-    if (first !== 'start' && first !== 'end' && advanced.current) advanced.current.open = true;
-    inputs.current[first]?.focus();
+    if (first.key !== 'start' && first.key !== 'end' && advanced.current) advanced.current.open = true;
+    inputs.current[first.key]?.focus();
   };
-  const returnBars = parameterValue(fields, 'returnBars');
-  const candles = (value: string) => plural(Number(value) || 0, 'свічки', 'свічок', 'свічок');
+  const numbers = setup && parameterNumbers(fields, setup);
 
   return <div className="study-layout hypothesis-layout">
     {inProgress && <HypothesisProgress launch={launch} m1={!!m1} act={act} open={open} />}
     <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress}>
       <fieldset disabled={launch.locked}><legend className="sr-only">Послідовність, дані й параметри гіпотези</legend>
         <h3 ref={heading} tabIndex={-1}>1. Послідовність</h3>
-        <p>Чи доходить ціна до Swing після повернення до зони FVG і відбиття від неї.</p>
-        <ol className="hypothesis-sequence">{sequence.map(([name, text], i) => <li key={name}><strong><span aria-hidden="true">{i + 1}</span> {name}</strong>
+        <p>{setup?.description}</p>
+        <ol className="hypothesis-sequence">{setup?.steps.map(({state, name, note: text}, i) => <li key={state}><strong><span aria-hidden="true">{i + 1}</span> {name}</strong>
           <span>{text}</span></li>)}</ol>
         <p className="hypothesis-hint">Якщо свічка закрилася за дальньою межею зони, це злам: зону далі не розглядаємо.</p>
 
@@ -208,16 +199,18 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
             <p className="hypothesis-hint">Кроки після зони завжди перевіряємо на свічках 5 хв.</p></div>
         </div>
         <details ref={advanced} className="study-advanced hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
-          {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters)}</span> :
-            <span>Повернення до {returnBars} {candles(returnBars)} · відбиття до {fields.rejectionBars} · ціль до {fields.targetBars} · Swing {fields.swingLeft} / {fields.swingRight} · тінь від {fields.wick} свічки</span>}</summary>
-          <div className="hypothesis-parameter-grid">{parameterLabels.map(([field, label]) => {
-            const value = parameterValue(fields, field), wrong = parameterProblem(field, value), note = wrong ?? (waits.includes(field) ? `= ${barsDuration(Number(value))}` : null);
-            return <div key={field}><label>{label}<input ref={node => { inputs.current[field] = node; }} inputMode={field === 'wick' ? 'text' : 'numeric'} value={value} aria-invalid={!!wrong}
-              aria-describedby={note ? `hypothesis-${field}-note` : undefined} onChange={e => change({[field]: e.target.value})} /></label>
-              {note && <p id={`hypothesis-${field}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>{note}</p>}</div>;
+          {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :
+            <span>{numbers && changedParameters(setup, fields.zone, numbers) || 'Типові'}</span>}</summary>
+          <div className="hypothesis-parameter-grid">{parameters.map(field => {
+            const {key, label} = field, value = parameterValue(fields, field), wrong = parameterProblem(field, value);
+            const note = wrong ?? (isWindow(field) ? `= ${barsDuration(Number(value))}` : null);
+            return <div key={key}><label>{label}<input ref={node => { inputs.current[key] = node; }} inputMode={field.denominator ? 'text' : 'numeric'} value={value}
+              aria-invalid={!!wrong} aria-describedby={note ? `hypothesis-${key}-note` : undefined}
+              onChange={e => change({parameters: {...fields.parameters, [key]: e.target.value}})} /></label>
+              {note && <p id={`hypothesis-${key}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>{note}</p>}</div>;
           })}</div>
           <div className="hypothesis-parameter-foot"><p className="hypothesis-hint">Для зони 1 год типове повернення — 288 свічок (24 год). Swing, старший за 24 год, ціллю не буває.</p>
-            <button className="research-text-button" onClick={() => change(typicalParameters)}>Типові значення</button></div>
+            <button className="research-text-button" onClick={() => change({parameters: {}})}>Типові значення</button></div>
         </details>
       </fieldset>
     </section>
@@ -227,7 +220,7 @@ export function HypothesisSetup({launch, history, refreshHistory, open, sessionL
         {preparing ? <div role="status"><strong>Готуємо запуск</strong>
           <p>Сервер ще раз читає дані. Це кілька секунд. Повторне натискання не створить другий запуск.</p></div> :
           problem ? <HypothesisProblem problem={problem} act={act} /> : <>
-            {wrongFields.length > 0 && <div className="hypothesis-note error"><p role="status">Спершу виправте: {quoted(wrongFields)}</p>
+            {wrongFields.length > 0 && <div className="hypothesis-note error"><p role="status">Спершу виправте: {quoted(wrongFields.map(f => f.label))}</p>
               <button onClick={goToProblem}>Перейти до поля</button></div>}
             {checking && <div role="status"><strong>Перевіряємо дані…</strong>
               <p>{stale.current ? 'Форму змінено. Чекаємо, поки сервер завершить попередню перевірку.' : 'Читаємо вибраний період. Для року це кілька секунд.'}</p></div>}

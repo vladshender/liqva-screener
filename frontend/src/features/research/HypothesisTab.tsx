@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HypothesisRoute } from '../../app/navigation';
+import { hypothesisSetups } from '../../api/hypotheses';
 import { HypothesisHistory } from './HypothesisHistory';
 import { HypothesisResult } from './HypothesisResult';
 import { useHypothesisLaunch } from './hypothesisLaunch';
+import { HypothesisProblem } from './HypothesisProblem';
+import { setupsProblem } from './hypothesisPresentation';
 import { HypothesisSetup } from './HypothesisSetup';
+import { useRead } from './read';
 
 export function HypothesisTab({visible, route, show, sessionLost}: {
   visible: boolean; route: HypothesisRoute; show: (next: Partial<HypothesisRoute>, push?: boolean) => void; sessionLost: (error: unknown) => void;
@@ -11,6 +15,8 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
   // The form and the history appear with the first visit; a running launch is followed from the start.
   const [visited, setVisited] = useState(visible);
   if (visible && !visited) setVisited(true);
+  // Names, steps and parameters of every setup: without them neither the form nor the numbers can be shown.
+  const catalogue = useRead(hypothesisSetups, visited ? 'setups' : null, sessionLost), setups = catalogue.data;
   const [savedRuns, countSaved] = useState(0);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const current = useRef({visible, run: route.run});
@@ -35,12 +41,14 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
   };
   const back = () => { setReturnTo(route.run); show({run: null}, true); };
 
-  return <section className="research hypothesis" aria-label="Гіпотеза FVG">
+  return <section className="research hypothesis" aria-label="Гіпотеза">
     {route.invalid && <p className="error research-message" role="alert">Посилання на гіпотезу некоректне. Виберіть запис з історії.</p>}
-    {route.run && <HypothesisResult key={route.run} id={route.run} visible={visible} back={back} sessionLost={sessionLost} />}
-    {visited && <div className="research-workbench" hidden={!!route.run}>
-      <HypothesisSetup launch={launch} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
-        history={<HypothesisHistory visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />
+    {visited && !setups && <section className="research-panel">{catalogue.error ? <HypothesisProblem problem={setupsProblem(catalogue.error)} act={catalogue.retry} /> :
+      <p role="status">Завантажуємо сетапи…</p>}</section>}
+    {setups && route.run && <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost} />}
+    {setups && <div className="research-workbench" hidden={!!route.run}>
+      <HypothesisSetup setups={setups} launch={launch} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
+        history={<HypothesisHistory setups={setups} visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />
     </div>}
   </section>;
 }

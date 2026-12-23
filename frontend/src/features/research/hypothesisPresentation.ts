@@ -1,9 +1,9 @@
-import { defaultReturnBars, hundredths, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type SavedRules,
-  type Step, outcomes, steps, type ZoneTimeframe } from '../../api/hypotheses';
+import { hundredths, UnknownSetup, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type Setup,
+  outcomes, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { typicalParameters } from './hypothesisForm';
+import { isWindow, type ParameterField } from './hypothesisForm';
 import { count, horizon, plural } from './presentation';
 
 export const zoneLabel = (zone: ZoneTimeframe) => zone === 3600 ? '1 год' : '5 хв';
@@ -20,19 +20,6 @@ export const runTitle = (symbol: string, run: Described) =>
   `${symbol} · ${directionName(run.direction)} · зона ${zoneLabel(run.zone_tf_s)}`;
 export const runPeriod = (run: Described) => periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
-
-/** Only what differs from the usual parameters; null when nothing does. */
-export function changedParameters({zone_tf_s, parameters: p}: {zone_tf_s: ZoneTimeframe; parameters: SavedRules}): string | null {
-  const usual = typicalParameters, [n, d] = usual.wick.split('/').map(Number);
-  const changed = [
-    p.return_bars !== null && p.return_bars !== defaultReturnBars(zone_tf_s) && `чекати повернення ${count(p.return_bars)}`,
-    p.rejection_bars !== Number(usual.rejectionBars) && `чекати відбиття ${count(p.rejection_bars)}`,
-    p.target_bars !== Number(usual.targetBars) && `чекати цілі ${count(p.target_bars)}`,
-    (p.swing_left !== Number(usual.swingLeft) || p.swing_right !== Number(usual.swingRight)) && `Swing ${p.swing_left} / ${p.swing_right}`,
-    p.wick_numerator * d !== p.wick_denominator * n && `тінь від ${p.wick_numerator}/${p.wick_denominator}`,
-  ].filter(text => text !== false);
-  return changed.length ? changed.join(' · ') : null;
-}
 
 export const noZones = 'Зон не знайдено';
 /** The history line: how many of all zones reached the target. */
@@ -63,11 +50,13 @@ export function barsToTarget(value: string): string {
 }
 export const windowText = (bars: number) =>
   `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${barsDuration(bars)}`;
+/** One parameter of a run, as the form names it. */
+export const parameterText = (field: ParameterField, values: Record<string, number>) => {
+  const value = values[field.whole.name];
+  return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? windowText(value) : count(value);
+};
 export const barsDuration = (bars: number) => horizon(String(BigInt(bars) * 300_000_000n));
 
-export const stepLabels: Record<Step, string> = {
-  await_return: 'Зона FVG', await_rejection: 'Повернення до зони', confirmed: 'Відбиття', tracking: 'Ціль визначено', reached: 'Ціль досягнуто',
-};
 export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   reached: {name: 'Ціль досягнуто', note: 'Ціна дійшла до вибраного Swing'},
   invalidated: {name: 'Злам зони', note: 'Свічка закрилася за дальньою межею зони'},
@@ -76,6 +65,7 @@ export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   market_closed: {name: 'Ринок закрився', note: 'Зона не переходить через закриття ринку'},
   ambiguous: {name: 'Неоднозначно', note: 'Порядок руху всередині свічки невідомий'},
   unknown: {name: 'Невідомо', note: 'Бракує даних для висновку'},
+  merged: {name: 'Об’єднано', note: 'Той самий рух уже дав вхід від іншого рівня'},
   censored: {name: 'Обірвано', note: 'Період закінчився раніше за зону'},
 };
 export const resultLimits = [
@@ -85,10 +75,10 @@ export const resultLimits = [
   'Зони можуть перетинатися в часі, тож це не окремі незалежні випадки.',
 ];
 
-export function funnel({candidates, reached_state}: HypothesisSummary) {
-  return steps.map((step, i) => {
-    const zones = reached_state[step], next = steps[i + 1];
-    return {step, label: stepLabels[step], zones, share: share(zones, candidates), lost: next ? zones - reached_state[next] : null};
+export function funnel({candidates, reached_state}: HypothesisSummary, {steps}: Setup) {
+  return steps.map(({state: step, name}, i) => {
+    const zones = reached_state[step], next = steps[i + 1]?.state;
+    return {step, label: name, zones, share: share(zones, candidates), lost: next ? zones - reached_state[next] : null};
   });
 }
 export function headline({candidates, terminal}: HypothesisSummary): string {
@@ -181,12 +171,18 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
     default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
 }
+export const unknownSetup = 'Цей сетап невідомий застосунку';
 export function resultProblem(error: unknown): HypothesisProblem {
+  if (error instanceof UnknownSetup) return problem(unknownSetup, 'Без його опису чисел не показуємо.', error.id, ['history'], 'warning');
   const {code, message} = codeOf(error);
   if (code === 'study_unavailable') return problem('Результат недоступний', 'Файли цього запуску відсутні або пошкоджені, тому чисел не ' +
     'показуємо. Гіпотезу можна запустити ще раз.', code, ['history', 'reload']);
   if (code === 'not_found') return problem('Результат не знайдено', 'Збережений запуск не знайдено.', code, ['history']);
   return problem('Не вдалося показати результат', code === 'invalid_response' ? message + ' Чисел не показуємо.' : message, code, ['history', 'reload']);
+}
+export function setupsProblem(error: unknown): HypothesisProblem {
+  const {code, message} = codeOf(error);
+  return problem('Не вдалося завантажити сетапи', `${message} Без них не показуємо ні форми, ні чисел.`, code, ['reload']);
 }
 export function historyProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);

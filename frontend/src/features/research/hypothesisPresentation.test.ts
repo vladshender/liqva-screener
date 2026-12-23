@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import gbpusd from '../../api/fixtures/hypothesis/summary-gbpusd.json';
-import { hypothesisSummary, outcomes } from '../../api/hypotheses';
+import saved from '../../api/fixtures/hypothesis/setups.json';
+import { hypothesisSummary, outcomes, parseSetups, UnknownSetup } from '../../api/hypotheses';
 import * as view from './hypothesisPresentation';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
-const summary = hypothesisSummary(gbpusd);
+const [fvg] = parseSetups(saved.setups);
+const summary = hypothesisSummary(gbpusd, fvg);
 const refused = (code: string, status = 409, note: string | null = null) => new ApiError(code, status, 0, note);
 
 describe('hypothesis numbers', () => {
   it('shows every step as a share of all zones with its losses', () => {
-    expect(view.funnel(summary).map(row => [row.label, row.zones, row.share, row.lost])).toEqual([
+    expect(view.funnel(summary, fvg).map(row => [row.label, row.zones, row.share, row.lost])).toEqual([
       ['Зона FVG', 8200, '100%', 2651], ['Повернення до зони', 5549, '67,7%', 4295], ['Відбиття', 1254, '15,3%', 51],
       ['Ціль визначено', 1203, '14,7%', 636], ['Ціль досягнуто', 567, '6,9%', null]]);
     expect(outcomes.map(key => view.share(summary.terminal[key], summary.candidates))).toEqual(
@@ -33,17 +35,6 @@ describe('hypothesis numbers', () => {
   });
   it.each([[8178, 566, 'Ціль: 566 з 8 178 (6,9%)'], [564, 0, 'Ціль: 0 з 564 (0%)'], [1, 1, 'Ціль: 1 з 1 (100%)'], [0, 0, 'Зон не знайдено']])(
     'a history line for %i zones, %i reached', (candidates, reached, text) => expect(plain(view.reachedOf({candidates, reached}))).toBe(text));
-  const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
-  it.each<[string, 300 | 3600, Partial<Record<keyof typeof usual, number | null>>, string | null]>([
-    ['nothing', 300, {}, null], ['the usual return of a 5-minute zone', 300, {return_bars: 48}, null],
-    ['the usual return of an hour zone', 3600, {return_bars: 288}, null], ['the return of the other zone', 3600, {return_bars: 48}, 'чекати повернення 48'],
-    ['the same return for five minutes', 300, {return_bars: 288}, 'чекати повернення 288'], ['an equal shadow', 300, {wick_numerator: 2, wick_denominator: 4}, null],
-    ['two parameters', 300, {target_bars: 48, swing_left: 3, swing_right: 3}, 'чекати цілі 48 · Swing 3 / 3'], ['one side of Swing', 300, {swing_right: 4}, 'Swing 2 / 4'],
-    ['the rest', 300, {return_bars: 2880, rejection_bars: 6, wick_numerator: 0}, 'чекати повернення 2 880 · чекати відбиття 6 · тінь від 0/2'],
-  ])('names what was changed: %s', (_name, zone_tf_s, changes, text) => {
-    const value = view.changedParameters({zone_tf_s, parameters: {...usual, ...changes} as Parameters<typeof view.changedParameters>[0]['parameters']});
-    expect(value && plain(value)).toBe(text);
-  });
   it('rounds the covered share down and picks the weaker grid', () => {
     const grid = {profile: 'fx-study-bar-admission-v1', release_policy: 'fx-monotone-bar-release-v1', calendar: 'fx-market-calendar-v1',
       gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0'} as const;
@@ -96,6 +87,8 @@ describe('hypothesis problems', () => {
       'Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо. Гіпотезу можна запустити ще раз.', ['history', 'reload']]);
     expect(view.resultProblem(refused('not_found', 404))).toMatchObject({text: 'Збережений запуск не знайдено.', actions: ['history']});
     expect(view.resultProblem(Error('invalid_response')).text).toContain('Чисел не показуємо.');
+    expect(view.resultProblem(new UnknownSetup('old-idea-v1'))).toMatchObject({title: 'Цей сетап невідомий застосунку', code: 'old-idea-v1', actions: ['history']});
+    expect(view.setupsProblem(refused('internal_error', 500)).actions).toEqual(['reload']);
     expect(view.historyProblem(refused('invalid_cursor', 400))).toMatchObject({text: 'Сторінка історії застаріла.', actions: ['first-page']});
     expect(view.historyProblem(refused('internal_error', 500)).text).toBe('Збережені результати не змінено. Повторіть запит.');
   });

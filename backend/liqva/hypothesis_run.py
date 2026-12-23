@@ -38,6 +38,9 @@ from liqva.study_job_contract import FXSeriesFamily
 from liqva.study_worker import encoded
 
 DAY = 86_400_000_000
+INTERPRETATION = (
+    "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється."
+)
 Stamp = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 
 
@@ -320,7 +323,8 @@ def compute(
         "spec_id": req.spec().spec_id,
         "source_id": result.source_id,
         "source": evidence,
-        "summary": report(result),
+        # `report` keeps its first wording: the golden digests bind those bytes.
+        "summary": {**report(result), "interpretation": INTERPRETATION},
         "comparison": comparison,
         "censored": _wire([asdict(c) for c in result.censored]),
         "events_sha256": checksum.hexdigest(),

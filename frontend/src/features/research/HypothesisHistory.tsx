@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { hypothesisHistory, type HypothesisRow } from '../../api/hypotheses';
+import { hypothesisHistory, type HypothesisRow, type Setup } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { changedParameters, historyProblem, reachedOf, runPeriod, runTitle, sourceName } from './hypothesisPresentation';
+import { changedParameters } from './hypothesisForm';
+import { historyProblem, reachedOf, runPeriod, runTitle, sourceName, unknownSetup } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
 export const hypothesisHref = (id: string) => '?' + new URLSearchParams({view: 'research', tab: 'hypothesis', hypothesis_run: id});
 
 /** `version` grows with every saved run; `returnTo` is the run the user has just come back from. */
-export function HypothesisHistory({visible, version, returnTo, open, sessionLost}: {
-  visible: boolean; version: number; returnTo: string | null; open: (id: string) => void; sessionLost: (error: unknown) => void;
+export function HypothesisHistory({setups, visible, version, returnTo, open, sessionLost}: {
+  setups: Setup[]; visible: boolean; version: number; returnTo: string | null; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const after = cursors.at(-1) ?? null;
-  const history = useRead(signal => hypothesisHistory(after, signal), visible ? `${version}:${after ?? 'first'}` : null, sessionLost);
+  const history = useRead(signal => hypothesisHistory(setups, after, signal), visible ? `${version}:${after ?? 'first'}` : null, sessionLost);
   const first = () => { if (after === null) history.retry(); else setCursors([null]); };
   const list = useRef<HTMLUListElement>(null), focused = useRef<string | null>(null);
   useEffect(() => { focused.current = null; }, [returnTo, visible]);
@@ -38,13 +39,13 @@ export function HypothesisHistory({visible, version, returnTo, open, sessionLost
   </section>;
 }
 
-function Row({row: {id, created_us, overview}, open}: {row: HypothesisRow; open: (id: string) => void}) {
-  const title = overview ? runTitle(overview.symbol, overview) : 'Результат пошкоджено';
-  const changed = overview && changedParameters(overview);
+function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
+  const title = overview ? runTitle(overview.symbol, overview) : unknown ?? 'Результат пошкоджено';
+  const changed = overview && changedParameters(overview.setup, overview.zone_tf_s, overview.parameters);
   return <li data-run-id={id}>
     <strong>{title}</strong>
     {overview ? <p>{runPeriod(overview)} · {sourceName(overview)} · {reachedOf(overview)}</p> :
-      <p className="hypothesis-damaged">Параметри цього запуску прочитати не вдалося.</p>}
+      <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
     <div className="hypothesis-row-actions">
       <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>

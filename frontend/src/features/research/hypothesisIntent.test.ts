@@ -23,6 +23,16 @@ describe('stored hypothesis request', () => {
     saveHypothesisIntent(storage, named);
     expect(readHypothesisIntent(storage)).toEqual(named);
   });
+  it('keeps a request of any setup, before and without the catalogue', () => {
+    const storage = memory(), other = {...intent, body: {...intent.body, setup: 'swing-sweep-reclaim-v1', parameters: {sweep_bars: 288}}};
+    saveHypothesisIntent(storage, other);
+    expect(readHypothesisIntent(storage)).toEqual(other);
+    expect(() => clearHypothesisIntent(storage, intent)).toThrow();
+    // A request stored by the previous version of the screen, in its own order of fields.
+    const {return_bars, ...rest} = {return_bars: 60, ...intent.body.parameters};
+    const raw = JSON.stringify({...intent, body: {...intent.body, parameters: {return_bars, ...rest}}});
+    expect(readHypothesisIntent(memory({[HYPOTHESIS_INTENT]: raw}))?.body).toEqual({...intent.body, parameters: {...rest, return_bars}});
+  });
   it('lives apart from the Study request', () => {
     const storage = memory({[STUDY_INTENT]: 'study'});
     saveHypothesisIntent(storage, intent);
@@ -40,7 +50,8 @@ describe('stored hypothesis request', () => {
     expect(readHypothesisIntent(storage)).toBeNull();
   });
   it.each(['', '{', '{}', JSON.stringify({...intent, version: 'study-intent-v1'}), JSON.stringify({...intent, key: 'x'}),
-    JSON.stringify({...intent, body: {...intent.body, end_us: intent.body.start_us}}), JSON.stringify(intent) + ' '.repeat(5000)])('refuses damaged content %#', raw => {
+    JSON.stringify({...intent, body: {...intent.body, end_us: intent.body.start_us}}), JSON.stringify({...intent, body: {...intent.body, setup: 'X'}}),
+    JSON.stringify({...intent, body: {...intent.body, parameters: {target_bars: '96'}}}), JSON.stringify(intent) + ' '.repeat(5000)])('refuses damaged content %#', raw => {
     const storage = memory({[HYPOTHESIS_INTENT]: raw});
     expect(() => readHypothesisIntent(storage)).toThrow();
     discardHypothesisIntent(storage);

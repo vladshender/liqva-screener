@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './client';
 import compared from './fixtures/hypothesis/comparison.json';
 import recorded from './fixtures/hypothesis/recorded.json';
+import saved from './fixtures/hypothesis/setups.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import * as api from './hypotheses';
 
@@ -17,10 +18,30 @@ const changed = <T>(value: T, ...changes: [string, unknown][]): T => {
   for (const [path, next] of changes) setAt(result, path, next);
   return result;
 };
+const setups = api.parseSetups(saved.setups), [fvg, sweep] = setups;
 const {parameters: _, ...bare} = recorded.body;
 const body = api.hypothesisBody({...bare, parameters: {rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2}});
 const wire = (data: unknown) => ({...recorded.emptyHistory.json, data});
 const us = (date: string) => BigInt(Date.parse(date + 'T00:00:00Z')) * 1000n;
+
+describe('catalogue of setups', () => {
+  it('reads both recorded setups', () => {
+    expect(setups.map(s => s.id)).toEqual([api.FIRST_SETUP, 'swing-sweep-reclaim-v1']);
+    expect(fvg.parameters.filter(api.byTimeframe).map(p => p.name)).toEqual(['return_bars']);
+    expect(sweep.parameters.filter(api.byTimeframe).map(p => p.name)).toEqual(['reclaim_bars']);
+    expect(fvg.parameters.map(p => api.denominatorOf(fvg, p)?.name).filter(Boolean)).toEqual(['wick_denominator']);
+  });
+  it.each<[string, string, unknown]>([
+    ['no setups', 'data.setups', []], ['a repeated setup', 'data.setups.1.id', api.FIRST_SETUP], ['an id without a version', 'data.setups.1.id', 'sweep'],
+    ['an unknown field', 'data.setups.0.color', 'red'], ['a nameless setup', 'data.setups.0.name', ' '], ['a repeated step', 'data.setups.0.steps.1.state', 'await_return'],
+    ['a step named as an end', 'data.setups.0.steps.0.state', 'expired'], ['another order of the last steps', 'data.setups.0.steps.3.state', 'confirmed'],
+    ['no first step', 'data.setups.0.steps', fvg.steps.slice(-3)], ['a repeated parameter', 'data.setups.0.parameters.1.name', 'return_bars'],
+    ['a usual value above the limit', 'data.setups.0.parameters.0.default.3600', 2881], ['a usual value below the limit', 'data.setups.0.parameters.0.minimum', 49],
+    ['a missing timeframe', 'data.setups.0.parameters.0.default', {300: 48}], ['another type', 'data.setups.0.parameters.0.type', 'decimal'],
+  ])('rejects %s', (_name, path, value) => {
+    expect(() => api.parseSetups(changed(saved.setups, [path, value]))).toThrow('invalid_response');
+  });
+});
 
 describe('hypothesis request', () => {
   it('keeps the exact values and leaves return_bars out until it is chosen', () => {
@@ -32,10 +53,15 @@ describe('hypothesis request', () => {
     const reversed = Object.fromEntries(Object.entries({...body, parameters: Object.fromEntries(Object.entries(body.parameters).reverse())}).reverse());
     expect(JSON.stringify(api.hypothesisBody(reversed))).toBe(JSON.stringify(body));
   });
+  it('checks the structure only: the limits belong to the catalogue, which may not have arrived yet', () => {
+    const other = changed(body, ['setup', 'some-other-v2'], ['parameters', {b_bars: 5000, a_bars: 0}]);
+    expect(JSON.stringify(api.hypothesisBody(other).parameters)).toBe('{"a_bars":0,"b_bars":5000}');
+    expect(api.hypothesisBody(other).setup).toBe('some-other-v2');
+    expect(body).not.toHaveProperty('setup');
+  });
   it.each<[string, unknown]>([
-    ['parameters.return_bars', 0], ['parameters.return_bars', 2881], ['parameters.return_bars', null], ['parameters.rejection_bars', '12'],
-    ['parameters.target_bars', 1.5], ['parameters.swing_left', 33], ['parameters.swing_right', 0], ['parameters.wick_numerator', 3],
-    ['parameters.wick_denominator', 0], ['parameters.extra', 1], ['observation_tf_s', 60], ['zone_tf_s', '3600'], ['direction', 'up'],
+    ['parameters.return_bars', null], ['parameters.rejection_bars', '12'], ['parameters.target_bars', 1.5], ['parameters.Swing', 1], ['parameters', []],
+    ['setup', null], ['setup', 'Sweep'], ['setup', 'sweep'], ['extra', 1], ['observation_tf_s', 60], ['zone_tf_s', '3600'], ['direction', 'up'],
     ['end_us', body.start_us], ['start_us', '1741579500000000'], ['series_family', 'binance'], ['manifest_sha256', 'x'],
   ])('rejects %s = %j', (path, value) => {
     expect(() => api.hypothesisBody(changed(body, [path, value]))).toThrow();
@@ -95,13 +121,14 @@ describe('hypothesis run', () => {
 describe('hypothesis result', () => {
   const detail = recorded.detail_succeeded.json;
   it('reads a recorded result and an empty one', () => {
-    const value = api.parseHypothesisDetail(detail);
+    const value = api.parseHypothesisDetail(detail, setups);
     expect(value.source.profile.symbol).toBe('EURUSD');
     expect(value.request.parameters.return_bars).toBeNull();
-    expect(value.spec.return_bars).toBe(288);
+    expect(value.spec.parameters.return_bars).toBe(288);
+    expect(value.setup.id).toBe(api.FIRST_SETUP);
     expect(value.summary.candidates).toBe(1);
-    expect(api.parseHypothesisDetail(recorded.detail_empty.json).summary.candidates).toBe(0);
-    expect(api.hypothesisSummary(gbpusd).terminal.reached).toBe(567);
+    expect(api.parseHypothesisDetail(recorded.detail_empty.json, setups).summary.candidates).toBe(0);
+    expect(api.hypothesisSummary(gbpusd, fvg).terminal.reached).toBe(567);
   });
   it.each<[string, [string, unknown][]]>([
     ['terminal states that do not add up', [['terminal.expired', 1992], ['reached_state.expired', 1992], ['terminal_share.expired.numerator', 1992], ['reached_share.expired.numerator', 1992]]],
@@ -124,26 +151,95 @@ describe('hypothesis result', () => {
     ['a negative count', [['reached_state.unknown', -1]]],
     ['censored phases that do not add up', [['censored_phase.tracking', 1]]],
   ])('shows no numbers for %s', (_name, changes) => {
-    expect(() => api.hypothesisSummary(changed(gbpusd, ...changes))).toThrow('invalid_response');
+    expect(() => api.hypothesisSummary(changed(gbpusd, ...changes), fvg)).toThrow('invalid_response');
   });
   it('needs three nulls when nothing reached the target', () => {
-    expect(() => api.hypothesisSummary(changed(recorded.detail_empty.json.data.summary, ['bars_to_target.p25', '1']))).toThrow();
+    expect(() => api.hypothesisSummary(changed(recorded.detail_empty.json.data.summary, ['bars_to_target.p25', '1']), fvg)).toThrow();
   });
   it.each<[string, unknown]>([
     ['data.spec.return_bars', 48], ['data.spec.direction', 'short'], ['data.spec.wick_numerator', 0], ['data.censored', []],
     ['data.source.dataset.revision_id', '10000000-0000-4000-8000-000000000000'], ['data.format', 'fx-hypothesis-v2'], ['data.events_sha256', 'x'],
   ])('rejects a result with %s = %j', (path, value) => {
-    expect(() => api.parseHypothesisDetail(changed(detail, [path, value]))).toThrow();
+    expect(() => api.parseHypothesisDetail(changed(detail, [path, value]), setups)).toThrow('invalid_response');
+  });
+  it('never lets the first setup have the end of another one', () => {
+    const joined = {'terminal.merged': 0, 'reached_state.merged': 0, 'terminal_share.merged': {numerator: 0, denominator: 1}, 'reached_share.merged': {numerator: 0, denominator: 1}};
+    const value = changed(detail, ...Object.entries(joined).map(([path, next]): [string, unknown] => ['data.summary.' + path, next]));
+    expect(() => api.parseHypothesisDetail(value, setups)).toThrow('invalid_response');
+  });
+});
+
+describe('result of the second setup', () => {
+  const few = saved.few_days, {summary} = saved.sweep.data;
+  it('is read with its own steps, ends and parameters', () => {
+    const value = api.parseHypothesisDetail(saved.sweep, setups);
+    expect(value.setup).toBe(sweep);
+    expect(value.summary.terminal.merged).toBe(summary.terminal.merged);
+    expect(value.spec.parameters).toEqual({sweep_bars: 288, reclaim_bars: 3, target_bars: 96, swing_left: 2, swing_right: 2});
+    expect(value.comparison?.entries).toBe(value.summary.reached_state.tracking);
+    expect(api.parseHypothesisDetail(few, setups).spec.parameters.reclaim_bars).toBe(5);
+    expect(api.parseHypothesisDetail(few, setups).censored[0].candidate).toMatch(/^hypothesis-level_/);
+  });
+  it.each<[string, [string, unknown][]]>([
+    ['another version', [['spec.version', api.FIRST_SETUP]]], ['a missing version', [['spec.version', undefined]]],
+    ['a request parameter that was not used', [['request.parameters.sweep_bars', 200]]], ['a used parameter that was not asked for', [['spec.reclaim_bars', 4]]],
+    ['a usual value of the other timeframe', [['spec.reclaim_bars', 12]]], ['a parameter above its limit', [['request.parameters.reclaim_bars', 289], ['spec.reclaim_bars', 289]]],
+    ['a parameter below its limit', [['request.parameters.sweep_bars', 0], ['spec.sweep_bars', 0]]], ['null where the usual value is one', [['request.parameters.sweep_bars', null]]],
+    ['a parameter of the first setup', [['request.parameters.return_bars', 48]]], ['a missing parameter', [['request.parameters.reclaim_bars', undefined]]],
+    ['a missing parameter of the spec', [['spec.sweep_bars', undefined]]], ['an undeclared number', [['spec.depth', 5]]], ['an undeclared object', [['spec.depth', {}]]],
+    ['a changed shared rule', [['spec.target_rule', 'other-v1']]], ['a missing shared rule', [['spec.swing_rule', undefined]]],
+    ['joined entries that are not counted', [['summary.terminal.merged', summary.terminal.merged - 1]]],
+    ['joined entries in one place only', [['summary.terminal.merged', undefined]]],
+    ['joined entries without a share', [['summary.terminal_share.merged', undefined]]],
+    ['a step of the first setup', [['summary.reached_state.await_return', 0]]],
+    ['a missing step', [['summary.reached_state.await_sweep', undefined]]],
+    ['a step above the previous one', [['summary.reached_state.await_reclaim', 1e6], ['summary.reached_share.await_reclaim.numerator', 1e6]]],
+    ['a comparison of other entries', [['comparison.entries', saved.sweep.data.comparison.entries + 1], ['comparison.excluded.no_stop_distance', 1]]],
+  ])('shows no numbers for %s', (_name, changes) => {
+    expect(() => api.parseHypothesisDetail(changed(saved.sweep, ...changes.map(([path, next]): [string, unknown] => ['data.' + path, next])), setups)).toThrow('invalid_response');
+  });
+  it('accepts plain words and switches the setup declares for itself', () => {
+    expect(() => api.parseHypothesisDetail(changed(saved.sweep, ['data.spec.level_rule', 'any-v1'], ['data.spec.strict', false]), setups)).not.toThrow();
+  });
+  it.each([['phase', 'await_return'], ['candidate', 'level_' + '0'.repeat(64)], ['candidate', 'hypothesis-level_x']])('rejects a pending case with %s = %s', (name, next) => {
+    expect(() => api.parseHypothesisDetail(changed(few, ['data.censored.0.' + name, next]), setups)).toThrow('invalid_response');
+  });
+  it('is not guessed without its description', () => {
+    expect(() => api.parseHypothesisDetail(saved.sweep, [fvg])).toThrow(api.UnknownSetup);
+  });
+});
+
+/** A setup that exists only in this answer: nothing on the client may know it by name. */
+export const third: api.Setup = {...sweep, id: 'range-break-v3', name: 'Вихід з діапазону',
+  steps: [{state: 'await_break', name: 'Діапазон', note: 'Ціна стоїть'}, ...sweep.steps.slice(-3)],
+  parameters: [{...sweep.parameters[0], name: 'break_bars', label: 'Чекати виходу', default: {300: 10, 3600: 20}}, ...sweep.parameters.slice(-3)]};
+describe('a setup added on the server only', () => {
+  const share = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([state, numerator]) => [state, {numerator, denominator: 9}]));
+  const terminal = {reached: 2, invalidated: 3, ambiguous: 0, expired: 4, no_target: 0, market_closed: 0, unknown: 0, censored: 0};
+  const reached_state = {await_break: 9, confirmed: 5, tracking: 5, ...terminal};
+  const {sweep_bars: _s, reclaim_bars: _r, ...spec} = saved.sweep.data.spec, {data} = saved.sweep, rules = {target_bars: 96, swing_left: 2, swing_right: 2};
+  const {comparison: _c, ...old} = data;
+  const detail = {...saved.sweep, data: {...old, event_count: 30, request: {...data.request, setup: third.id, parameters: {break_bars: null, ...rules}},
+    spec: {...spec, version: third.id, break_bars: 10, box: 'closed'}, summary: {...data.summary, candidates: 9, terminal, reached_state,
+      terminal_share: share(terminal), reached_share: share(reached_state), censored_phase: {await_break: 0, tracking: 0},
+      bars_to_target: {observations: 2, p25: '1', median: '2', p75: '3'}}}};
+  it('has its result and its history row read by the catalogue alone', () => {
+    const value = api.parseHypothesisDetail(detail, [...setups, third]);
+    expect([value.setup.name, value.spec.parameters.break_bars, value.summary.reached_state.await_break]).toEqual([third.name, 10, 9]);
+    const row = {...saved.history.data.runs[0], setup: third.id, parameters: {break_bars: 12, ...rules}};
+    const page = (known: api.Setup[]) => api.parseHypothesisHistory({...saved.history, data: {runs: [row], next_after: null}}, known, null).runs[0];
+    expect(page([...setups, third]).overview?.setup).toBe(third);
+    expect(page(setups)).toMatchObject({overview: null, unknown: third.id});
   });
 });
 
 describe('comparison with random candles', () => {
   const value = compared.interval.data.comparison;
   it('is read from new results and absent from older ones', () => {
-    const detail = api.parseHypothesisDetail(compared.interval);
+    const detail = api.parseHypothesisDetail(compared.interval, setups);
     expect(detail.comparison?.difference_pp).toBe(value.difference_pp);
     expect(detail.comparison?.entries).toBe(detail.summary.reached_state.tracking);
-    expect(api.parseHypothesisDetail(recorded.detail_succeeded.json).comparison).toBeNull();
+    expect(api.parseHypothesisDetail(recorded.detail_succeeded.json, setups).comparison).toBeNull();
     expect(api.hypothesisComparison(compared.empty).difference_ci_reason).toBe('insufficient_days');
   });
   it.each<[string, [string, unknown][]]>([
@@ -164,20 +260,22 @@ describe('comparison with random candles', () => {
   });
   it('must cover every entry of the summary', () => {
     const detail = changed(compared.interval, ['data.comparison', compared.empty]);
-    expect(() => api.parseHypothesisDetail(detail)).toThrow('invalid_response');
+    expect(() => api.parseHypothesisDetail(detail, setups)).toThrow('invalid_response');
   });
 });
 
 describe('hypothesis history', () => {
+  // Rows recorded before the server knew about comparisons get the field it now sends for them.
+  const older = {...recorded.history.json, data: {...recorded.history.json.data, runs: recorded.history.json.data.runs.map(row => ({...row, comparison: null}))}};
   it('separates a damaged row from complete ones', () => {
-    const page = api.parseHypothesisHistory(recorded.history.json, null);
+    const page = api.parseHypothesisHistory(older, setups, null);
     expect(page.runs.map(row => row.overview?.candidates ?? null)).toEqual([null, 0, 1]);
     expect(page.runs.map(row => row.overview?.reached ?? null)).toEqual([null, 0, 0]);
     expect(page.runs[2].overview?.parameters).toEqual(recorded.detail_succeeded.json.data.request.parameters);
-    expect(api.parseHypothesisHistory(recorded.page.json, null, 1).next_after).toBe(page.runs[0].id);
-    expect(api.parseHypothesisHistory(recorded.emptyHistory.json, null).runs).toEqual([]);
+    expect(api.parseHypothesisHistory(changed(recorded.page.json, ['data.runs.0.comparison', null]), setups, null, 1).next_after).toBe(page.runs[0].id);
+    expect(api.parseHypothesisHistory(recorded.emptyHistory.json, setups, null).runs).toEqual([]);
   });
-  const rows = recorded.history.json.data.runs;
+  const rows = older.data.runs;
   it.each<[string, unknown[], string | null]>([
     ['a partly empty row', [{...rows[1], candidates: null}], null], ['a row with one value', [{...rows[0], symbol: 'EURUSD'}], null],
     ['a wrong order', [rows[1], rows[0]], null], ['a repeated row', [rows[1], rows[1]], null], ['the cursor row again', [rows[1]], rows[1].id],
@@ -187,21 +285,36 @@ describe('hypothesis history', () => {
     ['an unknown parameter', [{...rows[2], parameters: {...rows[2].parameters, extra: 1}}], null],
     ['a missing return_bars', [{...rows[2], parameters: {...rows[2].parameters, return_bars: undefined}}], null],
     ['a shadow above the whole candle', [{...rows[2], parameters: {...rows[2].parameters, wick_numerator: 3}}], null],
+    ['a row without a comparison field', [{...rows[2], comparison: undefined}], null],
     ['a damaged row with parameters left', [{...rows[0], parameters: rows[2].parameters}], null],
   ])('rejects %s', (_name, runs, after) => {
-    expect(() => api.parseHypothesisHistory(wire({runs, next_after: null}), after)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs, next_after: null}), setups, after)).toThrow();
   });
-  it('leaves out runs of other setups and keeps the cursor behind them', () => {
-    const other = {...rows[1], setup: 'swing-sweep-reclaim-v1', parameters: {sweep_bars: 288, reclaim_bars: null}};
-    const page = api.parseHypothesisHistory(wire({runs: [rows[0], other], next_after: other.id}), null, 2);
-    expect(page.runs.map(row => row.id)).toEqual([rows[0].id]);
+  it('shows the runs of both setups with their comparison', () => {
+    const page = api.parseHypothesisHistory(saved.history, setups, null);
+    expect(page.runs.map(row => row.overview?.setup.id)).toEqual([sweep.id, fvg.id, sweep.id]);
+    const {compared, difference_pp} = saved.sweep.data.comparison;
+    expect(page.runs[2].overview?.comparison).toMatchObject({compared, difference_pp});
+    expect(page.runs[0].overview?.comparison?.difference_ci_low_pp).toBeNull();
+  });
+  it.each<[string, Record<string, unknown>]>([
+    ['half an interval', {difference_ci_low_pp: null}], ['a reversed interval', {difference_ci_low_pp: '99.000000000000'}], ['no difference', {difference_pp: null}],
+    ['numbers without entries', {compared: 0}], ['more entries than cases', {compared: 1e6}], ['a missing field', {compared: undefined}], ['an unknown field', {days: 40}],
+  ])('rejects a comparison with %s', (_name, next) => {
+    const row = saved.history.data.runs[2];
+    expect(() => api.parseHypothesisHistory(wire({runs: [{...row, comparison: {...row.comparison, ...next}}], next_after: null}), setups, null)).toThrow('invalid_response');
+  });
+  it('keeps the row of an unknown setup without failing the page', () => {
+    const other = {...rows[1], setup: 'old-idea-v1', parameters: {anything: 1}};
+    const page = api.parseHypothesisHistory(wire({runs: [rows[0], other], next_after: other.id}), setups, null, 2);
+    expect(page.runs.map(row => [row.overview, row.unknown])).toEqual([[null, null], [null, 'old-idea-v1']]);
     expect(page.next_after).toBe(other.id);
-    expect(() => api.parseHypothesisHistory(wire({runs: [other, rows[0]], next_after: null}), null)).toThrow();
-    expect(() => api.parseHypothesisHistory(wire({runs: [{...other, setup: 'Sweep'}], next_after: null}), null)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: [other, rows[0]], next_after: null}), setups, null)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: [{...other, setup: 'Sweep'}], next_after: null}), setups, null)).toThrow();
   });
   it('rejects a cursor that is not the last row of a full page', () => {
-    expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[2].id}), null)).toThrow();
-    expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[0].id}), null, 3)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[2].id}), setups, null)).toThrow();
+    expect(() => api.parseHypothesisHistory(wire({runs: rows, next_after: rows[0].id}), setups, null, 3)).toThrow();
   });
 });
 

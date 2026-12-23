@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { autoSource, M1, parseFxSeries, TICKS, type FxSeries } from '../../api/fxSeries';
 import catalog from '../../api/fixtures/fx-study/catalog.json';
-import { hypothesisBody } from '../../api/hypotheses';
-import { defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, parameterProblem, parameterValue,
-  quoted, ticksWithGaps, typicalParameters } from './hypothesisForm';
+import saved from '../../api/fixtures/hypothesis/setups.json';
+import { FIRST_SETUP, hypothesisBody, parseSetups, type Setup } from '../../api/hypotheses';
+import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
+  parameterProblem, parameterValue, quoted, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
 
+const plain = (text: string) => text.replace(/\u00a0/g, ' ');
+const setups = parseSetups(saved.setups), [fvg, sweep] = setups;
+const fieldOf = (setup: Setup, key: string) => parameterFields(setup).find(field => field.key === key)!;
 const us = (date: string) => BigInt(Date.parse(date.length === 10 ? date + 'T00:00:00Z' : date + ':00Z')) * 1000n;
 const series = catalog.data.series.map(parseFxSeries);
 const [ticks, m1] = [TICKS, M1].map(family => series.find(s => s.series_family === family)!);
@@ -72,7 +76,7 @@ describe('period checks before any request', () => {
     expect(problems('2024-02-29', '2025-03-01')).toHaveLength(1);
     expect(problems('2025-01-01T10:03', '2025-02-01T10:05')).toEqual([['start', 'Час має ділитися на 5 хв, наприклад 10:05.']]);
     expect(problems('2025-01-01T10:05', '2025-02-01T10:05', 3600)).toEqual([
-      ['start', 'Для зони 1 год вкажіть цілу годину, наприклад 10:00.'], ['end', 'Для зони 1 год вкажіть цілу годину, наприклад 10:00.']]);
+      ['start', 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.'], ['end', 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.']]);
     expect(problems('2025-06-01', '2026-03-01')).toEqual([['end', 'Дані GBPUSD закінчуються 01.02.2026. Виберіть кінець не пізніше 01.02.2026, 10:35 (UTC).']]);
     expect(problems('2023-12-31', '2024-06-01')).toEqual([['start', 'Дані GBPUSD починаються 01.01.2024. Виберіть початок не раніше 01.01.2024, 00:00 (UTC).']]);
   });
@@ -85,38 +89,80 @@ describe('period checks before any request', () => {
 });
 
 describe('parameters', () => {
-  it.each([['returnBars', '1', '2880', '0', '2881'], ['rejectionBars', '1', '2880', '', '1.5'], ['targetBars', '1', '2880', '-1', 'abc'],
-    ['swingLeft', '1', '32', '0', '33'], ['swingRight', '1', '32', '2 2', '33'], ['wick', '0/1', '1/1', '3/2', '1/1001']] as const)(
-    '%s accepts its limits only', (field, low, high, below, above) => {
+  it('come from the catalogue, two halves of a share as one field', () => {
+    expect(parameterFields(fvg).map(f => [f.key, f.label])).toEqual([['return_bars', 'Чекати повернення'], ['rejection_bars', 'Чекати відбиття'],
+      ['wick_numerator', 'Тінь'], ['target_bars', 'Чекати цілі'], ['swing_left', 'Swing: свічок до'], ['swing_right', 'Swing: свічок після']]);
+    expect(parameterFields(sweep).filter(isWindow).map(f => f.key)).toEqual(['sweep_bars', 'reclaim_bars', 'target_bars']);
+  });
+  it.each([[fvg, 'return_bars', '1', '2880', '0', '2881'], [fvg, 'rejection_bars', '1', '2880', '', '1.5'], [fvg, 'target_bars', '1', '2880', '-1', 'abc'],
+    [fvg, 'swing_left', '1', '32', '0', '33'], [fvg, 'swing_right', '1', '32', '2 2', '33'], [fvg, 'wick_numerator', '0/1', '1/1', '3/2', '1/1001'],
+    [sweep, 'sweep_bars', '1', '2880', '0', '2881'], [sweep, 'reclaim_bars', '1', '288', '0', '289']] as const)(
+    '%# accepts its limits only: %s', (setup, key, low, high, below, above) => {
+      const field = fieldOf(setup, key);
       expect([low, high].map(value => parameterProblem(field, value))).toEqual([null, null]);
-      for (const value of [below, above]) expect(parameterProblem(field, value)).toMatch(/^Введіть (ціле число від 1 до (2 880|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
+      for (const value of [below, above]) expect(plain(parameterProblem(field, value)!))
+        .toMatch(/^Введіть (ціле число від 1 до (2 880|288|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
     });
-  it('names wrong fields in one line', () => expect(quoted(['start', 'targetBars', 'wick'])).toBe('«Від», «Чекати цілі», «Тінь»'));
-  it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem('wick', value)).not.toBeNull());
+  it('names wrong fields in one line', () => expect(quoted(['Від', 'Чекати цілі', 'Тінь'])).toBe('«Від», «Чекати цілі», «Тінь»'));
+  it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem(fieldOf(fvg, 'wick_numerator'), value)).not.toBeNull());
+  const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
+  it.each<[string, 300 | 3600, Partial<Record<keyof typeof usual, number | null>>, string | null]>([
+    ['nothing', 300, {}, null], ['the usual return of 5 minutes', 300, {return_bars: 48}, null], ['the usual return of an hour', 3600, {return_bars: 288}, null],
+    ['the return of the other timeframe', 3600, {return_bars: 48}, 'Чекати повернення 48'], ['the same return for five minutes', 300, {return_bars: 288}, 'Чекати повернення 288'],
+    ['an equal shadow', 300, {wick_numerator: 2, wick_denominator: 4}, null], ['two parameters', 300, {target_bars: 48, swing_left: 3}, 'Чекати цілі 48 · Swing: свічок до 3'],
+    ['the rest', 300, {return_bars: 2880, rejection_bars: 6, wick_numerator: 0}, 'Чекати повернення 2 880 · Чекати відбиття 6 · Тінь 0/2'],
+  ])('names what was changed: %s', (_name, zone, changes, text) => {
+    const value = changedParameters(fvg, zone, {...usual, ...changes});
+    expect(value && plain(value)).toBe(text);
+  });
 });
 
 describe('request from the form', () => {
-  const build = (fields: Partial<typeof emptyFields>) => hypothesisRequest({...emptyFields, ...fields}, m1, year);
-  it('is accepted by the request parser and names the chosen series', () => {
-    const body = build({direction: 'short'})!;
-    expect(hypothesisBody(body)).toEqual(body);
-    expect(body).toMatchObject({series_id: m1.series_id, direction: 'short', zone_tf_s: 300, observation_tf_s: 300, start_us: String(year.start)});
+  const build = (setup: Setup, fields: Partial<HypothesisFields> = {}) => hypothesisRequest({...emptyFields, setup: setup.id, ...fields}, setup, m1, year);
+  const {series_family, series_id, revision_id, manifest_sha256} = m1;
+  const common = {series_family, series_id, revision_id, manifest_sha256, start_us: String(year.start), end_us: String(year.end), direction: 'long',
+    zone_tf_s: 300, observation_tf_s: 300};
+  const shared = {swing_left: 2, swing_right: 2, target_bars: 96};
+  it('has the exact body of both setups; the first one is not named', () => {
+    expect(build(fvg)).toStrictEqual({...common, parameters: {rejection_bars: 12, ...shared, wick_numerator: 1, wick_denominator: 2}});
+    expect(build(sweep, {zone: 3600, direction: 'short'})).toStrictEqual({...common, zone_tf_s: 3600, direction: 'short', setup: 'swing-sweep-reclaim-v1',
+      parameters: {sweep_bars: 288, ...shared}});
+    for (const setup of setups) expect(hypothesisBody(build(setup))).toEqual(build(setup));
   });
-  it('sends return_bars only after it was changed, and keeps it for another zone', () => {
-    expect(build({})!.parameters).not.toHaveProperty('return_bars');
-    expect(build({zone: 3600})!.parameters).not.toHaveProperty('return_bars');
-    expect(parameterValue({...emptyFields, zone: 300}, 'returnBars')).toBe('48');
-    expect(parameterValue({...emptyFields, zone: 3600}, 'returnBars')).toBe('288');
-    for (const zone of [300, 3600] as const) expect(build({returnBars: '60', zone})!.parameters.return_bars).toBe(60);
-    expect(build({...{returnBars: '60'}, ...typicalParameters})!.parameters).not.toHaveProperty('return_bars');
-  });
+  it.each([[fvg, 'return_bars', '48', '288'], [sweep, 'reclaim_bars', '3', '12']] as const)(
+    'sends a value that depends on the timeframe only after it was changed: %#', (setup, key, five, hour) => {
+      const field = fieldOf(setup, key);
+      expect(parameterValue({...emptyFields, zone: 300}, field)).toBe(five);
+      expect(parameterValue({...emptyFields, zone: 3600}, field)).toBe(hour);
+      for (const zone of [300, 3600] as const) {
+        expect(build(setup, {zone})!.parameters).not.toHaveProperty(key);
+        expect(build(setup, {zone, parameters: {[key]: '60'}})!.parameters[key]).toBe(60);
+        expect(build(setup, {zone, parameters: {[key]: five}})!.parameters[key]).toBe(Number(five));
+      }
+    });
   it('does not exist while a parameter is wrong', () => {
-    for (const wrong of [{returnBars: ''}, {rejectionBars: '0'}, {targetBars: '2881'}, {swingLeft: '33'}, {swingRight: 'x'}, {wick: '2/1'}]) expect(build(wrong)).toBeNull();
+    for (const [key, value] of [['return_bars', ''], ['rejection_bars', '0'], ['target_bars', '2881'], ['swing_left', '33'], ['swing_right', 'x'], ['wick_numerator', '2/1']]) {
+      expect(build(fvg, {parameters: {[key]: value}})).toBeNull();
+    }
   });
   it('returns to the same request from a stored one', () => {
-    for (const fields of [{}, {returnBars: '60', wick: '0/1', zone: 3600 as const}]) {
-      const body = build(fields)!;
-      expect(hypothesisRequest(fieldsFrom(body), m1, year)).toEqual(body);
+    for (const [setup, fields] of [[fvg, {}], [fvg, {parameters: {return_bars: '48', wick_numerator: '0/1'}, zone: 3600}], [fvg, {parameters: {wick_numerator: '2/4'}}],
+      [sweep, {}], [sweep, {parameters: {reclaim_bars: '12', sweep_bars: '100'}}]] as [Setup, Partial<HypothesisFields>][]) {
+      const body = build(setup, fields)!, restored = fieldsFrom(body, setups);
+      expect(restored.parameters).toEqual(fields.parameters ?? {});
+      expect(hypothesisRequest(restored, setup, m1, year)).toEqual(body);
     }
+  });
+  it('keeps the name of a setup the catalogue no longer has', () => {
+    expect(fieldsFrom({...build(sweep)!, setup: 'old-idea-v1'}, setups)).toMatchObject({setup: 'old-idea-v1', parameters: {}});
+    expect(emptyFields.setup).toBe(FIRST_SETUP);
+  });
+  it('works for a setup that only the catalogue knows, both halves of a share left to the server', () => {
+    const [first, ...rest] = fvg.parameters, by = {300: 1, 3600: 2};
+    const third: Setup = {...fvg, id: 'third-v1', parameters: [{...first, name: 'x_bars', label: 'X'}, ...rest.map(p => p.name === 'wick_numerator' ? {...p, default: by} : p)]};
+    expect(build(third)!.parameters).not.toHaveProperty('x_bars');
+    expect(build(third)!.parameters).not.toHaveProperty('wick_numerator');
+    expect(parameterValue({...emptyFields, zone: 3600}, fieldOf(third, 'wick_numerator'))).toBe('2/2');
+    expect(build(third, {parameters: {x_bars: '7'}})).toMatchObject({setup: 'third-v1', parameters: {x_bars: 7, target_bars: 96}});
   });
 });
