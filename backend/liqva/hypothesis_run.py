@@ -37,7 +37,7 @@ from liqva.domain.hypothesis_types import (
     _wire,
 )
 from liqva.domain.setups import DEFAULT, SETUPS
-from liqva.domain.setups.base import PAIRS, Setup
+from liqva.domain.setups.base import PAIRS, SETUP_TIMEFRAMES, Setup
 from liqva.domain.v2 import TimeRange, digest
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
@@ -125,8 +125,15 @@ def catalogue() -> list[dict[str, Any]]:
                     "type": "integer",
                     "minimum": item.minimum,
                     "maximum": item.maximum,
-                    # The usual value for each timeframe the origin can be found on.
-                    "default": {str(tf): setup.usual(item.name, tf, 300) for tf in (300, 3600)},
+                    # The usual value of every allowed pair: setup timeframe, then entry timeframe.
+                    "default": {
+                        str(zone): {
+                            str(entry): setup.usual(item.name, zone, entry)
+                            for known, entry in PAIRS
+                            if known == zone
+                        }
+                        for zone in SETUP_TIMEFRAMES
+                    },
                     "note": item.note,
                 }
                 for item in setup.all_parameters

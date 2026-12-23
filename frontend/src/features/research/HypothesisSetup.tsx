@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
-import { hypothesisYears, RESERVED_START, type SeriesYears, type Setup } from '../../api/hypotheses';
+import { entriesOf, hypothesisYears, RESERVED_START, zonesOf, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
-import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, minuteYears,
-  parameterFields, parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, yearBase, yearSource, yearSources, yearsPeriod,
+import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, minuteYears,
+  parameterFields, parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, timeframeLabel, yearBase, yearSource, yearSources, yearsPeriod,
   yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, yearsCount, zoneLabel,
+import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, yearsCount,
   type HypothesisAction } from './hypothesisPresentation';
 import { FinalLaunch } from './HypothesisFinal';
 import { HypothesisProblem } from './HypothesisProblem';
@@ -36,7 +36,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const catalog = useRead(readData, String(catalogVersion), sessionLost);
   const [fields, setFields] = useState<HypothesisFields>(emptyFields);
   const [chosenSymbol, setSymbol] = useState(''), [mode, setMode] = useState('auto');
-  const [missingSource, setMissingSource] = useState(false);
+  const [missingSource, setMissingSource] = useState(false), [lowered, setLowered] = useState(false);
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
   const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null);
   const inputs = useRef<Record<string, HTMLElement | null>>({});
@@ -58,7 +58,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const years = base ? chosenYears(fields.years, base) : [], wrongYears = base ? yearsProblem(years) : null;
   const ofYears = base && years.length ? yearSource(offered, base, years).series : null;
   const source = byYears ? ofYears : period && manual ? (covers(manual, period) ? manual : null) : auto?.source ?? null;
-  const issues = !byYears && period && bounds ? hypothesisPeriodProblems(period, fields.zone, bounds, symbol) : [];
+  const issues = !byYears && period && bounds ? hypothesisPeriodProblems(period, fields, bounds, symbol) : [];
   const uncovered = !!(!byYears && period && bounds && !issues.length && !source);
   const gapped = uncovered && !manual ? ticksWithGaps(options, period!) : null, gap = uncovered && !gapped;
   const body = !setup || !source ? null : byYears ? wrongYears ? null : hypothesisRequest(fields, setup, source, yearsPeriod(years), years) :
@@ -71,6 +71,13 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const setPeriod = (next: FxPeriod | null) =>
     setFields(f => ({...f, start: next ? fxInput(next.start) : '', end: next ? fxInput(next.end) : ''}));
   const change = (next: Partial<HypothesisFields>) => edit(() => setFields(f => ({...f, ...next})));
+  // Any setup of the catalogue names the pairs; without the chosen one nothing can be started anyway.
+  const {zone_tf_s: zone, observation_tf_s: entry} = fields, [pairs] = (setup ?? setups[0]).parameters;
+  const chooseZone = (next: ZoneTimeframe) => edit(() => {
+    const allowed = entryFor(setup ?? setups[0], next, entry);
+    setLowered(allowed !== entry); setFields(f => ({...f, zone_tf_s: next, observation_tf_s: allowed}));
+  });
+  const chooseEntry = (next: EntryTimeframe) => edit(() => { setLowered(false); setFields(f => ({...f, observation_tf_s: next})); });
   const chooseSymbol = (next: string) => edit(() => {
     setSymbol(next); setMode('auto'); setMissingSource(false); setFields(f => ({...f, years: null}));
     setPeriod(defaultHypothesisPeriod(candidates(series ?? [], next)));
@@ -91,7 +98,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const final = launch.intent?.body.final_of ? launch.intent : null, request = final ? null : launch.intent;
   useEffect(() => {
     if (!request || body && JSON.stringify(body) === JSON.stringify(request.body)) return;
-    setFields(fieldsFrom(request.body, setups)); setSymbol(request.symbol); setMode(request.body.series_id);
+    setFields(fieldsFrom(request.body, setups)); setLowered(false); setSymbol(request.symbol); setMode(request.body.series_id);
   }, [request?.key]);
   // These corrections follow the data, not the user, so they never touch a stored request.
   useEffect(() => {
@@ -147,7 +154,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         <p id="hypothesis-setup-note" className={setup ? undefined : 'study-field-error'}>{setup ? setup.description : unknownSetup + '.'}</p>
         {setup && <details className="study-advanced hypothesis-section"><summary><strong>Як працює сетап</strong></summary>
           <ol className="hypothesis-sequence">{setup.steps.map(({state, name, note}) => <li key={state}><strong>{name}</strong><span>{note}</span></li>)}</ol>
-          <p className="hypothesis-hint">Перший крок шукаємо на вибраному таймфреймі, решту перевіряємо на свічках 5 хв.</p></details>}
+          <p className="hypothesis-hint">Перший крок шукаємо на свічках {timeframeLabel(zone)}, решту перевіряємо на свічках {timeframeLabel(entry)}.</p></details>}
 
         {catalog.error ? <PeriodAlert title="Не вдалося завантажити список даних" actions={<button onClick={catalog.retry}>Повторити запит</button>}>
           <p>{requestFailure(catalog.error, 'fx-catalog').message}</p></PeriodAlert> : !series && <p role="status">Завантажуємо список даних…</p>}
@@ -158,7 +165,15 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           {!!symbols.length && <label>Інструмент <select aria-label="Інструмент" value={symbol} onChange={e => chooseSymbol(e.target.value)}>
             {symbols.map(item => <option key={item}>{item}</option>)}</select></label>}
           <Choice label="Напрям" value={fields.direction} values={['long', 'short']} name={directionLabel} choose={direction => change({direction})} />
-          <Choice label="Таймфрейм" value={fields.zone} values={[300, 3600]} name={zoneLabel} choose={zone => change({zone})} />
+          <label>Таймфрейм сетапу <select value={zone} onChange={e => chooseZone(Number(e.target.value) as ZoneTimeframe)}>
+            {zonesOf(pairs).map(tf => <option key={tf} value={tf}>{timeframeLabel(tf)}</option>)}</select></label>
+          <label>Таймфрейм входу <select value={entry} aria-describedby="hypothesis-entry-note" onChange={e => chooseEntry(Number(e.target.value) as EntryTimeframe)}>
+            {entriesOf(pairs, zone).map(tf => <option key={tf} value={tf}>{timeframeLabel(tf)}</option>)}</select></label>
+        </div>
+        <div id="hypothesis-entry-note">
+          <p role="status" className="hypothesis-lowered">{lowered && `Таймфрейм входу зменшено до ${timeframeLabel(entry)}: він не може бути більшим за таймфрейм сетапу.`}</p>
+          {zone > 3600 && <p className="hypothesis-hint">Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.</p>}
+          {entry === 3600 && <p className="hypothesis-hint">Для порівняння з випадковими входами потрібно понад 100 торгових днів: свічка 1 год тієї самої години буває лише раз на день.</p>}
         </div>
         {!!symbols.length && <Choice label="Період" value={fields.by} values={['years', 'period']} name={by => by === 'years' ? 'Роки' : 'Свій період'} choose={chooseBy} />}
         {byYears && !!symbols.length && <>
@@ -190,13 +205,13 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         </div>}
         {setup && <details ref={advanced} className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
           {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :
-            <span>{numbers && changedParameters(setup, fields.zone, numbers) || 'Типові'}</span>}</summary>
+            <span>{numbers && changedParameters(setup, fields, numbers) || 'Типові'}</span>}</summary>
           <div className="hypothesis-parameter-grid">{parameters.map(field => {
-            const {key, label} = field, value = parameterValue(fields, field), wrong = parameterProblem(field, value);
+            const {key, label} = field, value = parameterValue(fields, field), wrong = parameterProblem(field, value), note = field.note.replace('{entry}', timeframeLabel(entry));
             return <div key={key}><label>{label}<input ref={node => { inputs.current[key] = node; }} inputMode={field.denominator ? 'text' : 'numeric'} value={value}
               aria-invalid={!!wrong} aria-describedby={`hypothesis-${key}-note`} onChange={e => change({parameters: {...fields.parameters, [key]: e.target.value}})} /></label>
               <p id={`hypothesis-${key}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>
-                {wrong ?? (isWindow(field) ? `= ${barsDuration(Number(value))} · ${field.note}` : field.note)}</p></div>;
+                {wrong ?? (isWindow(field) ? `= ${barsDuration(Number(value), entry)} · ${note}` : note)}</p></div>;
           })}</div>
           <div className="hypothesis-parameter-foot"><p className="hypothesis-hint">Swing, старший за 24 год, ціллю не буває.</p>
             <button className="research-text-button" onClick={() => change({parameters: {}})}>Типові значення</button></div>
@@ -221,7 +236,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         {preparing ? <><button className="primary" disabled>Готуємо запуск…</button>
           <p className="hypothesis-hint" role="status">Сервер читає дані, це кілька секунд. Повторне натискання не створить другий запуск.</p></> :
           !problem && <><button className="primary" disabled={!body || launch.locked} onClick={() => { if (body) launch.start(body, symbol); }}>Запустити</button>
-            <p className="hypothesis-hint">{byYears && years.length > 1 ? `${yearsCount(years.length)} по черзі, кожен рахується` : 'Рік рахується'} приблизно пів хвилини</p></>}
+            <p className="hypothesis-hint">{byYears && years.length > 1 ? `${yearsCount(years.length)} по черзі, кожен рахується` : 'Рік рахується'} приблизно {entry === 60 ? 'хвилину' : 'пів хвилини'}</p></>}
       </div>
     </section>
     {history}

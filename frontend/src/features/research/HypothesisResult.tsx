@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useRef } from 'react';
-import { hypothesisDetail, hypothesisJob, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
+import { hypothesisDetail, hypothesisJob, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
 import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { FinalCheck, FinalComparisons, FinalOrigin } from './HypothesisFinal';
-import { parameterFields } from './hypothesisForm';
+import { parameterFields, timeframeLabel } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
 import { barsToTarget, casesGenitive, coveredPercent, directionLabel, FINAL_MARK, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
-  share, yearsText, zoneLabel } from './hypothesisPresentation';
+  share, timeframesLabel, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
@@ -40,7 +40,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
-        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{zoneLabel(request.zone_tf_s)}</span>
+        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{timeframesLabel(request)}</span>
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
@@ -62,9 +62,9 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
             <td>{count(terminal[key]!)}</td><td>{share(terminal[key]!, candidates)}</td></tr>)}</tbody>
           <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table>
         <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
-      {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} /></Section>}
+      {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} entry={request.observation_tf_s} /></Section>}
       <Section title="Параметри запуску">
-        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters)}</dd></Fragment>)}</dl></Section>
+        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request.observation_tf_s)}</dd></Fragment>)}</dl></Section>
       <Section title="Технічні деталі">
         <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
         {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
@@ -72,7 +72,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
         {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
         <p>Подій у журналі: {count(value.event_count)}</p>
         {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
-          {year === null ? 'Свічки' : `${year}: свічки`} {zoneLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>))}
+          {year === null ? 'Свічки' : `${year}: свічки`} {timeframeLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>))}
         <p>Сервер {source.profile.server}</p></Section>
     </div>
     <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>
@@ -92,11 +92,11 @@ function Funnel({summary, setup}: {summary: HypothesisSummary; setup: Setup}) {
         <td>{count(cases)}</td><td>{part}</td><td>{lost === null ? '—' : count(lost)}</td></tr>)}</tbody></table></section>;
 }
 
-function Bars({summary: {bars_to_target: {observations, p25, median, p75}}}: {summary: HypothesisSummary}) {
+function Bars({summary: {bars_to_target: {observations, p25, median, p75}}, entry}: {summary: HypothesisSummary; entry: EntryTimeframe}) {
   if (p25 === null || median === null || p75 === null) return <p>Немає що рахувати: жоден випадок не досяг цілі.</p>;
   return <>
     <p className="muted">Рахуємо лише для {casesGenitive(observations)}, {plural(observations, 'який досяг', 'які досягли', 'які досягли')} цілі.</p>
-    <dl className="hypothesis-facts"><dt>25% випадків — не довше ніж</dt><dd>{barsToTarget(p25)}</dd><dt>50% випадків (медіана)</dt><dd>{barsToTarget(median)}</dd>
-      <dt>75% випадків — не довше ніж</dt><dd>{barsToTarget(p75)}</dd></dl>
-    <p className="hypothesis-hint">Бар — свічка 5 хв. Відлік починається з першої повної свічки після вибору цілі.</p></>;
+    <dl className="hypothesis-facts"><dt>25% випадків — не довше ніж</dt><dd>{barsToTarget(p25, entry)}</dd><dt>50% випадків (медіана)</dt><dd>{barsToTarget(median, entry)}</dd>
+      <dt>75% випадків — не довше ніж</dt><dd>{barsToTarget(p75, entry)}</dd></dl>
+    <p className="hypothesis-hint">Бар — свічка {timeframeLabel(entry)}. Відлік починається з першої повної свічки після вибору цілі.</p></>;
 }

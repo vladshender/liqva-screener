@@ -173,7 +173,10 @@ class Step:
 
 @dataclass(frozen=True)
 class Parameter:
-    """An integer setting; its usual value is the default of the same field in the spec."""
+    """An integer setting; its usual value is the default of the same field in the spec.
+
+    `{entry}` in the note stands for the entry timeframe, which only the reader of it knows.
+    """
 
     name: str
     label: str
@@ -216,7 +219,7 @@ TARGET_STEPS = (
 )
 TARGET_PARAMETERS = (
     Parameter(
-        "target_bars", "Чекати цілі", MAX_WAIT, "Скільки свічок 5 хв після входу чекати цілі"
+        "target_bars", "Чекати цілі", MAX_WAIT, "Скільки свічок {entry} після входу чекати цілі"
     ),
     Parameter(
         "swing_left", "Swing: свічок до", 32, "Скільки свічок перед вершиною чи дном порівнюємо"

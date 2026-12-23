@@ -7,6 +7,7 @@ import saved from '../src/api/fixtures/hypothesis/setups.json' with {type:'json'
 import finals from '../src/api/fixtures/hypothesis/final.json' with {type:'json'};
 import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json'};
 import hundred from '../src/api/fixtures/hypothesis/hundred.json' with {type:'json'};
+import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -56,6 +57,8 @@ const history = (runs: unknown[], next_after: string | null = null) => ok({runs,
 const byName = (page: Page, name: string) => tab(page).getByRole('button', {name, exact:true});
 const tab = (page: Page) => page.getByRole('region', {name:'Гіпотеза', exact:true});
 const launch = (page: Page) => byName(page, 'Запустити');
+const setupField = (page: Page) => tab(page).getByRole('combobox', {name:'Сетап', exact:true});
+const setupTf = (page: Page) => tab(page).getByLabel('Таймфрейм сетапу'), entryTf = (page: Page) => tab(page).getByLabel('Таймфрейм входу');
 const section = (page: Page, name: string) => tab(page).getByText(name, {exact:true});
 const list = (page: Page) => tab(page).getByRole('region', {name:'Історія гіпотез', exact:true});
 const result = (page: Page) => tab(page).getByRole('region', {name:'Результат гіпотези', exact:true});
@@ -132,7 +135,7 @@ test('1 starts the default year once from a double click @smoke', async ({page})
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
   await openForm(page);
   await expect(page).toHaveURL(/view=research&tab=hypothesis&/);
-  await expect(tab(page).getByLabel('Сетап')).toHaveValue('fvg-retest-rejection-swing-v1');
+  await expect(setupField(page)).toHaveValue('fvg-retest-rejection-swing-v1');
   await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-01-01T00:00');
   await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
   await expect(tab(page).getByText('Дані GBPUSD: 01.01.2025 – 31.12.2025 (UTC), період до одного року')).toBeVisible();
@@ -155,10 +158,10 @@ test('1 starts the default year once from a double click @smoke', async ({page})
 });
 
 test('another setup resets only its own parameters and is named in the request', async ({page}) => {
-  const api = await shell(page), setup = tab(page).getByLabel('Сетап'), line = tab(page).locator('details.hypothesis-parameters > summary');
+  const api = await shell(page), setup = setupField(page), line = tab(page).locator('details.hypothesis-parameters > summary');
   await openForm(page);
   await tab(page).getByLabel('Від (UTC)').fill('2025-02-01T00:00');
-  await byName(page, '1 год').click();
+  await setupTf(page).selectOption('1 год');
   await section(page, 'Додаткові параметри').click();
   await tab(page).getByLabel('Чекати цілі').fill('48');
   await setup.selectOption('Зняття ліквідності');
@@ -168,7 +171,7 @@ test('another setup resets only its own parameters and is named in the request',
   await expect(tab(page).getByLabel('Чекати повернення')).toHaveAccessibleDescription(/^= 1 год · Скільки свічок 5 хв/);
   await expect(tab(page).getByLabel('Тінь')).toHaveCount(0);
   await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-02-01T00:00');
-  await expect(byName(page, '1 год')).toHaveAttribute('aria-pressed', 'true');
+  await expect(setupTf(page)).toHaveValue('3600');
   await expect(byName(page, 'Short · вниз')).toHaveAttribute('aria-pressed', 'true');
   await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('GBPUSD');
   await section(page, 'Як працює сетап').click();
@@ -208,7 +211,8 @@ test('a setup added on the server only has its form, result and history', async 
   const api = await shell(page), [, base] = saved.setups.data.setups;
   const third = {...base, id:'range-break-v3', name:'Вихід з діапазону', description:'Ціна виходить з діапазону.',
     steps:[{state:'await_break', name:'Діапазон', note:'Ціна стоїть на місці'}, ...base.steps.slice(-3)],
-    parameters:[{...base.parameters[0], name:'break_bars', label:'Чекати виходу', default:{300:10, 3600:20}}, ...base.parameters.slice(-3)]};
+    parameters:[{...base.parameters[0], name:'break_bars', label:'Чекати виходу', default:Object.fromEntries(Object.entries(base.parameters[0].default)
+      .map(([zone, by]) => [zone, Object.fromEntries(Object.keys(by).map(entry => [entry, zone === '3600' ? 20 : 10]))]))}, ...base.parameters.slice(-3)]};
   api.setups = () => ({status:200, json:{...saved.setups, data:{setups:[...saved.setups.data.setups, third]}}});
   const terminal = {reached:2, invalidated:3, ambiguous:0, expired:4, no_target:0, market_closed:0, unknown:0, censored:0}, reached_state = {await_break:9, confirmed:5, tracking:5, ...terminal};
   const share = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([key, numerator]) => [key, {numerator, denominator:9}]));
@@ -218,7 +222,7 @@ test('a setup added on the server only has its form, result and history', async 
       bars_to_target:{observations:2, p25:'1', median:'2', p75:'3'}}});
   api.history = () => history([row(other(1), '2026-12-22T14:12:40', {setup:third.id, parameters:{break_bars:15, ...rules}, candidates:9, reached:2})]);
   await openForm(page);
-  await tab(page).getByLabel('Сетап').selectOption(third.name);
+  await setupField(page).selectOption(third.name);
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByRole('textbox', {name:'Чекати виходу'})).toHaveValue('10');
   await expect(list(page).getByRole('listitem')).toContainText('Вихід з діапазонуGBPUSD · Short · 5 хв');
@@ -244,16 +248,16 @@ test('form problems stay next to their fields and never reach the server', async
   await expect(to).toHaveValue('2025-12-31T22:00');
   await expect(launch(page)).toBeEnabled();
   await from.fill('2025-01-01T10:05');
-  await byName(page, '1 год').click();
+  await setupTf(page).selectOption('1 год');
   await expect(from).toHaveAccessibleDescription('Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.');
   await from.fill('2025-01-01T00:00');
   await section(page, 'Додаткові параметри').click();
   const returns = tab(page).getByLabel('Чекати повернення'), wick = tab(page).getByLabel('Тінь');
   await expect(returns).toHaveValue('288');
-  await byName(page, '5 хв').click();
+  await setupTf(page).selectOption('5 хв');
   await expect(returns).toHaveValue('48');
   await returns.fill('60');
-  await byName(page, '1 год').click();
+  await setupTf(page).selectOption('1 год');
   await expect(returns).toHaveValue('60');
   await expect(returns).toHaveAccessibleDescription(/^= 5 год · Скільки свічок 5 хв/);
   await wick.fill('3/2');
@@ -485,7 +489,7 @@ test('6 a proven refusal leaves the form open and the first change lets the requ
   api.start = () => recorded.invalid;
   await start(page);
   await expect(alert).toContainText('Сервер не прийняв параметри.');
-  await tab(page).getByLabel('Сетап').selectOption(SWEEP);
+  await setupField(page).selectOption(SWEEP);
   await expect(alert).toHaveCount(0);
   api.start = refuse('study_job_limit');
   await start(page);
@@ -1010,6 +1014,55 @@ test('the history counts attempts and marks final checks', async ({page}) => {
   await expect(rows).toHaveCount(2);
 });
 
+// Recorded from the real API on a synthetic year: a setup of four hours, an entry of fifteen minutes.
+test('a setup of 4 hours with an entry of 15 minutes: form, run, result and history @smoke', async ({page}) => {
+  const api = await shell(page), {detail, history:runs} = timeframes, {request} = detail.data, id = detail.data.request.series_id;
+  api.series = [{...euro, series_id:id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:year}];
+  const named = (value: unknown): Answer => ({status:200, json:JSON.parse(JSON.stringify(value).replaceAll(runs.data.runs[0].id, JOB))});
+  api.job = () => named(timeframes.reading);
+  api.detail = () => named(detail);
+  await page.goto('/?view=research&tab=hypothesis');
+  await setupField(page).selectOption(SWEEP);
+  await expect(entryTf(page).getByRole('option')).toHaveText(['1 хв', '5 хв']);
+  await setupTf(page).selectOption('1 год');
+  await entryTf(page).selectOption('1 год');
+  await expect(entryTf(page)).toHaveAccessibleDescription(/понад 100 торгових днів/);
+  // The entry follows a setup that became shorter, and says so until the next choice.
+  await setupTf(page).selectOption('15 хв');
+  await expect(entryTf(page)).toHaveValue('900');
+  await expect(tab(page).getByText('Таймфрейм входу зменшено до 15 хв: він не може бути більшим за таймфрейм сетапу.')).toBeVisible();
+  await setupTf(page).selectOption('4 год');
+  await expect(entryTf(page)).toHaveValue('900');
+  await expect(entryTf(page)).toHaveAccessibleDescription('Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.');
+  await section(page, 'Додаткові параметри').click();
+  await expect(tab(page).getByLabel('Чекати зняття')).toHaveValue('384');
+  await expect(tab(page).getByLabel('Чекати зняття')).toHaveAccessibleDescription('= 96 год · Скільки свічок 15 хв рівень чекає на ціну');
+  await expect(tab(page).getByLabel('Чекати повернення')).toHaveValue('16');
+  await byPeriod(page);
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await start(page);
+  await expect(tab(page).getByText('Зняття ліквідності · EURUSD · Long · 4 год → 15 хв · 01.01–31.12.2025')).toBeVisible();
+  await expect(tab(page).locator('.hypothesis-stages [aria-current]')).toContainText('свічки 4 год');
+  await expect(tab(page).locator('.hypothesis-stages')).toContainText('Кроки сетапу й ціль на свічках 15 хв');
+  expect(api.made('/jobs')[0].body).toMatchObject({setup:SWEEP, zone_tf_s:14400, observation_tf_s:900, parameters:{sweep_bars:384, target_bars:96, swing_left:2, swing_right:2}});
+  api.history = () => named({...runs, data:{...runs.data, runs:[...runs.data.runs, row(other(1), '2025-12-22T14:12:40')]}});
+  api.job = () => named({...recorded.job_succeeded.json, data:{...recorded.job_succeeded.json.data, job_id:JOB, run_id:JOB}});
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await expect(result(page).locator('.research-context')).toContainText('4 год → 15 хв');
+  await section(page, 'Час до цілі').click();
+  await expect(result(page)).toContainText('7 барів · 105 хв');
+  await expect(result(page)).toContainText('Бар — свічка 15 хв.');
+  await section(page, 'Параметри запуску').click();
+  await expect(result(page)).toContainText('384 свічки · 96 год');
+  await byName(page, '← До історії').click();
+  await expect(list(page).getByRole('listitem').first()).toContainText('Зняття ліквідностіEURUSD · Long · 4 год → 15 хв');
+  await expect(list(page).getByRole('listitem').nth(1)).toContainText('GBPUSD · Short · 5 хв01.01');
+  await expect(list(page).getByRole('listitem').first()).not.toContainText('Змінено');
+});
+
 test('9 fits the page at every supported width', async ({page}) => {
   const api = await shell(page);
   api.history = () => history([row(other(2), '2026-12-22T14:31:00', {comparison:points(sweep.comparison), setup:SWEEP, parameters:sweep.request.parameters})]);
@@ -1019,7 +1072,7 @@ test('9 fits the page at every supported width', async ({page}) => {
     await page.goto('/?view=research&tab=hypothesis');
     await expect(list(page).getByRole('link')).toBeVisible();
     for (const [setup, name] of [['fvg-retest-rejection-swing-v1', 'fvg'], [SWEEP, 'sweep']]) {
-      await tab(page).getByLabel('Сетап').selectOption(setup);
+      await setupField(page).selectOption(setup);
       await screenshot(page, `form-${name}-${width}`);
     }
     for (const name of ['Як працює сетап', 'Додаткові параметри', 'Джерело даних']) await section(page, name).click();
@@ -1053,7 +1106,7 @@ async function yearsShell(page: Page) {
 const openYears = async (page: Page) => {
   await page.goto('/?view=research&tab=hypothesis');
   await expect(yearsBox(page)).toBeVisible();
-  await tab(page).getByLabel('Сетап').selectOption(SWEEP);
+  await setupField(page).selectOption(SWEEP);
 };
 
 test('years: all of them start once from a double click, show their place and end in a table @smoke', async ({page}) => {

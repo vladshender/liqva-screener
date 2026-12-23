@@ -3,7 +3,7 @@ import { ApiError } from '../../api/client';
 import compared from '../../api/fixtures/hypothesis/comparison.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import several from '../../api/fixtures/hypothesis/years.json';
-import { parseHypothesisDetail, parseSetups, UnknownSetup } from '../../api/hypotheses';
+import { parseHypothesisDetail, parseSetups, UnknownSetup, type Timeframes } from '../../api/hypotheses';
 import * as view from './hypothesisPresentation';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
@@ -30,7 +30,8 @@ describe('hypothesis numbers', () => {
     expect(line(5, 0)).toBe('З 5 випадків до входу не дійшов жоден');
   });
   it.each([['1', '1 бар · 5 хв'], ['3', '3 бари · 15 хв'], ['6', '6 барів · 30 хв'], ['1.75', '1,75 бара · 8,75 хв'], ['2.5', '2,5 бара · 12,5 хв'],
-    ['21', '21 бар · 105 хв'], ['11', '11 барів · 55 хв'], ['3.00', '3 бари · 15 хв']])('time %s', (value, text) => expect(view.barsToTarget(value)).toBe(text));
+    ['21', '21 бар · 105 хв'], ['11', '11 барів · 55 хв'], ['3.00', '3 бари · 15 хв']])('time %s', (value, text) => expect(view.barsToTarget(value, 300)).toBe(text));
+  it.each([[60, '7 барів · 7 хв'], [900, '7 барів · 105 хв'], [3600, '7 барів · 7 год']] as const)('time on %i-second candles', (entry, text) => expect(view.barsToTarget('7', entry)).toBe(text));
   it.each([[1, '1 випадку'], [2, '2 випадків'], [11, '11 випадків'], [21, '21 випадку'], [4300, '4 300 випадків']])('declines %i cases', (n, genitive) => {
     expect(plain(view.casesGenitive(n))).toBe(genitive);
   });
@@ -68,8 +69,16 @@ describe('hypothesis numbers', () => {
   });
   it('describes the period and the waits', () => {
     expect(view.periodLabel('1735689600000000', '1767225600000000')).toBe('01.01–31.12.2025');
-    expect(view.windowText(48)).toBe('48 свічок · 4 год');
-    expect(view.barsDuration(288)).toBe('24 год');
+    expect(view.windowText(48, 300)).toBe('48 свічок · 4 год');
+    expect(view.windowText(384, 900)).toBe('384 свічки · 96 год');
+    expect(view.windowText(48, 60)).toBe('48 свічок · 48 хв');
+    expect(view.barsDuration(288, 300)).toBe('24 год');
+  });
+  it('names the entry only when it could have been another one', () => {
+    const name = (zone_tf_s: Timeframes['zone_tf_s'], observation_tf_s: Timeframes['observation_tf_s']) => view.timeframesLabel({zone_tf_s, observation_tf_s});
+    expect([name(300, 300), name(3600, 300)]).toEqual(['5 хв', '1 год']);
+    expect([name(14400, 900), name(900, 300), name(60, 60), name(3600, 900), name(28800, 3600)]).toEqual(
+      ['4 год → 15 хв', '15 хв → 5 хв', '1 хв → 1 хв', '1 год → 15 хв', '8 год → 1 год']);
   });
 });
 
@@ -130,6 +139,13 @@ describe('hypothesis problems', () => {
     ['restored_interrupted', 'Запуск перервано', 'Дані відновлено з копії, зробленої під час розрахунку. Результат не збережено.'],
     ['cancelled', 'Запуск скасовано', 'Результат не збережено.'],
   ])('explains an ended run: %s', (code, title, text) => expect(view.endedRun(code, null, false)).toMatchObject({title, text}));
+  it('names the longer limit of minute entries and a calculation that grew too large', () => {
+    expect(view.endedRun('study_timeout', null, false, false, 60).text).toContain('понад 5 хвилин');
+    expect(view.endedRun('study_timeout', null, false, true, 60).text).toContain('понад 5 хвилин');
+    expect(view.endedFinal('study_timeout', null, 60).text).toContain('понад 5 хвилин');
+    for (const code of ['hypothesis_active_limit', 'hypothesis_artifact_limit'])
+      expect(view.endedRun(code, 'Забагато випадків', false)).toMatchObject({title: 'Розрахунок завеликий', text: 'Забагато випадків. Результат не збережено.', actions: ['form']});
+  });
   it('explains a result and a history that cannot be shown', () => {
     expect(words(view.resultProblem(refused('study_unavailable')))).toEqual(['Результат недоступний',
       'Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо. Гіпотезу можна запустити ще раз.', ['history', 'reload']]);

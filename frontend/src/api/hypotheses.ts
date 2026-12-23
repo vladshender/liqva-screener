@@ -57,9 +57,12 @@ function finalOrigin(value: unknown, {start_us, end_us}: {start_us: string; end_
 }
 
 export const direction = one('long', 'short');
-export const zoneTimeframe = choice(300, 3600);
+/** Candles the setup is found on, and candles of the entry and everything after it; the second are never longer. */
+const zoneTimeframe = choice(60, 300, 900, 3600, 14400, 28800), entryTimeframe = choice(60, 300, 900, 3600);
 export type Direction = ReturnType<typeof direction>;
 export type ZoneTimeframe = ReturnType<typeof zoneTimeframe>;
+export type EntryTimeframe = ReturnType<typeof entryTimeframe>;
+export type Timeframes = {zone_tf_s: ZoneTimeframe; observation_tf_s: EntryTimeframe};
 
 // ---- what the server can run: names, steps and parameters of every setup come from here
 /** Requests, results and history rows without a `setup` belong to this one. */
@@ -67,8 +70,12 @@ export const FIRST_SETUP = 'fvg-retest-rejection-swing-v1';
 const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/), key = pattern(/^[a-z][a-z0-9_]{0,63}$/);
 const label = (v: unknown) => { const s = text(v); return s.trim() ? s : fail(); };
 const whole = between(0, 1_000_000_000);
+/** A record whose keys are timeframes. Integer keys are always listed from the smallest. */
+const byKey = <K extends number, T>(tf: Parser<K>, parse: Parser<T>) => (v: unknown) =>
+  Object.fromEntries(Object.entries(object(v)).map(([name, item]) => [tf(Number(name)), parse(item)])) as Partial<Record<K, T>>;
+/** The usual value of every pair the server accepts: setup timeframe, then entry timeframe. */
 const parseParameter = shape({
-  name: key, label, note: label, type: one('integer'), minimum: whole, maximum: whole, default: shape({300: whole, 3600: whole}),
+  name: key, label, note: label, type: one('integer'), minimum: whole, maximum: whole, default: byKey(zoneTimeframe, byKey(entryTimeframe, whole)),
 });
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const parseSetup = shape({
@@ -84,14 +91,23 @@ export function parseSetups(value: unknown): Setup[] {
     const states = steps.map(s => s.state);
     if (states.length < 4 || states.slice(-3).join() !== lastSteps.join() || !unique([...states.slice(0, -1), ...outcomes, 'merged']) ||
       !unique(parameters.map(p => p.name))) fail();
-    if (parameters.some(p => [p.default[300], p.default[3600]].some(v => v < p.minimum || v > p.maximum))) fail();
+    const pairs = parameters.map(p => zonesOf(p).flatMap(zone => entriesOf(p, zone).map(entry => `${zone}:${entry}`)).join());
+    if (!pairs.length || new Set(pairs).size > 1 || parameters.some(p => zonesOf(p).some(zone => !entriesOf(p, zone).length ||
+      Object.values(p.default[zone]!).some(v => v < p.minimum || v > p.maximum)))) fail();
+    for (const p of parameters) firstPairs.forEach(pair => usualValue(p, pair));
   }
   return setups;
 }
 /** The steps a candidate waits in before its entry. */
 const phasesOf = (setup: Setup) => setup.steps.slice(0, -3).map(s => s.state);
+/** What the catalogue allows: every parameter of a setup has the same pairs. */
+export const zonesOf = (p: SetupParameter) => Object.keys(p.default).map(Number) as ZoneTimeframe[];
+export const entriesOf = (p: SetupParameter, zone: ZoneTimeframe) => Object.keys(p.default[zone] ?? {}).map(Number) as EntryTimeframe[];
+export const usualValue = (p: SetupParameter, {zone_tf_s, observation_tf_s}: Timeframes): number => p.default[zone_tf_s]?.[observation_tf_s] ?? fail();
+/** The pairs there were first. A value that differs between them is saved as null, for every pair, when the server chose it. */
+const firstPairs = [{zone_tf_s: 300, observation_tf_s: 300}, {zone_tf_s: 3600, observation_tf_s: 300}] as const;
 /** The server picks such a value itself, so it is sent only when the user has changed it. */
-export const byTimeframe = (p: SetupParameter) => p.default[300] !== p.default[3600];
+export const byTimeframe = (p: SetupParameter) => usualValue(p, firstPairs[0]) !== usualValue(p, firstPairs[1]);
 /** `X_numerator` and `X_denominator` are the two halves of one share. */
 export const denominatorOf = (setup: Setup, {name}: SetupParameter) => !name.endsWith('_numerator') ? undefined :
   setup.parameters.find(p => p.name === name.replace(/_numerator$/, '_denominator'));
@@ -115,13 +131,16 @@ function savedRules(setup: Setup): Parser<Saved> {
 
 const sourceFields = {series_family: fxFamily, ...fxSeriesRef};
 const requestFields = {
-  ...sourceFields, start_us: time, end_us: time, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
+  ...sourceFields, start_us: time, end_us: time, direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe,
 };
-type RequestFields = {start_us: string; end_us: string; zone_tf_s: ZoneTimeframe};
+/** Both ends of a period are on this step: whole hours from the setup of one hour, entry candles below it. */
+export const periodStep = ({zone_tf_s, observation_tf_s}: Timeframes) => BigInt(zone_tf_s >= 3600 ? 3600 : observation_tf_s) * 1_000_000n;
+type RequestFields = {start_us: string; end_us: string} & Timeframes;
 function checkRequest<T extends RequestFields>(body: T, chosen: unknown): T & {years?: number[]} {
   const years = yearsOf(chosen, body);
+  if (body.observation_tf_s > body.zone_tf_s) fail();
   if (years) return {...body, years};
-  const start = BigInt(body.start_us), end = BigInt(body.end_us), step = BigInt(body.zone_tf_s) * 1_000_000n;
+  const start = BigInt(body.start_us), end = BigInt(body.end_us), step = periodStep(body);
   if (start >= end || end > yearEnd(start) || start % step || end % step) fail();
   return body;
 }
@@ -151,7 +170,7 @@ const parseGrid = shape({
   calendar: one('fx-market-calendar-v1'), gap_rule: one('fx-gap-rule-v1'),
 });
 export type HypothesisGrid = ReturnType<typeof parseGrid>;
-type PinnedRequest = Pick<HypothesisBody, keyof typeof sourceFields | 'zone_tf_s'>;
+type PinnedRequest = Pick<HypothesisBody, keyof typeof sourceFields | keyof Timeframes>;
 function parseDataset(value: unknown, body: PinnedRequest) {
   const dataset = shape(datasetFields)(value);
   if (dataset.series_id !== body.series_id || dataset.revision_id !== body.revision_id ||
@@ -160,7 +179,7 @@ function parseDataset(value: unknown, body: PinnedRequest) {
 }
 function parseGrids(value: unknown, body: PinnedRequest) {
   const grids = array(parseGrid, 2)(value);
-  if (grids.map(g => g.timeframe_s).join() !== (body.zone_tf_s === 3600 ? '300,3600' : '300')) fail();
+  if (grids.map(g => g.timeframe_s).join() !== [...new Set([body.observation_tf_s, body.zone_tf_s])].join()) fail();
   for (const {session_bars, usable_bars} of grids) {
     if (!session_bars || usable_bars > session_bars || usable_bars * 100 < 90 * session_bars) fail();
   }
@@ -283,7 +302,7 @@ export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
 
 // ---- rules every setup shares; its own settings are declared by the catalogue or are plain words and switches
 const sharedSpec = {
-  direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300), target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
+  direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe, target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
   strict_invalidation_close: one(true), strict_target_selection: one(true), target_hit_inclusive: one(true),
   swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1'),
   priority_rule: one('invalidation-first-ambiguous-target-v1'), target_rule: one('nearest-latest-pivot-freeze-v1'),
@@ -292,12 +311,13 @@ const sharedSpec = {
 function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}) {
   const spec = object(value), rest = {...spec};
   const shared = shape(sharedSpec)(Object.fromEntries(Object.keys(sharedSpec).map(name => { delete rest[name]; return [name, spec[name]]; })));
-  if (shared.direction !== body.direction || shared.zone_tf_s !== body.zone_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
+  if (shared.direction !== body.direction || shared.zone_tf_s !== body.zone_tf_s ||
+    shared.observation_tf_s !== body.observation_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
     rest.version !== setup.id) fail();
   delete rest.version;
   const parameters: Record<string, number> = {};
   for (const p of setup.parameters) {
-    const used = body.parameters[p.name] ?? p.default[body.zone_tf_s];
+    const used = body.parameters[p.name] ?? usualValue(p, body);
     if (rest[p.name] !== used) fail();
     parameters[p.name] = used;
     delete rest[p.name];
@@ -373,13 +393,13 @@ export type HypothesisYear = NonNullable<HypothesisDetail['years']>[number];
 
 // ---- history
 const overviewFields = {
-  symbol: pattern(/^[A-Z]{6}$/), series_family: fxFamily, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
+  symbol: pattern(/^[A-Z]{6}$/), series_family: fxFamily, direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe,
   start_us: time, end_us: time, candidates: count, reached: count,
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
 function parseOverview({final_of, years: chosen, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup)})(value), {comparison} = overview;
-  if (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
+  if (overview.reached > overview.candidates || overview.observation_tf_s > overview.zone_tf_s || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
   const years = yearsOf(chosen, overview), final = finalOrigin(final_of, overview) !== null;
   if (years && final) fail();

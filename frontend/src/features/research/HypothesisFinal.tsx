@@ -6,7 +6,7 @@ import { parameterFields, resolvedParameters, sameRules } from './hypothesisForm
 import { hypothesisHref } from './HypothesisHistory';
 import type { HypothesisIntent } from './hypothesisIntent';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resultProblem, runPeriod, runTitle, setupName, triedVariants, zoneLabel,
+import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resultProblem, runPeriod, runTitle, setupName, timeframesLabel, triedVariants,
   type HypothesisAction, type HypothesisProblem as Problem } from './hypothesisPresentation';
 import { HypothesisProblem } from './HypothesisProblem';
 import { requestFailure } from './LoadFailure';
@@ -64,8 +64,8 @@ export function FinalCheck({id, value, launch, open, toLaunch, sessionLost}: {
 /** Exactly what the request holds, with the values the server chooses filled in. */
 function Rules({request, setup, symbol}: {request: HypothesisBody; setup: Setup; symbol: string}) {
   const values = resolvedParameters(setup, request);
-  const facts = [['Сетап', setup.name], ['Інструмент', symbol], ['Напрям', directionLabel(request.direction)], ['Таймфрейм', zoneLabel(request.zone_tf_s)],
-    ['Період', runPeriod(request)], ...parameterFields(setup).map(field => [field.label, parameterText(field, values)])];
+  const facts = [['Сетап', setup.name], ['Інструмент', symbol], ['Напрям', directionLabel(request.direction)], ['Таймфрейм', timeframesLabel(request)],
+    ['Період', runPeriod(request)], ...parameterFields(setup).map(field => [field.label, parameterText(field, values, request.observation_tf_s)])];
   return <dl className="hypothesis-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 }
 

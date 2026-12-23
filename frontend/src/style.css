@@ -210,7 +210,9 @@
 .hypothesis-sequence { margin: 4px 0 8px; padding-left: 20px; }
 .hypothesis-sequence li { padding: 3px 0; }
 .hypothesis-sequence li > span { display: block; color: var(--muted); font-size: var(--type-12); }
-.hypothesis-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; margin-top: 10px; }
+.hypothesis-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin-top: 10px; }
+.hypothesis-choices + div > p { margin: 2px 0 6px; }
+.hypothesis-choices + div > .hypothesis-lowered:empty { margin: 0; }
 .hypothesis-field { margin: 8px 0; color: var(--muted); }
 .hypothesis-field > :last-child { margin-top: 4px; }
 .hypothesis-field > .observation-filters { flex-wrap: nowrap; }

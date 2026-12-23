@@ -11,6 +11,7 @@ import pytest
 from liqva import backup, fx_m1, fx_study
 from liqva.api import ORIGIN, create_app
 from liqva.domain.setups import DEFAULT, SETUPS
+from liqva.domain.setups.base import PAIRS
 from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
 from liqva.hypothesis_history import FILES
@@ -97,7 +98,14 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
             assert set(row) == {"id", "name", "description", "steps", "parameters"}
             assert all(s["name"] and s["note"] for s in row["steps"])
         window = next(p for p in rows[0]["parameters"] if p["name"] == "return_bars")
-        assert window["default"] == {"300": 48, "3600": 288}
+        # The first two pairs keep their values; the rest is every pair and nothing else.
+        assert window["default"]["300"]["300"] == 48 and window["default"]["3600"]["300"] == 288
+        assert window["default"]["14400"] == {"60": 5760, "300": 1152, "900": 384, "3600": 96}
+        for row in rows:
+            for item in row["parameters"]:
+                pairs = [(int(z), int(e)) for z, by in item["default"].items() for e in by]
+                assert pairs == list(PAIRS)
+                assert "5 хв" not in item["note"]
         assert (window["type"], window["minimum"], window["maximum"]) == ("integer", 1, 20_000)
         for change, field in (
             ({"setup": "unknown-v1"}, "body.setup"),

@@ -1,13 +1,15 @@
 import { FIRST_SETUP, hundredths, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Trials, type ZoneTimeframe } from '../../api/hypotheses';
+  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { isWindow, type ParameterField } from './hypothesisForm';
+import { isWindow, timeframeLabel, type ParameterField } from './hypothesisForm';
 import { count, horizon, plural } from './presentation';
 
-export const zoneLabel = (zone: ZoneTimeframe) => zone === 3600 ? '1 год' : '5 хв';
+/** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
+export const timeframesLabel = ({zone_tf_s: zone, observation_tf_s: entry}: Timeframes) =>
+  entry === 300 && (zone === 300 || zone === 3600) ? timeframeLabel(zone) : `${timeframeLabel(zone)} → ${timeframeLabel(entry)}`;
 export const directionName = (value: Direction) => value === 'long' ? 'Long' : 'Short';
 export const directionLabel = (value: Direction) => value === 'long' ? 'Long · вгору' : 'Short · вниз';
 
@@ -29,9 +31,9 @@ export function yearsShort(years: number[]): string {
   const runs = yearRuns(years);
   return runs.length <= 4 ? runs.join(', ') : `${runs.slice(0, 2).join(', ')} … ${runs.at(-1)} (${yearsCount(years.length)})`;
 }
-type Described = Pick<HypothesisBody, 'direction' | 'zone_tf_s' | 'series_family' | 'start_us' | 'end_us' | 'years'>;
+type Described = Pick<HypothesisBody, 'direction' | keyof Timeframes | 'series_family' | 'start_us' | 'end_us' | 'years'>;
 export const runTitle = (symbol: string, run: Described) =>
-  `${symbol} · ${directionName(run.direction)} · ${zoneLabel(run.zone_tf_s)}`;
+  `${symbol} · ${directionName(run.direction)} · ${timeframesLabel(run)}`;
 /** The name from the catalogue, or the id of a setup it no longer has. */
 export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id)?.name ?? id;
 export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) : periodLabel(run.start_us, run.end_us);
@@ -95,20 +97,20 @@ const decimal = (value: bigint) => {
   const part = String(value % 100n).padStart(2, '0').replace(/0+$/, '');
   return `${count(Number(value / 100n))}${part ? ',' + part : ''}`;
 };
-/** «3 бари · 15 хв»: one bar is a five-minute candle; minutes stay minutes above an hour. */
-export function barsToTarget(value: string): string {
+/** «3 бари · 15 хв»: one bar is an entry candle; minutes stay minutes above an hour, and hours are hours. */
+export function barsToTarget(value: string, entry: EntryTimeframe): string {
   const bars = hundredths(value), whole = Number(bars / 100n);
   const noun = bars % 100n ? 'бара' : plural(whole, 'бар', 'бари', 'барів');
-  return `${decimal(bars)} ${noun} · ${decimal(bars * 5n)} хв`;
+  return `${decimal(bars)} ${noun} · ${entry === 3600 ? `${decimal(bars)} год` : `${decimal(bars * BigInt(entry / 60))} хв`}`;
 }
-export const windowText = (bars: number) =>
-  `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${barsDuration(bars)}`;
+export const windowText = (bars: number, entry: EntryTimeframe) =>
+  `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${barsDuration(bars, entry)}`;
 /** One parameter of a run, as the form names it. */
-export const parameterText = (field: ParameterField, values: Record<string, number>) => {
+export const parameterText = (field: ParameterField, values: Record<string, number>, entry: EntryTimeframe) => {
   const value = values[field.whole.name];
-  return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? windowText(value) : count(value);
+  return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? windowText(value, entry) : count(value);
 };
-export const barsDuration = (bars: number) => horizon(String(BigInt(bars) * 300_000_000n));
+export const barsDuration = (bars: number, entry: EntryTimeframe) => horizon(String(BigInt(bars) * BigInt(entry) * 1_000_000n));
 
 export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   reached: {name: 'Ціль досягнуто', note: 'Ціна дійшла до вибраного Swing'},
@@ -217,14 +219,18 @@ export const damagedRequest = problem('Збережений запит пошк�
 export const unknownLaunch = (error: unknown) => problem('Невідомо, чи запуск створено',
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
+/** The limit of one period on the server; minute entries have a longer one. */
+const timeLimit = (entry: EntryTimeframe) => entry === 60 ? 'понад 5 хвилин' : 'понад хвилину';
 /** A run that ended without a result. */
-export function endedRun(code: string | null, message: string | null, m1: boolean, years = false): HypothesisProblem {
+export function endedRun(code: string | null, message: string | null, m1: boolean, years = false, entry: EntryTimeframe = 300): HypothesisProblem {
   const change = years ? 'years' : 'period';
   switch (code) {
     case COVERAGE: return coverageProblem(message, m1 ? [change, 'm1'] : [change]);
-    case 'study_timeout': return years ? problem('Розрахунок зупинено', 'Один із років рахувався понад хвилину, тому сервер зупинив увесь запуск. ' +
+    case 'study_timeout': return years ? problem('Розрахунок зупинено', `Один із років рахувався ${timeLimit(entry)}, тому сервер зупинив увесь запуск. ` +
       'Результат не збережено.', code, ['form']) :
-      problem('Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. Виберіть коротший період.', code, ['period']);
+      problem('Розрахунок зупинено', `Він тривав ${timeLimit(entry)}, тому сервер його зупинив. Виберіть коротший період.`, code, ['period']);
+    case 'hypothesis_active_limit': case 'hypothesis_artifact_limit':
+      return problem('Розрахунок завеликий', `${message ?? 'Сервер зупинив розрахунок'}. Результат не збережено.`, code, ['form']);
     case 'cancelled': return problem('Запуск скасовано', 'Результат не збережено.', code, ['form'], 'neutral');
     case 'process_interrupted': return problem('Запуск перервано', 'Застосунок закрили під час розрахунку. Результат не збережено.', code, ['form'], 'warning');
     case 'restored_interrupted': return problem('Запуск перервано', 'Дані відновлено з копії, зробленої під час розрахунку. ' +
@@ -234,9 +240,9 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
     default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
 }
-export function endedFinal(code: string | null, message: string | null): HypothesisProblem {
-  const ended = endedRun(code, message, false);
-  return {...ended, actions: ['origin'], ...(code === 'study_timeout' ? {text: 'Він тривав понад хвилину, тому сервер його зупинив. Результат не збережено.'} : {})};
+export function endedFinal(code: string | null, message: string | null, entry: EntryTimeframe = 300): HypothesisProblem {
+  const ended = endedRun(code, message, false, false, entry);
+  return {...ended, actions: ['origin'], ...(code === 'study_timeout' ? {text: `Він тривав ${timeLimit(entry)}, тому сервер його зупинив. Результат не збережено.`} : {})};
 }
 export const unknownSetup = 'Цей сетап невідомий застосунку';
 export function resultProblem(error: unknown): HypothesisProblem {

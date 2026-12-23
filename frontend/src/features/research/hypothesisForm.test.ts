@@ -4,10 +4,10 @@ import catalog from '../../api/fixtures/fx-study/catalog.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import final from '../../api/fixtures/hypothesis/final.json';
 import several from '../../api/fixtures/hypothesis/years.json';
-import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type SeriesYears, type Setup } from '../../api/hypotheses';
-import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
+import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
+import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
   parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, openYears, yearBase, yearSource, yearSources, yearsPeriod,
-  yearsProblem, type HypothesisFields } from './hypothesisForm';
+  timeframeLabel, yearsProblem, type HypothesisFields } from './hypothesisForm';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 const setups = parseSetups(saved.setups), [fvg, sweep] = setups;
@@ -24,6 +24,7 @@ const dates = (options: FxSeries[]) => {
   return period && [period.start, period.end].map(value => new Date(Number(value / 1000n)).toISOString().slice(0, 16));
 };
 const year = {start: us('2025-01-01'), end: us('2026-01-01')};
+const on = <Z extends ZoneTimeframe>(zone_tf_s: Z, observation_tf_s: EntryTimeframe = 300) => ({zone_tf_s, observation_tf_s});
 
 describe('default period: the last calendar year with data, 2025 at the latest', () => {
   it('uses minute bars alone', () => {
@@ -82,8 +83,8 @@ describe('ticks loaded with gaps', () => {
 
 describe('period checks before any request', () => {
   const bounds = {start: us('2024-01-01'), end: us('2025-11-01T10:35')}, loaded = {start: us('2024-01-01'), end: us('2027-01-01')};
-  const problems = (start: string, end: string, zone: 300 | 3600 = 300) =>
-    hypothesisPeriodProblems({start: us(start), end: us(end)}, zone, bounds, 'GBPUSD').map(({field, text}) => [field, text]);
+  const problems = (start: string, end: string, zone: ZoneTimeframe = 300, entry: EntryTimeframe = 300) =>
+    hypothesisPeriodProblems({start: us(start), end: us(end)}, on(zone, entry), bounds, 'GBPUSD').map(({field, text}) => [field, text]);
   it('names the wrong field', () => {
     expect(problems('2025-01-01', '2025-11-01')).toEqual([]);
     expect(problems('2025-01-01', '2025-01-01')).toEqual([['end', 'Кінець періоду має бути пізніше за початок.']]);
@@ -96,14 +97,21 @@ describe('period checks before any request', () => {
     expect(problems('2025-06-01', '2025-12-01')).toEqual([['end', 'Дані GBPUSD закінчуються 01.11.2025. Виберіть кінець не пізніше 01.11.2025, 10:35 (UTC).']]);
     expect(problems('2023-12-31', '2024-06-01')).toEqual([['start', 'Дані GBPUSD починаються 01.01.2024. Виберіть початок не раніше 01.01.2024, 00:00 (UTC).']]);
   });
+  it('asks for whole entry candles, and for whole hours from the setup of one hour', () => {
+    expect(problems('2025-01-01T10:01', '2025-02-01T10:07', 60, 60)).toEqual([]);
+    expect(problems('2025-01-01T10:05', '2025-02-01', 900, 300)).toEqual([]);
+    expect(problems('2025-01-01T10:05', '2025-02-01', 900, 900)).toEqual([['start', 'Час має ділитися на 15 хв, наприклад 10:15.']]);
+    expect(problems('2025-01-01T10:15', '2025-02-01', 14400, 900)).toEqual([['start', 'Для таймфрейму 4 год вкажіть цілу годину, наприклад 10:00.']]);
+    expect(problems('2025-01-01T09:00', '2025-02-01', 28800, 3600)).toEqual([]);
+  });
   it('offers fixes that satisfy the zone timeframe', () => {
-    const [outside] = hypothesisPeriodProblems({start: us('2025-06-01'), end: us('2025-12-01')}, 3600, bounds, 'GBPUSD');
+    const [outside] = hypothesisPeriodProblems({start: us('2025-06-01'), end: us('2025-12-01')}, on(3600), bounds, 'GBPUSD');
     expect(outside.fix?.end).toBe(us('2025-11-01T10:00'));
-    const [long] = hypothesisPeriodProblems({start: us('2024-02-29'), end: us('2025-06-01')}, 300, bounds, 'GBPUSD');
+    const [long] = hypothesisPeriodProblems({start: us('2024-02-29'), end: us('2025-06-01')}, on(300), bounds, 'GBPUSD');
     expect(long.fix).toEqual({label: 'Скоротити до року', end: us('2025-02-28')});
   });
   it.each([300, 3600] as const)('keeps 2026 closed whatever data are loaded, zone %i', zone => {
-    const check = (start: string, end: string, data = loaded) => hypothesisPeriodProblems({start: us(start), end: us(end)}, zone, data, 'GBPUSD');
+    const check = (start: string, end: string, data = loaded) => hypothesisPeriodProblems({start: us(start), end: us(end)}, on(zone), data, 'GBPUSD');
     expect(check('2025-01-01', '2026-01-01')).toEqual([]);
     const label = 'Поставити 31.12.2025', end = us('2025-12-31T22:00'), start = us('2025-01-01');
     for (const data of [loaded, bounds]) for (const [from, to, fix] of [['2025-02-01', '2026-01-01T00:05', {label, end}], ['2025-02-01', '2026-06-01', {label, end}],
@@ -111,7 +119,7 @@ describe('period checks before any request', () => {
       expect(check(from, to, data)).toEqual([{field: 'end', title: 'Період зачіпає 2026 рік',
         text: '2026 рік відкладено для фінальної перевірки. Виберіть кінець не пізніше 31.12.2025.', fix}]);
       const fixed = {start: 'start' in fix ? fix.start : us(from), end: fix.end};
-      expect(hypothesisPeriodProblems(fixed, zone, loaded, 'GBPUSD')).toEqual([]);
+      expect(hypothesisPeriodProblems(fixed, on(zone), loaded, 'GBPUSD')).toEqual([]);
     }
   });
 });
@@ -122,15 +130,28 @@ describe('parameters', () => {
       ['wick_numerator', 'Тінь'], ['target_bars', 'Чекати цілі'], ['swing_left', 'Swing: свічок до'], ['swing_right', 'Swing: свічок після']]);
     expect(parameterFields(sweep).filter(isWindow).map(f => f.key)).toEqual(['sweep_bars', 'reclaim_bars', 'target_bars']);
   });
-  it.each([[fvg, 'return_bars', '1', '2880', '0', '2881'], [fvg, 'rejection_bars', '1', '2880', '', '1.5'], [fvg, 'target_bars', '1', '2880', '-1', 'abc'],
+  it.each([[fvg, 'return_bars', '1', '20000', '0', '20001'], [fvg, 'rejection_bars', '1', '20000', '', '1.5'], [fvg, 'target_bars', '1', '20000', '-1', 'abc'],
     [fvg, 'swing_left', '1', '32', '0', '33'], [fvg, 'swing_right', '1', '32', '2 2', '33'], [fvg, 'wick_numerator', '0/1', '1/1', '3/2', '1/1001'],
-    [sweep, 'sweep_bars', '1', '2880', '0', '2881'], [sweep, 'reclaim_bars', '1', '288', '0', '289']] as const)(
+    [sweep, 'sweep_bars', '1', '20000', '0', '20001'], [sweep, 'reclaim_bars', '1', '20000', '0', '20001']] as const)(
     '%# accepts its limits only: %s', (setup, key, low, high, below, above) => {
       const field = fieldOf(setup, key);
       expect([low, high].map(value => parameterProblem(field, value))).toEqual([null, null]);
       for (const value of [below, above]) expect(plain(parameterProblem(field, value)!))
-        .toMatch(/^Введіть (ціле число від 1 до (2 880|288|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
+        .toMatch(/^Введіть (ціле число від 1 до (20 000|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
     });
+  it('have the usual values of each pair from the catalogue', () => {
+    const shown = (setup: Setup, zone: ZoneTimeframe, entry: EntryTimeframe) => parameterFields(setup).filter(isWindow).map(field => parameterValue({...on(zone, entry), parameters: {}}, field));
+    expect(shown(fvg, 14400, 900)).toEqual(['384', '12', '96']);
+    expect(shown(sweep, 14400, 900)).toEqual(['384', '16', '96']);
+    expect(shown(sweep, 60, 60)).toEqual(['288', '3', '96']);
+    expect(changedParameters(sweep, on(14400, 900), {sweep_bars: 384, reclaim_bars: null, target_bars: 96, swing_left: 2, swing_right: 2})).toBeNull();
+    expect(changedParameters(sweep, on(14400, 900), {sweep_bars: 288, reclaim_bars: null, target_bars: 96, swing_left: 2, swing_right: 2})).toBe('Чекати зняття 288');
+  });
+  it('an entry is lowered only when the setup became shorter', () => {
+    expect([[14400, 900], [900, 900], [300, 900], [60, 3600], [60, 60], [900, 3600]].map(([zone, entry]) => entryFor(fvg, zone as ZoneTimeframe, entry as EntryTimeframe)))
+      .toEqual([900, 900, 300, 60, 60, 900]);
+    expect(([60, 300, 900, 3600, 14400, 28800] as const).map(timeframeLabel)).toEqual(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год']);
+  });
   it('names wrong fields in one line', () => expect(quoted(['Від', 'Чекати цілі', 'Тінь'])).toBe('«Від», «Чекати цілі», «Тінь»'));
   it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem(fieldOf(fvg, 'wick_numerator'), value)).not.toBeNull());
   const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
@@ -140,7 +161,7 @@ describe('parameters', () => {
     ['an equal shadow', 300, {wick_numerator: 2, wick_denominator: 4}, null], ['two parameters', 300, {target_bars: 48, swing_left: 3}, 'Чекати цілі 48 · Swing: свічок до 3'],
     ['the rest', 300, {return_bars: 2880, rejection_bars: 6, wick_numerator: 0}, 'Чекати повернення 2 880 · Чекати відбиття 6 · Тінь 0/2'],
   ])('names what was changed: %s', (_name, zone, changes, text) => {
-    const value = changedParameters(fvg, zone, {...usual, ...changes});
+    const value = changedParameters(fvg, on(zone), {...usual, ...changes});
     expect(value && plain(value)).toBe(text);
   });
 });
@@ -166,28 +187,35 @@ describe('request from the form', () => {
   const shared = {swing_left: 2, swing_right: 2, target_bars: 96};
   it('has the exact body of both setups; the first one is not named', () => {
     expect(build(fvg)).toStrictEqual({...common, parameters: {rejection_bars: 12, ...shared, wick_numerator: 1, wick_denominator: 2}});
-    expect(build(sweep, {zone: 3600, direction: 'short'})).toStrictEqual({...common, zone_tf_s: 3600, direction: 'short', setup: 'swing-sweep-reclaim-v1',
+    expect(build(sweep, {zone_tf_s: 3600, direction: 'short'})).toStrictEqual({...common, zone_tf_s: 3600, direction: 'short', setup: 'swing-sweep-reclaim-v1',
       parameters: {sweep_bars: 288, ...shared}});
     for (const setup of setups) expect(hypothesisBody(build(setup))).toEqual(build(setup));
+  });
+  it('names both timeframes and leaves to the server what it always chose itself', () => {
+    const body = build(sweep, on(14400, 900))!;
+    expect(body).toMatchObject({...on(14400, 900), parameters: {sweep_bars: 384, ...shared}});
+    expect(body.parameters).not.toHaveProperty('reclaim_bars');
+    expect(fieldsFrom(body, setups)).toMatchObject({...on(14400, 900), parameters: {}});
+    expect(hypothesisRequest(fieldsFrom(body, setups), sweep, m1, year)).toEqual(body);
   });
   it.each([[fvg, 'return_bars', '48', '288'], [sweep, 'reclaim_bars', '3', '12']] as const)(
     'sends a value that depends on the timeframe only after it was changed: %#', (setup, key, five, hour) => {
       const field = fieldOf(setup, key);
-      expect(parameterValue({...emptyFields, zone: 300}, field)).toBe(five);
-      expect(parameterValue({...emptyFields, zone: 3600}, field)).toBe(hour);
+      expect(parameterValue({...emptyFields, zone_tf_s: 300}, field)).toBe(five);
+      expect(parameterValue({...emptyFields, zone_tf_s: 3600}, field)).toBe(hour);
       for (const zone of [300, 3600] as const) {
-        expect(build(setup, {zone})!.parameters).not.toHaveProperty(key);
-        expect(build(setup, {zone, parameters: {[key]: '60'}})!.parameters[key]).toBe(60);
-        expect(build(setup, {zone, parameters: {[key]: five}})!.parameters[key]).toBe(Number(five));
+        expect(build(setup, {zone_tf_s: zone})!.parameters).not.toHaveProperty(key);
+        expect(build(setup, {zone_tf_s: zone, parameters: {[key]: '60'}})!.parameters[key]).toBe(60);
+        expect(build(setup, {zone_tf_s: zone, parameters: {[key]: five}})!.parameters[key]).toBe(Number(five));
       }
     });
   it('does not exist while a parameter is wrong', () => {
-    for (const [key, value] of [['return_bars', ''], ['rejection_bars', '0'], ['target_bars', '2881'], ['swing_left', '33'], ['swing_right', 'x'], ['wick_numerator', '2/1']]) {
+    for (const [key, value] of [['return_bars', ''], ['rejection_bars', '0'], ['target_bars', '20001'], ['swing_left', '33'], ['swing_right', 'x'], ['wick_numerator', '2/1']]) {
       expect(build(fvg, {parameters: {[key]: value}})).toBeNull();
     }
   });
   it('returns to the same request from a stored one', () => {
-    for (const [setup, fields] of [[fvg, {}], [fvg, {parameters: {return_bars: '48', wick_numerator: '0/1'}, zone: 3600}], [fvg, {parameters: {wick_numerator: '2/4'}}],
+    for (const [setup, fields] of [[fvg, {}], [fvg, {parameters: {return_bars: '48', wick_numerator: '0/1'}, zone_tf_s: 3600}], [fvg, {parameters: {wick_numerator: '2/4'}}],
       [sweep, {}], [sweep, {parameters: {reclaim_bars: '12', sweep_bars: '100'}}]] as [Setup, Partial<HypothesisFields>][]) {
       const body = build(setup, fields)!, restored = fieldsFrom(body, setups);
       expect(restored.parameters).toEqual(fields.parameters ?? {});
@@ -199,11 +227,11 @@ describe('request from the form', () => {
     expect(emptyFields.setup).toBe(FIRST_SETUP);
   });
   it('works for a setup that only the catalogue knows, both halves of a share left to the server', () => {
-    const [first, ...rest] = fvg.parameters, by = {300: 1, 3600: 2};
+    const [first, ...rest] = fvg.parameters, by = {...first.default, 300: {...first.default[300], 300: 1}, 3600: {...first.default[3600], 300: 2}};
     const third: Setup = {...fvg, id: 'third-v1', parameters: [{...first, name: 'x_bars', label: 'X'}, ...rest.map(p => p.name === 'wick_numerator' ? {...p, default: by} : p)]};
     expect(build(third)!.parameters).not.toHaveProperty('x_bars');
     expect(build(third)!.parameters).not.toHaveProperty('wick_numerator');
-    expect(parameterValue({...emptyFields, zone: 3600}, fieldOf(third, 'wick_numerator'))).toBe('2/2');
+    expect(parameterValue({...emptyFields, zone_tf_s: 3600}, fieldOf(third, 'wick_numerator'))).toBe('2/2');
     expect(build(third, {parameters: {x_bars: '7'}})).toMatchObject({setup: 'third-v1', parameters: {x_bars: 7, target_bars: 96}});
   });
 });

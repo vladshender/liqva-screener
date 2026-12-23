@@ -1,7 +1,8 @@
-import { finished, type HypothesisJob, type HypothesisStage, type Setup, type YearPlace } from '../../api/hypotheses';
+import { finished, type HypothesisJob, type HypothesisStage, type Setup, type Timeframes, type YearPlace } from '../../api/hypotheses';
+import { timeframeLabel } from './hypothesisForm';
 import { HypothesisProblem } from './HypothesisProblem';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { endedFinal, endedRun, FINAL_MARK, runPeriod, runTitle, setupName, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
+import { endedFinal, endedRun, FINAL_MARK, runPeriod, runTitle, setupName, type HypothesisAction } from './hypothesisPresentation';
 import { fxDate } from './fxPresentation';
 import { requestFailure } from './LoadFailure';
 
@@ -29,7 +30,8 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
   const place = job?.progress?.year ?? null, several = !!place || !!intent?.body.years;
   const ended = !missing && job && finished(job) && job.state !== 'succeeded' ?
-    final ? endedFinal(job.error_code, job.message) : endedRun(job.error_code, job.message, m1, several) : null;
+    final ? endedFinal(job.error_code, job.message, intent.body.observation_tf_s) :
+      endedRun(job.error_code, job.message, m1, several, intent?.body.observation_tf_s) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
     job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Гіпотеза рахується';
   return <section className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">
@@ -45,7 +47,7 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
       <button onClick={() => act('form')}>Нова гіпотеза</button></div>}
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>
-      {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} hour={intent?.body.zone_tf_s === 3600} end={intent?.body.end_us} /> :
+      {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} pair={intent?.body} end={intent?.body.end_us} /> :
         <p className="hypothesis-stopping">Чекаємо, поки сервер зупинить розрахунок. Якщо він уже завершився, результат збережеться.</p>}
       <p className="hypothesis-hint">Сторінку можна перезавантажити: стан запуску відновиться. Якщо закрити вкладку, готовий результат буде в історії.</p>
       <div className="study-actions"><button disabled={stopping} onClick={launch.cancel}>{stopping ? 'Скасовуємо…' : 'Скасувати запуск'}</button></div>
@@ -74,15 +76,15 @@ const StageList = ({items, at}: {items: {label: string; note: string}[]; at: num
     <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{note}</span>
     <em>{i < at ? 'Готово' : i === at ? 'Зараз' : 'Далі'}</em></li>)}</ol>;
 
-function Stages({job, current, hour, end}: {job: HypothesisJob; current: HypothesisStage; hour: boolean; end: string | undefined}) {
+function Stages({job, current, pair, end}: {job: HypothesisJob; current: HypothesisStage; pair: Timeframes | undefined; end: string | undefined}) {
   const at = stages.findIndex(s => s.stage === current);
   const reading = job.progress?.stage === 'reading' ? job.progress : null;
   // `through_us` is the first minute not read yet, so the last one read may belong to the previous day.
   const through = reading ? reading.through_us : at > 0 ? end : undefined;
   const notes: Record<HypothesisStage, string> = {
     reading: !through || through === '0' ? '' : `Прочитано до ${fxDate(BigInt(through) - 1n)}` +
-      (reading && (hour || reading.timeframe_s === 3600) ? ` · свічки ${zoneLabel(reading.timeframe_s)}` : ''),
-    evaluating: 'Кроки сетапу й ціль на свічках 5 хв', writing: '',
+      (reading && pair?.zone_tf_s !== pair?.observation_tf_s ? ` · свічки ${timeframeLabel(reading.timeframe_s)}` : ''),
+    evaluating: `Кроки сетапу й ціль на свічках ${pair ? timeframeLabel(pair.observation_tf_s) : 'входу'}`, writing: '',
   };
   return <StageList items={stages.map(({stage, label}) => ({label, note: notes[stage]}))} at={at} />;
 }
