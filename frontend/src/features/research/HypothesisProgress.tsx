@@ -1,7 +1,7 @@
 import { finished, type HypothesisJob, type HypothesisStage, type Setup } from '../../api/hypotheses';
 import { HypothesisProblem } from './HypothesisProblem';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { endedRun, runPeriod, runTitle, setupName, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
+import { endedFinal, endedRun, FINAL_MARK, runPeriod, runTitle, setupName, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
 import { fxDate } from './fxPresentation';
 import { requestFailure } from './LoadFailure';
 
@@ -14,11 +14,13 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   setups: Setup[]; launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void; open: (id: string) => void;
 }) {
   const {id, job, intent, missing, pollError, cancelling} = launch;
-  const about = intent && [setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), runPeriod(intent.body)].join(' · ');
+  const final = !!intent?.body.final_of;
+  const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), runPeriod(intent.body)].join(' · ');
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
-  const ended = !missing && job && finished(job) && job.state !== 'succeeded' ? endedRun(job.error_code, job.message, m1) : null;
+  const ended = !missing && job && finished(job) && job.state !== 'succeeded' ?
+    final ? endedFinal(job.error_code, job.message) : endedRun(job.error_code, job.message, m1) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
     job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : 'Гіпотеза рахується';
   return <section className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">

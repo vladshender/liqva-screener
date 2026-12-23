@@ -29,6 +29,17 @@ export function yearEnd(start: bigint): bigint {
   return start + BigInt((next - date.getTime()) / 86_400_000) * DAY_US;
 }
 
+// ---- the year kept for the final check; the server names the same version and refuses everything else
+const HOLDOUT = 'fx-holdout-2026-v1';
+/** An ordinary run ends here at the latest. */
+export const RESERVED_START = 1_767_225_600_000_000n;
+const FINAL = {start_us: String(RESERVED_START), end_us: '1798754400000000'};
+/** A final check covers exactly the reserved year; an ordinary request has no `final_of`. */
+function finalOrigin(value: unknown, {start_us, end_us}: {start_us: string; end_us: string}): string | null {
+  if (value === undefined) return null;
+  return start_us === FINAL.start_us && end_us === FINAL.end_us ? uuid(value) : fail();
+}
+
 export const direction = one('long', 'short');
 export const zoneTimeframe = choice(300, 3600);
 export type Direction = ReturnType<typeof direction>;
@@ -102,10 +113,11 @@ const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
  * Keys are written in one order, so equal requests are equal strings.
  */
 export function hypothesisBody(value: unknown) {
-  const {setup, ...rest} = object(value);
+  const {setup, final_of, ...rest} = object(value);
   const body = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
     Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest));
-  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)})};
+  const origin = finalOrigin(final_of, body);
+  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin})};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
@@ -261,8 +273,8 @@ function setupOf(value: Record<string, unknown>, setups: Setup[]) {
   return {id, setup: setups.find(s => s.id === id) ?? null};
 }
 export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
-  const {comparison: compared, ...saved} = object(unwrap(value));
-  const {setup: _, ...request} = object(saved.request), {id, setup} = setupOf(object(saved.request), setups);
+  const {comparison: compared, final_rank, ...saved} = object(unwrap(value));
+  const {setup: _, final_of, ...request} = object(saved.request), {id, setup} = setupOf(object(saved.request), setups);
   if (!setup) throw new UnknownSetup(id);
   const detail = shape({
     format: one('fx-hypothesis-v1'), request: (v: unknown) => checkRequest(shape({...requestFields, parameters: savedRules(setup)})(v)),
@@ -274,7 +286,11 @@ export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   })({...saved, request});
   const comparison = compared === undefined ? null : hypothesisComparison(compared), {summary} = detail;
   if (detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
-  return {...detail, setup, comparison, spec: parseSpec(detail.spec, setup, detail.request), source: parseSource(detail.source, detail.request)};
+  const origin = finalOrigin(final_of, detail.request);
+  if ((origin === null) !== (final_rank === undefined)) fail();
+  /** Set for a final check only: the run it came from and its place among the final checks of this setup. */
+  const final = origin === null ? null : {origin, rank: between(1, 1000)(final_rank)};
+  return {...detail, setup, comparison, final, spec: parseSpec(detail.spec, setup, detail.request), source: parseSource(detail.source, detail.request)};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 
@@ -284,11 +300,11 @@ const overviewFields = {
   start_us: time, end_us: time, candidates: count, reached: count,
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-function parseOverview(value: unknown, setup: Setup) {
+function parseOverview({final_of, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup)})(value), {comparison} = overview;
   if (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
-  return {...overview, setup};
+  return {...overview, setup, final: finalOrigin(final_of, overview) !== null};
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */
@@ -314,6 +330,32 @@ export function parseHypothesisHistory(value: unknown, setups: Setup[], after: s
   return page;
 }
 
+// ---- how much was tried: ordinary checks by what their intervals said, final checks apart
+const tried = {variants: count, checks: count, above_zero: count, below_zero: count, includes_zero: count, no_interval: count, finals: count};
+type Tried = Record<keyof typeof tried, number>;
+export function parseTrials(value: unknown) {
+  const {setups, total} = shape({setups: array(shape({setup: setupId, ...tried}), 1200), total: shape({...tried, unreadable: count})})(unwrap(value));
+  const adds = (t: Tried) => t.above_zero + t.below_zero + t.includes_zero + t.no_interval === t.checks && t.variants <= t.checks;
+  if (![...setups, total].every(adds) || !unique(setups.map(s => s.setup))) fail();
+  for (const name of Object.keys(tried) as (keyof Tried)[]) if (setups.reduce((sum, s) => sum + s[name], 0) !== total[name]) fail();
+  return {setups, total};
+}
+export type Trials = ReturnType<typeof parseTrials>;
+
+// ---- whether a saved run may go to the reserved year, and the exact request that does it
+/** The server sends every parameter; null is the one it chooses itself, and a request simply leaves it out. */
+function finalRequest(value: unknown) {
+  const {parameters, ...rest} = object(value);
+  return hypothesisBody({...rest, parameters: Object.fromEntries(Object.entries(object(parameters)).filter(([, v]) => v !== null))});
+}
+export function parseFinalCheck(value: unknown, origin: string) {
+  const check = shape({holdout: one(HOLDOUT), reason: nullable(reason), run_id: nullable(uuid), request: nullable(finalRequest)})(unwrap(value));
+  if ((check.reason === null) !== (check.request !== null) || (check.reason === 'final_exists') !== (check.run_id !== null) ||
+    check.request && check.request.final_of !== origin) fail();
+  return check;
+}
+export type FinalCheck = ReturnType<typeof parseFinalCheck>;
+
 // ---- requests
 const base = '/research/hypotheses';
 const get = (path: string, signal: AbortSignal) => request(base + path, signal, undefined, undefined, 'v2');
@@ -336,8 +378,15 @@ export async function hypothesisHistory(setups: Setup[], after: string | null, s
 export async function hypothesisDetail(setups: Setup[], id: string, signal: AbortSignal) {
   return parseHypothesisDetail(await get('/history/' + uuid(id), signal), setups);
 }
+export async function hypothesisTrials(signal: AbortSignal) {
+  return parseTrials(await get('/trials', signal));
+}
+export async function hypothesisFinalCheck(id: string, signal: AbortSignal) {
+  return parseFinalCheck(await get(`/history/${uuid(id)}/final`, signal), id);
+}
 
-const notCreated = ['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage'];
+const notCreated = ['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage',
+  'reserved_period', 'final_origin_unavailable', 'final_mismatch', 'final_no_interval', 'final_exists', 'final_data_incomplete'];
 /**
  * What a failed launch request proves. The server looks for a run with the same key before any of the refusals,
  * so those codes mean "nothing was created"; everything else, a lost answer and 5xx included, proves nothing.

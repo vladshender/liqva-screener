@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
-import type { Setup } from '../../api/hypotheses';
+import { ApiError } from '../../api/client';
+import { RESERVED_START, type Setup } from '../../api/hypotheses';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
 import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterNumbers, parameterProblem, parameterValue, quoted, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
+  parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedLaunch, unknownLaunch, unknownSetup, zoneLabel,
+import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, zoneLabel,
   type HypothesisAction } from './hypothesisPresentation';
+import { FinalLaunch } from './HypothesisFinal';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisProgress } from './HypothesisProgress';
 import { requestFailure } from './LoadFailure';
@@ -59,8 +61,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const chooseSource = (id: string) => edit(() => { setMissingSource(false); setMode(id); });
   const reload = () => edit(() => reloadCatalog(n => n + 1));
 
-  // A request restored from this tab is shown exactly as it was sent.
-  const request = launch.intent;
+  // A request restored from this tab is shown exactly as it was sent; a final check never enters the form.
+  const final = launch.intent?.body.final_of ? launch.intent : null, request = final ? null : launch.intent;
   useEffect(() => {
     if (!request || body && JSON.stringify(body) === JSON.stringify(request.body)) return;
     setFields(fieldsFrom(request.body, setups)); setSymbol(request.symbol); setMode(request.body.series_id);
@@ -79,6 +81,11 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
 
   const act = (action: HypothesisAction) => {
     if (action === 'repeat') return launch.repeat();
+    if (action === 'origin' || action === 'existing') {
+      const run = action === 'origin' ? final?.body.final_of : attempt?.error instanceof ApiError ? attempt.error.runId : null;
+      if (run && launch.leave()) open(run);
+      return;
+    }
     if (action === 'refresh-history') return refreshHistory();
     if (action === 'ticks' && gapped) return chooseSource(gapped.series_id);
     if (action === 'm1' && m1) return chooseSource(m1.series_id);
@@ -88,7 +95,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
 
   const preparing = attempt?.state === 'preparing', inProgress = launch.id !== null;
   const problem = launch.damaged ? damagedRequest : !attempt || preparing ? null :
-    attempt.state === 'conflict' ? conflictingLaunch : attempt.state === 'unknown' ? unknownLaunch(attempt.error) : rejectedLaunch(attempt.error, !!m1);
+    attempt.state === 'conflict' ? conflictingLaunch : attempt.state === 'unknown' ? unknownLaunch(attempt.error) :
+      final ? rejectedFinal(attempt.error) : rejectedLaunch(attempt.error, !!m1);
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
   const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field)));
@@ -103,7 +111,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
 
   return <div className="study-layout hypothesis-layout">
     {inProgress && <HypothesisProgress setups={setups} launch={launch} m1={!!m1} act={act} open={open} />}
-    <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress}>
+    {final && !inProgress && <FinalLaunch setups={setups} intent={final} problem={problem} act={act} storageError={launch.storageError} />}
+    <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress || !!final}>
       <h3 ref={heading} tabIndex={-1}>Нова гіпотеза</h3>
       <fieldset disabled={frozen}><legend className="sr-only">Сетап, дані й період</legend>
         <label>Сетап <select value={fields.setup} aria-describedby="hypothesis-setup-note" onChange={e => change({setup: e.target.value, parameters: {}})}>
@@ -129,8 +138,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           {(['start', 'end'] as const).map(field => <div key={field}>
             <label>{field === 'start' ? 'Від (UTC)' : 'До (UTC, не включно)'}
               <input ref={node => { inputs.current[field] = node; }} type="datetime-local" value={fields[field]} disabled={!bounds}
-                min={bounds ? fxInput(bounds.start) : undefined} max={bounds ? fxInput(bounds.end) : undefined}
-                aria-invalid={!!bounds && problemId(field) !== null} aria-describedby={problemId(field) ?? 'hypothesis-period-hint'}
+                min={bounds ? fxInput(bounds.start) : undefined} max={bounds ? fxInput(bounds.end < RESERVED_START ? bounds.end : RESERVED_START) : undefined}
+                aria-invalid={!!bounds && problemId(field) !== null} aria-describedby={problemId(field) ?? 'hypothesis-period-hint hypothesis-reserved-hint'}
                 onChange={e => change({[field]: e.target.value})} /></label>
             {issueOf(field) && issueOf(field)!.title === null && <p id={`hypothesis-${field}-problem`} className="study-field-error">{issueOf(field)!.text}</p>}
             {bounds && !fields[field] && <p id={`hypothesis-${field}-problem`} className="study-field-error">Вкажіть дату й час.</p>}
@@ -144,6 +153,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           {gapped && <div className="study-period-note"><HypothesisProblem problem={gappedTicks} act={act} /></div>}
           {bounds && <p id="hypothesis-period-hint" className="hypothesis-hint study-period-note">
             Дані {symbol}: {fxDate(bounds.start)} – {fxDate(bounds.end - 1n)} (UTC), період до одного року</p>}
+          <p id="hypothesis-reserved-hint" className="hypothesis-hint study-period-note">{reservedYear}</p>
         </div>
         {setup && <details ref={advanced} className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
           {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :

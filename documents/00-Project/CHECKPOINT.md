@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E3-EDGE-01 · відкладений період і лічильник спроб · 23.12.2026
+
+`feat/e3-edge-01` від `origin/main=75a225a`, три локальні коміти (A, B, C), чекає R2.
+[Receipt](../07-Implementation/E3-EDGE-01.md).
+
 #### E3-UI-02 · екрани сетапів у «Гіпотезі» · 23.12.2026
 
 `feat/e3-ui-02` від `origin/main=def4fcc`, три локальні коміти (A, B, C), чекає review.

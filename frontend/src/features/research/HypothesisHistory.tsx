@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { hypothesisHistory, type HypothesisRow, type Setup } from '../../api/hypotheses';
+import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters } from './hypothesisForm';
-import { historyProblem, runPeriod, runTitle, savedSummary, sourceName, unknownSetup } from './hypothesisPresentation';
+import { historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -16,7 +16,8 @@ export function HypothesisHistory({setups, visible, version, returnTo, open, ses
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const after = cursors.at(-1) ?? null;
   const history = useRead(signal => hypothesisHistory(setups, after, signal), visible ? `${version}:${after ?? 'first'}` : null, sessionLost);
-  const first = () => { if (after === null) history.retry(); else setCursors([null]); };
+  const trials = useRead(hypothesisTrials, visible ? String(version) : null, sessionLost);
+  const first = () => { trials.retry(); if (after === null) history.retry(); else setCursors([null]); };
   const list = useRef<HTMLUListElement>(null), focused = useRef<string | null>(null);
   useEffect(() => { focused.current = null; }, [returnTo, visible]);
   useEffect(() => {
@@ -27,6 +28,7 @@ export function HypothesisHistory({setups, visible, version, returnTo, open, ses
   const runs = history.data?.runs;
   return <section className="research-panel research-history hypothesis-history" aria-label="Історія гіпотез">
     <div className="section-heading"><h3>Історія гіпотез</h3><button onClick={first}>Оновити</button></div>
+    {trials.error ? <p className="hypothesis-hint">Кількість перевірок прочитати не вдалося.</p> : trials.data && <Tried setups={setups} value={trials.data} />}
     {history.error ? <HypothesisProblem problem={historyProblem(history.error)} act={action => action === 'first-page' ? first() : history.retry()} /> :
       !runs ? <p role="status">Завантажуємо історію…</p> : runs.length === 0 ? after === null ?
         <p><strong>Збережених гіпотез ще немає.</strong><br />Тут з’являться лише завершені запуски.</p> :
@@ -39,11 +41,22 @@ export function HypothesisHistory({setups, visible, version, returnTo, open, ses
   </section>;
 }
 
+/** Several checks find a difference by chance alone, so their number stands above the results. */
+function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: Trials}) {
+  if (total.checks + total.finals + total.unreadable === 0) return null;
+  return <div className="hypothesis-trials"><p>{trialsLine(total)}</p>
+    <details className="hypothesis-details"><summary>За сетапами</summary>
+      <dl>{each.map(tried => <div key={tried.setup}><dt>{setupName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
+      {total.unreadable > 0 && <p>Пошкоджені результати не враховано: {total.unreadable}</p>}
+      <p>Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.</p>
+      <p className="hypothesis-hint">Враховано лише запуски, збережені в цьому застосунку.</p></details></div>;
+}
+
 function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
   const name = overview?.setup.name ?? unknown ?? 'Результат пошкоджено';
   const changed = overview && changedParameters(overview.setup, overview.zone_tf_s, overview.parameters);
   return <li data-run-id={id}>
-    <strong>{name}</strong>
+    <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview ? <><p>{runTitle(overview.symbol, overview)}</p><p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
@@ -54,7 +67,7 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
         <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={hypothesisHref(id)}
-        aria-label={`Відкрити результат: ${[name, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
+        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
     </div></li>;
 }

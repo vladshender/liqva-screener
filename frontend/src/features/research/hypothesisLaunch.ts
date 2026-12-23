@@ -115,13 +115,15 @@ export function useHypothesisLaunch({linkedJob, linkJob, succeeded, sessionLost}
     return () => { controller.abort(); clearTimeout(timer); };
   }, [id, cancelling, missing, reads]);
 
-  const start = (body: HypothesisBody, symbol: string) => {
-    if (sending.current || intent || damaged || linkedJob) return;
+  /** True when the request was stored and sent. */
+  const start = (body: HypothesisBody, symbol: string): boolean => {
+    if (sending.current || intent || damaged || linkedJob) return false;
     const value: HypothesisIntent = {version: 'hypothesis-intent-v1', body, key: crypto.randomUUID(), symbol, job_id: null};
     try { saveHypothesisIntent(sessionStorage, value); setStorageError(''); }
-    catch { return setStorageError(unsaved); }
+    catch { setStorageError(unsaved); return false; }
     setStored({intent: value, damaged: false});
     void send(value);
+    return true;
   };
   const repeat = () => { if (intent && intent.job_id === null) void send(intent); };
   const cancel = async () => {

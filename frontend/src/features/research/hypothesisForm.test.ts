@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { autoSource, M1, parseFxSeries, TICKS, type FxSeries } from '../../api/fxSeries';
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
-import { FIRST_SETUP, hypothesisBody, parseSetups, type Setup } from '../../api/hypotheses';
+import final from '../../api/fixtures/hypothesis/final.json';
+import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type Setup } from '../../api/hypotheses';
 import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterProblem, parameterValue, quoted, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
+  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 const setups = parseSetups(saved.setups), [fvg, sweep] = setups;
@@ -22,29 +23,42 @@ const dates = (options: FxSeries[]) => {
 };
 const year = {start: us('2025-01-01'), end: us('2026-01-01')};
 
-describe('default period: the last available year', () => {
+describe('default period: the last calendar year with data, 2025 at the latest', () => {
   it('uses minute bars alone', () => {
-    expect(dates([over(m1, '2020-01-01', '2026-01-01T10:30')])).toEqual(['2025-01-01T00:00', '2026-01-01T00:00']);
+    expect(dates([over(m1, '2020-01-01', '2026-01-01T10:30')])).toEqual(['2025-01-01T00:00', '2025-12-31T22:00']);
+  });
+  it.each([['yearly files of three years', '2022-12-31T22:05', '2025-12-31T22:00', '2025-01-01', '2025-12-31T22:00'],
+    ['only a past year', '2022-12-31T22:05', '2024-12-31T22:00', '2024-01-01', '2024-12-31T22:00'],
+    ['an hour of the next year', '2023-01-01', '2025-01-01T01:00', '2024-01-01', '2024-12-31T22:00'],
+    ['the whole reserved year', '2023-01-01', '2026-12-31T22:00', '2025-01-01', '2025-12-31T22:00'],
+    ['a year not finished yet', '2023-01-01', '2025-06-15T10:35', '2025-01-01', '2025-06-15T00:00']])(
+    'ends where the market closes for the New Year: %s', (_name, from, to, start, end) => {
+      expect(dates([over(m1, from, to)])).toEqual([start + 'T00:00', end]);
+    });
+  it('offers nothing when only the reserved year is loaded', () => {
+    expect(defaultHypothesisPeriod([over(m1, '2026-01-01', '2026-12-31T22:00')])).toBeNull();
   });
   it('prefers the longest period of one series over shorter ticks', () => {
     const options = [over(ticks, '2025-06-01', '2026-02-01'), over(m1, '2024-01-01', '2026-01-01')];
-    expect(dates(options)).toEqual(['2025-01-01T00:00', '2026-01-01T00:00']);
+    expect(dates(options)).toEqual(['2025-01-01T00:00', '2025-12-31T22:00']);
     expect(autoSource(options, m1.profile.symbol, year).source?.series_family).toBe(M1);
   });
-  it('takes the later end when both series hold a year', () => {
-    expect(dates([over(ticks, '2023-01-01', '2026-03-01'), over(m1, '2023-01-01', '2026-01-01')])).toEqual(['2025-03-01T00:00', '2026-03-01T00:00']);
-    // 366 days of a leap year are not longer than 365.
-    expect(dates([over(ticks, '2023-01-01', '2026-01-01'), over(m1, '2023-01-01', '2024-06-01')])).toEqual(['2025-01-01T00:00', '2026-01-01T00:00']);
+  it('takes the later year when the series end in different ones', () => {
+    // A leap year is a day longer, and still the earlier one.
+    for (const options of [[over(ticks, '2023-01-01', '2026-01-01'), over(m1, '2023-01-01', '2025-01-01')],
+      [over(ticks, '2023-01-01', '2025-01-01'), over(m1, '2023-01-01', '2026-01-01')]]) {
+      expect(dates(options)).toEqual(['2025-01-01T00:00', '2025-12-31T22:00']);
+    }
   });
   it('does not merge the bounds of two series', () => {
-    expect(dates([over(ticks, '2025-07-01', '2026-01-01'), over(m1, '2025-01-01', '2025-07-02')])).toEqual(['2025-07-01T00:00', '2026-01-01T00:00']);
+    expect(dates([over(ticks, '2025-07-01', '2026-01-01'), over(m1, '2025-01-01', '2025-07-02')])).toEqual(['2025-07-01T00:00', '2025-12-31T22:00']);
   });
   it('starts from the first full day when there is less than a year', () => {
-    expect(dates([over(m1, '2025-10-05T21:05', '2026-01-10T03:00')])).toEqual(['2025-10-06T00:00', '2026-01-10T00:00']);
+    expect(dates([over(m1, '2025-10-05T21:05', '2026-01-10T03:00')])).toEqual(['2025-10-06T00:00', '2025-12-31T22:00']);
   });
-  it('starts on 1 March when the data end on 29 February', () => {
-    expect(dates([over(m1, '2020-01-01', '2024-02-29')])).toEqual(['2023-03-01T00:00', '2024-02-29T00:00']);
-    expect(dates([over(m1, '2020-01-01', '2025-02-28')])).toEqual(['2024-02-28T00:00', '2025-02-28T00:00']);
+  it('stays inside the calendar year when the data end in February', () => {
+    expect(dates([over(m1, '2020-01-01', '2024-02-29')])).toEqual(['2024-01-01T00:00', '2024-02-29T00:00']);
+    expect(dates([over(m1, '2020-01-01', '2025-02-28')])).toEqual(['2025-01-01T00:00', '2025-02-28T00:00']);
   });
   it('falls back to whole hours below one day and to nothing without data', () => {
     expect(dates([over(m1, '2025-03-10T04:05', '2025-03-10T09:35')])).toEqual(['2025-03-10T05:00', '2025-03-10T09:00']);
@@ -65,26 +79,38 @@ describe('ticks loaded with gaps', () => {
 });
 
 describe('period checks before any request', () => {
-  const bounds = {start: us('2024-01-01'), end: us('2026-02-01T10:35')};
+  const bounds = {start: us('2024-01-01'), end: us('2025-11-01T10:35')}, loaded = {start: us('2024-01-01'), end: us('2027-01-01')};
   const problems = (start: string, end: string, zone: 300 | 3600 = 300) =>
     hypothesisPeriodProblems({start: us(start), end: us(end)}, zone, bounds, 'GBPUSD').map(({field, text}) => [field, text]);
   it('names the wrong field', () => {
-    expect(problems('2025-01-01', '2026-01-01')).toEqual([]);
+    expect(problems('2025-01-01', '2025-11-01')).toEqual([]);
     expect(problems('2025-01-01', '2025-01-01')).toEqual([['end', 'Кінець періоду має бути пізніше за початок.']]);
-    expect(problems('2025-01-01', '2026-01-01T00:05')).toEqual([['end', 'Гіпотеза рахується щонайбільше за один рік.']]);
+    expect(problems('2024-10-01', '2025-10-01T00:05')).toEqual([['end', 'Гіпотеза рахується щонайбільше за один рік.']]);
     expect(problems('2024-02-29', '2025-02-28')).toEqual([]);
     expect(problems('2024-02-29', '2025-03-01')).toHaveLength(1);
     expect(problems('2025-01-01T10:03', '2025-02-01T10:05')).toEqual([['start', 'Час має ділитися на 5 хв, наприклад 10:05.']]);
     expect(problems('2025-01-01T10:05', '2025-02-01T10:05', 3600)).toEqual([
       ['start', 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.'], ['end', 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.']]);
-    expect(problems('2025-06-01', '2026-03-01')).toEqual([['end', 'Дані GBPUSD закінчуються 01.02.2026. Виберіть кінець не пізніше 01.02.2026, 10:35 (UTC).']]);
+    expect(problems('2025-06-01', '2025-12-01')).toEqual([['end', 'Дані GBPUSD закінчуються 01.11.2025. Виберіть кінець не пізніше 01.11.2025, 10:35 (UTC).']]);
     expect(problems('2023-12-31', '2024-06-01')).toEqual([['start', 'Дані GBPUSD починаються 01.01.2024. Виберіть початок не раніше 01.01.2024, 00:00 (UTC).']]);
   });
   it('offers fixes that satisfy the zone timeframe', () => {
-    const [outside] = hypothesisPeriodProblems({start: us('2025-06-01'), end: us('2026-03-01')}, 3600, bounds, 'GBPUSD');
-    expect(outside.fix?.end).toBe(us('2026-02-01T10:00'));
+    const [outside] = hypothesisPeriodProblems({start: us('2025-06-01'), end: us('2025-12-01')}, 3600, bounds, 'GBPUSD');
+    expect(outside.fix?.end).toBe(us('2025-11-01T10:00'));
     const [long] = hypothesisPeriodProblems({start: us('2024-02-29'), end: us('2025-06-01')}, 300, bounds, 'GBPUSD');
     expect(long.fix).toEqual({label: 'Скоротити до року', end: us('2025-02-28')});
+  });
+  it.each([300, 3600] as const)('keeps 2026 closed whatever data are loaded, zone %i', zone => {
+    const check = (start: string, end: string, data = loaded) => hypothesisPeriodProblems({start: us(start), end: us(end)}, zone, data, 'GBPUSD');
+    expect(check('2025-01-01', '2026-01-01')).toEqual([]);
+    const label = 'Поставити 31.12.2025', end = us('2025-12-31T22:00'), start = us('2025-01-01');
+    for (const data of [loaded, bounds]) for (const [from, to, fix] of [['2025-02-01', '2026-01-01T00:05', {label, end}], ['2025-02-01', '2026-06-01', {label, end}],
+      ['2026-01-01', '2026-12-31T22:00', {label, end, start}], ['2025-12-31T22:00', '2026-01-02', {label, end, start}]] as const) {
+      expect(check(from, to, data)).toEqual([{field: 'end', title: 'Період зачіпає 2026 рік',
+        text: '2026 рік відкладено для фінальної перевірки. Виберіть кінець не пізніше 31.12.2025.', fix}]);
+      const fixed = {start: 'start' in fix ? fix.start : us(from), end: fix.end};
+      expect(hypothesisPeriodProblems(fixed, zone, loaded, 'GBPUSD')).toEqual([]);
+    }
   });
 });
 
@@ -115,6 +141,19 @@ describe('parameters', () => {
     const value = changedParameters(fvg, zone, {...usual, ...changes});
     expect(value && plain(value)).toBe(text);
   });
+});
+
+describe('final check', () => {
+  const origin = final.available.data.request.final_of, request = parseFinalCheck(final.available, origin).request!, value = parseHypothesisDetail(final.origin, setups);
+  it('keeps the rules of its first run, with the values the server chooses', () => {
+    expect(sameRules(request, value)).toBe(true);
+    expect(resolvedParameters(sweep, request)).toEqual(value.spec.parameters);
+    expect(sameRules({...request, revision_id: '10000000-0000-4000-8000-000000000001'}, value)).toBe(true);
+    expect(sameRules({...request, parameters: {...request.parameters, reclaim_bars: 3}}, value)).toBe(true);
+  });
+  it.each([{direction: 'short' as const}, {zone_tf_s: 3600 as const}, {series_id: 's2_' + 'a'.repeat(64)}, {series_family: TICKS as typeof TICKS}, {setup: undefined},
+    {parameters: {...request.parameters, reclaim_bars: 4}}, {parameters: {...request.parameters, target_bars: 95}}, {parameters: {...request.parameters, wick: 1}}])(
+    'notices another rule %#', change => expect(sameRules({...request, ...change}, value)).toBe(false));
 });
 
 describe('request from the form', () => {

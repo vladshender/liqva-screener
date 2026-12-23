@@ -97,6 +97,10 @@ class HypothesisRequest(BaseModel):
     # Absent for the first setup, so its saved requests keep their bytes and identity.
     setup: str | None = None
     parameters: SerializeAsAny[BaseModel] = Field(default={}, validate_default=True)
+    # The saved run whose rules this one checks on the reserved year; absent for all others.
+    final_of: (
+        Annotated[str, Field(pattern=r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")] | None
+    ) = None
 
     @field_validator("setup")
     @classmethod
@@ -111,10 +115,11 @@ class HypothesisRequest(BaseModel):
         return PARAMETERS[info.data.get("setup") or DEFAULT].model_validate(value)
 
     @model_serializer(mode="wrap")
-    def without_default_setup(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         value: dict[str, Any] = handler(self)
-        if value["setup"] is None:
-            del value["setup"]
+        for key in ("setup", "final_of"):
+            if value[key] is None:
+                del value[key]
         return value
 
     def spec(self) -> SetupSpec:
@@ -143,6 +148,22 @@ class HypothesisRequest(BaseModel):
             raise ValueError("study_bounds")
         self.spec()
         return self
+
+
+def loaded_data(root: Path, req: HypothesisRequest) -> tuple[fx_m1.Profile, int, list[TimeRange]]:
+    """The place of a revision among the others and what it holds, without opening prices."""
+    if req.series_family == fx_m1.FAMILY:
+        with fx_m1.reader(root) as reader:
+            rev = reader.revision(req.series_id, req.revision_id)
+            if rev.manifest_sha256 != req.manifest_sha256:
+                raise ValueError("fx_m1_manifest_mismatch")
+            return rev.profile, rev.source_order, reader.loaded(rev)
+    if req.revision_id != fx_ticks.study_revision_id(req.manifest_sha256):
+        raise ValueError("fx_ticks_revision_mismatch")
+    profile, order, loaded = fx_ticks.study_revision(root, req.manifest_sha256)
+    if req.series_id != fx_ticks.study_series_id(profile):
+        raise ValueError("fx_ticks_profile_mismatch")
+    return profile, order, loaded
 
 
 ReadBars = Callable[[TimeRange, int], list[fx_m1.FxBar]]

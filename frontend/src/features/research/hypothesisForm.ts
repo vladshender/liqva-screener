@@ -1,5 +1,6 @@
 import { contiguous, covers, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
-import { byTimeframe, denominatorOf, FIRST_SETUP, hypothesisBody, yearEnd, type Direction, type HypothesisBody, type Setup, type SetupParameter,
+import { byTimeframe, denominatorOf, FIRST_SETUP, hypothesisBody, RESERVED_START, yearEnd, type Direction, type HypothesisBody, type HypothesisDetail,
+  type Setup, type SetupParameter,
   type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput } from './fxPresentation';
 import { count, readableUtc } from './presentation';
@@ -43,25 +44,37 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
   return {setup: id, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us)), direction: body.direction, zone, parameters};
 }
 
-function lastYear(series: FxSeries): FxPeriod | null {
-  const bounds = seriesBounds(series), end = floor(bounds.end, DAY_US), first = ceil(bounds.start, DAY_US);
-  if (end - first < DAY_US) return null;
-  let start = end - 366n * DAY_US;
-  if (start < first) start = first;
-  while (yearEnd(start) < end) start += DAY_US;
-  return {start, end};
+const yearStart = (year: number) => BigInt(Date.UTC(year, 0, 1)) * 1000n;
+const yearOf = (value: bigint) => new Date(Number(value / 1000n)).getUTCFullYear();
+/** The market closes for the New Year at 22:00 UTC, and a yearly MT5 file ends there. */
+const lastClose = (year: number) => yearStart(year + 1) - 2n * HOUR_US;
+/** What an ordinary run may use: the reserved year is left out even when its data are loaded. */
+function openBounds(series: FxSeries): FxPeriod {
+  const {start, end} = seriesBounds(series);
+  return {start, end: end < RESERVED_START ? end : RESERVED_START};
 }
-/** The last available year: the longest period of a single series, then the latest one. Bounds are never merged. */
+function lastYear(series: FxSeries): FxPeriod | null {
+  const bounds = openBounds(series), first = ceil(bounds.start, DAY_US), last = yearOf(bounds.end - 1n);
+  // Data may end an hour or two into a new year; then the year before it is the last one.
+  for (const year of [last, last - 1]) {
+    const start = first > yearStart(year) ? first : yearStart(year), close = lastClose(year);
+    const end = bounds.end < close ? floor(bounds.end, DAY_US) : close;
+    if (end - start >= DAY_US) return {start, end};
+  }
+  return null;
+}
+/** The last calendar year with data, as much of it as one series holds. Bounds are never merged. */
 export function defaultHypothesisPeriod(series: FxSeries[]): FxPeriod | null {
-  const days = ({start, end}: FxPeriod) => Math.min(365, Number((end - start) / DAY_US));
   let best: FxPeriod | null = null;
   for (const item of series) {
     const next = lastYear(item);
-    if (next && (!best || days(next) > days(best) || days(next) === days(best) && next.end > best.end)) best = next;
+    if (!next) continue;
+    const later = best ? yearOf(next.start) - yearOf(best.start) : 1;
+    if (!best || later > 0 || later === 0 && next.end - next.start > best.end - best.start) best = next;
   }
   if (best || !series.length) return best;
   // Less than a full day of data: offer whole hours, which fit both zone timeframes.
-  const {start, end} = seriesBounds(series[0]);
+  const {start, end} = openBounds(series[0]);
   const hours = {start: ceil(start, HOUR_US), end: floor(end, HOUR_US)};
   return hours.start < hours.end ? hours : null;
 }
@@ -70,12 +83,18 @@ export function defaultHypothesisPeriod(series: FxSeries[]): FxPeriod | null {
 export const ticksWithGaps = (options: FxSeries[], period: FxPeriod) =>
   options.find(s => s.series_family === TICKS && covers(s, period) && !contiguous(s)) ?? null;
 
+export const reservedYear = '2026 рік відкладено для фінальної перевірки';
 export type HypothesisPeriodProblem = {
   field: 'start' | 'end'; title: string | null; text: string; fix?: {label: string; start?: bigint; end?: bigint};
 };
 export function hypothesisPeriodProblems(period: FxPeriod, zone: ZoneTimeframe, bounds: FxPeriod, symbol: string): HypothesisPeriodProblem[] {
   const order = periodOrder(period);
   if (order) return [{field: 'end', title: order.title, text: order.text}];
+  if (period.end > RESERVED_START) {
+    const end = lastClose(2025);
+    return [{field: 'end', title: 'Період зачіпає 2026 рік', text: `${reservedYear}. Виберіть кінець не пізніше 31.12.2025.`,
+      fix: {label: 'Поставити 31.12.2025', end, ...(period.start < end ? {} : {start: yearStart(2025)})}}];
+  }
   const step = BigInt(zone) * 1_000_000n;
   const uneven = (['start', 'end'] as const).filter(field => period[field] % step).map(field => ({field, title: null,
     text: zone === 3600 ? 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.' : 'Час має ділитися на 5 хв, наприклад 10:05.'}));
@@ -133,6 +152,16 @@ export function parameterNumbers(fields: HypothesisFields, setup: Setup): Record
     Object.assign(all, values);
   }
   return all;
+}
+/** Every parameter a request stands for: what it leaves out, the server takes from the usual values. */
+export const resolvedParameters = (setup: Setup, {parameters, zone_tf_s}: Pick<HypothesisBody, 'parameters' | 'zone_tf_s'>): Record<string, number> =>
+  Object.fromEntries(setup.parameters.map(p => [p.name, parameters[p.name] ?? p.default[zone_tf_s]]));
+/** A final check may differ from its first run only in the period and in a newer revision of the same series. */
+export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<HypothesisDetail, 'setup' | 'request' | 'spec'>): boolean {
+  const values = resolvedParameters(setup, body);
+  return (body.setup ?? FIRST_SETUP) === setup.id && Object.keys(body.parameters).every(name => name in values) &&
+    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) &&
+    (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
 export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod): HypothesisBody | null {

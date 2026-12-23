@@ -136,29 +136,38 @@ OVERVIEW = (
 COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")
 
 
+def saved_result(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
+    """The result checked against the verified manifest only; events are never opened."""
+    expected = manifest_hashes(root, identifier, manifest_sha)["result.json"]
+    limit = FILES["result.json"]
+    with contained_open(root, artifact_dir(identifier) + "/result.json") as handle:
+        raw = handle.read(limit + 1)
+    if len(raw) > limit or hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("hypothesis_artifact_corrupt")
+    value: dict[str, Any] = json.loads(raw)
+    return value
+
+
+def instrument_symbol(value: dict[str, Any]) -> str:
+    symbol: str = json.loads(value["source"]["dataset"]["identity_json"])["instrument"]["symbol"]
+    return symbol
+
+
 def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
-    """List fields from the verified manifest and result only; events are never opened."""
     try:
-        expected = manifest_hashes(root, identifier, manifest_sha)["result.json"]
-        limit = FILES["result.json"]
-        with contained_open(root, artifact_dir(identifier) + "/result.json") as handle:
-            raw = handle.read(limit + 1)
-        if len(raw) > limit or hashlib.sha256(raw).hexdigest() != expected:
-            raise ValueError("hypothesis_artifact_corrupt")
-        value = json.loads(raw)
+        value = saved_result(root, identifier, manifest_sha)
         request = value["request"]
         summary = value["summary"]
         # Results saved before entries were compared with random ones have no such key.
         compared = value.get("comparison")
-        profile = json.loads(value["source"]["dataset"]["identity_json"])
         return {
-            "symbol": profile["instrument"]["symbol"],
+            "symbol": instrument_symbol(value),
             **{key: request[key] for key in OVERVIEW[1:-3]},
             "candidates": summary["candidates"],
             "reached": summary["terminal"]["reached"],
             "comparison": None if compared is None else {k: compared[k] for k in COMPARISON},
             # Rows of the first setup, saved before there was a choice, do not name it.
-            **({"setup": request["setup"]} if "setup" in request else {}),
+            **{key: request[key] for key in ("setup", "final_of") if key in request},
         }
     except (KeyError, OSError, TypeError, ValueError):
         return dict.fromkeys(OVERVIEW)

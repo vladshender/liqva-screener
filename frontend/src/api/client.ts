@@ -137,7 +137,8 @@ function parseJob(value: unknown): Job {
 }
 export class ApiError extends Error {
   /** `note`: the server's own sentence, kept only where the interface shows it. */
-  constructor(public code: string, public status: number, public retryAfter = 0, public note: string | null = null) { super(code); }
+  constructor(public code: string, public status: number, public retryAfter = 0, public note: string | null = null,
+    /** The saved run a refusal points to. */ public runId: string | null = null) { super(code); }
 }
 let csrf = '';
 export async function request(path: string, signal?: AbortSignal, body?: object, key?: string, version: 'v1' | 'v2' = 'v1'): Promise<unknown> {
@@ -150,7 +151,9 @@ export async function request(path: string, signal?: AbortSignal, body?: object,
     const e = object(object(value).error);
     const retry = response.headers.get('Retry-After');
     const note = e.code === 'fx_study_insufficient_coverage' && typeof e.message === 'string' && e.message.length <= 512 ? e.message : null;
-    throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0, note);
+    const detail: unknown = e.code === 'final_exists' && Array.isArray(e.details) ? e.details[0]?.run_id : null;
+    const run = typeof detail === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(detail) ? detail : null;
+    throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0, note, run);
   }
   return value;
 }

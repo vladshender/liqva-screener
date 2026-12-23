@@ -3,16 +3,18 @@ import { hypothesisDetail, hypothesisJob, type HypothesisDetail, type Hypothesis
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
 import { Bar, HypothesisComparison } from './HypothesisComparison';
+import { FinalCheck, FinalComparisons, FinalOrigin } from './HypothesisFinal';
 import { parameterFields } from './hypothesisForm';
+import type { HypothesisLaunch } from './hypothesisLaunch';
 import { HypothesisProblem } from './HypothesisProblem';
-import { barsToTarget, casesGenitive, coveredPercent, directionLabel, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
+import { barsToTarget, casesGenitive, coveredPercent, directionLabel, FINAL_MARK, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
   share, zoneLabel } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
-export function HypothesisResult({setups, id, visible, back, sessionLost}: {
-  setups: Setup[]; id: string; visible: boolean; back: () => void; sessionLost: (error: unknown) => void;
-}) {
+type Actions = {back: () => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void};
+export function HypothesisResult({setups, id, visible, ...actions}: {setups: Setup[]; id: string; visible: boolean} & Actions) {
+  const {back, sessionLost} = actions;
   const result = useRead(signal => hypothesisDetail(setups, id, signal), id, sessionLost);
   // The result carries no save time; the run with the same id does. Without an answer the line is left out.
   const saved = useRead(signal => hypothesisJob(id, signal), result.data ? id : null, sessionLost).data;
@@ -23,30 +25,35 @@ export function HypothesisResult({setups, id, visible, back, sessionLost}: {
   return <section className="research-result hypothesis-result" aria-label="Результат гіпотези" data-run-id={ready ? id : undefined}>
     <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> <strong>Гіпотеза</strong></span>{savedAt}
       <button onClick={back}>← До історії</button></div>
-    {result.data ? <Details value={result.data} id={id} title={title} savedAt={savedAt} back={back} /> :
+    {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} /> :
       result.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Результат гіпотези</h2>
         <HypothesisProblem problem={resultProblem(result.error)} act={action => action === 'history' ? back() : result.retry()} /></section> :
         <p role="status">Завантажуємо результат…</p>}
   </section>;
 }
 
-function Details({value, id, title, savedAt, back}: {
-  value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode; back: () => void;
-}) {
-  const {setup, request, spec, summary, source, comparison} = value, {candidates, terminal} = summary;
+function Details({setups, value, id, title, savedAt, back, launch, open, toLaunch, sessionLost}: {
+  setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
+} & Actions) {
+  const {setup, request, spec, summary, source, comparison, final} = value, {candidates, terminal} = summary;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
         <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{zoneLabel(request.zone_tf_s)}</span>
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {runPeriod(request)} (UTC)</span></div>
+      {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
+      {final && <FinalOrigin final={final} open={open} />}
       {candidates ? <p className="hypothesis-headline">{headline(summary)}</p> : <div className="hypothesis-problem">
         <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>За цей період сетап не трапився жодного разу.</p></div>
         <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
       {savedAt}
     </header>
     <div className="hypothesis-result-blocks">
-      {candidates > 0 && <><HypothesisComparison value={comparison} /><Funnel summary={summary} setup={setup} /></>}
+      {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> : <>
+        {candidates > 0 && <HypothesisComparison value={comparison} />}
+        <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
+      {candidates > 0 && <Funnel summary={summary} setup={setup} />}
       <Section title="Чим завершилися випадки">
         <table className="hypothesis-table hypothesis-outcomes"><thead><tr><th scope="col">Стан</th><th scope="col">Що сталося</th><th scope="col">Випадків</th><th scope="col">Частка</th></tr></thead>
           <tbody>{(Object.keys(terminal) as Outcome[]).map(key => <tr key={key}><th scope="row">{outcomeLabels[key].name}</th><td>{outcomeLabels[key].note}</td>

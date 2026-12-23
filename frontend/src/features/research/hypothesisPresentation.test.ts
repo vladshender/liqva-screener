@@ -72,6 +72,35 @@ describe('hypothesis numbers', () => {
   });
 });
 
+describe('attempts and the final check', () => {
+  const tried = {variants: 12, checks: 30, above_zero: 2, below_zero: 1, includes_zero: 20, no_interval: 7, finals: 1};
+  it('counts variants and checks in one line', () => {
+    expect(view.trialsLine(tried)).toBe('Перевірено 12 варіантів, 30 перевірок. Інтервал вище нуля — 2, нижче — 1.');
+    expect(view.trialsLine({...tried, variants: 1, checks: 1, above_zero: 0, below_zero: 0})).toBe('Перевірено 1 варіант, 1 перевірка. Інтервал вище нуля — 0, нижче — 0.');
+    expect(view.setupTrials(tried)).toBe('12 варіантів, 30 перевірок · вище нуля — 2, нижче — 1, нуль усередині — 20, без інтервалу — 7 · фінальних — 1');
+    expect(view.setupTrials({variants: 0, checks: 0, above_zero: 0, below_zero: 0, includes_zero: 0, no_interval: 0, finals: 0})).toBe('Ще не перевіряли');
+    expect([1, 3, 13].map(view.triedVariants)).toEqual(['Перевірено 1 варіант цього сетапу.', 'Перевірено 3 варіанти цього сетапу.', 'Перевірено 13 варіантів цього сетапу.']);
+  });
+  it('trusts a repeated look at the same year less', () => {
+    expect(view.rankText(1)).toBe('Перша фінальна перевірка цього сетапу.');
+    expect(view.rankText(2)).toBe('Перевірка №2 цього сетапу. Період уже бачили, тому довіри до результату менше.');
+  });
+  it.each<[string, string, view.HypothesisAction[]]>([
+    ['final_data_incomplete', 'Немає даних за весь 2026 рік.', ['origin']], ['final_no_interval', 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.', ['origin']],
+    ['final_origin_unavailable', 'Цей запуск не підходить для фінальної перевірки.', ['origin']], ['study_unavailable', 'Дані цього запуску змінилися або недоступні.', ['origin']],
+    ['final_exists', 'Для цих правил її вже виконано. Новий запуск не створено.', ['origin']], ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'origin']],
+    ['study_job_limit', 'Досягнуто 1 000 запусків гіпотез. Нові недоступні, збережені результати відкриваються як раніше.', ['origin']],
+    ['fx_study_insufficient_coverage', 'Недостатньо повних даних за період.', ['origin']], ['invalid_parameters', 'Сервер не прийняв параметри.', ['origin']],
+  ])('a refused final check has nothing to correct: %s', (code, text, actions) => expect(view.rejectedFinal(refused(code))).toMatchObject({text, actions, code}));
+  it('leads to the check that already exists', () => {
+    expect(view.rejectedFinal(new ApiError('final_exists', 409, 0, null, '10000000-0000-4000-8000-000000000001')).actions).toEqual(['existing', 'origin']);
+  });
+  it('never offers another period after an ended final check', () => {
+    for (const code of ['study_timeout', 'fx_study_insufficient_coverage', 'cancelled', 'process_interrupted', 'other']) expect(view.endedFinal(code, null).actions).toEqual(['origin']);
+    expect(view.endedFinal('study_timeout', null).text).not.toContain('період');
+  });
+});
+
 describe('hypothesis problems', () => {
   const words = ({title, text, actions}: view.HypothesisProblem) => [title, text, actions];
   it('explains insufficient coverage and answers without a known code', () => {

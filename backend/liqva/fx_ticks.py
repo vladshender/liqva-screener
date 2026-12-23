@@ -547,6 +547,22 @@ def study_revision_id(manifest_sha: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"{FAMILY}:{manifest_sha}"))
 
 
+def study_revision(root: Path, manifest_sha: str) -> tuple[fx_m1.Profile, int, list[TimeRange]]:
+    """The place of a revision among the others and its loaded minutes; no tick is read."""
+    with _database(_root(root)) as db:
+        _check_format(db)
+        row = db.execute(
+            "SELECT r.seq, s.id, s.profile FROM revisions r JOIN series s ON s.id=r.series_id "
+            "WHERE r.id=?",
+            (REVISION_PREFIX + manifest_sha,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("fx_ticks_revision_missing")
+        seq, series, wire = row
+        spans = _source_spans(db, series, seq)
+        return _load_profile(series, wire), seq, _minute_spans(spans, inward=True)
+
+
 def active_study_series(root: Path) -> Iterator[dict[str, object]]:
     root = _root(root)
     if not (root / DATABASE).is_file():
