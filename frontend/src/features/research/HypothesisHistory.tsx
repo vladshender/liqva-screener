@@ -3,7 +3,7 @@ import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, ty
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters } from './hypothesisForm';
-import { historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
+import { EARLIER, historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -46,7 +46,7 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
   if (total.checks + total.finals + total.unreadable === 0) return null;
   return <div className="hypothesis-trials"><p>{trialsLine(total)}</p>
     <details className="hypothesis-details"><summary>За сетапами</summary>
-      <dl>{each.map(tried => <div key={tried.setup}><dt>{setupName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
+      <dl>{each.filter(tried => tried.checks + tried.finals > 0 || setups.find(s => s.id === tried.setup)?.current).map(tried => <div key={tried.setup}><dt>{setupName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
       {total.unreadable > 0 && <p>Пошкоджені результати не враховано: {total.unreadable}</p>}
       <p>Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.</p>
       <p className="hypothesis-hint">Враховано лише запуски, збережені в цьому застосунку.</p></details></div>;
@@ -57,6 +57,7 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
   const changed = overview && changedParameters(overview.setup, overview, overview.parameters);
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
+    {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
     {overview ? <><p>{runTitle(overview.symbol, overview)}</p><p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
@@ -68,7 +69,7 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
         {overview?.years && yearsText(overview.years) !== yearsShort(overview.years) && <p>Роки: {yearsText(overview.years)}</p>}
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={hypothesisHref(id)}
-        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
+        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
     </div></li>;
 }

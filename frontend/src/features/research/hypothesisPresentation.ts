@@ -1,11 +1,11 @@
-import { FIRST_SETUP, hundredths, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe } from '../../api/hypotheses';
+import { FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
+  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
 import { isWindow, timeframeLabel, type ParameterField } from './hypothesisForm';
-import { count, horizon, plural } from './presentation';
+import { count, horizon, plural, readableUtc } from './presentation';
 
 /** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
 export const timeframesLabel = ({zone_tf_s: zone, observation_tf_s: entry}: Timeframes) =>
@@ -35,7 +35,13 @@ type Described = Pick<HypothesisBody, 'direction' | keyof Timeframes | 'series_f
 export const runTitle = (symbol: string, run: Described) =>
   `${symbol} · ${directionName(run.direction)} · ${timeframesLabel(run)}`;
 /** The name from the catalogue, or the id of a setup it no longer has. */
-export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id)?.name ?? id;
+export const EARLIER = 'попередні правила';
+/** Both versions of a setup have one name, so the earlier one always says that its rules are not the current ones. */
+export const versionName = ({name, current}: Setup) => current ? name : `${name} · ${EARLIER}`;
+export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => {
+  const setup = setups.find(s => s.id === id);
+  return setup ? versionName(setup) : id;
+};
 export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) : periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
@@ -103,14 +109,23 @@ export function barsToTarget(value: string, entry: EntryTimeframe): string {
   const noun = bars % 100n ? 'бара' : plural(whole, 'бар', 'бари', 'барів');
   return `${decimal(bars)} ${noun} · ${entry === 3600 ? `${decimal(bars)} год` : `${decimal(bars * BigInt(entry / 60))} хв`}`;
 }
-export const windowText = (bars: number, entry: EntryTimeframe) =>
+export const windowText = (bars: number, entry: ZoneTimeframe) =>
   `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${barsDuration(bars, entry)}`;
 /** One parameter of a run, as the form names it. */
-export const parameterText = (field: ParameterField, values: Record<string, number>, entry: EntryTimeframe) => {
+export const parameterText = (field: ParameterField, values: Record<string, number>, pair: Timeframes) => {
   const value = values[field.whole.name];
-  return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? windowText(value, entry) : count(value);
+  return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? waitText(field, value, pair) : count(value);
 };
-export const barsDuration = (bars: number, entry: EntryTimeframe) => horizon(String(BigInt(bars) * BigInt(entry) * 1_000_000n));
+/** «24 свічки · 24 год торгів»: a wait in setup candles counts only the hours of an open market. */
+const waitText = ({whole: {unit}}: ParameterField, bars: number, {zone_tf_s, observation_tf_s}: Timeframes) =>
+  unit === 'setup' ? `${windowText(bars, zone_tf_s)} торгів` : windowText(bars, observation_tf_s);
+/** Under a field of the form: what its number means, and the note of the catalogue. */
+export const parameterHint = (field: ParameterField, value: string, pair: Timeframes) => {
+  const note = field.whole.note.replace('{setup}', timeframeLabel(pair.zone_tf_s)).replace('{entry}', timeframeLabel(pair.observation_tf_s));
+  return !isWindow(field) ? note : field.whole.unit === 'setup' ? `${waitText(field, Number(value), pair)}. ${note}` :
+    `= ${barsDuration(Number(value), pair.observation_tf_s)} · ${note}`;
+};
+export const barsDuration = (bars: number, entry: ZoneTimeframe) => horizon(String(BigInt(bars) * BigInt(entry) * 1_000_000n));
 
 export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   reached: {name: 'Ціль досягнуто', note: 'Ціна дійшла до вибраного Swing'},
@@ -123,6 +138,18 @@ export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   merged: {name: 'Об’єднано', note: 'Той самий рух уже дав вхід від іншого рівня'},
   censored: {name: 'Обірвано', note: 'Період закінчився раніше за випадок'},
 };
+
+/** A setup with a long life waits through a closure, so only its open trade is ended by one. */
+export const outcomeNote = (setup: Setup, key: Outcome) =>
+  key === 'market_closed' && longLife(setup) ? 'Ринок закрився, коли вхід був відкритий' : outcomeLabels[key].note;
+
+/** What a long life adds to a result; a line that would say zero is left out. */
+export const lifeFacts = ({long}: HypothesisSummary): [string, number][] => !long ? [] : ([
+  ['Перейшло з минулого періоду', long.carried_in], ['З пропуском котирувань понад 5 хв', long.long_gaps.cases],
+] as [string, number][]).filter(([, n]) => n > 0);
+/** The first moment of the loaded history, or nothing of it at all when that is the start of the period. */
+export const shortHistory = (from: string, start_us: string) => (from === start_us ? 'Даних до початку періоду немає' :
+  `Дані до періоду є лише з ${readableUtc(from)} (UTC)`) + '. Випадки, що почалися раніше, сюди не ввійшли.';
 
 export function funnel({candidates, reached_state}: HypothesisSummary, {steps}: Setup) {
   return steps.map(({state: step, name}, i) => {

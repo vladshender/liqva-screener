@@ -6,10 +6,10 @@ import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { FinalCheck, FinalComparisons, FinalOrigin } from './HypothesisFinal';
 import { parameterFields, timeframeLabel } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { YearsTable } from './HypothesisYears';
+import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
-import { barsToTarget, casesGenitive, coveredPercent, directionLabel, FINAL_MARK, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
-  share, timeframesLabel, yearsText } from './hypothesisPresentation';
+import { barsToTarget, casesGenitive, coveredPercent, directionLabel, EARLIER, FINAL_MARK, funnel, headline, lifeFacts, noCases, outcomeLabels, outcomeNote, parameterText, resultProblem, runPeriod,
+  share, shortHistory, timeframesLabel, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
@@ -44,27 +44,31 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
+      {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
       {final && <FinalOrigin final={final} open={open} />}
       {candidates ? <p className="hypothesis-headline">{headline(summary)}</p> : <div className="hypothesis-problem">
         <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>За цей період сетап не трапився жодного разу.</p></div>
         <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
+      {lifeFacts(summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
+      {value.historyFrom !== null && <div className="hypothesis-note neutral"><p>{shortHistory(value.historyFrom, request.start_us)}</p></div>}
       {savedAt}
     </header>
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> : <>
         {candidates > 0 && <HypothesisComparison value={comparison} />}
         {candidates > 0 && years && <YearsTable rows={years} />}
+        {years && <LongLives rows={years} />}
         <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
       {candidates > 0 && <Funnel summary={summary} setup={setup} />}
       <Section title="Чим завершилися випадки">
         <table className="hypothesis-table hypothesis-outcomes"><thead><tr><th scope="col">Стан</th><th scope="col">Що сталося</th><th scope="col">Випадків</th><th scope="col">Частка</th></tr></thead>
-          <tbody>{(Object.keys(terminal) as Outcome[]).map(key => <tr key={key}><th scope="row">{outcomeLabels[key].name}</th><td>{outcomeLabels[key].note}</td>
+          <tbody>{(Object.keys(terminal) as Outcome[]).map(key => <tr key={key}><th scope="row">{outcomeLabels[key].name}</th><td>{outcomeNote(setup, key)}</td>
             <td>{count(terminal[key]!)}</td><td>{share(terminal[key]!, candidates)}</td></tr>)}</tbody>
           <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table>
         <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
       {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} entry={request.observation_tf_s} /></Section>}
       <Section title="Параметри запуску">
-        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request.observation_tf_s)}</dd></Fragment>)}</dl></Section>
+        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}</dl></Section>
       <Section title="Технічні деталі">
         <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
         {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}

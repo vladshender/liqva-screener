@@ -1,6 +1,6 @@
-import type { Ref } from 'react';
-import type { HypothesisDetail, LoadedYear } from '../../api/hypotheses';
-import { points, share, yearsVerdict } from './hypothesisPresentation';
+import { Fragment, type Ref } from 'react';
+import { yearRange, type HypothesisDetail, type LoadedYear } from '../../api/hypotheses';
+import { lifeFacts, points, share, shortHistory, yearsVerdict } from './hypothesisPresentation';
 import { count } from './presentation';
 
 /** The calendar years of one series: a press adds or removes a year. */
@@ -34,6 +34,16 @@ export function YearsTable({rows}: {rows: NonNullable<HypothesisDetail['years']>
         {[setup, random].map(({reached_share: {numerator, denominator}}, i) => <td key={i}>{share(numerator, denominator)}</td>)}
         <td>{difference_pp === null ? '—' : points(difference_pp)}</td>
         <td>{low !== null && high !== null ? `від ${points(low)} до ${points(high)}` : compared ? 'замало днів' : '—'}</td></tr>)}</tbody></table>
-    <p className="hypothesis-hint">Випадок, не завершений до кінця року, у наступний рік не переходить і рахується як «Обірвано».</p>
+    <p className="hypothesis-hint">{rows[0].summary.long ? 'Випадок, що чекав на вхід, переходить у наступний вибраний рік і в загальному підсумку рахується один раз. ' +
+      'Відкритий на кінець року вхід рахується як «Обірвано».' : 'Випадок, не завершений до кінця року, у наступний рік не переходить і рахується як «Обірвано».'}</p>
   </section>;
+}
+
+/** What each year took from the time before it; years with nothing to say are left out. */
+export function LongLives({rows}: {rows: NonNullable<HypothesisDetail['years']>}) {
+  const told = rows.filter(row => lifeFacts(row.summary).length || row.historyFrom !== null);
+  return !told.length ? null : <details className="research-panel hypothesis-more"><summary>Переходи між роками та пропуски</summary><div>
+    <dl className="hypothesis-facts">{told.map(row => <Fragment key={row.year}><dt>{row.year}</dt><dd>
+      {lifeFacts(row.summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
+      {row.historyFrom !== null && <p>{shortHistory(row.historyFrom, String(yearRange(row.year).start))}</p>}</dd></Fragment>)}</dl></div></details>;
 }

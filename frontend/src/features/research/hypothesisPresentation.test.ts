@@ -3,7 +3,9 @@ import { ApiError } from '../../api/client';
 import compared from '../../api/fixtures/hypothesis/comparison.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import several from '../../api/fixtures/hypothesis/years.json';
+import longLife from '../../api/fixtures/hypothesis/long-life.json';
 import { parseHypothesisDetail, parseSetups, UnknownSetup, type Timeframes } from '../../api/hypotheses';
+import { parameterFields } from './hypothesisForm';
 import * as view from './hypothesisPresentation';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
@@ -193,5 +195,30 @@ describe('several years', () => {
     const missing = view.rejectedLaunch(refused('years_not_loaded', 409, '2002, 2003'), false);
     expect([missing.text, missing.actions]).toEqual(['Немає даних за 2002, 2003. Оновіть список даних і виберіть роки ще раз.', ['catalog', 'years']]);
     expect(view.rejectedLaunch(refused('years_not_loaded'), false).text).toBe('Оновіть список даних і виберіть роки ще раз.');
+  });
+});
+
+describe('a long life', () => {
+  const both = parseSetups(longLife.setups), [, , fvg2, sweep2] = both, pair: Timeframes = {zone_tf_s: 3600, observation_tf_s: 300};
+  it('shows a wait in setup candles as hours of an open market', () => {
+    const [wait, next] = parameterFields(fvg2);
+    expect(view.parameterHint(wait, '24', pair)).toBe('24 свічки · 24 год торгів. Скільки свічок 1 год зона чекає на повернення ціни');
+    expect(view.parameterHint(next, '12', pair)).toMatch(/^= 1 год · /);
+    expect(view.parameterText(parameterFields(sweep2)[0], {sweep_bars: 288}, {zone_tf_s: 300, observation_tf_s: 60})).toBe('288 свічок · 24 год торгів');
+  });
+  it('names an earlier version and only it', () => {
+    expect(both.map(view.versionName).map(name => name.endsWith('попередні правила'))).toEqual([true, true, false, false]);
+  });
+  it('says only what is not zero, and where the history begins', () => {
+    const {summary, historyFrom, request} = parseHypothesisDetail(longLife.detail, both);
+    expect(view.lifeFacts(summary)).toEqual([['Перейшло з минулого періоду', 2], ['З пропуском котирувань понад 5 хв', 14]]);
+    expect(view.lifeFacts({...summary, long: {carried_in: 0, long_gaps: {cases: 0, entries: 0}}})).toEqual([]);
+    expect(view.lifeFacts(first.summary)).toEqual([]);
+    expect(view.shortHistory(historyFrom!, request.start_us)).toMatch(/^Дані до періоду є лише з 18\.12\.2024/);
+    expect(view.shortHistory(request.start_us, request.start_us)).toMatch(/^Даних до початку періоду немає\./);
+  });
+  it('is ended by a closure only after the entry', () => {
+    expect(view.outcomeNote(fvg2, 'market_closed')).toBe('Ринок закрився, коли вхід був відкритий');
+    expect(view.outcomeNote(fvg, 'market_closed')).toBe('Випадок не переходить через закриття ринку');
   });
 });

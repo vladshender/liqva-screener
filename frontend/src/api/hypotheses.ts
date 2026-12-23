@@ -65,7 +65,7 @@ export type EntryTimeframe = ReturnType<typeof entryTimeframe>;
 export type Timeframes = {zone_tf_s: ZoneTimeframe; observation_tf_s: EntryTimeframe};
 
 // ---- what the server can run: names, steps and parameters of every setup come from here
-/** Requests, results and history rows without a `setup` belong to this one. */
+/** Requests, results and history rows without a `setup` belong to this one, whatever version is current. */
 export const FIRST_SETUP = 'fvg-retest-rejection-swing-v1';
 const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/), key = pattern(/^[a-z][a-z0-9_]{0,63}$/);
 const label = (v: unknown) => { const s = text(v); return s.trim() ? s : fail(); };
@@ -75,18 +75,18 @@ const byKey = <K extends number, T>(tf: Parser<K>, parse: Parser<T>) => (v: unkn
   Object.fromEntries(Object.entries(object(v)).map(([name, item]) => [tf(Number(name)), parse(item)])) as Partial<Record<K, T>>;
 /** The usual value of every pair the server accepts: setup timeframe, then entry timeframe. */
 const parseParameter = shape({
-  name: key, label, note: label, type: one('integer'), minimum: whole, maximum: whole, default: byKey(zoneTimeframe, byKey(entryTimeframe, whole)),
+  name: key, label, note: label, unit: one('entry', 'setup'), type: one('integer'), minimum: whole, maximum: whole, default: byKey(zoneTimeframe, byKey(entryTimeframe, whole)),
 });
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const parseSetup = shape({
-  id: setupId, name: label, description: label, steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
+  id: setupId, name: label, description: label, current: one(true, false), steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
 });
 export type Setup = ReturnType<typeof parseSetup>;
 const lastSteps = ['confirmed', 'tracking', 'reached'];
 const unique = (values: string[]) => new Set(values).size === values.length;
 export function parseSetups(value: unknown): Setup[] {
   const {setups} = shape({setups: array(parseSetup, 200)})(unwrap(value));
-  if (!setups.length || !unique(setups.map(s => s.id))) fail();
+  if (!setups.some(s => s.current) || !unique(setups.map(s => s.id))) fail();
   for (const {steps, parameters} of setups) {
     const states = steps.map(s => s.state);
     if (states.length < 4 || states.slice(-3).join() !== lastSteps.join() || !unique([...states.slice(0, -1), ...outcomes, 'merged']) ||
@@ -98,6 +98,8 @@ export function parseSetups(value: unknown): Setup[] {
   }
   return setups;
 }
+/** A setup that waits in its own candles waits through closures and gaps, and its results say how. */
+export const longLife = (setup: Setup) => setup.parameters.some(p => p.unit === 'setup');
 /** The steps a candidate waits in before its entry. */
 const phasesOf = (setup: Setup) => setup.steps.slice(0, -3).map(s => s.state);
 /** What the catalogue allows: every parameter of a setup has the same pairs. */
@@ -164,12 +166,14 @@ const datasetFields = {
   instrument_id: pattern(/^i2_[0-9a-f]{64}$/), ...fxSeriesRef, identity_json: text, provenance_json: one('{}'), pin_id: one(null),
 };
 const count = between(0, 1_000_000_000);
-const parseGrid = shape({
-  timeframe_s: zoneTimeframe, session_bars: count, usable_bars: count, warmup_start_us: time,
+const gridFields = {
+  timeframe_s: zoneTimeframe, session_bars: count, usable_bars: count,
   profile: one('fx-study-bar-admission-v1'), release_policy: one('fx-monotone-bar-release-v1'),
   calendar: one('fx-market-calendar-v1'), gap_rule: one('fx-gap-rule-v1'),
-});
-export type HypothesisGrid = ReturnType<typeof parseGrid>;
+};
+const firstGrid = shape({...gridFields, warmup_start_us: time});
+const longGrid = shape({...gridFields, silent_bars: count, gap_bars: count, not_loaded_bars: count, bar_rule: one('fx-quoted-bars-v1')});
+export type HypothesisGrid = Pick<ReturnType<typeof firstGrid>, keyof typeof gridFields>;
 type PinnedRequest = Pick<HypothesisBody, keyof typeof sourceFields | keyof Timeframes>;
 function parseDataset(value: unknown, body: PinnedRequest) {
   const dataset = shape(datasetFields)(value);
@@ -177,8 +181,8 @@ function parseDataset(value: unknown, body: PinnedRequest) {
     dataset.manifest_sha256 !== body.manifest_sha256) fail();
   return {dataset, profile: parseFxProfile(JSON.parse(dataset.identity_json), body.series_family)};
 }
-function parseGrids(value: unknown, body: PinnedRequest) {
-  const grids = array(parseGrid, 2)(value);
+function parseGrids(value: unknown, setup: Setup, body: PinnedRequest): HypothesisGrid[] {
+  const grids: HypothesisGrid[] = longLife(setup) ? array(longGrid, 2)(value) : array(firstGrid, 2)(value);
   if (grids.map(g => g.timeframe_s).join() !== [...new Set([body.observation_tf_s, body.zone_tf_s])].join()) fail();
   for (const {session_bars, usable_bars} of grids) {
     if (!session_bars || usable_bars > session_bars || usable_bars * 100 < 90 * session_bars) fail();
@@ -229,7 +233,11 @@ export function hundredths(value: string): bigint {
   const [whole, part = ''] = value.split('.');
   return BigInt(whole) * 100n + BigInt(part.padEnd(2, '0'));
 }
-export function hypothesisSummary(value: unknown, setup: Setup) {
+/** Who came into a period already waiting, and whom a gap of more than five minutes met before the entry. */
+const longFields = {carried_in: count, long_gaps: shape({cases: count, entries: count})};
+export function hypothesisSummary(all: unknown, setup: Setup) {
+  const {carried_in, long_gaps, ...value} = object(all);
+  const long = longLife(setup) ? shape(longFields)({carried_in, long_gaps}) : carried_in === undefined && long_gaps === undefined ? null : fail();
   const terminalOf = object(object(value).terminal);
   // Only a setup that joins entries has this end; the first one never does.
   const ends: Outcome[] = 'merged' in terminalOf && setup.id !== FIRST_SETUP ? [...outcomes, 'merged'] : [...outcomes];
@@ -258,7 +266,8 @@ export function hypothesisSummary(value: unknown, setup: Setup) {
     const [low, middle, high] = [p25, median, p75].map(hundredths);
     if (low <= 0n || low > middle || middle > high) fail();
   }
-  return s;
+  if (long && (long.carried_in > candidates || long.long_gaps.cases > candidates || long.long_gaps.entries > Math.min(long.long_gaps.cases, reached_state.tracking))) fail();
+  return {...s, long};
 }
 export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 
@@ -304,16 +313,16 @@ export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
 const sharedSpec = {
   direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe, target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
   strict_invalidation_close: one(true), strict_target_selection: one(true), target_hit_inclusive: one(true),
-  swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1'),
+  swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1', 'trading-bar-release-half-open-v2'),
   priority_rule: one('invalidation-first-ambiguous-target-v1'), target_rule: one('nearest-latest-pivot-freeze-v1'),
-  quality_rule: one('unknown-on-gap-reset-swings-v1'), order_rule: one('release-close-swing-bar-zone-v1'),
+  quality_rule: one('unknown-on-gap-reset-swings-v1', 'skip-silence-mark-long-gaps-v2'), order_rule: one('release-close-swing-bar-zone-v1'),
 };
 function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}) {
   const spec = object(value), rest = {...spec};
   const shared = shape(sharedSpec)(Object.fromEntries(Object.keys(sharedSpec).map(name => { delete rest[name]; return [name, spec[name]]; })));
   if (shared.direction !== body.direction || shared.zone_tf_s !== body.zone_tf_s ||
     shared.observation_tf_s !== body.observation_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
-    rest.version !== setup.id) fail();
+    rest.version !== setup.id || [shared.window_rule, shared.quality_rule].some(rule => rule.endsWith('-v2') !== longLife(setup))) fail();
   delete rest.version;
   const parameters: Record<string, number> = {};
   for (const p of setup.parameters) {
@@ -332,8 +341,8 @@ function setupOf(value: Record<string, unknown>, setups: Setup[]) {
   return {id, setup: setups.find(s => s.id === id) ?? null};
 }
 /** What is saved about one period, whether it is a whole run or one of its years. */
-function parsePeriod(value: unknown, setup: Setup) {
-  const {comparison: compared, ...rest} = object(value);
+function parsePeriod(value: unknown, setup: Setup, start_us: string) {
+  const {comparison: compared, history: before, ...rest} = object(value);
   const period = shape({
     summary: (v: unknown) => hypothesisSummary(v, setup),
     censored: array(shape({candidate: pattern(/^hypothesis-[a-z]+_[0-9a-f]{64}$/), deadline_us: integer,
@@ -342,24 +351,36 @@ function parsePeriod(value: unknown, setup: Setup) {
   })(rest);
   const comparison = compared === undefined ? null : hypothesisComparison(compared), {summary} = period;
   if (period.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
-  return {...period, comparison};
+  const history = longLife(setup) ? shape({start_us: time, known_from_us: nullable(time)})(before) : before === undefined ? null : fail();
+  if (history && (BigInt(history.start_us) > BigInt(start_us) || history.known_from_us !== null &&
+    (BigInt(history.known_from_us) <= BigInt(history.start_us) || BigInt(history.known_from_us) > BigInt(start_us)))) fail();
+  /** Where the loaded history of a setup with a long life begins, when a part of what it needs is missing. */
+  return {...period, comparison, historyFrom: history?.known_from_us ?? null};
 }
 type YearBody = PinnedRequest & {years?: number[]};
 /** One row for each year of the request, in its order; the total has to be the sum of the rows. */
-function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {summary: HypothesisSummary; comparison: HypothesisComparison; event_count: number}) {
+function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {summary: HypothesisSummary; comparison: HypothesisComparison; event_count: number},
+  handed: number) {
   const rows = array(v => {
-    const {year, start_us, end_us, grids, ...rest} = object(v), {comparison, ...period} = parsePeriod(rest, setup), range = yearRange(calendarYear(year));
+    const {year, start_us, end_us, grids, ...rest} = object(v), range = yearRange(calendarYear(year)), {comparison, ...period} = parsePeriod(rest, setup, String(range.start));
     if (!comparison || start_us !== String(range.start) || end_us !== String(range.end)) return fail();
-    return {...period, comparison, year: calendarYear(year), grids: parseGrids(grids, body)};
+    return {...period, comparison, year: calendarYear(year), grids: parseGrids(grids, setup, body)};
   }, MAX_YEARS)(value);
   if (rows.map(row => row.year).join() !== body.years?.join() || rows.some(row => row.comparison.profile !== total.comparison.profile)) fail();
+  // A case that waited from one chosen year into the next is in both rows and once in the total.
+  const twice = [total.summary.candidates + handed, total.summary.terminal.censored + handed], last = rows.at(-1)!.summary.terminal.censored;
+  const rowsOf = (part: (row: typeof total) => number) => rows.reduce((sum, row) => sum + part(row), 0);
+  if (rowsOf(row => row.summary.candidates) !== twice[0] || rowsOf(row => row.summary.terminal.censored) !== twice[1] || last > total.summary.terminal.censored) fail();
+  const {long} = total.summary;
+  if (long && (rowsOf(row => row.summary.long!.carried_in) !== long.carried_in + handed || rowsOf(row => row.summary.long!.long_gaps.cases) < long.long_gaps.cases ||
+    rowsOf(row => row.summary.long!.long_gaps.entries) !== long.long_gaps.entries)) fail();
   const sums: [number, (row: typeof total) => number][] = [
-    (row: typeof total) => row.event_count, (row: typeof total) => row.summary.candidates, (row: typeof total) => row.comparison.entries,
+    (row: typeof total) => row.event_count, (row: typeof total) => row.comparison.entries,
     (row: typeof total) => row.comparison.compared, (row: typeof total) => row.comparison.days,
-    ...(Object.keys(total.summary.terminal) as Outcome[]).map(key => (row: typeof total) => row.summary.terminal[key] ?? 0),
+    ...(Object.keys(total.summary.terminal) as Outcome[]).filter(key => key !== 'censored').map(key => (row: typeof total) => row.summary.terminal[key] ?? 0),
     ...entryStates.flatMap(key => (['setup', 'random'] as const).map(group => (row: typeof total) => row.comparison[group].terminal[key])),
   ].map(part => [part(total), part]);
-  if (sums.some(([all, part]) => rows.reduce((sum, row) => sum + part(row), 0) !== all)) fail();
+  if (sums.some(([all, part]) => rowsOf(part) !== all)) fail();
   return rows;
 }
 export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
@@ -372,21 +393,21 @@ export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   if (request.years) {
     one('fx-hypothesis-years-v1')(format);
     const {dataset} = shape({dataset: (v: unknown) => v})(source);
-    const total = shape({summary: (v: unknown) => hypothesisSummary(v, setup), comparison: hypothesisComparison, event_count: count})(saved);
+    const total = shape({summary: (v: unknown) => hypothesisSummary(v, setup), comparison: hypothesisComparison, event_count: count, ...(longLife(setup) ? {handed_over: count} : {})})(saved);
     if (total.comparison.entries !== total.summary.reached_state.tracking || final_of !== undefined || final_rank !== undefined) fail();
-    const each = parseYearRows(rows, setup, request, total);
+    const each = parseYearRows(rows, setup, request, total, 'handed_over' in total ? total.handed_over as number : 0);
     // The journal and the bars belong to each year, so the total has none of its own.
-    return {...common, ...total, censored: each.flatMap(row => row.censored), events_sha256: null, final: null,
+    return {...common, summary: total.summary, comparison: total.comparison, event_count: total.event_count, historyFrom: null, censored: each.flatMap(row => row.censored), events_sha256: null, final: null,
       source: {...parseDataset(dataset, request), grids: []}, years: each};
   }
   one('fx-hypothesis-v1')(format);
   if (rows !== undefined) fail();
-  const {dataset, grids} = shape({dataset: (v: unknown) => v, grids: (v: unknown) => v})(source), period = parsePeriod(saved, setup);
+  const {dataset, grids} = shape({dataset: (v: unknown) => v, grids: (v: unknown) => v})(source), period = parsePeriod(saved, setup, request.start_us);
   const origin = finalOrigin(final_of, request);
   if ((origin === null) !== (final_rank === undefined)) fail();
   /** Set for a final check only: the run it came from and its place among the final checks of this setup. */
   const final = origin === null ? null : {origin, rank: between(1, 1000)(final_rank)};
-  return {...common, ...period, final, source: {...parseDataset(dataset, request), grids: parseGrids(grids, request)}, years: null};
+  return {...common, ...period, final, source: {...parseDataset(dataset, request), grids: parseGrids(grids, setup, request)}, years: null};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 export type HypothesisYear = NonNullable<HypothesisDetail['years']>[number];
