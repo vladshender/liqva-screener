@@ -215,6 +215,18 @@
 .hypothesis-field > :last-child { margin-top: 4px; }
 .hypothesis-field > .observation-filters { flex-wrap: nowrap; }
 .hypothesis-field > .observation-filters button { flex: 1 0 auto; min-height: 32px; padding-inline: 6px; font-size: var(--type-14); white-space: nowrap; }
+.hypothesis-years { margin: 4px 0 8px; }
+.hypothesis-years-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--muted); }
+.hypothesis-years-head span { margin-right: auto; }
+.hypothesis-years-head button { min-height: 28px; padding-block: 2px; }
+.hypothesis-year-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-bottom: 6px; }
+.hypothesis-year-grid button { min-height: 32px; padding: 2px 4px; }
+.hypothesis-year-grid button[aria-pressed='true'] { border-color: var(--accent); background: var(--active); color: var(--accent); font-weight: 650; }
+.hypothesis-years-done { height: 8px; margin-top: 12px; }
+.hypothesis .hypothesis-years-verdict { margin: 8px 0; font-weight: 650; }
+.hypothesis-by-years :is(th, td) { padding-block: 6px; }
+.hypothesis-by-years tr > :nth-child(n+2) { text-align: right; }
+.hypothesis-by-years tbody td { font-family: var(--font-mono); }
 .hypothesis-source { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; min-height: 40px; padding: 4px 12px; border-radius: var(--radius-sm); background: var(--raised); }
 .hypothesis-source strong { color: var(--text); }
 .hypothesis-source span { font-size: var(--type-12); }

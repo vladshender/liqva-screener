@@ -1,0 +1,5188 @@
+{
+ "listed": {
+  "data": {
+   "series": [
+    {
+     "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+     "revision_id": "c6e28a21-ed87-4d57-b767-6693c72dd494",
+     "years": [
+      {
+       "year": 2005,
+       "whole": false,
+       "reserved": false
+      },
+      {
+       "year": 2006,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2007,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2008,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2009,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2010,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2011,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2012,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2013,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2014,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2015,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2016,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2017,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2018,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2019,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2020,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2021,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2022,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2023,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2024,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2025,
+       "whole": true,
+       "reserved": false
+      },
+      {
+       "year": 2026,
+       "whole": false,
+       "reserved": true
+      }
+     ]
+    }
+   ]
+  },
+  "meta": {
+   "request_id": "bf4c40bb-9c2c-4584-b923-0ddc36bc1273",
+   "truncated": false
+  }
+ },
+ "twenty": {
+  "data": {
+   "comparison": {
+    "compared": 88707,
+    "days": 5829,
+    "difference_ci_high_pp": "0.284808407632",
+    "difference_ci_low_pp": "-0.442755874413",
+    "difference_ci_reason": null,
+    "difference_pp": "-0.081335182116",
+    "entries": 88707,
+    "excluded": {
+     "few_random_candles": 0,
+     "no_stop_distance": 0
+    },
+    "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+    "median_stop_distance": "0.000130000",
+    "median_target_distance": "0.000380000",
+    "median_target_to_stop": "3.0833",
+    "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+    "random": {
+     "reached_share": {
+      "denominator": 1774140,
+      "numerator": 650123
+     },
+     "terminal": {
+      "ambiguous": 115,
+      "censored": 103,
+      "expired": 1797,
+      "invalidated": 1113770,
+      "market_closed": 8232,
+      "reached": 650123,
+      "unknown": 0
+     }
+    },
+    "random_per_entry": 20,
+    "setup": {
+     "reached_share": {
+      "denominator": 88707,
+      "numerator": 32434
+     },
+     "terminal": {
+      "ambiguous": 4,
+      "censored": 8,
+      "expired": 86,
+      "invalidated": 55740,
+      "market_closed": 435,
+      "reached": 32434,
+      "unknown": 0
+     }
+    }
+   },
+   "event_count": 669121,
+   "format": "fx-hypothesis-years-v1",
+   "request": {
+    "direction": "long",
+    "end_us": "1767218400000000",
+    "manifest_sha256": "c9b66c03135d5cf6827d82cac54ffae6a48f79b29842a7018b19c5d9e40268c3",
+    "observation_tf_s": 300,
+    "parameters": {
+     "reclaim_bars": null,
+     "sweep_bars": 288,
+     "swing_left": 2,
+     "swing_right": 2,
+     "target_bars": 96
+    },
+    "revision_id": "c6e28a21-ed87-4d57-b767-6693c72dd494",
+    "series_family": "fx-m1-bid-v1",
+    "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+    "setup": "swing-sweep-reclaim-v1",
+    "start_us": "1136073600000000",
+    "years": [
+     2006,
+     2007,
+     2008,
+     2009,
+     2010,
+     2011,
+     2012,
+     2013,
+     2014,
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022,
+     2023,
+     2024,
+     2025
+    ],
+    "zone_tf_s": 300
+   },
+   "source": {
+    "dataset": {
+     "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"MetaQuotes-Demo\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+     "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+     "manifest_sha256": "c9b66c03135d5cf6827d82cac54ffae6a48f79b29842a7018b19c5d9e40268c3",
+     "pin_id": null,
+     "provenance_json": "{}",
+     "revision_id": "c6e28a21-ed87-4d57-b767-6693c72dd494",
+     "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c"
+    }
+   },
+   "source_id": "hypothesis-source_797445e4ec5a455f32dca9acbc276372c1b5c52957f76774e65f44aeb66dd831",
+   "spec": {
+    "active_limit": 1024,
+    "direction": "long",
+    "observation_tf_s": 300,
+    "order_rule": "release-close-swing-bar-zone-v1",
+    "priority_rule": "invalidation-first-ambiguous-target-v1",
+    "quality_rule": "unknown-on-gap-reset-swings-v1",
+    "reclaim_bars": 3,
+    "strict_invalidation_close": true,
+    "strict_target_selection": true,
+    "sweep_bars": 288,
+    "swing_left": 2,
+    "swing_right": 2,
+    "swing_rule": "strict-window-swing-v1",
+    "target_bars": 96,
+    "target_hit_inclusive": true,
+    "target_max_age_us": 86400000000,
+    "target_rule": "nearest-latest-pivot-freeze-v1",
+    "version": "swing-sweep-reclaim-v1",
+    "window_rule": "whole-bar-release-half-open-v1",
+    "zone_tf_s": 300
+   },
+   "spec_id": "hypothesis-spec_b8dce672e8105975a01d83ebfb412035af5433a2e7f4a90a833924fe75f308d0",
+   "summary": {
+    "bars_to_target": {
+     "median": "5",
+     "observations": 32434,
+     "p25": "2",
+     "p75": "9"
+    },
+    "candidates": 164960,
+    "censored_phase": {
+     "await_reclaim": 2,
+     "await_sweep": 65,
+     "tracking": 8
+    },
+    "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+    "reached_share": {
+     "ambiguous": {
+      "denominator": 164960,
+      "numerator": 4
+     },
+     "await_reclaim": {
+      "denominator": 164960,
+      "numerator": 146326
+     },
+     "await_sweep": {
+      "denominator": 164960,
+      "numerator": 164960
+     },
+     "censored": {
+      "denominator": 164960,
+      "numerator": 75
+     },
+     "confirmed": {
+      "denominator": 164960,
+      "numerator": 104243
+     },
+     "expired": {
+      "denominator": 164960,
+      "numerator": 54747
+     },
+     "invalidated": {
+      "denominator": 164960,
+      "numerator": 55740
+     },
+     "market_closed": {
+      "denominator": 164960,
+      "numerator": 6424
+     },
+     "merged": {
+      "denominator": 164960,
+      "numerator": 14548
+     },
+     "no_target": {
+      "denominator": 164960,
+      "numerator": 988
+     },
+     "reached": {
+      "denominator": 164960,
+      "numerator": 32434
+     },
+     "tracking": {
+      "denominator": 164960,
+      "numerator": 88707
+     },
+     "unknown": {
+      "denominator": 164960,
+      "numerator": 0
+     }
+    },
+    "reached_state": {
+     "ambiguous": 4,
+     "await_reclaim": 146326,
+     "await_sweep": 164960,
+     "censored": 75,
+     "confirmed": 104243,
+     "expired": 54747,
+     "invalidated": 55740,
+     "market_closed": 6424,
+     "merged": 14548,
+     "no_target": 988,
+     "reached": 32434,
+     "tracking": 88707,
+     "unknown": 0
+    },
+    "terminal": {
+     "ambiguous": 4,
+     "censored": 75,
+     "expired": 54747,
+     "invalidated": 55740,
+     "market_closed": 6424,
+     "merged": 14548,
+     "no_target": 988,
+     "reached": 32434,
+     "unknown": 0
+    },
+    "terminal_share": {
+     "ambiguous": {
+      "denominator": 164960,
+      "numerator": 4
+     },
+     "censored": {
+      "denominator": 164960,
+      "numerator": 75
+     },
+     "expired": {
+      "denominator": 164960,
+      "numerator": 54747
+     },
+     "invalidated": {
+      "denominator": 164960,
+      "numerator": 55740
+     },
+     "market_closed": {
+      "denominator": 164960,
+      "numerator": 6424
+     },
+     "merged": {
+      "denominator": 164960,
+      "numerator": 14548
+     },
+     "no_target": {
+      "denominator": 164960,
+      "numerator": 988
+     },
+     "reached": {
+      "denominator": 164960,
+      "numerator": 32434
+     },
+     "unknown": {
+      "denominator": 164960,
+      "numerator": 0
+     }
+    }
+   },
+   "years": [
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4408,
+      "days": 292,
+      "difference_ci_high_pp": "2.170847990359",
+      "difference_ci_low_pp": "-0.899692161109",
+      "difference_ci_reason": null,
+      "difference_pp": "0.603448275862",
+      "entries": 4408,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000370000",
+      "median_target_to_stop": "3.0000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88160,
+        "numerator": 32388
+       },
+       "terminal": {
+        "ambiguous": 5,
+        "censored": 0,
+        "expired": 56,
+        "invalidated": 55315,
+        "market_closed": 396,
+        "reached": 32388,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4408,
+        "numerator": 1646
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 2,
+        "invalidated": 2742,
+        "market_closed": 18,
+        "reached": 1646,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1167602400000000",
+     "event_count": 33177,
+     "events_sha256": "5230c6c1d73103e4b37f88d1aeb2e08f27506dba3d070b7cb62c8a4973a24522",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74592,
+       "timeframe_s": 300,
+       "usable_bars": 74592,
+       "warmup_start_us": "1135900800000000"
+      }
+     ],
+     "start_us": "1136073600000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1646,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8171,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8171,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8171,
+        "numerator": 7250
+       },
+       "await_sweep": {
+        "denominator": 8171,
+        "numerator": 8171
+       },
+       "censored": {
+        "denominator": 8171,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8171,
+        "numerator": 5177
+       },
+       "expired": {
+        "denominator": 8171,
+        "numerator": 2707
+       },
+       "invalidated": {
+        "denominator": 8171,
+        "numerator": 2742
+       },
+       "market_closed": {
+        "denominator": 8171,
+        "numerator": 307
+       },
+       "merged": {
+        "denominator": 8171,
+        "numerator": 714
+       },
+       "no_target": {
+        "denominator": 8171,
+        "numerator": 55
+       },
+       "reached": {
+        "denominator": 8171,
+        "numerator": 1646
+       },
+       "tracking": {
+        "denominator": 8171,
+        "numerator": 4408
+       },
+       "unknown": {
+        "denominator": 8171,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7250,
+       "await_sweep": 8171,
+       "censored": 0,
+       "confirmed": 5177,
+       "expired": 2707,
+       "invalidated": 2742,
+       "market_closed": 307,
+       "merged": 714,
+       "no_target": 55,
+       "reached": 1646,
+       "tracking": 4408,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 0,
+       "expired": 2707,
+       "invalidated": 2742,
+       "market_closed": 307,
+       "merged": 714,
+       "no_target": 55,
+       "reached": 1646,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8171,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8171,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8171,
+        "numerator": 2707
+       },
+       "invalidated": {
+        "denominator": 8171,
+        "numerator": 2742
+       },
+       "market_closed": {
+        "denominator": 8171,
+        "numerator": 307
+       },
+       "merged": {
+        "denominator": 8171,
+        "numerator": 714
+       },
+       "no_target": {
+        "denominator": 8171,
+        "numerator": 55
+       },
+       "reached": {
+        "denominator": 8171,
+        "numerator": 1646
+       },
+       "unknown": {
+        "denominator": 8171,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2006
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_7478d3c233e767c6543b16d059c28969c2e7ebdb7fc0a2eba7589020dca724b5",
+       "deadline_us": "1199166600000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_58ad6f8d0ac34ab3cafbdedf2d8c0bef770f355ba8bcaafc438ae40be4c43a0b",
+       "deadline_us": "1199173800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_42362d889af7c1b3b91fbe01116efd9b89740fac0c1307a06055393633ef2acf",
+       "deadline_us": "1199202300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_570744c0596e5df11ba440e3e2d51cd67b6ae2c962d3ac2ba32bff3eea8a5ec3",
+       "deadline_us": "1199160300000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_a7884bccf3b78f52c5318eaa1a4365bf1415eb015645688f8c83fea12ce851c5",
+       "deadline_us": "1199218500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_c6265f390856376ce2df5fbd0509ee65697c892848285638c229873c61395baa",
+       "deadline_us": "1199220900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_b76adfae23680ddb069438b823f54a66b30a80ca5803c1ade208973261ce99f3",
+       "deadline_us": "1199138400000000",
+       "phase": "await_reclaim",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_d3940eb956f448441105b364bc5d681b2eb7917dfb52346deb412d4c3f7bdbd4",
+       "deadline_us": "1199138400000000",
+       "phase": "await_reclaim",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4509,
+      "days": 286,
+      "difference_ci_high_pp": "1.729644274135",
+      "difference_ci_low_pp": "-1.566562517898",
+      "difference_ci_reason": null,
+      "difference_pp": "0.053226879574",
+      "entries": 4509,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 90180,
+        "numerator": 32572
+       },
+       "terminal": {
+        "ambiguous": 9,
+        "censored": 14,
+        "expired": 119,
+        "invalidated": 56976,
+        "market_closed": 490,
+        "reached": 32572,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4509,
+        "numerator": 1631
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 1,
+        "expired": 12,
+        "invalidated": 2841,
+        "market_closed": 24,
+        "reached": 1631,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1199138400000000",
+     "event_count": 33688,
+     "events_sha256": "4d1220244f1cb885e39232d2af30582acce5b585d34f60e7d5cc1c2a2c599cc1",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74556,
+       "timeframe_s": 300,
+       "usable_bars": 74556,
+       "warmup_start_us": "1167436800000000"
+      }
+     ],
+     "start_us": "1167609600000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1631,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8268,
+      "censored_phase": {
+       "await_reclaim": 2,
+       "await_sweep": 5,
+       "tracking": 1
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8268,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8268,
+        "numerator": 7363
+       },
+       "await_sweep": {
+        "denominator": 8268,
+        "numerator": 8268
+       },
+       "censored": {
+        "denominator": 8268,
+        "numerator": 8
+       },
+       "confirmed": {
+        "denominator": 8268,
+        "numerator": 5288
+       },
+       "expired": {
+        "denominator": 8268,
+        "numerator": 2698
+       },
+       "invalidated": {
+        "denominator": 8268,
+        "numerator": 2841
+       },
+       "market_closed": {
+        "denominator": 8268,
+        "numerator": 311
+       },
+       "merged": {
+        "denominator": 8268,
+        "numerator": 730
+       },
+       "no_target": {
+        "denominator": 8268,
+        "numerator": 49
+       },
+       "reached": {
+        "denominator": 8268,
+        "numerator": 1631
+       },
+       "tracking": {
+        "denominator": 8268,
+        "numerator": 4509
+       },
+       "unknown": {
+        "denominator": 8268,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7363,
+       "await_sweep": 8268,
+       "censored": 8,
+       "confirmed": 5288,
+       "expired": 2698,
+       "invalidated": 2841,
+       "market_closed": 311,
+       "merged": 730,
+       "no_target": 49,
+       "reached": 1631,
+       "tracking": 4509,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 8,
+       "expired": 2698,
+       "invalidated": 2841,
+       "market_closed": 311,
+       "merged": 730,
+       "no_target": 49,
+       "reached": 1631,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8268,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8268,
+        "numerator": 8
+       },
+       "expired": {
+        "denominator": 8268,
+        "numerator": 2698
+       },
+       "invalidated": {
+        "denominator": 8268,
+        "numerator": 2841
+       },
+       "market_closed": {
+        "denominator": 8268,
+        "numerator": 311
+       },
+       "merged": {
+        "denominator": 8268,
+        "numerator": 730
+       },
+       "no_target": {
+        "denominator": 8268,
+        "numerator": 49
+       },
+       "reached": {
+        "denominator": 8268,
+        "numerator": 1631
+       },
+       "unknown": {
+        "denominator": 8268,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2007
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_4db32eaf0cc9f424fbfa762ca37b3027f44c1003e73e734a5a427f845251f2a4",
+       "deadline_us": "1230785700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_1ad5f76e4450454513d16070cf00ec291da2d6ae32da8afa35e4fa674ad04ab4",
+       "deadline_us": "1230790500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_b8e9fee67677f92978edf5989d42e568e43979271f5024f6188bd5a39a54b2a5",
+       "deadline_us": "1230793800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_f2c53632f2664d6861eca5d534b2ed384f4cfc561682397ca1c1efadd193ec4a",
+       "deadline_us": "1230795900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_405cb27e4865f3e144e97a5f808cd135365b945e89d0223c8c966b384cd7db2d",
+       "deadline_us": "1230799200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_4f0175ff5c2b858b227992fa1e026ae8818b2588db8060f1575f5cf8ba2f0e8b",
+       "deadline_us": "1230800400000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_7a39340446dc2fd98373b63d82f0f7a26277c88cb21022f4710c505cfa532ab4",
+       "deadline_us": "1230801900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_87976a50881b643f9fee22e3f028005294fb92776cecbf2562c411a7bd045389",
+       "deadline_us": "1230805200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_dfad84dd0744acf77a0098f5087a4943f14d0cdec850f6ac7999381c627f5812",
+       "deadline_us": "1230816900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_1f47bc2a5c56de121cab5a21d5e44fc8c2b1f1417d7cdc13e79d6be83c165ca4",
+       "deadline_us": "1230818700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_9f1bc4bbacff8eccf2fbeef574bf9858bddce83caf1e1d4cc15d466c5bdf0d8d",
+       "deadline_us": "1230820500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_82475b3720451a9e6b8d4af358ad308069a057a5e016b28c4cb43cc55f48d8b1",
+       "deadline_us": "1230788700000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_951659420c8b95a69c79299f3065a67175db42e0bab7ae9d9e3fdbbd29dfb1cf",
+       "deadline_us": "1230846900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4395,
+      "days": 295,
+      "difference_ci_high_pp": "0.310779992835",
+      "difference_ci_low_pp": "-2.931066370183",
+      "difference_ci_reason": null,
+      "difference_pp": "-1.291240045506",
+      "entries": 4395,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 87900,
+        "numerator": 32675
+       },
+       "terminal": {
+        "ambiguous": 1,
+        "censored": 7,
+        "expired": 74,
+        "invalidated": 54700,
+        "market_closed": 443,
+        "reached": 32675,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4395,
+        "numerator": 1577
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 1,
+        "expired": 4,
+        "invalidated": 2797,
+        "market_closed": 16,
+        "reached": 1577,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1230760800000000",
+     "event_count": 33319,
+     "events_sha256": "3ff09b58815412be5952050a134cc325e4155d6fd6c98f1ab84e7cdf26a2c903",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74832,
+       "timeframe_s": 300,
+       "usable_bars": 74832,
+       "warmup_start_us": "1198972800000000"
+      }
+     ],
+     "start_us": "1199145600000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1577,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8234,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 12,
+       "tracking": 1
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8234,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8234,
+        "numerator": 7282
+       },
+       "await_sweep": {
+        "denominator": 8234,
+        "numerator": 8234
+       },
+       "censored": {
+        "denominator": 8234,
+        "numerator": 13
+       },
+       "confirmed": {
+        "denominator": 8234,
+        "numerator": 5187
+       },
+       "expired": {
+        "denominator": 8234,
+        "numerator": 2746
+       },
+       "invalidated": {
+        "denominator": 8234,
+        "numerator": 2797
+       },
+       "market_closed": {
+        "denominator": 8234,
+        "numerator": 309
+       },
+       "merged": {
+        "denominator": 8234,
+        "numerator": 745
+       },
+       "no_target": {
+        "denominator": 8234,
+        "numerator": 47
+       },
+       "reached": {
+        "denominator": 8234,
+        "numerator": 1577
+       },
+       "tracking": {
+        "denominator": 8234,
+        "numerator": 4395
+       },
+       "unknown": {
+        "denominator": 8234,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7282,
+       "await_sweep": 8234,
+       "censored": 13,
+       "confirmed": 5187,
+       "expired": 2746,
+       "invalidated": 2797,
+       "market_closed": 309,
+       "merged": 745,
+       "no_target": 47,
+       "reached": 1577,
+       "tracking": 4395,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 13,
+       "expired": 2746,
+       "invalidated": 2797,
+       "market_closed": 309,
+       "merged": 745,
+       "no_target": 47,
+       "reached": 1577,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8234,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8234,
+        "numerator": 13
+       },
+       "expired": {
+        "denominator": 8234,
+        "numerator": 2746
+       },
+       "invalidated": {
+        "denominator": 8234,
+        "numerator": 2797
+       },
+       "market_closed": {
+        "denominator": 8234,
+        "numerator": 309
+       },
+       "merged": {
+        "denominator": 8234,
+        "numerator": 745
+       },
+       "no_target": {
+        "denominator": 8234,
+        "numerator": 47
+       },
+       "reached": {
+        "denominator": 8234,
+        "numerator": 1577
+       },
+       "unknown": {
+        "denominator": 8234,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2008
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_da8d2f501a3b2ad454600b47bc41696bc7f6b6d307126ab713933d015e8bbede",
+       "deadline_us": "1262380800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_c49c4b7d43ed764cc36ba88a15b4ea7a3879322f066c1fecad9e8f5658c7c4b0",
+       "deadline_us": "1262325600000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4439,
+      "days": 291,
+      "difference_ci_high_pp": "2.391807997548",
+      "difference_ci_low_pp": "-0.839394852043",
+      "difference_ci_reason": null,
+      "difference_pp": "0.702861004731",
+      "entries": 4439,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0769",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88780,
+        "numerator": 32396
+       },
+       "terminal": {
+        "ambiguous": 5,
+        "censored": 7,
+        "expired": 86,
+        "invalidated": 55815,
+        "market_closed": 471,
+        "reached": 32396,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4439,
+        "numerator": 1651
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 1,
+        "expired": 4,
+        "invalidated": 2757,
+        "market_closed": 26,
+        "reached": 1651,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1262296800000000",
+     "event_count": 33505,
+     "events_sha256": "84a08f295e674bfa4195b8c339c1d84c1c1123901debe52af98ddd8d1f859ce3",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1230595200000000"
+      }
+     ],
+     "start_us": "1230768000000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1651,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8247,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 1,
+       "tracking": 1
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8247,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8247,
+        "numerator": 7362
+       },
+       "await_sweep": {
+        "denominator": 8247,
+        "numerator": 8247
+       },
+       "censored": {
+        "denominator": 8247,
+        "numerator": 2
+       },
+       "confirmed": {
+        "denominator": 8247,
+        "numerator": 5212
+       },
+       "expired": {
+        "denominator": 8247,
+        "numerator": 2742
+       },
+       "invalidated": {
+        "denominator": 8247,
+        "numerator": 2757
+       },
+       "market_closed": {
+        "denominator": 8247,
+        "numerator": 322
+       },
+       "merged": {
+        "denominator": 8247,
+        "numerator": 721
+       },
+       "no_target": {
+        "denominator": 8247,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8247,
+        "numerator": 1651
+       },
+       "tracking": {
+        "denominator": 8247,
+        "numerator": 4439
+       },
+       "unknown": {
+        "denominator": 8247,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7362,
+       "await_sweep": 8247,
+       "censored": 2,
+       "confirmed": 5212,
+       "expired": 2742,
+       "invalidated": 2757,
+       "market_closed": 322,
+       "merged": 721,
+       "no_target": 52,
+       "reached": 1651,
+       "tracking": 4439,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 2,
+       "expired": 2742,
+       "invalidated": 2757,
+       "market_closed": 322,
+       "merged": 721,
+       "no_target": 52,
+       "reached": 1651,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8247,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8247,
+        "numerator": 2
+       },
+       "expired": {
+        "denominator": 8247,
+        "numerator": 2742
+       },
+       "invalidated": {
+        "denominator": 8247,
+        "numerator": 2757
+       },
+       "market_closed": {
+        "denominator": 8247,
+        "numerator": 322
+       },
+       "merged": {
+        "denominator": 8247,
+        "numerator": 721
+       },
+       "no_target": {
+        "denominator": 8247,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8247,
+        "numerator": 1651
+       },
+       "unknown": {
+        "denominator": 8247,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2009
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_91d5a3ab1d989ceaabcca3229908896596bb63ad3429df6da8560f2e1650ab21",
+       "deadline_us": "1293915900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_77833d371af02c2f95376475ae7a0d95b04c7e4a49db3d8c7a91465ec4bbfe41",
+       "deadline_us": "1293918600000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4470,
+      "days": 291,
+      "difference_ci_high_pp": "1.716215906570",
+      "difference_ci_low_pp": "-1.728190488460",
+      "difference_ci_reason": null,
+      "difference_pp": "0.000000000000",
+      "entries": 4470,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89400,
+        "numerator": 32560
+       },
+       "terminal": {
+        "ambiguous": 5,
+        "censored": 11,
+        "expired": 85,
+        "invalidated": 56370,
+        "market_closed": 369,
+        "reached": 32560,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4470,
+        "numerator": 1628
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 3,
+        "invalidated": 2824,
+        "market_closed": 15,
+        "reached": 1628,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1293832800000000",
+     "event_count": 33639,
+     "events_sha256": "e1c21f924b7a4027977e8a901a9e5875c93a134fc6ab33aa5a52d3c7d485ebb2",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1262131200000000"
+      }
+     ],
+     "start_us": "1262304000000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1628,
+       "p25": "3",
+       "p75": "9"
+      },
+      "candidates": 8263,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 2,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8263,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8263,
+        "numerator": 7372
+       },
+       "await_sweep": {
+        "denominator": 8263,
+        "numerator": 8263
+       },
+       "censored": {
+        "denominator": 8263,
+        "numerator": 2
+       },
+       "confirmed": {
+        "denominator": 8263,
+        "numerator": 5273
+       },
+       "expired": {
+        "denominator": 8263,
+        "numerator": 2724
+       },
+       "invalidated": {
+        "denominator": 8263,
+        "numerator": 2824
+       },
+       "market_closed": {
+        "denominator": 8263,
+        "numerator": 282
+       },
+       "merged": {
+        "denominator": 8263,
+        "numerator": 750
+       },
+       "no_target": {
+        "denominator": 8263,
+        "numerator": 53
+       },
+       "reached": {
+        "denominator": 8263,
+        "numerator": 1628
+       },
+       "tracking": {
+        "denominator": 8263,
+        "numerator": 4470
+       },
+       "unknown": {
+        "denominator": 8263,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7372,
+       "await_sweep": 8263,
+       "censored": 2,
+       "confirmed": 5273,
+       "expired": 2724,
+       "invalidated": 2824,
+       "market_closed": 282,
+       "merged": 750,
+       "no_target": 53,
+       "reached": 1628,
+       "tracking": 4470,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 2,
+       "expired": 2724,
+       "invalidated": 2824,
+       "market_closed": 282,
+       "merged": 750,
+       "no_target": 53,
+       "reached": 1628,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8263,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8263,
+        "numerator": 2
+       },
+       "expired": {
+        "denominator": 8263,
+        "numerator": 2724
+       },
+       "invalidated": {
+        "denominator": 8263,
+        "numerator": 2824
+       },
+       "market_closed": {
+        "denominator": 8263,
+        "numerator": 282
+       },
+       "merged": {
+        "denominator": 8263,
+        "numerator": 750
+       },
+       "no_target": {
+        "denominator": 8263,
+        "numerator": 53
+       },
+       "reached": {
+        "denominator": 8263,
+        "numerator": 1628
+       },
+       "unknown": {
+        "denominator": 8263,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2010
+    },
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4442,
+      "days": 291,
+      "difference_ci_high_pp": "0.913320204182",
+      "difference_ci_low_pp": "-2.182823797586",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.671994597028",
+      "entries": 4442,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88840,
+        "numerator": 32477
+       },
+       "terminal": {
+        "ambiguous": 5,
+        "censored": 0,
+        "expired": 76,
+        "invalidated": 55842,
+        "market_closed": 440,
+        "reached": 32477,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4442,
+        "numerator": 1594
+       },
+       "terminal": {
+        "ambiguous": 2,
+        "censored": 0,
+        "expired": 4,
+        "invalidated": 2814,
+        "market_closed": 28,
+        "reached": 1594,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1325368800000000",
+     "event_count": 33238,
+     "events_sha256": "51e5af699bc7ed264233ac762ce3e7ad359b0faf391846f587fcd66847d36d8c",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1293667200000000"
+      }
+     ],
+     "start_us": "1293840000000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1594,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8179,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8179,
+        "numerator": 2
+       },
+       "await_reclaim": {
+        "denominator": 8179,
+        "numerator": 7253
+       },
+       "await_sweep": {
+        "denominator": 8179,
+        "numerator": 8179
+       },
+       "censored": {
+        "denominator": 8179,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8179,
+        "numerator": 5185
+       },
+       "expired": {
+        "denominator": 8179,
+        "numerator": 2701
+       },
+       "invalidated": {
+        "denominator": 8179,
+        "numerator": 2814
+       },
+       "market_closed": {
+        "denominator": 8179,
+        "numerator": 325
+       },
+       "merged": {
+        "denominator": 8179,
+        "numerator": 703
+       },
+       "no_target": {
+        "denominator": 8179,
+        "numerator": 40
+       },
+       "reached": {
+        "denominator": 8179,
+        "numerator": 1594
+       },
+       "tracking": {
+        "denominator": 8179,
+        "numerator": 4442
+       },
+       "unknown": {
+        "denominator": 8179,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 2,
+       "await_reclaim": 7253,
+       "await_sweep": 8179,
+       "censored": 0,
+       "confirmed": 5185,
+       "expired": 2701,
+       "invalidated": 2814,
+       "market_closed": 325,
+       "merged": 703,
+       "no_target": 40,
+       "reached": 1594,
+       "tracking": 4442,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 2,
+       "censored": 0,
+       "expired": 2701,
+       "invalidated": 2814,
+       "market_closed": 325,
+       "merged": 703,
+       "no_target": 40,
+       "reached": 1594,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8179,
+        "numerator": 2
+       },
+       "censored": {
+        "denominator": 8179,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8179,
+        "numerator": 2701
+       },
+       "invalidated": {
+        "denominator": 8179,
+        "numerator": 2814
+       },
+       "market_closed": {
+        "denominator": 8179,
+        "numerator": 325
+       },
+       "merged": {
+        "denominator": 8179,
+        "numerator": 703
+       },
+       "no_target": {
+        "denominator": 8179,
+        "numerator": 40
+       },
+       "reached": {
+        "denominator": 8179,
+        "numerator": 1594
+       },
+       "unknown": {
+        "denominator": 8179,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2011
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_af46701bb034b3d41b6d6022fafb58a44fed410dceade16906df989d03852693",
+       "deadline_us": "1357077300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4411,
+      "days": 292,
+      "difference_ci_high_pp": "1.594090520485",
+      "difference_ci_low_pp": "-1.686826045339",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.072545907957",
+      "entries": 4411,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88220,
+        "numerator": 32124
+       },
+       "terminal": {
+        "ambiguous": 3,
+        "censored": 0,
+        "expired": 77,
+        "invalidated": 55643,
+        "market_closed": 373,
+        "reached": 32124,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4411,
+        "numerator": 1603
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 1,
+        "invalidated": 2786,
+        "market_closed": 21,
+        "reached": 1603,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1356991200000000",
+     "event_count": 33456,
+     "events_sha256": "e04fb8780381c98c4a65a2ac1243802bed85e8e0f66a13db8a0cbe8075261b75",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1325203200000000"
+      }
+     ],
+     "start_us": "1325376000000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1603,
+       "p25": "3",
+       "p75": "9"
+      },
+      "candidates": 8257,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 1,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8257,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8257,
+        "numerator": 7326
+       },
+       "await_sweep": {
+        "denominator": 8257,
+        "numerator": 8257
+       },
+       "censored": {
+        "denominator": 8257,
+        "numerator": 1
+       },
+       "confirmed": {
+        "denominator": 8257,
+        "numerator": 5206
+       },
+       "expired": {
+        "denominator": 8257,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8257,
+        "numerator": 2786
+       },
+       "market_closed": {
+        "denominator": 8257,
+        "numerator": 294
+       },
+       "merged": {
+        "denominator": 8257,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8257,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8257,
+        "numerator": 1603
+       },
+       "tracking": {
+        "denominator": 8257,
+        "numerator": 4411
+       },
+       "unknown": {
+        "denominator": 8257,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7326,
+       "await_sweep": 8257,
+       "censored": 1,
+       "confirmed": 5206,
+       "expired": 2778,
+       "invalidated": 2786,
+       "market_closed": 294,
+       "merged": 743,
+       "no_target": 52,
+       "reached": 1603,
+       "tracking": 4411,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 1,
+       "expired": 2778,
+       "invalidated": 2786,
+       "market_closed": 294,
+       "merged": 743,
+       "no_target": 52,
+       "reached": 1603,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8257,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8257,
+        "numerator": 1
+       },
+       "expired": {
+        "denominator": 8257,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8257,
+        "numerator": 2786
+       },
+       "market_closed": {
+        "denominator": 8257,
+        "numerator": 294
+       },
+       "merged": {
+        "denominator": 8257,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8257,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8257,
+        "numerator": 1603
+       },
+       "unknown": {
+        "denominator": 8257,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2012
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_ab59e3d585797aa094bf553a11c3e333db4ea0d1b5179f87d94e2fb3c1ccfcef",
+       "deadline_us": "1388529900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_7fc35d23369c3aa126af08f16bc62b42b4026e0cf53b24382853f613be63c45c",
+       "deadline_us": "1388532000000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_336a74564544c4b57d236751504b2ce118fb905dfef07633e80682b23a7b4c3a",
+       "deadline_us": "1388540700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_697966e41242e061363d4e6a5f09a65961f1270db23ceb0b72ed8bab1e9e4014",
+       "deadline_us": "1388545200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_5e151133f0b4091959afded337c6132e866d137de2bbdc7f88ace2e67e546036",
+       "deadline_us": "1388554500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_846f4f5f3b8657ee21701aafb24b30c72a0f377126bc2e8acc141797195b07c6",
+       "deadline_us": "1388566500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_31a02062ced60f58023c86f96b23f1a9db2cc88c6f3eb76b850090304311f723",
+       "deadline_us": "1388572200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_d6c25f80b5d4b3341cb3116a20ad385a9f0120a6d1ce3b09bc201fc13e8a3ca3",
+       "deadline_us": "1388575800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_ceec276953cf584ffcd4985eda39dfa8a1e948deaeb51f8a869480654b2eaf8e",
+       "deadline_us": "1388590800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_0ada00ef5d1233730da9d604dd22236b6ab97cbee256f67e88d670bc3c9c5b2c",
+       "deadline_us": "1388553900000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_453e1f2bb1e8415923a81d08d7619029e23f7d8d07701812232e05b97b45eba5",
+       "deadline_us": "1388555700000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4361,
+      "days": 297,
+      "difference_ci_high_pp": "2.021206584231",
+      "difference_ci_low_pp": "-1.172386089141",
+      "difference_ci_reason": null,
+      "difference_pp": "0.418481999541",
+      "entries": 4361,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0769",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 87220,
+        "numerator": 32555
+       },
+       "terminal": {
+        "ambiguous": 6,
+        "censored": 10,
+        "expired": 84,
+        "invalidated": 54140,
+        "market_closed": 425,
+        "reached": 32555,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4361,
+        "numerator": 1646
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 2,
+        "expired": 4,
+        "invalidated": 2688,
+        "market_closed": 21,
+        "reached": 1646,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1388527200000000",
+     "event_count": 33234,
+     "events_sha256": "312f631ca0d88f2b462746fe8a04f467cfd4c7c8e2721449c861ab2e6a2682f2",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1356825600000000"
+      }
+     ],
+     "start_us": "1356998400000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1646,
+       "p25": "3",
+       "p75": "9"
+      },
+      "candidates": 8248,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 9,
+       "tracking": 2
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8248,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8248,
+        "numerator": 7225
+       },
+       "await_sweep": {
+        "denominator": 8248,
+        "numerator": 8248
+       },
+       "censored": {
+        "denominator": 8248,
+        "numerator": 11
+       },
+       "confirmed": {
+        "denominator": 8248,
+        "numerator": 5163
+       },
+       "expired": {
+        "denominator": 8248,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8248,
+        "numerator": 2688
+       },
+       "market_closed": {
+        "denominator": 8248,
+        "numerator": 323
+       },
+       "merged": {
+        "denominator": 8248,
+        "numerator": 747
+       },
+       "no_target": {
+        "denominator": 8248,
+        "numerator": 55
+       },
+       "reached": {
+        "denominator": 8248,
+        "numerator": 1646
+       },
+       "tracking": {
+        "denominator": 8248,
+        "numerator": 4361
+       },
+       "unknown": {
+        "denominator": 8248,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7225,
+       "await_sweep": 8248,
+       "censored": 11,
+       "confirmed": 5163,
+       "expired": 2778,
+       "invalidated": 2688,
+       "market_closed": 323,
+       "merged": 747,
+       "no_target": 55,
+       "reached": 1646,
+       "tracking": 4361,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 11,
+       "expired": 2778,
+       "invalidated": 2688,
+       "market_closed": 323,
+       "merged": 747,
+       "no_target": 55,
+       "reached": 1646,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8248,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8248,
+        "numerator": 11
+       },
+       "expired": {
+        "denominator": 8248,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8248,
+        "numerator": 2688
+       },
+       "market_closed": {
+        "denominator": 8248,
+        "numerator": 323
+       },
+       "merged": {
+        "denominator": 8248,
+        "numerator": 747
+       },
+       "no_target": {
+        "denominator": 8248,
+        "numerator": 55
+       },
+       "reached": {
+        "denominator": 8248,
+        "numerator": 1646
+       },
+       "unknown": {
+        "denominator": 8248,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2013
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_d0a0cc7786f63ca0fcda8e7b1714d78661d8783a2cbb671bb41e0f08403f3789",
+       "deadline_us": "1420127400000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_2e45ba0160d6f9197ce8dc3411c21a04a30dacdff44239792c2daa73023cbc70",
+       "deadline_us": "1420130100000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_9b8429a4c2eb530b0dae6bf51fefafc7ff724b8f38bb1f83ee3ba29468b654eb",
+       "deadline_us": "1420133700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_1744d77591ddbffcb0fc98904e710b15052acd511f899d49ae18c0e4a59b6ef9",
+       "deadline_us": "1420139100000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_caebd949ff81c4d1c27f91d663ee3323e2f39d4b3e5553c8aedb45b9796b1755",
+       "deadline_us": "1420140300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_e06354fb53350a3664e8f973bc2728f4bce8dc1ccdd31ce910b17af2abda1fd4",
+       "deadline_us": "1420141200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_88c5b7dfa2d759309c5b53ecbab47ea5c30bc6579df09b9f9b72ea7edfb9b2fd",
+       "deadline_us": "1420142700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_c51e31d87cb15f7bb8969ef9729d9d1aa48b395f8708a6d2f983a439c364ab35",
+       "deadline_us": "1420147200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4482,
+      "days": 298,
+      "difference_ci_high_pp": "1.320671312151",
+      "difference_ci_low_pp": "-1.910369741062",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.287817938420",
+      "entries": 4482,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0909",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89640,
+        "numerator": 32438
+       },
+       "terminal": {
+        "ambiguous": 4,
+        "censored": 9,
+        "expired": 101,
+        "invalidated": 56658,
+        "market_closed": 430,
+        "reached": 32438,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4482,
+        "numerator": 1609
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 2,
+        "invalidated": 2845,
+        "market_closed": 26,
+        "reached": 1609,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1420063200000000",
+     "event_count": 33620,
+     "events_sha256": "b5a72c016c54728320d51b0e615e083e19750c4ab6e779151fd6224d72a6fc9e",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1388361600000000"
+      }
+     ],
+     "start_us": "1388534400000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1609,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8277,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 8,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8277,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8277,
+        "numerator": 7308
+       },
+       "await_sweep": {
+        "denominator": 8277,
+        "numerator": 8277
+       },
+       "censored": {
+        "denominator": 8277,
+        "numerator": 8
+       },
+       "confirmed": {
+        "denominator": 8277,
+        "numerator": 5284
+       },
+       "expired": {
+        "denominator": 8277,
+        "numerator": 2667
+       },
+       "invalidated": {
+        "denominator": 8277,
+        "numerator": 2845
+       },
+       "market_closed": {
+        "denominator": 8277,
+        "numerator": 346
+       },
+       "merged": {
+        "denominator": 8277,
+        "numerator": 751
+       },
+       "no_target": {
+        "denominator": 8277,
+        "numerator": 51
+       },
+       "reached": {
+        "denominator": 8277,
+        "numerator": 1609
+       },
+       "tracking": {
+        "denominator": 8277,
+        "numerator": 4482
+       },
+       "unknown": {
+        "denominator": 8277,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7308,
+       "await_sweep": 8277,
+       "censored": 8,
+       "confirmed": 5284,
+       "expired": 2667,
+       "invalidated": 2845,
+       "market_closed": 346,
+       "merged": 751,
+       "no_target": 51,
+       "reached": 1609,
+       "tracking": 4482,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 8,
+       "expired": 2667,
+       "invalidated": 2845,
+       "market_closed": 346,
+       "merged": 751,
+       "no_target": 51,
+       "reached": 1609,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8277,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8277,
+        "numerator": 8
+       },
+       "expired": {
+        "denominator": 8277,
+        "numerator": 2667
+       },
+       "invalidated": {
+        "denominator": 8277,
+        "numerator": 2845
+       },
+       "market_closed": {
+        "denominator": 8277,
+        "numerator": 346
+       },
+       "merged": {
+        "denominator": 8277,
+        "numerator": 751
+       },
+       "no_target": {
+        "denominator": 8277,
+        "numerator": 51
+       },
+       "reached": {
+        "denominator": 8277,
+        "numerator": 1609
+       },
+       "unknown": {
+        "denominator": 8277,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2014
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_ad6e88e2628295fcfe2332283da8bd17dccef6c7a8e54d55888d3f23b775306a",
+       "deadline_us": "1451657700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_6a73dd8eb88b0794ce4a8cd1d9b24448555a86118d3f24a4e3cb4ee5362202f9",
+       "deadline_us": "1451666700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_99fc831286d6ddeef441f623a501fc6bacc9dd46f44d4478d1c282e38398dc35",
+       "deadline_us": "1451625900000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_2c195f38f48f648b7ab7a5210ea9fce26e7dbd0a0352bad0e32655c5457c5ac1",
+       "deadline_us": "1451684100000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4294,
+      "days": 295,
+      "difference_ci_high_pp": "2.669444018572",
+      "difference_ci_low_pp": "-0.723368588759",
+      "difference_ci_reason": null,
+      "difference_pp": "0.945505356311",
+      "entries": 4294,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0976",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 85880,
+        "numerator": 31628
+       },
+       "terminal": {
+        "ambiguous": 4,
+        "censored": 9,
+        "expired": 103,
+        "invalidated": 53727,
+        "market_closed": 409,
+        "reached": 31628,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4294,
+        "numerator": 1622
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 1,
+        "expired": 1,
+        "invalidated": 2651,
+        "market_closed": 19,
+        "reached": 1622,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1451599200000000",
+     "event_count": 32783,
+     "events_sha256": "0a7054f36e5a1d095097b51adddeb6f1ac1318588dde3a2bd873965832bffbf7",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1419897600000000"
+      }
+     ],
+     "start_us": "1420070400000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1622,
+       "p25": "3",
+       "p75": "9"
+      },
+      "candidates": 8159,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 3,
+       "tracking": 1
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8159,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8159,
+        "numerator": 7134
+       },
+       "await_sweep": {
+        "denominator": 8159,
+        "numerator": 8159
+       },
+       "censored": {
+        "denominator": 8159,
+        "numerator": 4
+       },
+       "confirmed": {
+        "denominator": 8159,
+        "numerator": 5041
+       },
+       "expired": {
+        "denominator": 8159,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8159,
+        "numerator": 2651
+       },
+       "market_closed": {
+        "denominator": 8159,
+        "numerator": 357
+       },
+       "merged": {
+        "denominator": 8159,
+        "numerator": 707
+       },
+       "no_target": {
+        "denominator": 8159,
+        "numerator": 40
+       },
+       "reached": {
+        "denominator": 8159,
+        "numerator": 1622
+       },
+       "tracking": {
+        "denominator": 8159,
+        "numerator": 4294
+       },
+       "unknown": {
+        "denominator": 8159,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7134,
+       "await_sweep": 8159,
+       "censored": 4,
+       "confirmed": 5041,
+       "expired": 2778,
+       "invalidated": 2651,
+       "market_closed": 357,
+       "merged": 707,
+       "no_target": 40,
+       "reached": 1622,
+       "tracking": 4294,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 4,
+       "expired": 2778,
+       "invalidated": 2651,
+       "market_closed": 357,
+       "merged": 707,
+       "no_target": 40,
+       "reached": 1622,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8159,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8159,
+        "numerator": 4
+       },
+       "expired": {
+        "denominator": 8159,
+        "numerator": 2778
+       },
+       "invalidated": {
+        "denominator": 8159,
+        "numerator": 2651
+       },
+       "market_closed": {
+        "denominator": 8159,
+        "numerator": 357
+       },
+       "merged": {
+        "denominator": 8159,
+        "numerator": 707
+       },
+       "no_target": {
+        "denominator": 8159,
+        "numerator": 40
+       },
+       "reached": {
+        "denominator": 8159,
+        "numerator": 1622
+       },
+       "unknown": {
+        "denominator": 8159,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2015
+    },
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4458,
+      "days": 296,
+      "difference_ci_high_pp": "1.611039424133",
+      "difference_ci_low_pp": "-1.601672601767",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.068416330193",
+      "entries": 4458,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1429",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89160,
+        "numerator": 32721
+       },
+       "terminal": {
+        "ambiguous": 4,
+        "censored": 0,
+        "expired": 117,
+        "invalidated": 55891,
+        "market_closed": 427,
+        "reached": 32721,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4458,
+        "numerator": 1633
+       },
+       "terminal": {
+        "ambiguous": 1,
+        "censored": 0,
+        "expired": 2,
+        "invalidated": 2801,
+        "market_closed": 21,
+        "reached": 1633,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1483221600000000",
+     "event_count": 33610,
+     "events_sha256": "ea1d7c071d46b14d510fb20ad25063eaab44618775babdeaa69f117f0521128d",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1451433600000000"
+      }
+     ],
+     "start_us": "1451606400000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1633,
+       "p25": "3",
+       "p75": "10"
+      },
+      "candidates": 8291,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8291,
+        "numerator": 1
+       },
+       "await_reclaim": {
+        "denominator": 8291,
+        "numerator": 7344
+       },
+       "await_sweep": {
+        "denominator": 8291,
+        "numerator": 8291
+       },
+       "censored": {
+        "denominator": 8291,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8291,
+        "numerator": 5226
+       },
+       "expired": {
+        "denominator": 8291,
+        "numerator": 2768
+       },
+       "invalidated": {
+        "denominator": 8291,
+        "numerator": 2801
+       },
+       "market_closed": {
+        "denominator": 8291,
+        "numerator": 320
+       },
+       "merged": {
+        "denominator": 8291,
+        "numerator": 718
+       },
+       "no_target": {
+        "denominator": 8291,
+        "numerator": 50
+       },
+       "reached": {
+        "denominator": 8291,
+        "numerator": 1633
+       },
+       "tracking": {
+        "denominator": 8291,
+        "numerator": 4458
+       },
+       "unknown": {
+        "denominator": 8291,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 1,
+       "await_reclaim": 7344,
+       "await_sweep": 8291,
+       "censored": 0,
+       "confirmed": 5226,
+       "expired": 2768,
+       "invalidated": 2801,
+       "market_closed": 320,
+       "merged": 718,
+       "no_target": 50,
+       "reached": 1633,
+       "tracking": 4458,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 1,
+       "censored": 0,
+       "expired": 2768,
+       "invalidated": 2801,
+       "market_closed": 320,
+       "merged": 718,
+       "no_target": 50,
+       "reached": 1633,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8291,
+        "numerator": 1
+       },
+       "censored": {
+        "denominator": 8291,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8291,
+        "numerator": 2768
+       },
+       "invalidated": {
+        "denominator": 8291,
+        "numerator": 2801
+       },
+       "market_closed": {
+        "denominator": 8291,
+        "numerator": 320
+       },
+       "merged": {
+        "denominator": 8291,
+        "numerator": 718
+       },
+       "no_target": {
+        "denominator": 8291,
+        "numerator": 50
+       },
+       "reached": {
+        "denominator": 8291,
+        "numerator": 1633
+       },
+       "unknown": {
+        "denominator": 8291,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2016
+    },
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4401,
+      "days": 293,
+      "difference_ci_high_pp": "2.305631958636",
+      "difference_ci_low_pp": "-0.843828126056",
+      "difference_ci_reason": null,
+      "difference_pp": "0.727107475574",
+      "entries": 4401,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88020,
+        "numerator": 32300
+       },
+       "terminal": {
+        "ambiguous": 7,
+        "censored": 0,
+        "expired": 93,
+        "invalidated": 55264,
+        "market_closed": 356,
+        "reached": 32300,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4401,
+        "numerator": 1647
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 5,
+        "invalidated": 2723,
+        "market_closed": 26,
+        "reached": 1647,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1514757600000000",
+     "event_count": 33407,
+     "events_sha256": "caf5ba21b682717c9ff8d45a2b443e8d152f9be3ee01a585bf639ba4acd93220",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74556,
+       "timeframe_s": 300,
+       "usable_bars": 74556,
+       "warmup_start_us": "1483056000000000"
+      }
+     ],
+     "start_us": "1483228800000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1647,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8250,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8250,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8250,
+        "numerator": 7326
+       },
+       "await_sweep": {
+        "denominator": 8250,
+        "numerator": 8250
+       },
+       "censored": {
+        "denominator": 8250,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8250,
+        "numerator": 5180
+       },
+       "expired": {
+        "denominator": 8250,
+        "numerator": 2796
+       },
+       "invalidated": {
+        "denominator": 8250,
+        "numerator": 2723
+       },
+       "market_closed": {
+        "denominator": 8250,
+        "numerator": 305
+       },
+       "merged": {
+        "denominator": 8250,
+        "numerator": 719
+       },
+       "no_target": {
+        "denominator": 8250,
+        "numerator": 60
+       },
+       "reached": {
+        "denominator": 8250,
+        "numerator": 1647
+       },
+       "tracking": {
+        "denominator": 8250,
+        "numerator": 4401
+       },
+       "unknown": {
+        "denominator": 8250,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7326,
+       "await_sweep": 8250,
+       "censored": 0,
+       "confirmed": 5180,
+       "expired": 2796,
+       "invalidated": 2723,
+       "market_closed": 305,
+       "merged": 719,
+       "no_target": 60,
+       "reached": 1647,
+       "tracking": 4401,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 0,
+       "expired": 2796,
+       "invalidated": 2723,
+       "market_closed": 305,
+       "merged": 719,
+       "no_target": 60,
+       "reached": 1647,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8250,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8250,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8250,
+        "numerator": 2796
+       },
+       "invalidated": {
+        "denominator": 8250,
+        "numerator": 2723
+       },
+       "market_closed": {
+        "denominator": 8250,
+        "numerator": 305
+       },
+       "merged": {
+        "denominator": 8250,
+        "numerator": 719
+       },
+       "no_target": {
+        "denominator": 8250,
+        "numerator": 60
+       },
+       "reached": {
+        "denominator": 8250,
+        "numerator": 1647
+       },
+       "unknown": {
+        "denominator": 8250,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2017
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_d641fc35fa6362565d6c9b2bf4730abd768216aa898f2c889915207cdf9aa959",
+       "deadline_us": "1546341300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_2bbe33cff4db1e632813d69349eb4dce05f2c081391b144d5f5c33ad9dae5852",
+       "deadline_us": "1546344300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_d8929442fa7e924b1adc2e9b2a7bd4212944206ef25bddbd51e4b7fdb048fd7e",
+       "deadline_us": "1546347000000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_37ff2727b6d0d7d3dc1454775ce73977e0d6ed47214327512464c61cb53805c0",
+       "deadline_us": "1546348500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_8c7648e2e50840e6dee3e1c171a7d0d3ff2703971a21373cd9139fd7eb4ae772",
+       "deadline_us": "1546351200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_b3826e9af7aca6627110fec99af8fb279a680ec4517fc13b43584d01030358b0",
+       "deadline_us": "1546354800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_41915ef0c2b7ff87f185d981555f9f43e2d89bc2209a7b6825d9afd96ef593c0",
+       "deadline_us": "1546373700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_4820fb89d85bb72bf3ae67ea80d923b86eb9e16cc91abd127dc8253bc499aef8",
+       "deadline_us": "1546379700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4474,
+      "days": 291,
+      "difference_ci_high_pp": "0.819589110908",
+      "difference_ci_low_pp": "-2.528198540983",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.818059901654",
+      "entries": 4474,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1250",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89480,
+        "numerator": 32192
+       },
+       "terminal": {
+        "ambiguous": 3,
+        "censored": 6,
+        "expired": 75,
+        "invalidated": 56815,
+        "market_closed": 389,
+        "reached": 32192,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4474,
+        "numerator": 1573
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 4,
+        "invalidated": 2869,
+        "market_closed": 28,
+        "reached": 1573,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1546293600000000",
+     "event_count": 33411,
+     "events_sha256": "495a5d7d7d7a5ea043f9611ee265d9f387e3e587c632459dbbf4701a771816aa",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74556,
+       "timeframe_s": 300,
+       "usable_bars": 74556,
+       "warmup_start_us": "1514592000000000"
+      }
+     ],
+     "start_us": "1514764800000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1573,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8190,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 8,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8190,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8190,
+        "numerator": 7334
+       },
+       "await_sweep": {
+        "denominator": 8190,
+        "numerator": 8190
+       },
+       "censored": {
+        "denominator": 8190,
+        "numerator": 8
+       },
+       "confirmed": {
+        "denominator": 8190,
+        "numerator": 5231
+       },
+       "expired": {
+        "denominator": 8190,
+        "numerator": 2688
+       },
+       "invalidated": {
+        "denominator": 8190,
+        "numerator": 2869
+       },
+       "market_closed": {
+        "denominator": 8190,
+        "numerator": 295
+       },
+       "merged": {
+        "denominator": 8190,
+        "numerator": 714
+       },
+       "no_target": {
+        "denominator": 8190,
+        "numerator": 43
+       },
+       "reached": {
+        "denominator": 8190,
+        "numerator": 1573
+       },
+       "tracking": {
+        "denominator": 8190,
+        "numerator": 4474
+       },
+       "unknown": {
+        "denominator": 8190,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7334,
+       "await_sweep": 8190,
+       "censored": 8,
+       "confirmed": 5231,
+       "expired": 2688,
+       "invalidated": 2869,
+       "market_closed": 295,
+       "merged": 714,
+       "no_target": 43,
+       "reached": 1573,
+       "tracking": 4474,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 8,
+       "expired": 2688,
+       "invalidated": 2869,
+       "market_closed": 295,
+       "merged": 714,
+       "no_target": 43,
+       "reached": 1573,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8190,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8190,
+        "numerator": 8
+       },
+       "expired": {
+        "denominator": 8190,
+        "numerator": 2688
+       },
+       "invalidated": {
+        "denominator": 8190,
+        "numerator": 2869
+       },
+       "market_closed": {
+        "denominator": 8190,
+        "numerator": 295
+       },
+       "merged": {
+        "denominator": 8190,
+        "numerator": 714
+       },
+       "no_target": {
+        "denominator": 8190,
+        "numerator": 43
+       },
+       "reached": {
+        "denominator": 8190,
+        "numerator": 1573
+       },
+       "unknown": {
+        "denominator": 8190,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2018
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_aaef9cdf759ba93324c493125ed11b44638c38ae5703da04b22389757f4ddaa1",
+       "deadline_us": "1577858100000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_a77081032461da21011fef98e6fa6a909d222ea8656944ec3eeaddd6590883c9",
+       "deadline_us": "1577858400000000",
+       "phase": "tracking",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4501,
+      "days": 289,
+      "difference_ci_high_pp": "0.906944630979",
+      "difference_ci_low_pp": "-2.217895052096",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.700955343257",
+      "entries": 4501,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.1111",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 90020,
+        "numerator": 33031
+       },
+       "terminal": {
+        "ambiguous": 7,
+        "censored": 6,
+        "expired": 92,
+        "invalidated": 56463,
+        "market_closed": 421,
+        "reached": 33031,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4501,
+        "numerator": 1620
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 2,
+        "expired": 2,
+        "invalidated": 2854,
+        "market_closed": 23,
+        "reached": 1620,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1577829600000000",
+     "event_count": 33600,
+     "events_sha256": "68a19fafb961cbac32fb161fa5e61f3fd71135b7158cf85ca08702a4fe17dc9e",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1546128000000000"
+      }
+     ],
+     "start_us": "1546300800000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1620,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8237,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 2
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8237,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8237,
+        "numerator": 7358
+       },
+       "await_sweep": {
+        "denominator": 8237,
+        "numerator": 8237
+       },
+       "censored": {
+        "denominator": 8237,
+        "numerator": 2
+       },
+       "confirmed": {
+        "denominator": 8237,
+        "numerator": 5269
+       },
+       "expired": {
+        "denominator": 8237,
+        "numerator": 2723
+       },
+       "invalidated": {
+        "denominator": 8237,
+        "numerator": 2854
+       },
+       "market_closed": {
+        "denominator": 8237,
+        "numerator": 270
+       },
+       "merged": {
+        "denominator": 8237,
+        "numerator": 717
+       },
+       "no_target": {
+        "denominator": 8237,
+        "numerator": 51
+       },
+       "reached": {
+        "denominator": 8237,
+        "numerator": 1620
+       },
+       "tracking": {
+        "denominator": 8237,
+        "numerator": 4501
+       },
+       "unknown": {
+        "denominator": 8237,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7358,
+       "await_sweep": 8237,
+       "censored": 2,
+       "confirmed": 5269,
+       "expired": 2723,
+       "invalidated": 2854,
+       "market_closed": 270,
+       "merged": 717,
+       "no_target": 51,
+       "reached": 1620,
+       "tracking": 4501,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 2,
+       "expired": 2723,
+       "invalidated": 2854,
+       "market_closed": 270,
+       "merged": 717,
+       "no_target": 51,
+       "reached": 1620,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8237,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8237,
+        "numerator": 2
+       },
+       "expired": {
+        "denominator": 8237,
+        "numerator": 2723
+       },
+       "invalidated": {
+        "denominator": 8237,
+        "numerator": 2854
+       },
+       "market_closed": {
+        "denominator": 8237,
+        "numerator": 270
+       },
+       "merged": {
+        "denominator": 8237,
+        "numerator": 717
+       },
+       "no_target": {
+        "denominator": 8237,
+        "numerator": 51
+       },
+       "reached": {
+        "denominator": 8237,
+        "numerator": 1620
+       },
+       "unknown": {
+        "denominator": 8237,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2019
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_5adc349069aab922ea35367fabaad12901cc2c9c5210e522e58b9a953a2eb4e9",
+       "deadline_us": "1609531500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_b0b360ddeb9ca49e127e5c57da815a76e2ed43fc0d6003b767fe0c04f9a832b2",
+       "deadline_us": "1609538400000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4457,
+      "days": 290,
+      "difference_ci_high_pp": "0.601163203008",
+      "difference_ci_low_pp": "-2.593796185446",
+      "difference_ci_reason": null,
+      "difference_pp": "-1.004038590980",
+      "entries": 4457,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0909",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89140,
+        "numerator": 32715
+       },
+       "terminal": {
+        "ambiguous": 11,
+        "censored": 8,
+        "expired": 82,
+        "invalidated": 55935,
+        "market_closed": 389,
+        "reached": 32715,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4457,
+        "numerator": 1591
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 7,
+        "invalidated": 2842,
+        "market_closed": 17,
+        "reached": 1591,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1609452000000000",
+     "event_count": 33711,
+     "events_sha256": "7db42fd96f23ac25dd67faa62e916fdd95426d8a0aac7d0a427676ae9b33e483",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74832,
+       "timeframe_s": 300,
+       "usable_bars": 74832,
+       "warmup_start_us": "1577664000000000"
+      }
+     ],
+     "start_us": "1577836800000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1591,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8296,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 2,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8296,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8296,
+        "numerator": 7417
+       },
+       "await_sweep": {
+        "denominator": 8296,
+        "numerator": 8296
+       },
+       "censored": {
+        "denominator": 8296,
+        "numerator": 2
+       },
+       "confirmed": {
+        "denominator": 8296,
+        "numerator": 5247
+       },
+       "expired": {
+        "denominator": 8296,
+        "numerator": 2754
+       },
+       "invalidated": {
+        "denominator": 8296,
+        "numerator": 2842
+       },
+       "market_closed": {
+        "denominator": 8296,
+        "numerator": 317
+       },
+       "merged": {
+        "denominator": 8296,
+        "numerator": 754
+       },
+       "no_target": {
+        "denominator": 8296,
+        "numerator": 36
+       },
+       "reached": {
+        "denominator": 8296,
+        "numerator": 1591
+       },
+       "tracking": {
+        "denominator": 8296,
+        "numerator": 4457
+       },
+       "unknown": {
+        "denominator": 8296,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7417,
+       "await_sweep": 8296,
+       "censored": 2,
+       "confirmed": 5247,
+       "expired": 2754,
+       "invalidated": 2842,
+       "market_closed": 317,
+       "merged": 754,
+       "no_target": 36,
+       "reached": 1591,
+       "tracking": 4457,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 2,
+       "expired": 2754,
+       "invalidated": 2842,
+       "market_closed": 317,
+       "merged": 754,
+       "no_target": 36,
+       "reached": 1591,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8296,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8296,
+        "numerator": 2
+       },
+       "expired": {
+        "denominator": 8296,
+        "numerator": 2754
+       },
+       "invalidated": {
+        "denominator": 8296,
+        "numerator": 2842
+       },
+       "market_closed": {
+        "denominator": 8296,
+        "numerator": 317
+       },
+       "merged": {
+        "denominator": 8296,
+        "numerator": 754
+       },
+       "no_target": {
+        "denominator": 8296,
+        "numerator": 36
+       },
+       "reached": {
+        "denominator": 8296,
+        "numerator": 1591
+       },
+       "unknown": {
+        "denominator": 8296,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2020
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_16de07192f5addf9397a1b4b1eb309c4f18b9f456f8f121c2bb3b10dcf41a24a",
+       "deadline_us": "1641072900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4417,
+      "days": 293,
+      "difference_ci_high_pp": "1.260558515599",
+      "difference_ci_low_pp": "-1.976105512432",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.330541091238",
+      "entries": 4417,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0667",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88340,
+        "numerator": 32352
+       },
+       "terminal": {
+        "ambiguous": 4,
+        "censored": 7,
+        "expired": 112,
+        "invalidated": 55448,
+        "market_closed": 417,
+        "reached": 32352,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4417,
+        "numerator": 1603
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 1,
+        "invalidated": 2795,
+        "market_closed": 18,
+        "reached": 1603,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1640988000000000",
+     "event_count": 33487,
+     "events_sha256": "7ba3ef11d20516d9a502dcec2d9e3f2b78db56680e69055e8745fc90bb63928d",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1609286400000000"
+      }
+     ],
+     "start_us": "1609459200000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1603,
+       "p25": "3",
+       "p75": "9"
+      },
+      "candidates": 8247,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 1,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8247,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8247,
+        "numerator": 7369
+       },
+       "await_sweep": {
+        "denominator": 8247,
+        "numerator": 8247
+       },
+       "censored": {
+        "denominator": 8247,
+        "numerator": 1
+       },
+       "confirmed": {
+        "denominator": 8247,
+        "numerator": 5208
+       },
+       "expired": {
+        "denominator": 8247,
+        "numerator": 2733
+       },
+       "invalidated": {
+        "denominator": 8247,
+        "numerator": 2795
+       },
+       "market_closed": {
+        "denominator": 8247,
+        "numerator": 324
+       },
+       "merged": {
+        "denominator": 8247,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8247,
+        "numerator": 48
+       },
+       "reached": {
+        "denominator": 8247,
+        "numerator": 1603
+       },
+       "tracking": {
+        "denominator": 8247,
+        "numerator": 4417
+       },
+       "unknown": {
+        "denominator": 8247,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7369,
+       "await_sweep": 8247,
+       "censored": 1,
+       "confirmed": 5208,
+       "expired": 2733,
+       "invalidated": 2795,
+       "market_closed": 324,
+       "merged": 743,
+       "no_target": 48,
+       "reached": 1603,
+       "tracking": 4417,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 1,
+       "expired": 2733,
+       "invalidated": 2795,
+       "market_closed": 324,
+       "merged": 743,
+       "no_target": 48,
+       "reached": 1603,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8247,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8247,
+        "numerator": 1
+       },
+       "expired": {
+        "denominator": 8247,
+        "numerator": 2733
+       },
+       "invalidated": {
+        "denominator": 8247,
+        "numerator": 2795
+       },
+       "market_closed": {
+        "denominator": 8247,
+        "numerator": 324
+       },
+       "merged": {
+        "denominator": 8247,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8247,
+        "numerator": 48
+       },
+       "reached": {
+        "denominator": 8247,
+        "numerator": 1603
+       },
+       "unknown": {
+        "denominator": 8247,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2021
+    },
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4439,
+      "days": 289,
+      "difference_ci_high_pp": "1.840037812674",
+      "difference_ci_low_pp": "-1.041068674607",
+      "difference_ci_reason": null,
+      "difference_pp": "0.373958098671",
+      "entries": 4439,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0667",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 88780,
+        "numerator": 32628
+       },
+       "terminal": {
+        "ambiguous": 10,
+        "censored": 0,
+        "expired": 80,
+        "invalidated": 55680,
+        "market_closed": 382,
+        "reached": 32628,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4439,
+        "numerator": 1648
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 11,
+        "invalidated": 2753,
+        "market_closed": 27,
+        "reached": 1648,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1672524000000000",
+     "event_count": 33506,
+     "events_sha256": "4cac2f224b03b599a47546e7b6a9e5a531772dac15771417c5546e99077139fe",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74844,
+       "timeframe_s": 300,
+       "usable_bars": 74844,
+       "warmup_start_us": "1640822400000000"
+      }
+     ],
+     "start_us": "1640995200000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1648,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8266,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8266,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8266,
+        "numerator": 7322
+       },
+       "await_sweep": {
+        "denominator": 8266,
+        "numerator": 8266
+       },
+       "censored": {
+        "denominator": 8266,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8266,
+        "numerator": 5213
+       },
+       "expired": {
+        "denominator": 8266,
+        "numerator": 2741
+       },
+       "invalidated": {
+        "denominator": 8266,
+        "numerator": 2753
+       },
+       "market_closed": {
+        "denominator": 8266,
+        "numerator": 350
+       },
+       "merged": {
+        "denominator": 8266,
+        "numerator": 727
+       },
+       "no_target": {
+        "denominator": 8266,
+        "numerator": 47
+       },
+       "reached": {
+        "denominator": 8266,
+        "numerator": 1648
+       },
+       "tracking": {
+        "denominator": 8266,
+        "numerator": 4439
+       },
+       "unknown": {
+        "denominator": 8266,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7322,
+       "await_sweep": 8266,
+       "censored": 0,
+       "confirmed": 5213,
+       "expired": 2741,
+       "invalidated": 2753,
+       "market_closed": 350,
+       "merged": 727,
+       "no_target": 47,
+       "reached": 1648,
+       "tracking": 4439,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 0,
+       "expired": 2741,
+       "invalidated": 2753,
+       "market_closed": 350,
+       "merged": 727,
+       "no_target": 47,
+       "reached": 1648,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8266,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8266,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8266,
+        "numerator": 2741
+       },
+       "invalidated": {
+        "denominator": 8266,
+        "numerator": 2753
+       },
+       "market_closed": {
+        "denominator": 8266,
+        "numerator": 350
+       },
+       "merged": {
+        "denominator": 8266,
+        "numerator": 727
+       },
+       "no_target": {
+        "denominator": 8266,
+        "numerator": 47
+       },
+       "reached": {
+        "denominator": 8266,
+        "numerator": 1648
+       },
+       "unknown": {
+        "denominator": 8266,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2022
+    },
+    {
+     "censored": [],
+     "comparison": {
+      "compared": 4476,
+      "days": 290,
+      "difference_ci_high_pp": "1.567624777184",
+      "difference_ci_low_pp": "-1.952309348010",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.239052725648",
+      "entries": 4476,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000370000",
+      "median_target_to_stop": "3.0769",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 89520,
+        "numerator": 33314
+       },
+       "terminal": {
+        "ambiguous": 5,
+        "censored": 0,
+        "expired": 93,
+        "invalidated": 55704,
+        "market_closed": 404,
+        "reached": 33314,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4476,
+        "numerator": 1655
+       },
+       "terminal": {
+        "ambiguous": 1,
+        "censored": 0,
+        "expired": 2,
+        "invalidated": 2793,
+        "market_closed": 25,
+        "reached": 1655,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1704060000000000",
+     "event_count": 33518,
+     "events_sha256": "c50fc78cdee0cd65a6c73b48de7fe7ce4f37eedaf4beae54db736c1fce74d397",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74556,
+       "timeframe_s": 300,
+       "usable_bars": 74556,
+       "warmup_start_us": "1672358400000000"
+      }
+     ],
+     "start_us": "1672531200000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1655,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8270,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 0,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8270,
+        "numerator": 1
+       },
+       "await_reclaim": {
+        "denominator": 8270,
+        "numerator": 7263
+       },
+       "await_sweep": {
+        "denominator": 8270,
+        "numerator": 8270
+       },
+       "censored": {
+        "denominator": 8270,
+        "numerator": 0
+       },
+       "confirmed": {
+        "denominator": 8270,
+        "numerator": 5239
+       },
+       "expired": {
+        "denominator": 8270,
+        "numerator": 2681
+       },
+       "invalidated": {
+        "denominator": 8270,
+        "numerator": 2793
+       },
+       "market_closed": {
+        "denominator": 8270,
+        "numerator": 377
+       },
+       "merged": {
+        "denominator": 8270,
+        "numerator": 704
+       },
+       "no_target": {
+        "denominator": 8270,
+        "numerator": 59
+       },
+       "reached": {
+        "denominator": 8270,
+        "numerator": 1655
+       },
+       "tracking": {
+        "denominator": 8270,
+        "numerator": 4476
+       },
+       "unknown": {
+        "denominator": 8270,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 1,
+       "await_reclaim": 7263,
+       "await_sweep": 8270,
+       "censored": 0,
+       "confirmed": 5239,
+       "expired": 2681,
+       "invalidated": 2793,
+       "market_closed": 377,
+       "merged": 704,
+       "no_target": 59,
+       "reached": 1655,
+       "tracking": 4476,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 1,
+       "censored": 0,
+       "expired": 2681,
+       "invalidated": 2793,
+       "market_closed": 377,
+       "merged": 704,
+       "no_target": 59,
+       "reached": 1655,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8270,
+        "numerator": 1
+       },
+       "censored": {
+        "denominator": 8270,
+        "numerator": 0
+       },
+       "expired": {
+        "denominator": 8270,
+        "numerator": 2681
+       },
+       "invalidated": {
+        "denominator": 8270,
+        "numerator": 2793
+       },
+       "market_closed": {
+        "denominator": 8270,
+        "numerator": 377
+       },
+       "merged": {
+        "denominator": 8270,
+        "numerator": 704
+       },
+       "no_target": {
+        "denominator": 8270,
+        "numerator": 59
+       },
+       "reached": {
+        "denominator": 8270,
+        "numerator": 1655
+       },
+       "unknown": {
+        "denominator": 8270,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2023
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_8ae060eb8725e3361f80ef62e890d6c52c70da11b7966a18f77a404f9b464f6f",
+       "deadline_us": "1735702500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_3fc21c146e15635472bc8e16a90b9584718d47c2e3375f6f7ae868bcca9dfaa1",
+       "deadline_us": "1735705500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_9f529246796f4a468938e117e6152328093838f83b26d5a11cebb76938922bf3",
+       "deadline_us": "1735707000000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_7eb0e94e17c60a24c9f741dd84f10febe54e1f8dc6f2295b7a2bc3c51fe8eee1",
+       "deadline_us": "1735762800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_a27bb3eac9913c16ceeab04ff5e997789f717ff3202b0281053f45d739ed5ad2",
+       "deadline_us": "1735764900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_753240dcdcf93651f99d447b865d321b31cff5fd60c09c239fbb294ba241161d",
+       "deadline_us": "1735768500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4506,
+      "days": 290,
+      "difference_ci_high_pp": "1.388363754085",
+      "difference_ci_low_pp": "-1.950642764386",
+      "difference_ci_reason": null,
+      "difference_pp": "-0.269640479361",
+      "entries": 4506,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000380000",
+      "median_target_to_stop": "3.0769",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 90120,
+        "numerator": 32723
+       },
+       "terminal": {
+        "ambiguous": 9,
+        "censored": 4,
+        "expired": 85,
+        "invalidated": 56925,
+        "market_closed": 374,
+        "reached": 32723,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4506,
+        "numerator": 1624
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 2,
+        "invalidated": 2863,
+        "market_closed": 17,
+        "reached": 1624,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1735682400000000",
+     "event_count": 34046,
+     "events_sha256": "0b0ef7e1d5be979237c4737b33cca5d4c0451ef29ae0f9a11161daefa779cf93",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74832,
+       "timeframe_s": 300,
+       "usable_bars": 74832,
+       "warmup_start_us": "1703894400000000"
+      }
+     ],
+     "start_us": "1704067200000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1624,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8370,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 6,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8370,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8370,
+        "numerator": 7509
+       },
+       "await_sweep": {
+        "denominator": 8370,
+        "numerator": 8370
+       },
+       "censored": {
+        "denominator": 8370,
+        "numerator": 6
+       },
+       "confirmed": {
+        "denominator": 8370,
+        "numerator": 5297
+       },
+       "expired": {
+        "denominator": 8370,
+        "numerator": 2759
+       },
+       "invalidated": {
+        "denominator": 8370,
+        "numerator": 2863
+       },
+       "market_closed": {
+        "denominator": 8370,
+        "numerator": 327
+       },
+       "merged": {
+        "denominator": 8370,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8370,
+        "numerator": 48
+       },
+       "reached": {
+        "denominator": 8370,
+        "numerator": 1624
+       },
+       "tracking": {
+        "denominator": 8370,
+        "numerator": 4506
+       },
+       "unknown": {
+        "denominator": 8370,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7509,
+       "await_sweep": 8370,
+       "censored": 6,
+       "confirmed": 5297,
+       "expired": 2759,
+       "invalidated": 2863,
+       "market_closed": 327,
+       "merged": 743,
+       "no_target": 48,
+       "reached": 1624,
+       "tracking": 4506,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 6,
+       "expired": 2759,
+       "invalidated": 2863,
+       "market_closed": 327,
+       "merged": 743,
+       "no_target": 48,
+       "reached": 1624,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8370,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8370,
+        "numerator": 6
+       },
+       "expired": {
+        "denominator": 8370,
+        "numerator": 2759
+       },
+       "invalidated": {
+        "denominator": 8370,
+        "numerator": 2863
+       },
+       "market_closed": {
+        "denominator": 8370,
+        "numerator": 327
+       },
+       "merged": {
+        "denominator": 8370,
+        "numerator": 743
+       },
+       "no_target": {
+        "denominator": 8370,
+        "numerator": 48
+       },
+       "reached": {
+        "denominator": 8370,
+        "numerator": 1624
+       },
+       "unknown": {
+        "denominator": 8370,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2024
+    },
+    {
+     "censored": [
+      {
+       "candidate": "hypothesis-level_0fd94d8eaefa5c05685e3a18ec9ceadbddf0d0ba685d571d82b6d2b4607ad73e",
+       "deadline_us": "1767250800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_e51d23c728e660c7a35d46334b92354bad39b7f108c1cc3222e1f9fa08a4b5a6",
+       "deadline_us": "1767271800000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_d910f7637b3fb389961a39c1733e9dcf75017f9cf40a5588860de42ca7ea352a",
+       "deadline_us": "1767285300000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_59d3a79727cf83f1c38c133744178c76a21fcc843f628624f83c39309714590f",
+       "deadline_us": "1767288900000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_03e8a5fb5e83f00933fa590c3aaaba0c3c13c482257256b6746c212935f22eac",
+       "deadline_us": "1767292500000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_b48070e29b14c9e4781ee0832be91e097943a674a3c3d027f21ee669a2c2bf8e",
+       "deadline_us": "1767293700000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      },
+      {
+       "candidate": "hypothesis-level_32ab0d4fa31cf459842c406d987e7430e4a6f5132378e1a5b4d925fef766ce8f",
+       "deadline_us": "1767298200000000",
+       "phase": "await_sweep",
+       "reason": "end_of_input"
+      }
+     ],
+     "comparison": {
+      "compared": 4367,
+      "days": 280,
+      "difference_ci_high_pp": "1.996430392930",
+      "difference_ci_low_pp": "-1.160060935431",
+      "difference_ci_reason": null,
+      "difference_pp": "0.373253950080",
+      "entries": 4367,
+      "excluded": {
+       "few_random_candles": 0,
+       "no_stop_distance": 0
+      },
+      "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+      "median_stop_distance": "0.000130000",
+      "median_target_distance": "0.000370000",
+      "median_target_to_stop": "3.0000",
+      "profile": "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1",
+      "random": {
+       "reached_share": {
+        "denominator": 87340,
+        "numerator": 32334
+       },
+       "terminal": {
+        "ambiguous": 8,
+        "censored": 5,
+        "expired": 107,
+        "invalidated": 54459,
+        "market_closed": 427,
+        "reached": 32334,
+        "unknown": 0
+       }
+      },
+      "random_per_entry": 20,
+      "setup": {
+       "reached_share": {
+        "denominator": 4367,
+        "numerator": 1633
+       },
+       "terminal": {
+        "ambiguous": 0,
+        "censored": 0,
+        "expired": 13,
+        "invalidated": 2702,
+        "market_closed": 19,
+        "reached": 1633,
+        "unknown": 0
+       }
+      }
+     },
+     "end_us": "1767218400000000",
+     "event_count": 33166,
+     "events_sha256": "9eabbf399c5f86b0b9fe46347d8db34ef58695cc7181d4526c93a613281211b6",
+     "grids": [
+      {
+       "calendar": "fx-market-calendar-v1",
+       "gap_rule": "fx-gap-rule-v1",
+       "profile": "fx-study-bar-admission-v1",
+       "release_policy": "fx-monotone-bar-release-v1",
+       "session_bars": 74544,
+       "timeframe_s": 300,
+       "usable_bars": 74544,
+       "warmup_start_us": "1735516800000000"
+      }
+     ],
+     "start_us": "1735689600000000",
+     "summary": {
+      "bars_to_target": {
+       "median": "5",
+       "observations": 1633,
+       "p25": "2",
+       "p75": "9"
+      },
+      "candidates": 8240,
+      "censored_phase": {
+       "await_reclaim": 0,
+       "await_sweep": 7,
+       "tracking": 0
+      },
+      "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+      "reached_share": {
+       "ambiguous": {
+        "denominator": 8240,
+        "numerator": 0
+       },
+       "await_reclaim": {
+        "denominator": 8240,
+        "numerator": 7209
+       },
+       "await_sweep": {
+        "denominator": 8240,
+        "numerator": 8240
+       },
+       "censored": {
+        "denominator": 8240,
+        "numerator": 7
+       },
+       "confirmed": {
+        "denominator": 8240,
+        "numerator": 5117
+       },
+       "expired": {
+        "denominator": 8240,
+        "numerator": 2785
+       },
+       "invalidated": {
+        "denominator": 8240,
+        "numerator": 2702
+       },
+       "market_closed": {
+        "denominator": 8240,
+        "numerator": 363
+       },
+       "merged": {
+        "denominator": 8240,
+        "numerator": 698
+       },
+       "no_target": {
+        "denominator": 8240,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8240,
+        "numerator": 1633
+       },
+       "tracking": {
+        "denominator": 8240,
+        "numerator": 4367
+       },
+       "unknown": {
+        "denominator": 8240,
+        "numerator": 0
+       }
+      },
+      "reached_state": {
+       "ambiguous": 0,
+       "await_reclaim": 7209,
+       "await_sweep": 8240,
+       "censored": 7,
+       "confirmed": 5117,
+       "expired": 2785,
+       "invalidated": 2702,
+       "market_closed": 363,
+       "merged": 698,
+       "no_target": 52,
+       "reached": 1633,
+       "tracking": 4367,
+       "unknown": 0
+      },
+      "terminal": {
+       "ambiguous": 0,
+       "censored": 7,
+       "expired": 2785,
+       "invalidated": 2702,
+       "market_closed": 363,
+       "merged": 698,
+       "no_target": 52,
+       "reached": 1633,
+       "unknown": 0
+      },
+      "terminal_share": {
+       "ambiguous": {
+        "denominator": 8240,
+        "numerator": 0
+       },
+       "censored": {
+        "denominator": 8240,
+        "numerator": 7
+       },
+       "expired": {
+        "denominator": 8240,
+        "numerator": 2785
+       },
+       "invalidated": {
+        "denominator": 8240,
+        "numerator": 2702
+       },
+       "market_closed": {
+        "denominator": 8240,
+        "numerator": 363
+       },
+       "merged": {
+        "denominator": 8240,
+        "numerator": 698
+       },
+       "no_target": {
+        "denominator": 8240,
+        "numerator": 52
+       },
+       "reached": {
+        "denominator": 8240,
+        "numerator": 1633
+       },
+       "unknown": {
+        "denominator": 8240,
+        "numerator": 0
+       }
+      }
+     },
+     "year": 2025
+    }
+   ]
+  },
+  "meta": {
+   "request_id": "2c6cd753-0e0b-4d55-bacf-fa9f57b6edf2",
+   "truncated": false
+  }
+ },
+ "progress": {
+  "checking": {
+   "data": {
+    "progress": {
+     "stage": "reading",
+     "timeframe_s": 300,
+     "through_us": "0",
+     "year": {
+      "step": "checking",
+      "number": 3,
+      "total": 20,
+      "year": 2008
+     }
+    },
+    "job_id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+    "state": "running",
+    "stage": "reading",
+    "run_id": null,
+    "created_us": "1798040470264878",
+    "updated_us": "1798040470264878",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "b0138422-db78-448c-bafc-6dbd4b00052c",
+    "truncated": false
+   }
+  },
+  "computing": {
+   "data": {
+    "progress": {
+     "stage": "evaluating",
+     "timeframe_s": 300,
+     "through_us": "1356991200000000",
+     "year": {
+      "step": "computing",
+      "number": 7,
+      "total": 20,
+      "year": 2012
+     }
+    },
+    "job_id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+    "state": "running",
+    "stage": "evaluating",
+    "run_id": null,
+    "created_us": "1798040470264878",
+    "updated_us": "1798040470264878",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "257f6239-28b0-41b4-a00b-8aea953cfdff",
+    "truncated": false
+   }
+  },
+  "combining": {
+   "data": {
+    "progress": {
+     "stage": "evaluating",
+     "timeframe_s": 300,
+     "through_us": "1767218400000000",
+     "year": {
+      "step": "combining",
+      "number": 20,
+      "total": 20,
+      "year": 2025
+     }
+    },
+    "job_id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+    "state": "running",
+    "stage": "evaluating",
+    "run_id": null,
+    "created_us": "1798040470264878",
+    "updated_us": "1798040470264878",
+    "error_code": null,
+    "message": null
+   },
+   "meta": {
+    "request_id": "70e130a3-08a2-41b4-b85e-5eaffeaf0c1e",
+    "truncated": false
+   }
+  }
+ },
+ "succeeded": {
+  "data": {
+   "progress": null,
+   "job_id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+   "state": "succeeded",
+   "stage": "succeeded",
+   "run_id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+   "created_us": "1798040470264878",
+   "updated_us": "1798040858121861",
+   "error_code": null,
+   "message": null
+  },
+  "meta": {
+   "request_id": "a9074eb9-8c88-475a-b1da-33a8794cc2fa",
+   "truncated": false
+  }
+ },
+ "incomplete": {
+  "data": {
+   "progress": null,
+   "job_id": "5a67908e-7ac9-4af4-b878-4c1256aa09d3",
+   "state": "failed",
+   "stage": "failed",
+   "run_id": null,
+   "created_us": "1798041043350986",
+   "updated_us": "1798041062423262",
+   "error_code": "fx_study_insufficient_coverage",
+   "message": "Недостатньо повних даних: 2005 (33%). Для кожного року потрібно щонайменше 90%"
+  },
+  "meta": {
+   "request_id": "d6afe088-bd55-4f1f-984f-234103adba8e",
+   "truncated": false
+  }
+ },
+ "not_loaded": {
+  "status": 409,
+  "json": {
+   "error": {
+    "code": "years_not_loaded",
+    "message": "years not loaded",
+    "details": [
+     {
+      "year": "2002"
+     },
+     {
+      "year": "2003"
+     }
+    ],
+    "request_id": "03c3a7f9-d4ab-47c4-b280-e507677d7883"
+   }
+  }
+ },
+ "history": {
+  "data": {
+   "runs": [
+    {
+     "id": "2dbe9568-cf4e-4cfd-8044-c8f74b1fb883",
+     "created_us": "1798041043244253",
+     "symbol": "EURUSD",
+     "series_family": "fx-m1-bid-v1",
+     "direction": "short",
+     "zone_tf_s": 300,
+     "observation_tf_s": 300,
+     "start_us": "1136073600000000",
+     "end_us": "1767218400000000",
+     "parameters": {
+      "reclaim_bars": null,
+      "sweep_bars": 288,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96
+     },
+     "candidates": 24802,
+     "reached": 4928,
+     "comparison": {
+      "compared": 13357,
+      "difference_pp": "0.425619525343",
+      "difference_ci_low_pp": "-0.545959317690",
+      "difference_ci_high_pp": "1.380967501170"
+     },
+     "setup": "swing-sweep-reclaim-v1",
+     "years": [
+      2006,
+      2010,
+      2025
+     ]
+    },
+    {
+     "id": "60ae901f-e81c-4f29-8879-ba5a20720851",
+     "created_us": "1798040972873899",
+     "symbol": "EURUSD",
+     "series_family": "fx-m1-bid-v1",
+     "direction": "long",
+     "zone_tf_s": 300,
+     "observation_tf_s": 300,
+     "start_us": "1672531200000000",
+     "end_us": "1767218400000000",
+     "parameters": {
+      "reclaim_bars": null,
+      "sweep_bars": 288,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96
+     },
+     "candidates": 24880,
+     "reached": 4912,
+     "comparison": {
+      "compared": 13349,
+      "difference_pp": "-0.049067345869",
+      "difference_ci_low_pp": "-0.974431738567",
+      "difference_ci_high_pp": "0.920548817845"
+     },
+     "setup": "swing-sweep-reclaim-v1",
+     "years": [
+      2023,
+      2024,
+      2025
+     ]
+    },
+    {
+     "id": "5d2ba782-3f95-4fe4-8768-59bc04bb57aa",
+     "created_us": "1798040902607117",
+     "symbol": "EURUSD",
+     "series_family": "fx-m1-bid-v1",
+     "direction": "long",
+     "zone_tf_s": 300,
+     "observation_tf_s": 300,
+     "start_us": "1356998400000000",
+     "end_us": "1388527200000000",
+     "parameters": {
+      "reclaim_bars": null,
+      "sweep_bars": 288,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96
+     },
+     "candidates": 8248,
+     "reached": 1646,
+     "comparison": {
+      "compared": 4361,
+      "difference_pp": "0.418481999541",
+      "difference_ci_low_pp": "-1.172386089141",
+      "difference_ci_high_pp": "2.021206584231"
+     },
+     "setup": "swing-sweep-reclaim-v1"
+    },
+    {
+     "id": "dd9d0749-c10f-4cef-b4c0-801f6f6318f0",
+     "created_us": "1798040858121861",
+     "symbol": "EURUSD",
+     "series_family": "fx-m1-bid-v1",
+     "direction": "long",
+     "zone_tf_s": 300,
+     "observation_tf_s": 300,
+     "start_us": "1136073600000000",
+     "end_us": "1767218400000000",
+     "parameters": {
+      "reclaim_bars": null,
+      "sweep_bars": 288,
+      "swing_left": 2,
+      "swing_right": 2,
+      "target_bars": 96
+     },
+     "candidates": 164960,
+     "reached": 32434,
+     "comparison": {
+      "compared": 88707,
+      "difference_pp": "-0.081335182116",
+      "difference_ci_low_pp": "-0.442755874413",
+      "difference_ci_high_pp": "0.284808407632"
+     },
+     "setup": "swing-sweep-reclaim-v1",
+     "years": [
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+     ]
+    }
+   ],
+   "next_after": null
+  },
+  "meta": {
+   "request_id": "9568d8af-298a-4a3b-bd89-ca72a803e254",
+   "truncated": false
+  }
+ }
+}

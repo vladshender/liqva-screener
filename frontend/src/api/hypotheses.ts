@@ -29,6 +29,22 @@ export function yearEnd(start: bigint): bigint {
   return start + BigInt((next - date.getTime()) / 86_400_000) * DAY_US;
 }
 
+// ---- a run on several years: one period for each of them
+export const MAX_YEARS = 30;
+const calendarYear = between(1970, 2099);
+/** A calendar year ends at 22:00 UTC, when the market closes for the New Year; a yearly MT5 file ends there too. */
+export function yearRange(year: number): {start: bigint; end: bigint} {
+  const start = (y: number) => BigInt(Date.UTC(y, 0, 1)) * 1000n;
+  return {start: start(year), end: start(year + 1) - 7_200_000_000n};
+}
+const growing = (years: number[]) => years.every((year, i) => i === 0 || year > years[i - 1]);
+/** The years of a request or a history row; null for one period. Their edges are those of the first and the last year. */
+function yearsOf(value: unknown, {start_us, end_us}: {start_us: string; end_us: string}): number[] | null {
+  if (value === undefined) return null;
+  const years = array(calendarYear, MAX_YEARS)(value);
+  return years.length && growing(years) && start_us === String(yearRange(years[0]).start) && end_us === String(yearRange(years.at(-1)!).end) ? years : fail();
+}
+
 // ---- the year kept for the final check; the server names the same version and refuses everything else
 const HOLDOUT = 'fx-holdout-2026-v1';
 /** An ordinary run ends here at the latest. */
@@ -102,7 +118,9 @@ const requestFields = {
   ...sourceFields, start_us: time, end_us: time, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
 };
 type RequestFields = {start_us: string; end_us: string; zone_tf_s: ZoneTimeframe};
-function checkRequest<T extends RequestFields>(body: T): T {
+function checkRequest<T extends RequestFields>(body: T, chosen: unknown): T & {years?: number[]} {
+  const years = yearsOf(chosen, body);
+  if (years) return {...body, years};
   const start = BigInt(body.start_us), end = BigInt(body.end_us), step = BigInt(body.zone_tf_s) * 1_000_000n;
   if (start >= end || end > yearEnd(start) || start % step || end % step) fail();
   return body;
@@ -113,11 +131,12 @@ const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
  * Keys are written in one order, so equal requests are equal strings.
  */
 export function hypothesisBody(value: unknown) {
-  const {setup, final_of, ...rest} = object(value);
-  const body = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
-    Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest));
+  const {setup, final_of, years, ...rest} = object(value);
+  const {years: chosen, ...body} = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
+    Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest), years);
   const origin = finalOrigin(final_of, body);
-  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin})};
+  if (origin !== null && chosen) fail();
+  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin}), ...(chosen ? {years: chosen} : {})};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
@@ -133,15 +152,19 @@ const parseGrid = shape({
 });
 export type HypothesisGrid = ReturnType<typeof parseGrid>;
 type PinnedRequest = Pick<HypothesisBody, keyof typeof sourceFields | 'zone_tf_s'>;
-function parseSource(value: unknown, body: PinnedRequest) {
-  const {dataset, grids} = shape({dataset: shape(datasetFields), grids: array(parseGrid, 2)})(value);
+function parseDataset(value: unknown, body: PinnedRequest) {
+  const dataset = shape(datasetFields)(value);
   if (dataset.series_id !== body.series_id || dataset.revision_id !== body.revision_id ||
     dataset.manifest_sha256 !== body.manifest_sha256) fail();
+  return {dataset, profile: parseFxProfile(JSON.parse(dataset.identity_json), body.series_family)};
+}
+function parseGrids(value: unknown, body: PinnedRequest) {
+  const grids = array(parseGrid, 2)(value);
   if (grids.map(g => g.timeframe_s).join() !== (body.zone_tf_s === 3600 ? '300,3600' : '300')) fail();
   for (const {session_bars, usable_bars} of grids) {
     if (!session_bars || usable_bars > session_bars || usable_bars * 100 < 90 * session_bars) fail();
   }
-  return {dataset, grids, profile: parseFxProfile(JSON.parse(dataset.identity_json), body.series_family)};
+  return grids;
 }
 const reason = pattern(/^[a-z][a-z0-9_]{0,127}$/);
 const message = (v: unknown) => { const s = text(v); return s.trim() && s.length <= 512 ? s : fail(); };
@@ -150,10 +173,20 @@ const message = (v: unknown) => { const s = text(v); return s.trim() && s.length
 const states = ['running', 'cancel_requested', 'succeeded', 'failed', 'cancelled', 'interrupted'] as const;
 const stages = ['reading', 'evaluating', 'writing'] as const;
 export type HypothesisStage = typeof stages[number];
+/** A run on several years first checks the data of every year, then calculates them one by one, then adds them up. */
+const yearSteps = ['checking', 'computing', 'combining'] as const;
+const parsePlace = shape({step: one(...yearSteps), number: between(1, MAX_YEARS), total: between(1, MAX_YEARS), year: calendarYear});
+export type YearPlace = ReturnType<typeof parsePlace>;
+const progressFields = shape({stage: one(...stages), timeframe_s: zoneTimeframe, through_us: time});
+function parseProgress(value: unknown) {
+  const {year, ...rest} = object(value), place = year === undefined ? null : parsePlace(year);
+  if (place && place.number > place.total) fail();
+  return {...progressFields(rest), year: place};
+}
 const jobFields = shape({
   job_id: uuid, state: one(...states), stage: one(...states, ...stages), run_id: nullable(uuid),
   created_us: time, updated_us: time, error_code: nullable(reason), message: nullable(message),
-  progress: nullable(shape({stage: one(...stages), timeframe_s: zoneTimeframe, through_us: time})),
+  progress: nullable(parseProgress),
 });
 export function parseHypothesisJob(value: unknown, id?: string) {
   const job = jobFields(unwrap(value));
@@ -272,27 +305,65 @@ function setupOf(value: Record<string, unknown>, setups: Setup[]) {
   const id = value.setup === undefined ? FIRST_SETUP : setupId(value.setup);
   return {id, setup: setups.find(s => s.id === id) ?? null};
 }
-export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
-  const {comparison: compared, final_rank, ...saved} = object(unwrap(value));
-  const {setup: _, final_of, ...request} = object(saved.request), {id, setup} = setupOf(object(saved.request), setups);
-  if (!setup) throw new UnknownSetup(id);
-  const detail = shape({
-    format: one('fx-hypothesis-v1'), request: (v: unknown) => checkRequest(shape({...requestFields, parameters: savedRules(setup)})(v)),
-    spec: (v: unknown) => v, spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/), source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/),
-    source: (v: unknown) => v, summary: (v: unknown) => hypothesisSummary(v, setup),
+/** What is saved about one period, whether it is a whole run or one of its years. */
+function parsePeriod(value: unknown, setup: Setup) {
+  const {comparison: compared, ...rest} = object(value);
+  const period = shape({
+    summary: (v: unknown) => hypothesisSummary(v, setup),
     censored: array(shape({candidate: pattern(/^hypothesis-[a-z]+_[0-9a-f]{64}$/), deadline_us: integer,
       phase: one(...phasesOf(setup), 'tracking'), reason: one('end_of_input')}), 100_000),
     events_sha256: hash, event_count: count,
-  })({...saved, request});
-  const comparison = compared === undefined ? null : hypothesisComparison(compared), {summary} = detail;
-  if (detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
-  const origin = finalOrigin(final_of, detail.request);
+  })(rest);
+  const comparison = compared === undefined ? null : hypothesisComparison(compared), {summary} = period;
+  if (period.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
+  return {...period, comparison};
+}
+type YearBody = PinnedRequest & {years?: number[]};
+/** One row for each year of the request, in its order; the total has to be the sum of the rows. */
+function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {summary: HypothesisSummary; comparison: HypothesisComparison; event_count: number}) {
+  const rows = array(v => {
+    const {year, start_us, end_us, grids, ...rest} = object(v), {comparison, ...period} = parsePeriod(rest, setup), range = yearRange(calendarYear(year));
+    if (!comparison || start_us !== String(range.start) || end_us !== String(range.end)) return fail();
+    return {...period, comparison, year: calendarYear(year), grids: parseGrids(grids, body)};
+  }, MAX_YEARS)(value);
+  if (rows.map(row => row.year).join() !== body.years?.join()) fail();
+  const sums: [number, (row: typeof total) => number][] = [
+    (row: typeof total) => row.event_count, (row: typeof total) => row.summary.candidates, (row: typeof total) => row.comparison.entries,
+    (row: typeof total) => row.comparison.compared, (row: typeof total) => row.comparison.days,
+    ...(Object.keys(total.summary.terminal) as Outcome[]).map(key => (row: typeof total) => row.summary.terminal[key] ?? 0),
+    ...entryStates.flatMap(key => (['setup', 'random'] as const).map(group => (row: typeof total) => row.comparison[group].terminal[key])),
+  ].map(part => [part(total), part]);
+  if (sums.some(([all, part]) => rows.reduce((sum, row) => sum + part(row), 0) !== all)) fail();
+  return rows;
+}
+export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
+  const {final_rank, request: asked, source, spec, spec_id, source_id, format, years: rows, ...saved} = object(unwrap(value));
+  const {setup: _, final_of, years, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups);
+  if (!setup) throw new UnknownSetup(id);
+  const request = checkRequest(shape({...requestFields, parameters: savedRules(setup)})(fields), years);
+  const common = {setup, request, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
+    source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/)(source_id)};
+  if (request.years) {
+    one('fx-hypothesis-years-v1')(format);
+    const {dataset} = shape({dataset: (v: unknown) => v})(source);
+    const total = shape({summary: (v: unknown) => hypothesisSummary(v, setup), comparison: hypothesisComparison, event_count: count})(saved);
+    if (total.comparison.entries !== total.summary.reached_state.tracking || final_of !== undefined || final_rank !== undefined) fail();
+    const each = parseYearRows(rows, setup, request, total);
+    // The journal and the bars belong to each year, so the total has none of its own.
+    return {...common, ...total, censored: each.flatMap(row => row.censored), events_sha256: null, final: null,
+      source: {...parseDataset(dataset, request), grids: []}, years: each};
+  }
+  one('fx-hypothesis-v1')(format);
+  if (rows !== undefined) fail();
+  const {dataset, grids} = shape({dataset: (v: unknown) => v, grids: (v: unknown) => v})(source), period = parsePeriod(saved, setup);
+  const origin = finalOrigin(final_of, request);
   if ((origin === null) !== (final_rank === undefined)) fail();
   /** Set for a final check only: the run it came from and its place among the final checks of this setup. */
   const final = origin === null ? null : {origin, rank: between(1, 1000)(final_rank)};
-  return {...detail, setup, comparison, final, spec: parseSpec(detail.spec, setup, detail.request), source: parseSource(detail.source, detail.request)};
+  return {...common, ...period, final, source: {...parseDataset(dataset, request), grids: parseGrids(grids, request)}, years: null};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
+export type HypothesisYear = NonNullable<HypothesisDetail['years']>[number];
 
 // ---- history
 const overviewFields = {
@@ -300,11 +371,13 @@ const overviewFields = {
   start_us: time, end_us: time, candidates: count, reached: count,
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-function parseOverview({final_of, ...value}: Record<string, unknown>, setup: Setup) {
+function parseOverview({final_of, years: chosen, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup)})(value), {comparison} = overview;
   if (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
-  return {...overview, setup, final: finalOrigin(final_of, overview) !== null};
+  const years = yearsOf(chosen, overview), final = finalOrigin(final_of, overview) !== null;
+  if (years && final) fail();
+  return {...overview, setup, final, ...(years ? {years} : {})};
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */
@@ -356,11 +429,25 @@ export function parseFinalCheck(value: unknown, origin: string) {
 }
 export type FinalCheck = ReturnType<typeof parseFinalCheck>;
 
+// ---- the calendar years each series has, for the form
+const parseYear = shape({year: calendarYear, whole: one(true, false), reserved: one(true, false)});
+export type LoadedYear = ReturnType<typeof parseYear>;
+export function parseYears(value: unknown) {
+  const {series} = shape({series: array(shape({series_id: fxSeriesRef.series_id, revision_id: uuid, years: array(parseYear, 130)}), 64)})(unwrap(value));
+  if (!unique(series.map(s => s.series_id)) || series.some(({years}) => !growing(years.map(y => y.year)) ||
+    years.some(({year, reserved}) => reserved !== yearRange(year).end > RESERVED_START))) fail();
+  return series;
+}
+export type SeriesYears = ReturnType<typeof parseYears>[number];
+
 // ---- requests
 const base = '/research/hypotheses';
 const get = (path: string, signal: AbortSignal) => request(base + path, signal, undefined, undefined, 'v2');
 export async function hypothesisSetups(signal: AbortSignal) {
   return parseSetups(await get('/setups', signal));
+}
+export async function hypothesisYears(signal: AbortSignal) {
+  return parseYears(await get('/years', signal));
 }
 export async function hypothesisStart(value: HypothesisBody, key: string) {
   return parseHypothesisJob(await request(base + '/jobs', undefined, hypothesisBody(value), uuid(key), 'v2'));
@@ -386,7 +473,7 @@ export async function hypothesisFinalCheck(id: string, signal: AbortSignal) {
 }
 
 const notCreated = ['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage',
-  'reserved_period', 'final_origin_unavailable', 'final_mismatch', 'final_no_interval', 'final_exists', 'final_data_incomplete'];
+  'reserved_period', 'years_not_loaded', 'final_origin_unavailable', 'final_mismatch', 'final_no_interval', 'final_exists', 'final_data_incomplete'];
 /**
  * What a failed launch request proves. The server looks for a run with the same key before any of the refusals,
  * so those codes mean "nothing was created"; everything else, a lost answer and 5xx included, proves nothing.

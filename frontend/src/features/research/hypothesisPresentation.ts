@@ -1,5 +1,5 @@
 import { FIRST_SETUP, hundredths, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type Trials, type ZoneTimeframe } from '../../api/hypotheses';
+  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Trials, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import { requestFailure } from './LoadFailure';
@@ -16,12 +16,25 @@ export function periodLabel(start_us: string, end_us: string): string {
   const from = fxDate(BigInt(start_us)), to = fxDate(BigInt(end_us) - 1n);
   return from === to ? to : `${from.slice(6) === to.slice(6) ? from.slice(0, 5) : from}–${to}`;
 }
-type Described = Pick<HypothesisBody, 'direction' | 'zone_tf_s' | 'series_family' | 'start_us' | 'end_us'>;
+/** Years in a row are a range: «2023–2025»; the others are listed: «2019, 2021, 2024». */
+const yearRuns = (years: number[]) => years.reduce<number[][]>((runs, year) => {
+  const last = runs.at(-1);
+  if (last?.at(-1) === year - 1) last.push(year); else runs.push([year]);
+  return runs;
+}, []).map(run => run.length > 1 ? `${run[0]}–${run.at(-1)}` : String(run[0]));
+export const yearsText = (years: number[]) => yearRuns(years).join(', ');
+export const yearsCount = (n: number) => `${count(n)} ${plural(n, 'рік', 'роки', 'років')}`;
+/** For one line of a list; the full text is shown next to it when this one is shorter. */
+export function yearsShort(years: number[]): string {
+  const runs = yearRuns(years);
+  return runs.length <= 4 ? runs.join(', ') : `${runs.slice(0, 2).join(', ')} … ${runs.at(-1)} (${yearsCount(years.length)})`;
+}
+type Described = Pick<HypothesisBody, 'direction' | 'zone_tf_s' | 'series_family' | 'start_us' | 'end_us' | 'years'>;
 export const runTitle = (symbol: string, run: Described) =>
   `${symbol} · ${directionName(run.direction)} · ${zoneLabel(run.zone_tf_s)}`;
 /** The name from the catalogue, or the id of a setup it no longer has. */
 export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id)?.name ?? id;
-export const runPeriod = (run: Described) => periodLabel(run.start_us, run.end_us);
+export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) : periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
 export const noCases = 'Випадків не знайдено';
@@ -67,6 +80,13 @@ export function verdict(comparison: HypothesisComparison | null): string {
   if (pointUnits(low) > 0n) return 'Сетап доходив до цілі частіше, ніж випадкові входи. Це ще не доказ переваги: витрати не враховано, а один збіг можливий випадково.';
   if (pointUnits(high) < 0n) return 'Сетап доходив до цілі рідше, ніж випадкові входи.';
   return 'Різниці з випадковими входами не видно.';
+}
+/** How the years agree with each other, in counts only and on the exact values. */
+export function yearsVerdict(rows: Pick<HypothesisYear, 'comparison'>[]): string {
+  const having = (key: 'difference_pp' | 'difference_ci_low_pp' | 'difference_ci_high_pp', fits: (units: bigint) => boolean) =>
+    count(rows.filter(({comparison}) => { const value = comparison[key]; return value !== null && fits(pointUnits(value)); }).length);
+  return `Різниця додатна в ${having('difference_pp', v => v > 0n)} з ${count(rows.length)} років, 95% інтервал вище нуля — ` +
+    `в ${having('difference_ci_low_pp', v => v > 0n)}, нижче нуля — в ${having('difference_ci_high_pp', v => v < 0n)}.`;
 }
 /** An exact decimal of the answer, without the zeros at its end. */
 export const exact = (value: string) => value.replace(/\.?0+$/, '').replace('.', ',') || '0';
@@ -139,7 +159,7 @@ export function finalReason(code: string): string {
 }
 
 // ---- problems: title, text and the actions offered next to them
-export type HypothesisAction = 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page' |
+export type HypothesisAction = 'repeat' | 'form' | 'period' | 'years' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page' |
   'origin' | 'existing';
 export type HypothesisProblem = {
   title: string; text: string; tone: 'error' | 'warning' | 'neutral'; code: string | null; actions: HypothesisAction[];
@@ -169,6 +189,8 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
     case 'job_busy': return problem('Сервер досліджень зайнятий', 'Запуск не створено, параметри збережено.', code, ['repeat', 'form'], 'warning');
     case COVERAGE: return coverageProblem(note, m1 ? ['period', 'm1'] : ['period']);
     case 'study_unavailable': return changedData(code, ['catalog', 'form']);
+    case 'years_not_loaded': return problem('Вибраних років немає в даних', `${note ? `Немає даних за ${note}. ` : ''}Оновіть список даних і виберіть роки ще раз.`,
+      code, ['catalog', 'years'], 'warning');
     case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків гіпотез. ' +
       'Нові недоступні, збережені результати відкриваються як раніше.', code, ['form']);
     case 'disk_capacity': case 'disk_free_floor':
@@ -196,11 +218,13 @@ export const unknownLaunch = (error: unknown) => problem('Невідомо, чи
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
 /** A run that ended without a result. */
-export function endedRun(code: string | null, message: string | null, m1: boolean): HypothesisProblem {
+export function endedRun(code: string | null, message: string | null, m1: boolean, years = false): HypothesisProblem {
+  const change = years ? 'years' : 'period';
   switch (code) {
-    case COVERAGE: return coverageProblem(message, m1 ? ['period', 'm1'] : ['period']);
-    case 'study_timeout': return problem('Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. ' +
-      'Виберіть коротший період.', code, ['period']);
+    case COVERAGE: return coverageProblem(message, m1 ? [change, 'm1'] : [change]);
+    case 'study_timeout': return years ? problem('Розрахунок зупинено', 'Один із років рахувався понад хвилину, тому сервер зупинив увесь запуск. ' +
+      'Результат не збережено.', code, ['form']) :
+      problem('Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. Виберіть коротший період.', code, ['period']);
     case 'cancelled': return problem('Запуск скасовано', 'Результат не збережено.', code, ['form'], 'neutral');
     case 'process_interrupted': return problem('Запуск перервано', 'Застосунок закрили під час розрахунку. Результат не збережено.', code, ['form'], 'warning');
     case 'restored_interrupted': return problem('Запуск перервано', 'Дані відновлено з копії, зробленої під час розрахунку. ' +

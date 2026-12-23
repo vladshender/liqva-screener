@@ -6,9 +6,10 @@ import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { FinalCheck, FinalComparisons, FinalOrigin } from './HypothesisFinal';
 import { parameterFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
+import { YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
 import { barsToTarget, casesGenitive, coveredPercent, directionLabel, FINAL_MARK, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
-  share, zoneLabel } from './hypothesisPresentation';
+  share, yearsText, zoneLabel } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
@@ -35,12 +36,12 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
 function Details({setups, value, id, title, savedAt, back, launch, open, toLaunch, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
-  const {setup, request, spec, summary, source, comparison, final} = value, {candidates, terminal} = summary;
+  const {setup, request, spec, summary, source, comparison, final, years} = value, {candidates, terminal} = summary;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
         <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{zoneLabel(request.zone_tf_s)}</span>
-        <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {runPeriod(request)} (UTC)</span></div>
+        <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
       {final && <FinalOrigin final={final} open={open} />}
@@ -52,6 +53,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> : <>
         {candidates > 0 && <HypothesisComparison value={comparison} />}
+        {candidates > 0 && years && <YearsTable rows={years} />}
         <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
       {candidates > 0 && <Funnel summary={summary} setup={setup} />}
       <Section title="Чим завершилися випадки">
@@ -66,9 +68,11 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
       <Section title="Технічні деталі">
         <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
         {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
-        {(['spec_id', 'source_id', 'events_sha256'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
+        {(['spec_id', 'source_id'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
+        {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
         <p>Подій у журналі: {count(value.event_count)}</p>
-        {source.grids.map(grid => <p key={grid.timeframe_s}>Свічки {zoneLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>)}
+        {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
+          {year === null ? 'Свічки' : `${year}: свічки`} {zoneLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>))}
         <p>Сервер {source.profile.server}</p></Section>
     </div>
     <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>

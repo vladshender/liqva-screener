@@ -3,9 +3,11 @@ import { autoSource, M1, parseFxSeries, TICKS, type FxSeries } from '../../api/f
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import final from '../../api/fixtures/hypothesis/final.json';
-import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type Setup } from '../../api/hypotheses';
-import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
+import several from '../../api/fixtures/hypothesis/years.json';
+import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type SeriesYears, type Setup } from '../../api/hypotheses';
+import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
+  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, openYears, yearBase, yearSource, yearSources, yearsPeriod,
+  yearsProblem, type HypothesisFields } from './hypothesisForm';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 const setups = parseSetups(saved.setups), [fvg, sweep] = setups;
@@ -203,5 +205,50 @@ describe('request from the form', () => {
     expect(build(third)!.parameters).not.toHaveProperty('wick_numerator');
     expect(parameterValue({...emptyFields, zone: 3600}, fieldOf(third, 'wick_numerator'))).toBe('2/2');
     expect(build(third, {parameters: {x_bars: '7'}})).toMatchObject({setup: 'third-v1', parameters: {x_bars: 7, target_bars: 96}});
+  });
+});
+
+describe('years to choose from', () => {
+  const list = (item: FxSeries, from: number, to: number, partial: number[] = []): SeriesYears => ({series_id: item.series_id, revision_id: item.revision_id,
+    years: Array.from({length: to - from + 1}, (_, i) => ({year: from + i, whole: !partial.includes(from + i), reserved: from + i >= 2026}))});
+  const other = {...m1, series_id: 's2_' + 'd'.repeat(64)}, options = [ticks, m1, other];
+  const range = (from: number, to: number) => Array.from({length: to - from + 1}, (_, i) => from + i);
+  it('come from one series and are never put together', () => {
+    const sources = yearSources(options, [list(m1, 2010, 2015), list(other, 2014, 2026)]), base = yearBase(sources)!;
+    expect(base.series).toBe(other);
+    expect(chosenYears(null, base)).toEqual(range(2014, 2025));
+    expect(chosenYears([2010, 2015, 2026], base)).toEqual([2015]);
+    // Both have 2014 and 2015 whole; no choice of years ever needs two of them.
+    expect(yearSource(sources, base, [2014, 2016]).series).toBe(other);
+  });
+  it('use ticks only when they have every chosen year whole', () => {
+    const sources = yearSources(options, [list(ticks, 2023, 2025, [2023]), list(m1, 2006, 2025, [2006])]), base = yearBase(sources)!;
+    expect(base.series).toBe(m1);
+    expect(yearSource(sources, base, [2024, 2025]).series).toBe(ticks);
+    expect(yearSource(sources, base, [2023, 2025]).series).toBe(m1);
+    expect(yearSource(sources, base, [2006, 2024]).series).toBe(m1);
+    expect(minuteYears(sources, [2024, 2025])).toBe(m1);
+    expect(minuteYears(sources, [2005])).toBeNull();
+  });
+  it('leave out a series that has changed since and an empty one', () => {
+    expect(yearSources(options, [{...list(m1, 2020, 2025), revision_id: several.succeeded.data.job_id}, {...list(other, 2020, 2025), years: []}])).toEqual([]);
+    expect(yearBase([])).toBeNull();
+  });
+  it('are 30 at most, the latest ones unless chosen', () => {
+    const base = {series: m1, years: list(m1, 1980, 2026).years}, all = openYears(base);
+    expect(all).toHaveLength(46);
+    expect(chosenYears(null, base)).toEqual(range(1996, 2025));
+    expect(yearsProblem(chosenYears(null, base))).toBeNull();
+    expect(yearsProblem(all)).toBe('Виберіть щонайбільше 30 років.');
+    expect(yearsProblem([])).toBe('Виберіть хоча б один рік.');
+  });
+  it('make a request that comes back to the form as it was', () => {
+    const fields: HypothesisFields = {...emptyFields, setup: sweep.id, years: [2019, 2021]};
+    const body = hypothesisRequest(fields, sweep, m1, yearsPeriod([2019, 2021]), [2019, 2021])!;
+    expect(body).toMatchObject({years: [2019, 2021], start_us: String(us('2019-01-01')), end_us: String(us('2021-12-31T22:00'))});
+    expect(hypothesisBody(JSON.parse(JSON.stringify(body)))).toEqual(body);
+    expect(fieldsFrom(body, setups)).toEqual(fields);
+    const {years: _, ...single} = {...body, start_us: String(us('2021-01-01'))};
+    expect(fieldsFrom(single, setups)).toMatchObject({by: 'period', years: null, start: '2021-01-01T00:00', end: '2021-12-31T22:00'});
   });
 });
