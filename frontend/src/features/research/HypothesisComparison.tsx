@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { entryStates, type HypothesisComparison as Comparison } from '../../api/hypotheses';
 import { entriesGenitive, exact, outcomeLabels, points, share, verdict } from './hypothesisPresentation';
 import { count } from './presentation';
@@ -6,8 +7,9 @@ export const Bar = ({part, all}: {part: number; all: number}) =>
   <span className="hypothesis-bar">{part > 0 && <i style={{width: `${100 * part / all}%`}} />}</span>;
 
 /** The main block of a result: did the setup reach its target more or less often than random entries. */
-export function HypothesisComparison({value}: {value: Comparison | null}) {
-  return <section className="research-panel hypothesis-comparison" aria-labelledby="hypothesis-comparison"><h3 id="hypothesis-comparison">Сетап і випадкові входи</h3>
+export function HypothesisComparison({value, title = 'Сетап і випадкові входи'}: {value: Comparison | null; title?: string}) {
+  const id = useId();
+  return <section className="research-panel hypothesis-comparison" aria-labelledby={id}><h3 id={id}>{title}</h3>
     {value && value.difference_pp !== null && <Numbers value={value} difference={value.difference_pp} />}
     <p className="hypothesis-verdict">{verdict(value)}</p>
     {value && <><p>Випадковий вхід — інша свічка тієї самої години з такою самою відстанню до цілі й стопа.</p>

@@ -1,6 +1,7 @@
 import { FIRST_SETUP, hundredths, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
+  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type Trials, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
+import { ApiError } from '../../api/client';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
 import { isWindow, type ParameterField } from './hypothesisForm';
@@ -112,8 +113,34 @@ export function coveredPercent({usable_bars, session_bars}: HypothesisGrid): str
   const tenths = Math.floor(1000 * usable_bars / session_bars);
   return `${Math.floor(tenths / 10)},${tenths % 10}%`;
 }
+
+// ---- how much was tried, and the final check
+export const FINAL_MARK = 'Фінальна перевірка · 2026';
+const variantsText = (n: number) => `${count(n)} ${plural(n, 'варіант', 'варіанти', 'варіантів')}`;
+type Tried = Omit<Trials['total'], 'unreadable'>;
+const triedText = ({variants, checks}: Tried) => `${variantsText(variants)}, ${count(checks)} ${plural(checks, 'перевірка', 'перевірки', 'перевірок')}`;
+export const triedVariants = (variants: number) => `Перевірено ${variantsText(variants)} цього сетапу.`;
+export const trialsLine = (total: Tried) =>
+  `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;
+export const setupTrials = (tried: Tried) => tried.checks + tried.finals === 0 ? 'Ще не перевіряли' :
+  `${triedText(tried)} · вище нуля — ${count(tried.above_zero)}, нижче — ${count(tried.below_zero)}, нуль усередині — ${count(tried.includes_zero)}, ` +
+  `без інтервалу — ${count(tried.no_interval)} · фінальних — ${count(tried.finals)}`;
+export const rankText = (rank: number) => rank === 1 ? 'Перша фінальна перевірка цього сетапу.' :
+  `Перевірка №${count(rank)} цього сетапу. Період уже бачили, тому довіри до результату менше.`;
+/** Why the final check of a saved run cannot be started. */
+export function finalReason(code: string): string {
+  switch (code) {
+    case 'final_data_incomplete': return 'Немає даних за весь 2026 рік.';
+    case 'final_no_interval': return 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.';
+    case 'final_exists': return 'Для цих правил фінальна перевірка вже є.';
+    case 'study_unavailable': return 'Дані цього запуску змінилися або недоступні.';
+    default: return 'Цей запуск не підходить для фінальної перевірки.';
+  }
+}
+
 // ---- problems: title, text and the actions offered next to them
-export type HypothesisAction = 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page';
+export type HypothesisAction = 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page' |
+  'origin' | 'existing';
 export type HypothesisProblem = {
   title: string; text: string; tone: 'error' | 'warning' | 'neutral'; code: string | null; actions: HypothesisAction[];
 };
@@ -150,6 +177,17 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
     default: return problem('Запуск не створено', message, code, ['repeat', 'form']);
   }
 }
+/** A final check has no fields to correct, so it leads back to the run it came from. */
+export function rejectedFinal(error: unknown): HypothesisProblem {
+  const {code} = codeOf(error);
+  if (code === 'final_exists') return problem('Фінальна перевірка вже є', 'Для цих правил її вже виконано. Новий запуск не створено.', code,
+    error instanceof ApiError && error.runId ? ['existing', 'origin'] : ['origin'], 'warning');
+  if (code === 'reserved_period' || code === 'study_unavailable' || code?.startsWith('final_'))
+    return problem('Фінальну перевірку не запущено', finalReason(code), code, ['origin'], 'warning');
+  const refused = rejectedLaunch(error, false);
+  return {...refused, actions: refused.actions.includes('repeat') ? ['repeat', 'origin'] : ['origin'],
+    ...(code === 'invalid_parameters' ? {text: 'Сервер не прийняв параметри.'} : {})};
+}
 export const conflictingLaunch = problem('Збережений запит не збігається', 'Збережений запит не збігається з тим, що отримав сервер. ' +
   'Другий запуск не створено.', 'idempotency_conflict', ['refresh-history', 'form']);
 export const damagedRequest = problem('Збережений запит пошкоджено', 'Стан запуску відновити не вдалося. Нічого не надіслано. ' +
@@ -171,6 +209,10 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['form']);
     default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
+}
+export function endedFinal(code: string | null, message: string | null): HypothesisProblem {
+  const ended = endedRun(code, message, false);
+  return {...ended, actions: ['origin'], ...(code === 'study_timeout' ? {text: 'Він тривав понад хвилину, тому сервер його зупинив. Результат не збережено.'} : {})};
 }
 export const unknownSetup = 'Цей сетап невідомий застосунку';
 export function resultProblem(error: unknown): HypothesisProblem {

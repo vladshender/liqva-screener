@@ -33,6 +33,17 @@ describe('stored hypothesis request', () => {
     const raw = JSON.stringify({...intent, body: {...intent.body, parameters: {return_bars, ...rest}}});
     expect(readHypothesisIntent(memory({[HYPOTHESIS_INTENT]: raw}))?.body).toEqual({...intent.body, parameters: {...rest, return_bars}});
   });
+  it('keeps a final check with the run it came from, on the whole reserved year only', () => {
+    const storage = memory(), year = {start_us: '1767225600000000', end_us: '1798754400000000'}, final_of = '20000000-0000-4000-8000-000000000001';
+    const checked = {...intent, body: {...intent.body, ...year, final_of}};
+    saveHypothesisIntent(storage, checked);
+    expect(readHypothesisIntent(storage)).toEqual(checked);
+    expect(() => clearHypothesisIntent(storage, {...checked, body: {...intent.body, ...year}})).toThrow();
+    for (const wrong of [{end_us: '1798761600000000'}, {start_us: intent.body.start_us, end_us: intent.body.end_us}, {final_of: 'x'}, {final_of: null}]) {
+      const raw = JSON.stringify({...checked, body: {...checked.body, ...wrong}});
+      expect(() => readHypothesisIntent(memory({[HYPOTHESIS_INTENT]: raw}))).toThrow();
+    }
+  });
   it('lives apart from the Study request', () => {
     const storage = memory({[STUDY_INTENT]: 'study'});
     saveHypothesisIntent(storage, intent);

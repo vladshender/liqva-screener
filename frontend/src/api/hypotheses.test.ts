@@ -3,6 +3,7 @@ import { ApiError } from './client';
 import compared from './fixtures/hypothesis/comparison.json';
 import recorded from './fixtures/hypothesis/recorded.json';
 import saved from './fixtures/hypothesis/setups.json';
+import final from './fixtures/hypothesis/final.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import * as api from './hypotheses';
 
@@ -248,6 +249,42 @@ describe('comparison with random candles', () => {
   });
 });
 
+describe('final check and attempts', () => {
+  const origin = final.available.data.request.final_of, run = final.exists.data.run_id;
+  it('reads why a check is unavailable, or the exact request for it', () => {
+    expect(api.parseFinalCheck(final.incomplete, origin)).toMatchObject({reason: 'final_data_incomplete', run_id: null, request: null});
+    expect(api.parseFinalCheck(final.exists, origin)).toMatchObject({reason: 'final_exists', run_id: run, request: null});
+    const {request} = api.parseFinalCheck(final.available, origin), {reclaim_bars, ...parameters} = final.available.data.request.parameters;
+    expect(reclaim_bars).toBeNull();
+    expect(request).toEqual({...final.available.data.request, parameters});
+    expect(api.hypothesisBody(request)).toEqual(request);
+  });
+  it.each<[string, unknown]>([['holdout', 'fx-holdout-2027-v1'], ['reason', 'final_exists'], ['run_id', run], ['request', null], ['request.final_of', run], ['request.final_of', undefined],
+    ['request.end_us', '1798761600000000'], ['request.start_us', '1767225900000000'], ['extra', 1]])('refuses an answer with a wrong %s', (path, value) => {
+    expect(() => api.parseFinalCheck(changed(final.available, ['data.' + path, value]), origin)).toThrow();
+  });
+  it('knows the first run and the place of a final result', () => {
+    expect(api.parseHypothesisDetail(final.final, setups).final).toEqual({origin, rank: 1});
+    expect(api.parseHypothesisDetail(final.origin, setups).final).toBeNull();
+    for (const [path, value] of [['final_rank', undefined], ['final_rank', 0], ['request.final_of', undefined], ['request.end_us', '1798750800000000']] as const) {
+      expect(() => api.parseHypothesisDetail(changed(final.final, ['data.' + path, value]), setups)).toThrow();
+    }
+    expect(() => api.parseHypothesisDetail(changed(final.origin, ['data.final_rank', 1]), setups)).toThrow();
+  });
+  it('marks final checks in the history', () => {
+    expect(api.parseHypothesisHistory(final.history, setups, null).runs.map(row => row.overview?.final)).toEqual([true, false]);
+    expect(() => api.parseHypothesisHistory(changed(final.history, ['data.runs.1.final_of', run]), setups, null)).toThrow();
+  });
+  it('counts attempts only when the numbers add up', () => {
+    const {setups: each, total} = api.parseTrials(final.trials);
+    expect(each.map(s => [s.setup, s.checks, s.finals])).toEqual([[api.FIRST_SETUP, 0, 0], ['swing-sweep-reclaim-v1', 1, 1]]);
+    expect(total).toMatchObject({variants: 1, checks: 1, includes_zero: 1, finals: 1, unreadable: 0});
+    for (const path of ['total.checks', 'total.finals', 'total.above_zero', 'setups.1.variants', 'setups.0.no_interval', 'total.unreadable']) {
+      expect(() => api.parseTrials(changed(final.trials, ['data.' + path, path.endsWith('unreadable') ? -1 : 5]))).toThrow();
+    }
+  });
+});
+
 describe('hypothesis history', () => {
   // Rows recorded before the server knew about comparisons get the field it now sends for them.
   const older = {...recorded.history.json, data: {...recorded.history.json.data, runs: recorded.history.json.data.runs.map(row => ({...row, comparison: null}))}};
@@ -323,7 +360,8 @@ describe('hypothesis launch answers', () => {
     expect(init.body).toBe(JSON.stringify(body));
     expect(new Headers(init.headers).get('Idempotency-Key')).toBe('10000000-0000-4000-8000-000000000001');
   });
-  it.each(['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage'])('%s means nothing was created', async code => {
+  it.each(['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage',
+    'reserved_period', 'final_origin_unavailable', 'final_mismatch', 'final_no_interval', 'final_exists', 'final_data_incomplete'])('%s means nothing was created', async code => {
     expect(api.launchFailure(await failure(refusal(code)))).toBe('rejected');
     expect(api.launchFailure(await failure(refusal(code, 503)))).toBe('unknown');
   });
@@ -339,5 +377,10 @@ describe('hypothesis launch answers', () => {
     const coverage = await failure(recorded.startCoverage) as ApiError, busy = await failure(recorded.startBusy) as ApiError;
     expect(coverage.note).toBe('Недостатньо повних даних за період (14% з потрібних 90%)');
     expect(busy.note).toBeNull();
+  });
+  it('knows which check already exists', async () => {
+    expect((await failure(final.refused) as ApiError).runId).toBe(final.exists.data.run_id);
+    expect((await failure(changed(final.refused, ['json.error.details', [{run_id: '../x'}]])) as ApiError).runId).toBeNull();
+    expect((await failure(refusal('final_exists')) as ApiError).runId).toBeNull();
   });
 });

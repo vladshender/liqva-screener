@@ -45,7 +45,8 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
     {route.invalid && <p className="error research-message" role="alert">Посилання на гіпотезу некоректне. Виберіть запис з історії.</p>}
     {visited && !setups && <section className="research-panel">{catalogue.error ? <HypothesisProblem problem={setupsProblem(catalogue.error)} act={catalogue.retry} /> :
       <p role="status">Завантажуємо сетапи…</p>}</section>}
-    {setups && route.run && <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost} />}
+    {setups && route.run && <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost}
+      launch={launch} open={open} toLaunch={() => show({run: null}, true)} />}
     {setups && <div className="research-workbench" hidden={!!route.run}>
       <HypothesisSetup setups={setups} launch={launch} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
         history={<HypothesisHistory setups={setups} visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />

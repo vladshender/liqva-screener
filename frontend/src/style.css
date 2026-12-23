@@ -277,6 +277,18 @@
 .hypothesis-shares dt { font-weight: 600; }
 .hypothesis-shares dd { margin: 0; text-align: right; font: 650 var(--type-20)/1.35 var(--font-mono); }
 .hypothesis-difference strong { font-size: var(--type-20); }
+.hypothesis-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hypothesis-pair .hypothesis-shares > div { grid-template-columns: 130px minmax(0, 1fr) 76px; }
+.hypothesis .hypothesis-final-mark { margin-top: 8px; font-weight: 650; }
+.hypothesis-rank { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0; }
+.hypothesis-final > :is(p, .study-actions) { margin-top: 8px; }
+.hypothesis-confirm .study-actions { margin-top: 14px; }
+.hypothesis .hypothesis-trials { margin: 10px 0; padding: 9px 13px; border-radius: 9px; background: var(--raised); }
+.hypothesis-trials dl { margin: 6px 0; }
+.hypothesis-trials dl > div { margin-bottom: 8px; }
+.hypothesis-trials dt { color: var(--text); font-weight: 600; }
+.hypothesis-trials dd { margin: 0; color: var(--muted); font-family: var(--font-body); font-size: var(--type-12); }
+.hypothesis-trials details > p { margin-top: 6px; font-size: var(--type-12); }
 .hypothesis-more { padding-block: 0; }
 .hypothesis .hypothesis-more > summary { height: auto; padding: 13px 0; border: 0; background: none; font-size: var(--type-16); font-weight: 650; }
 .hypothesis-more > div { padding-bottom: 16px; }
@@ -304,6 +316,7 @@
 @media (max-width: 1099px) {
   .hypothesis-result .research-hero > .hypothesis-saved { display: block; margin-top: 4px; }
   .hypothesis-result .research-result-top > .hypothesis-saved { display: none; }
+  .hypothesis-pair { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .hypothesis-parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
