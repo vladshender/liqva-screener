@@ -659,6 +659,10 @@ class Reader:
             )
         return result
 
+    def files(self) -> set[tuple[str, str]]:
+        """The series and the SHA-256 of every imported file."""
+        return set(self._db.execute("SELECT series_id, sha256 FROM sources"))
+
     def revision(self, series_id: str, revision_id: str) -> Revision:
         row = self._db.execute(
             "SELECT r.manifest_sha256, r.rows, r.first_us, r.last_us, r.source_order, "

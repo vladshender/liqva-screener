@@ -39,6 +39,8 @@ Launcher відкриває одноразове `http://127.0.0.1:8765/bootstra
 
 Port8765 має бути вільним. Зупинка Ctrl+C. Restart з тими самими paths зберігає та перевіряє committed artifacts; cleared/expired cookie потребує нового launcher bootstrap. Exact Host/Origin127.0.0.1:8765, не `localhost`. Health — liveness процесу, не qualification даних. Private keys/orders/live adapters відсутні.
 
+Хвилинні бари MT5: покласти файли «Export Bars» в одну папку й перед запуском задати її абсолютний шлях у `LIQVA_MT5_INBOX`; далі — «Дані» → «Хвилинні бари MT5».
+
 #### Недоступна revision
 
 `410 revision_unavailable` після hash reconciliation означає, що pinned/current artifacts недоступні. Повторний імпорт у цей самий store зараз також завершується `revision_unavailable` і не відновлює dataset. Зупиніть launcher (Ctrl+C), збережіть старий store без змін та використайте окремий **новий порожній** root:
