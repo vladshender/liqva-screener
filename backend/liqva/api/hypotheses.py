@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty
 from liqva.api.research import result
+from liqva.domain.setups import DEFAULT
 from liqva.hypothesis_history import artifact_dir, overview
 from liqva.hypothesis_run import HypothesisRequest, catalogue, compute
 from liqva.ingest import contained_open
@@ -130,10 +131,21 @@ def history(
     )
 
 
+@router.get("/trials")
+def trials(request: Request) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, service(request).attempts.summary())
+
+
 @router.get("/history/{run_id}")
 def summary(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
-    data = service(request).read(require_uuid(run_id))
+    jobs = service(request)
+    data = jobs.read(require_uuid(run_id))
+    if "final_of" in data["request"]:
+        # Known only while reading: the saved file never holds it.
+        rank = jobs.attempts.final_rank(run_id, data["request"].get("setup", DEFAULT))
+        data = {**data, "final_rank": rank}
     return result(request, data)
 
 
