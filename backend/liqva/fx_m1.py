@@ -186,13 +186,18 @@ def _row_pattern(digits: int) -> re.Pattern[str]:
     price = rf"([0-9]{{1,4}}\.[0-9]{{{digits}}})"
     return re.compile(
         r"([0-9]{4})\.([0-9]{2})\.([0-9]{2})\t([0-9]{2}):([0-9]{2}):00"
-        rf"\t{price}\t{price}\t{price}\t{price}\t([0-9]{{1,9}})\t0\t([0-9]{{1,6}})",
+        rf"\t{price}\t{price}\t{price}\t{price}\t([0-9]{{1,9}})\t([0-9]{{1,18}})\t([0-9]{{1,6}})",
         re.ASCII,
     )
 
 
 def decode(data: bytes, profile: Profile) -> tuple[M1Bar, ...]:
     """Whole-file, fail-closed decode of one MT5 'Export Bars' M1 file."""
+    return _decode(data, profile)[0]
+
+
+def _decode(data: bytes, profile: Profile) -> tuple[tuple[M1Bar, ...], int]:
+    """Bars and the number of rows with a nonzero <VOL>, whose value is checked and dropped."""
     if not isinstance(data, bytes) or len(data) > MAX_FILE:
         raise ValueError("mt5_file_limit")
     try:
@@ -209,6 +214,7 @@ def decode(data: bytes, profile: Profile) -> tuple[M1Bar, ...]:
         raise ValueError("mt5_row_limit")
     pattern = _row_pattern(profile.digits)
     bars: list[M1Bar] = []
+    volume_rows = 0
     previous = -1
     for number, line in enumerate(lines[1:], start=2):
         match = pattern.fullmatch(line)
@@ -221,14 +227,15 @@ def decode(data: bytes, profile: Profile) -> tuple[M1Bar, ...]:
         except ValueError as exc:
             raise ValueError(f"mt5_time_invalid:{number}:{exc}") from None
         o, hi, lo, c = (int(match.group(i).replace(".", "")) for i in range(6, 10))
-        ticks, spread = int(match.group(10)), int(match.group(11))
+        ticks, spread = int(match.group(10)), int(match.group(12))
         if not (0 < lo <= min(o, c) and max(o, c) <= hi) or ticks < 1:
             raise ValueError(f"mt5_bar_invalid:{number}")
         if time_us <= previous:
             raise ValueError(f"mt5_time_order:{number}")
         previous = time_us
+        volume_rows += int(match.group(11)) != 0
         bars.append(M1Bar(time_us, o, hi, lo, c, ticks, spread))
-    return tuple(bars)
+    return tuple(bars), volume_rows
 
 
 def _utc(value: int) -> datetime:
@@ -535,10 +542,11 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
     """Append one export as a new revision; identical overlap is accepted, changes are not.
 
     Stray quotes in holiday closures are counted in closed_rows and not stored.
+    Volume is never stored; volume_rows counts the file's rows where it was not zero.
     """
     data = _read_source(file)
     sha = hashlib.sha256(data).hexdigest()
-    decoded = decode(data, profile)
+    decoded, volume_rows = _decode(data, profile)
     bars = _drop_holiday_quotes(profile, decoded)
     closed_rows = len(decoded) - len(bars)
     root.mkdir(parents=True, exist_ok=True)
@@ -563,6 +571,7 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
                     "series_id": series_id,
                     "source_sha256": sha,
                     "closed_rows": closed_rows,
+                    "volume_rows": volume_rows,
                 }
             order = db.execute("SELECT COALESCE(MAX(source_order),0)+1 FROM sources").fetchone()[0]
             db.execute(
@@ -617,6 +626,7 @@ def ingest(root: Path, file: Path, profile: Profile) -> dict[str, object]:
         "source_sha256": sha,
         "source_rows": len(decoded),
         "closed_rows": closed_rows,
+        "volume_rows": volume_rows,
         "added_rows": added,
         "overlap_rows": len(bars) - added,
         "revision_rows": rows,
