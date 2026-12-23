@@ -129,7 +129,8 @@ def test_usual_windows_depend_on_the_level_timeframe():
         {"sweep_bars": 0},
         {"reclaim_bars": True},
         {"version": "swing-sweep-reclaim-v2"},
-        {"zone_tf_s": 900},
+        {"zone_tf_s": 86400},
+        {"observation_tf_s": 900},
     ):
         with pytest.raises(ValueError):
             SweepSpec(**bad)

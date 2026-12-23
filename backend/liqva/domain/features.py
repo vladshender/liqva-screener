@@ -16,6 +16,9 @@ FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
 FX_STUDY_LAG_US = 41 * 60_000_000
 FX_STUDY_RELEASE = "fx-monotone-bar-release-v1"
 MAX_SIDE = 128
+# Three candles of an FX trading day. Only series with the FX release schedule may have it.
+EIGHT_HOURS = 28_800
+FEATURE_TIMEFRAMES = (*NATIVE_TIMEFRAMES, EIGHT_HOURS)
 
 
 @dataclass(frozen=True)
@@ -31,10 +34,11 @@ class BarSeriesRef:
         if (
             not isinstance(self.dataset, DatasetRef)
             or type(self.timeframe_s) is not int
-            or self.timeframe_s not in NATIVE_TIMEFRAMES
             or type(self.lag_us) is not int
             or self.lag_us < 0
             or not isinstance(self.quality, QualityPolicy)
+            or self.timeframe_s
+            not in (FEATURE_TIMEFRAMES if self.variable_release else NATIVE_TIMEFRAMES)
             or (self.fx and self.lag_us not in (0, FX_STUDY_LAG_US))
             or self.algorithm != ALGORITHM
             or not isinstance(self.config_id, str)
@@ -159,7 +163,7 @@ class SwingSpec:
     def __post_init__(self) -> None:
         if (
             type(self.timeframe_s) is not int
-            or self.timeframe_s not in NATIVE_TIMEFRAMES
+            or self.timeframe_s not in FEATURE_TIMEFRAMES
             or any(type(n) is not int or not 1 <= n <= MAX_SIDE for n in (self.left, self.right))
             or self.side not in ("high", "low")
             or self.basis != "high-low"

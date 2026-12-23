@@ -20,7 +20,7 @@ def candle(record, direction):
     b = record.value.bar
     # Work in one orientation; mirrored short prices are negative in the oracle.
     opening, high, low, close = b.open, b.high, b.low, b.close
-    if direction == "short":
+    if direction == "short" and opening is not None:
         opening, high, low, close = -opening, -low, -high, -close
     return Candle(
         b.start_us,

@@ -6,8 +6,8 @@ from dataclasses import asdict, dataclass
 from decimal import Context, Decimal
 from typing import Literal, TypeGuard
 
-from liqva.domain.features import BarRecord, BarRef, BarSeriesRef
-from liqva.domain.v2 import EXECUTION_NUMERIC, NATIVE_TIMEFRAMES, digest, utc_us
+from liqva.domain.features import FEATURE_TIMEFRAMES, BarRecord, BarRef, BarSeriesRef
+from liqva.domain.v2 import EXECUTION_NUMERIC, digest, utc_us
 
 ALGORITHM: Literal["strict-three-candle-fvg-v1"] = "strict-three-candle-fvg-v1"
 FvgDirection = Literal["bullish", "bearish"]
@@ -22,7 +22,7 @@ class FvgSpec:
     def __post_init__(self) -> None:
         if (
             type(self.timeframe_s) is not int
-            or self.timeframe_s not in NATIVE_TIMEFRAMES
+            or self.timeframe_s not in FEATURE_TIMEFRAMES
             or self.direction not in ("bullish", "bearish")
             or self.algorithm != ALGORITHM
         ):

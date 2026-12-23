@@ -31,6 +31,11 @@ from liqva.services.study_jobs import CHILD_SECONDS, now
 
 
 YEAR_PLACE = len("progress-0-01")
+MINUTE_SECONDS = 300.0  # A year of one-minute entries has five times the candles.
+
+
+def step_seconds(req: HypothesisRequest) -> float:
+    return MINUTE_SECONDS if req.observation_tf_s == 60 else CHILD_SECONDS
 
 
 class FinalExists(StorageError):
@@ -268,7 +273,9 @@ class HypothesisJobs:
                 self.stop.clear()
                 self.active = identifier
                 self.thread = Thread(
-                    target=self._run, args=(identifier, body), name="fx-hypothesis"
+                    target=self._run,
+                    args=(identifier, body, step_seconds(req)),
+                    name="fx-hypothesis",
                 )
                 self.thread.start()
             except BaseException:
@@ -288,9 +295,9 @@ class HypothesisJobs:
                 (state, error, message, now(), identifier),
             )
 
-    def _child(self, directory: Path) -> None:
+    def _child(self, directory: Path, seconds: float = CHILD_SECONDS) -> None:
         """One period has one time limit; with several years every step on a year has its own."""
-        deadline = time.monotonic() + CHILD_SECONDS
+        deadline = time.monotonic() + seconds
         place = ""
         lifetime = ChildLifetime(self.store.root)
         try:
@@ -309,21 +316,21 @@ class HypothesisJobs:
                         )
                         if latest[:YEAR_PLACE] != place:
                             place = latest[:YEAR_PLACE]
-                            deadline = time.monotonic() + CHILD_SECONDS
+                            deadline = time.monotonic() + seconds
                 raise ValueError("cancelled")
             finally:
                 reap_worker(child)
         finally:
             lifetime.close()
 
-    def _run(self, identifier: str, body: bytes) -> None:
+    def _run(self, identifier: str, body: bytes, seconds: float) -> None:
         directory = self.base / (".stage-" + identifier)
         try:
             safe_directory(directory).mkdir(parents=True)
             history.put(directory / "request.json", body)
             source = history.source_bytes()
             history.put(directory / "source.json", source)
-            self._child(directory)
+            self._child(directory, seconds)
             if source != history.source_bytes():
                 raise ValueError("study_source_changed")
             with self.gate:

@@ -72,7 +72,7 @@ def test_declared_parameters_match_the_spec(key):
         usual = HypothesisRequest(**{**BODY, "zone_tf_s": tf}, setup=key).spec()
         assert usual == setup.spec(zone_tf_s=tf)
         for item in setup.all_parameters:
-            assert item.minimum <= setup.usual(item.name, tf) <= item.maximum
+            assert item.minimum <= setup.usual(item.name, tf, 300) <= item.maximum
             for edge in (item.minimum, item.maximum):
                 if item.name.startswith("wick_"):
                     continue  # The two halves of one fraction limit each other.
@@ -98,7 +98,7 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
             assert all(s["name"] and s["note"] for s in row["steps"])
         window = next(p for p in rows[0]["parameters"] if p["name"] == "return_bars")
         assert window["default"] == {"300": 48, "3600": 288}
-        assert (window["type"], window["minimum"], window["maximum"]) == ("integer", 1, 2880)
+        assert (window["type"], window["minimum"], window["maximum"]) == ("integer", 1, 20_000)
         for change, field in (
             ({"setup": "unknown-v1"}, "body.setup"),
             ({"parameters": {"return_bars": 0}}, "body.parameters.return_bars"),

@@ -1,9 +1,10 @@
 """Streaming completed crypto bars. Declared evidence is separate from observations."""
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, DivisionByZero, Inexact, InvalidOperation, Overflow, Rounded
-from typing import Literal
+from typing import ClassVar, Literal
 
 from liqva.domain import exact_product, integer_value
 from liqva.domain.indicators import FACT, Bar, exact_sum
@@ -106,6 +107,7 @@ class QualitySpan:
 class QualityPolicy:
     """Explicit mathematical input evidence; never an override for native metadata."""
 
+    max_spans: ClassVar[int] = 4096
     profile_id: str
     spans: tuple[QualitySpan, ...] = ()
 
@@ -113,14 +115,18 @@ class QualityPolicy:
         version(self.profile_id)
         if (
             not isinstance(self.spans, tuple)
-            or len(self.spans) > 4096
+            or len(self.spans) > self.max_spans
             or any(not isinstance(s, QualitySpan) for s in self.spans)
         ):
             raise ValueError("invalid_bar_quality_policy")
 
+    def near(self, start: int, end: int) -> tuple[QualitySpan, ...]:
+        """Every span that may touch the interval, and maybe others."""
+        return self.spans
+
     def at(self, start: int, end: int) -> tuple[str, str]:
         spans = sorted(
-            (s for s in self.spans if s.range.start_us < end and start < s.range.end_us),
+            (s for s in self.near(start, end) if s.range.start_us < end and start < s.range.end_us),
             key=lambda s: s.range.start_us,
         )
         if any(s.coverage == "excluded" for s in spans):
@@ -146,6 +152,23 @@ class QualityPolicy:
                 for s in self.spans
             ],
         }
+
+
+@dataclass(frozen=True)
+class OrderedQuality(QualityPolicy):
+    """The same evidence in time order, found by search: a year of minutes has many spans."""
+
+    max_spans: ClassVar[int] = 600_000
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if any(b.range.start_us < a.range.end_us for a, b in zip(self.spans, self.spans[1:])):
+            raise ValueError("invalid_bar_quality_policy")
+        object.__setattr__(self, "_starts", [s.range.start_us for s in self.spans])
+
+    def near(self, start: int, end: int) -> tuple[QualitySpan, ...]:
+        starts: list[int] = getattr(self, "_starts")
+        return self.spans[max(0, bisect_right(starts, start) - 1) : bisect_left(starts, end)]
 
 
 @dataclass(frozen=True)

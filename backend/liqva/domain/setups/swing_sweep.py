@@ -7,7 +7,7 @@ from typing import ClassVar, Literal
 
 from liqva.domain.features import BarRecord, BarSeriesRef, FeatureSeriesRef, SwingSpec, iter_swings
 from liqva.domain.setups.base import (
-    ByTimeframe,
+    MAX_WAIT,
     Candidate,
     CandlePrices,
     Level,
@@ -16,13 +16,20 @@ from liqva.domain.setups.base import (
     Setup,
     SetupSpec,
     Step,
+    Wait,
+    setup_candles,
 )
+
+
+def sweep_seconds(zone_tf_s: int) -> int:
+    """A day, or 24 setup candles if they last longer. Minute levels are too many for a day."""
+    return 288 * 60 if zone_tf_s == 60 else max(86_400, 24 * zone_tf_s)
 
 
 @dataclass(frozen=True)
 class SweepSpec(SetupSpec):
-    sweep_bars: int = 288
-    reclaim_bars: int = ByTimeframe(3, 12)
+    sweep_bars: int = Wait(sweep_seconds)
+    reclaim_bars: int = setup_candles(3, 1)
     active_limit: int = 1024  # A level waits a whole day whatever the price does above it.
     version: Literal["swing-sweep-reclaim-v1"] = "swing-sweep-reclaim-v1"
 
@@ -84,11 +91,13 @@ SETUP = Setup(
         Step("confirmed", "Повернення", "Свічка закрилася назад по інший бік рівня"),
     ),
     parameters=(
-        Parameter("sweep_bars", "Чекати зняття", 2880, "Скільки свічок 5 хв рівень чекає на ціну"),
+        Parameter(
+            "sweep_bars", "Чекати зняття", MAX_WAIT, "Скільки свічок 5 хв рівень чекає на ціну"
+        ),
         Parameter(
             "reclaim_bars",
             "Чекати повернення",
-            288,
+            MAX_WAIT,
             "Скільки свічок 5 хв після свічки зняття чекати на закриття назад",
         ),
     ),

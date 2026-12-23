@@ -9,14 +9,15 @@ from liqva.domain.features import BarRecord, BarSeriesRef
 from liqva.domain.fvg import ALGORITHM as FVG_ALGORITHM
 from liqva.domain.fvg import FvgResult, FvgSeriesRef, FvgSpec, FvgZone, iter_fvgs
 from liqva.domain.setups.base import (
+    MAX_WAIT,
     Candidate,
-    ByTimeframe,
     CandlePrices,
     OriginFact,
     Parameter,
     Setup,
     SetupSpec,
     Step,
+    setup_candles,
 )
 
 MATH = Context(prec=100)
@@ -26,7 +27,7 @@ MATH = Context(prec=100)
 class HypothesisSpec(SetupSpec):
     """Versioned candidate defaults. Semantic policy names are closed for v1."""
 
-    return_bars: int = ByTimeframe(48, 288)
+    return_bars: int = setup_candles(48, 24)
     rejection_bars: int = 12
     wick_numerator: int = 1
     wick_denominator: int = 2
@@ -110,13 +111,13 @@ SETUP = Setup(
         Parameter(
             "return_bars",
             "Чекати повернення",
-            2880,
+            MAX_WAIT,
             "Скільки свічок 5 хв зона чекає на повернення ціни",
         ),
         Parameter(
             "rejection_bars",
             "Чекати відбиття",
-            2880,
+            MAX_WAIT,
             "Скільки свічок 5 хв після повернення чекати на свічку відбиття",
         ),
         Parameter("wick_numerator", "Тінь: чисельник", 1000, "Частка тіні у свічці відбиття", 0),
