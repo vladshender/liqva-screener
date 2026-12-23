@@ -311,7 +311,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
           {catalog===null&&!catalogFailed&&<p role="status">Завантажуємо список даних…</p>}
           {catalogFailed&&<button onClick={()=>{setError(null);reloadCatalog(n=>n+1);}}>Повторити завантаження каталогу</button>}
           {catalog?.length===0&&<div className="research-message">
-            <p>FX-даних ще немає. Імпорт у розділі «Дані» поки недоступний, його виконують окремим скриптом.</p>
+            <p>FX-даних ще немає. Імпортуйте хвилинні бари MT5 у розділі «Дані».</p>
             <button onClick={refreshCatalog}>Оновити список даних</button> <button onClick={()=>switchMarket('crypto')}>Перейти на Crypto</button>
           </div>}
           <label>Інструмент <select aria-label="Інструмент" disabled={!symbols.length} value={symbol} onChange={e=>chooseSymbol(e.target.value)}>

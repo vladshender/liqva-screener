@@ -190,7 +190,7 @@ test('C3 shows loading and empty FX, refreshes the catalog and offers Crypto', a
   await expect(verify(page)).toBeDisabled();
   await screenshot(page,'C3-loading');
   release();
-  await expect(page.getByText('FX-даних ще немає. Імпорт у розділі «Дані» поки недоступний, його виконують окремим скриптом.',{exact:true})).toBeVisible();
+  await expect(page.getByText('FX-даних ще немає. Імпортуйте хвилинні бари MT5 у розділі «Дані».',{exact:true})).toBeVisible();
   await expect(byName(page,'FX · валютні пари')).toHaveAttribute('aria-pressed','true');
   await screenshot(page,'C3-empty-catalog');
   await expect(byName(page,'Перейти на Crypto')).toBeVisible();

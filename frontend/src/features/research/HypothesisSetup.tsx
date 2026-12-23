@@ -152,7 +152,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         {catalog.error ? <PeriodAlert title="Не вдалося завантажити список даних" actions={<button onClick={catalog.retry}>Повторити запит</button>}>
           <p>{requestFailure(catalog.error, 'fx-catalog').message}</p></PeriodAlert> : !series && <p role="status">Завантажуємо список даних…</p>}
         {series?.length === 0 && <div className="hypothesis-problem"><div className="hypothesis-note neutral" role="status"><strong>FX-даних ще немає</strong>
-          <p>Імпорт у розділі «Дані» поки недоступний, його виконують окремим скриптом.</p></div>
+          <p>Імпортуйте хвилинні бари MT5 у розділі «Дані».</p></div>
           <div className="study-actions"><button onClick={reload}>Оновити список даних</button></div></div>}
         <div className="hypothesis-choices">
           {!!symbols.length && <label>Інструмент <select aria-label="Інструмент" value={symbol} onChange={e => chooseSymbol(e.target.value)}>

@@ -4,6 +4,7 @@ import { utc } from '../markets/plot';
 import { NativeData } from './NativeData';
 import type { NativeDataset } from '../../api/native';
 import { ManualSync } from './ManualSync';
+import { Mt5Import } from './Mt5Import';
 
 export const marketName = (market: api.Market) => market === 'spot' ? 'Spot' : 'Perpetual';
 const terminal = ['succeeded', 'failed', 'cancelled', 'interrupted'];
@@ -18,7 +19,7 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, selection, openLab, openNative, refreshSeries, visible }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; openNative: (source: NativeDataset) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean }) {
+export function Data({ onImported, datasets, selection, openLab, openNative, refreshSeries, visible, sessionLost }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; openNative: (source: NativeDataset) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean; sessionLost: (error: unknown) => void }) {
   const [nativeRefresh,setNativeRefresh]=useState(0);
   const syncHeading = useRef<HTMLHeadingElement>(null);
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
@@ -87,6 +88,7 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
       </div>
     </header>
     <div className="data-grid">
+    <Mt5Import visible={visible} sessionLost={sessionLost} />
     <NativeData refreshToken={nativeRefresh} openChart={openNative} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
       <h4 id="datasets-title">Дані для графіків</h4>
       <p className="muted">Графіки використовують окремо імпортовані серії.</p>

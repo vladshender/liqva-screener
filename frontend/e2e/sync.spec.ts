@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { emptyMt5Card } from './mt5Import';
 const f=JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'),'utf8'));
 const base=f.config.data.config, body={config_id:base.config_id,config_version:base.version,config_fingerprint:base.fingerprint};
 const id=f.succeeded.data.operation_id;
@@ -20,6 +21,7 @@ async function setup(page:Page,options:{state?:string;job?:any;pending?:boolean;
     if(path==='/api/v2/datasets')return json({data:[],meta:{request_id:f.config.meta.request_id,contract_version:'v2',truncated:false,availability:'unavailable',reason:'no_imported_datasets'}});
     if(path==='/api/v1/source-files')return json({data:[]});
     if(path==='/api/v2/native/status')return json({data:{state:'unconfigured',reason:'fixture'},meta:{request_id:f.config.meta.request_id,contract_version:'native-metadata-v1',truncated:false}});
+    const mt5 = emptyMt5Card(path); if (mt5) return json(mt5);
     throw Error('unexpected presentation route '+path);
   });
   await page.route('**/api/v2/sync/**',async route=>{

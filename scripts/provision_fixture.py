@@ -1,5 +1,6 @@
 """Explicit operator provisioning for tiny synthetic inputs; no research scan/import."""
 
+from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -100,6 +101,27 @@ def provision_chart(target: Path) -> None:
             }
         )
     (target / "sources.json").write_text(json.dumps(entries, indent=2), encoding="utf-8")
+
+
+def provision_mt5(target: Path) -> None:
+    """Two hours of made-up EURUSD minute bars in each of three years, and one unknown pair."""
+    target.mkdir(parents=True, exist_ok=True)
+    header = "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>"
+    for symbol, *day in (
+        ("EURUSD", 2024, 2, 5),
+        ("EURUSD", 2025, 2, 3),
+        ("EURUSD", 2026, 2, 2),
+        ("XAUUSD", 2025, 2, 3),
+    ):
+        start = datetime(*day, 9)
+        rows = [header]
+        for i in range(120):
+            wall, price = start + timedelta(minutes=i), 110_000 + i % 7
+            prices = "\t".join(f"1.{v - 100_000:05d}" for v in (price, price + 3, price - 3, price))
+            rows.append(f"{wall:%Y.%m.%d\t%H:%M}:00\t{prices}\t9\t0\t10")
+        last = start + timedelta(minutes=119)
+        path = target / f"{symbol}_M1_{start:%Y%m%d%H%M}_{last:%Y%m%d%H%M}.csv"
+        path.write_bytes(("\r\n".join(rows) + "\r\n").encode())
 
 
 if __name__ == "__main__":
