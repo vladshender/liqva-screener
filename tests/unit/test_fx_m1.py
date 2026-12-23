@@ -107,7 +107,10 @@ def test_decode_exact_prices_and_server_time(newline):
         (csv(WEEK, 2).replace(b"<SPREAD>", b"<SPREADX>"), "mt5_header_mismatch"),
         ((fx_m1.HEADER + "\r\n").encode(), "mt5_row_limit"),
         (csv(WEEK, 2).replace(b"1.03500\t", b"1.0350\t", 1), "mt5_row_invalid:2"),
-        (csv(WEEK, 2).replace(b"\t0\t12", b"\t5\t12", 1), "mt5_row_invalid:2"),
+        *(
+            (csv(WEEK, 2).replace(b"\t0\t12", b"\t" + vol + b"\t12", 1), "mt5_row_invalid:2")
+            for vol in (b"1" * 19, b"0" * 19, b"-5", b"+5", b"5.0", b"1e3", b"", b" ", b"abc")
+        ),
         (csv(WEEK, 2).replace(b":00:00", b":00:30", 1), "mt5_row_invalid:2"),
         (csv(WEEK, 2).replace(b"1.03504", b"1.03490", 1), "mt5_bar_invalid:2"),
         (csv(WEEK, 2).replace(b"\t3\t0\t12", b"\t0\t0\t12", 1), "mt5_bar_invalid:2"),
@@ -117,6 +120,12 @@ def test_decode_exact_prices_and_server_time(newline):
 def test_decode_fails_closed(data, reason):
     with pytest.raises(ValueError, match=reason):
         fx_m1.decode(data, EURUSD)
+
+
+@pytest.mark.parametrize("vol", [0, 5, 1_234_567_890, 10**18 - 1])
+def test_decode_accepts_and_drops_volume(vol):
+    data = (fx_m1.HEADER + "\r\n" + row(WEEK, vol=vol) + "\r\n").encode()
+    assert fx_m1.decode(data, EURUSD) == fx_m1.decode(csv(WEEK, 1), EURUSD)
 
 
 def test_decode_rejects_order_duplicates_and_impossible_server_times():
@@ -672,8 +681,45 @@ def test_files_without_holiday_quotes_keep_their_manifest(tmp_path, data, manife
     # Manifests recorded with the code before FX-M1-03.
     result = fx_m1.ingest(tmp_path / "store", write(tmp_path, "a.csv", data), EURUSD)
     assert result["manifest_sha256"] == manifest
-    assert result["closed_rows"] == 0
+    assert result["closed_rows"] == result["volume_rows"] == 0
     assert result["source_rows"] == result["added_rows"] == result["revision_rows"]
+
+
+def with_volume(minutes: int, volume) -> bytes:
+    lines = [row(WEEK + timedelta(minutes=i), i, vol=volume(i)) for i in range(minutes)]
+    return ("\r\n".join([fx_m1.HEADER, *lines]) + "\r\n").encode()
+
+
+def test_volume_is_counted_not_stored_and_never_a_conflict(tmp_path):
+    root = tmp_path / "store"
+    # Zero before minute 20, then nonzero in two of every three minutes: 40 - 13 rows.
+    mixed = write(tmp_path, "a.csv", with_volume(60, lambda i: i * 1000 if i % 3 and i > 19 else 0))
+    first = fx_m1.ingest(root, mixed, EURUSD)
+    assert (first["added_rows"], first["volume_rows"]) == (60, 27)
+    with fx_m1.reader(root) as rd:
+        revision = rd.revision(EURUSD.series_id, first["revision_id"])
+        stored_bars = tuple(rd.minutes(revision, TimeRange(at(0), at(60))))
+        assert stored_bars == fx_m1.decode(csv(WEEK, 60), EURUSD)
+        (hour,) = rd.completed(revision, TimeRange(at(0), at(60)), 3600)
+    assert hour.bar.volume_base is None and hour.bar.delta_base is None
+    again = fx_m1.ingest(root, mixed, EURUSD)
+    assert (again["status"], again["volume_rows"]) == ("unchanged", 27)
+    # Same prices, other volume: full overlap, whichever file has the volume.
+    for name, data, count in (
+        ("b.csv", with_volume(60, lambda i: 7), 60),
+        ("c.csv", csv(WEEK, 60), 0),
+    ):
+        result = fx_m1.ingest(root, write(tmp_path, name, data), EURUSD)
+        assert (result["added_rows"], result["overlap_rows"]) == (0, 60)
+        assert (result["revision_rows"], result["volume_rows"]) == (60, count)
+    assert fx_m1.verify(root)["pass"] is True
+
+
+def test_volume_rows_include_skipped_holiday_rows(tmp_path):
+    walls = [datetime(2025, 12, 24, 23, 59), CHRISTMAS, datetime(2025, 12, 26)]
+    data = ("\r\n".join([fx_m1.HEADER, *(row(w, vol=9) for w in walls)]) + "\r\n").encode()
+    result = fx_m1.ingest(tmp_path / "store", write(tmp_path, "a.csv", data), EURUSD)
+    assert (result["source_rows"], result["closed_rows"], result["volume_rows"]) == (3, 1, 3)
 
 
 def test_prices_are_exact_whatever_the_decimal_context(tmp_path):
