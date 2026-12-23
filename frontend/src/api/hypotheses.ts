@@ -247,8 +247,13 @@ export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 export const entryStates = ['reached', 'invalidated', 'ambiguous', 'expired', 'market_closed', 'unknown', 'censored'] as const;
 const entryGroup = shape({terminal: tally(entryStates, count), reached_share: share});
 const points = pattern(/^-?(0|[1-9][0-9]{0,2})\.[0-9]{12}$/), positive = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{1,9}$/);
+/** How many random candles an entry has under each profile; runs saved under the first one keep their numbers. */
+const randomPerEntry = {
+  'same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1': 20,
+  'same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2': 100,
+} as const;
 const comparisonFields = shape({
-  profile: one('same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1'), entries: count, compared: count, random_per_entry: choice(20),
+  profile: one(...Object.keys(randomPerEntry) as (keyof typeof randomPerEntry)[]), entries: count, compared: count, random_per_entry: choice(20, 100),
   excluded: shape({no_stop_distance: count, few_random_candles: count}), setup: entryGroup, random: entryGroup,
   difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points),
   difference_ci_reason: nullable(one('insufficient_days')), days: count,
@@ -263,6 +268,7 @@ function checkDifference({compared, difference_pp, difference_ci_low_pp: low, di
 }
 export function hypothesisComparison(value: unknown) {
   const c = comparisonFields(value), {compared, difference_ci_low_pp: low} = c;
+  if (c.random_per_entry !== randomPerEntry[c.profile]) fail();
   if (c.entries !== compared + c.excluded.no_stop_distance + c.excluded.few_random_candles || c.days > compared) fail();
   for (const [group, size] of [[c.setup, compared], [c.random, compared * c.random_per_entry]] as const) {
     if (entryStates.reduce((sum, key) => sum + group.terminal[key], 0) !== size || group.reached_share.denominator !== size ||
@@ -326,7 +332,7 @@ function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {sum
     if (!comparison || start_us !== String(range.start) || end_us !== String(range.end)) return fail();
     return {...period, comparison, year: calendarYear(year), grids: parseGrids(grids, body)};
   }, MAX_YEARS)(value);
-  if (rows.map(row => row.year).join() !== body.years?.join()) fail();
+  if (rows.map(row => row.year).join() !== body.years?.join() || rows.some(row => row.comparison.profile !== total.comparison.profile)) fail();
   const sums: [number, (row: typeof total) => number][] = [
     (row: typeof total) => row.event_count, (row: typeof total) => row.summary.candidates, (row: typeof total) => row.comparison.entries,
     (row: typeof total) => row.comparison.compared, (row: typeof total) => row.comparison.days,

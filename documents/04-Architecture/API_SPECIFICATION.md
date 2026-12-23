@@ -436,12 +436,24 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 
 `entries` — кандидати, що отримали ціль; `compared` — ті, що увійшли в порівняння;
 `excluded` — решта: `no_stop_distance` (немає відстані до стопа) і `few_random_candles`
-(менше 20 інших свічок цієї години). `setup` і `random` мають `terminal` та `reached_share`
+(менше `random_per_entry` інших свічок цієї години). `setup` і `random` мають `terminal` та `reached_share`
 (`numerator`, `denominator`). `difference_pp` — різниця часток у відсоткових пунктах,
 `difference_ci_low_pp` / `difference_ci_high_pp` — її 95% інтервал. Менше 30 днів із входами:
 меж немає, `difference_ci_reason` = `insufficient_days`. Медіани відстаней до цілі й стопа —
 у ціні, `median_target_to_stop` — їх відношення по входах. `limits` показуємо дослівно.
 Десяткові числа — рядки.
+
+`profile` і `random_per_entry` — одна з двох пар:
+
+| `profile` | `random_per_entry` | Запуски |
+|---|---:|---|
+| `same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2` | 100 | нові, з E3-SEED-01 |
+| `same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1` | 20 | збережені раніше, не перераховуються |
+
+Випадкові свічки у `v2` залежать лише від профілю, `instrument_id`, `observation_tf_s`, меж періоду
+й часу свічки входу; інтервал — від того самого без часу входу, а для кількох років — від переліку
+років замість меж. Ревізія, серія, сетап, напрям, ціль і стоп на вибір не впливають.
+У запуску на кількох роках усі рядки й загальний підсумок мають один профіль.
 
 #### Імпорт хвилинних барів MT5 · `/api/v2/fx/m1-import`
 

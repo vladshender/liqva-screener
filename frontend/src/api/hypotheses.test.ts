@@ -6,6 +6,7 @@ import saved from './fixtures/hypothesis/setups.json';
 import final from './fixtures/hypothesis/final.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import several from './fixtures/hypothesis/years.json';
+import hundred from './fixtures/hypothesis/hundred.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -247,6 +248,44 @@ describe('comparison with random candles', () => {
   it('must cover every entry of the summary', () => {
     const detail = changed(compared.interval, ['data.comparison', compared.empty]);
     expect(() => api.parseHypothesisDetail(detail, setups)).toThrow('invalid_response');
+  });
+});
+
+describe('comparison with a hundred random candles', () => {
+  const first = 'same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1', second = 'same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2';
+  const year = api.parseHypothesisDetail(hundred.year, setups), years = api.parseHypothesisDetail(hundred.years, setups);
+  it('is read next to the runs saved with twenty', () => {
+    expect(year.comparison).toEqual(hundred.year.data.comparison);
+    expect(year.comparison).toMatchObject({profile: second, random_per_entry: 100});
+    expect(year.comparison?.random.reached_share.denominator).toBe(100 * year.comparison!.compared);
+    expect(api.parseHypothesisDetail(compared.interval, setups).comparison).toMatchObject({profile: first, random_per_entry: 20});
+    expect(api.parseHypothesisDetail(several.twenty, setups).comparison).toMatchObject({profile: first, random_per_entry: 20});
+  });
+  it('gives a year the same numbers alone and among others', () => {
+    const {summary, comparison} = years.years!.find(row => row.year === 2024)!;
+    expect({summary, comparison}).toEqual({summary: year.summary, comparison: year.comparison});
+  });
+  it('accepts only the two pairs of a profile and its number of candles', () => {
+    // Nothing was compared here, so the pair is the only thing that can be wrong.
+    const pair = (profile: string, each: number) => () => api.hypothesisComparison(changed(compared.empty, ['profile', profile], ['random_per_entry', each]));
+    expect(pair(first, 20)).not.toThrow();
+    expect(pair(second, 100)).not.toThrow();
+    for (const [profile, each] of [[first, 100], [second, 20], [second, 50], ['other-v2', 100]] as const) expect(pair(profile, each)).toThrow('invalid_response');
+  });
+  it('never mixes profiles in one run on several years', () => {
+    const scaled = (value: typeof several.twenty.data.comparison) => ({...value, profile: second, random_per_entry: 100, random: {
+      terminal: Object.fromEntries(Object.entries(value.random.terminal).map(([key, n]) => [key, 5 * n])),
+      reached_share: {numerator: 5 * value.random.reached_share.numerator, denominator: 5 * value.random.reached_share.denominator}}});
+    const {data} = several.twenty, total: [string, unknown] = ['data.comparison', scaled(data.comparison)];
+    const rows = data.years.map((row, i): [string, unknown] => [`data.years.${i}.comparison`, scaled(row.comparison)]);
+    expect(() => api.parseHypothesisDetail(changed(several.twenty, total, ...rows), setups)).not.toThrow();
+    expect(() => api.parseHypothesisDetail(changed(several.twenty, total, ...rows.slice(1)), setups)).toThrow('invalid_response');
+    expect(() => api.parseHypothesisDetail(changed(several.twenty, ...rows), setups)).toThrow('invalid_response');
+  });
+  it('keeps old and new runs in one history', () => {
+    const page = api.parseHypothesisHistory(hundred.history, setups, null);
+    expect(page.runs).toHaveLength(5);
+    expect(page.runs.every(row => row.overview?.comparison)).toBe(true);
   });
 });
 
