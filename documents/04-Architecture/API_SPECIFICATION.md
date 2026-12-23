@@ -368,6 +368,9 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
   і `merged_into`; підсумок має окремий стан `merged`.
 - `GET /history/{id}` нового запуску має `comparison`. У старих результатах поля немає,
   вони не перераховуються.
+- Рядок історії має `comparison`: `compared`, `difference_pp`, `difference_ci_low_pp`,
+  `difference_ci_high_pp` з перевіреного результату. Якщо в результаті порівняння немає або
+  запис пошкоджено — `null`.
 
 ##### `comparison` · порівняння з випадковими входами
 

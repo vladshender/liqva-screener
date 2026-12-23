@@ -3,7 +3,7 @@ import { hypothesisHistory, type HypothesisRow, type Setup } from '../../api/hyp
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters } from './hypothesisForm';
-import { historyProblem, reachedOf, runPeriod, runTitle, sourceName, unknownSetup } from './hypothesisPresentation';
+import { historyProblem, runPeriod, runTitle, savedSummary, sourceName, unknownSetup } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -40,19 +40,21 @@ export function HypothesisHistory({setups, visible, version, returnTo, open, ses
 }
 
 function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
-  const title = overview ? runTitle(overview.symbol, overview) : unknown ?? 'Результат пошкоджено';
+  const name = overview?.setup.name ?? unknown ?? 'Результат пошкоджено';
   const changed = overview && changedParameters(overview.setup, overview.zone_tf_s, overview.parameters);
   return <li data-run-id={id}>
-    <strong>{title}</strong>
-    {overview ? <p>{runPeriod(overview)} · {sourceName(overview)} · {reachedOf(overview)}</p> :
+    <strong>{name}</strong>
+    {overview ? <><p>{runTitle(overview.symbol, overview)}</p><p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
+    {overview && <p className="hypothesis-saved-summary">{savedSummary(overview)}</p>}
     <div className="hypothesis-row-actions">
       <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>
       <details className="hypothesis-details"><summary>Точні дані</summary><div>
         <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
-      {overview && <a className="research-action-link" href={hypothesisHref(id)} aria-label={`Відкрити результат: ${title}, ${runPeriod(overview)}, ${changed ? `змінено: ${changed}, ` : ''}${historyTime(created_us)}`}
+      {overview && <a className="research-action-link" href={hypothesisHref(id)}
+        aria-label={`Відкрити результат: ${[name, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
     </div></li>;
 }

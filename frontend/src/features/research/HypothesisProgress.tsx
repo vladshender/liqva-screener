@@ -6,7 +6,7 @@ import { fxDate } from './fxPresentation';
 import { requestFailure } from './LoadFailure';
 
 const stages: {stage: HypothesisStage; label: string}[] = [
-  {stage: 'reading', label: 'Читаємо дані'}, {stage: 'evaluating', label: 'Перевіряємо зони'}, {stage: 'writing', label: 'Зберігаємо результат'},
+  {stage: 'reading', label: 'Читаємо дані'}, {stage: 'evaluating', label: 'Перевіряємо випадки'}, {stage: 'writing', label: 'Зберігаємо результат'},
 ];
 
 /** The launch after the server has named it: its stages, its end and its recovery after a reload. */
@@ -57,7 +57,7 @@ function Stages({job, current, hour, end}: {job: HypothesisJob; current: Hypothe
   const notes: Record<HypothesisStage, string> = {
     reading: !through || through === '0' ? '' : `Прочитано до ${fxDate(BigInt(through) - 1n)}` +
       (reading && (hour || reading.timeframe_s === 3600) ? ` · свічки ${zoneLabel(reading.timeframe_s)}` : ''),
-    evaluating: 'Повернення, відбиття і ціль на свічках 5 хв', writing: '',
+    evaluating: 'Кроки сетапу й ціль на свічках 5 хв', writing: '',
   };
   return <ol className="hypothesis-stages">{stages.map(({stage, label}, i) => <li key={stage} aria-current={i === at ? 'step' : undefined}>
     <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{notes[stage]}</span>

@@ -1,5 +1,5 @@
-import { FIRST_SETUP, hundredths, UnknownSetup, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type Setup,
-  outcomes, type ZoneTimeframe } from '../../api/hypotheses';
+import { FIRST_SETUP, hundredths, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
+  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
@@ -17,20 +17,30 @@ export function periodLabel(start_us: string, end_us: string): string {
 }
 type Described = Pick<HypothesisBody, 'direction' | 'zone_tf_s' | 'series_family' | 'start_us' | 'end_us'>;
 export const runTitle = (symbol: string, run: Described) =>
-  `${symbol} · ${directionName(run.direction)} · зона ${zoneLabel(run.zone_tf_s)}`;
+  `${symbol} · ${directionName(run.direction)} · ${zoneLabel(run.zone_tf_s)}`;
 /** The name from the catalogue, or the id of a setup it no longer has. */
 export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id)?.name ?? id;
 export const runPeriod = (run: Described) => periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
-export const noZones = 'Зон не знайдено';
-/** The history line: how many of all zones reached the target. */
-export const reachedOf = ({candidates, reached}: {candidates: number; reached: number}) =>
-  candidates === 0 ? noZones : `Ціль: ${count(reached)} з ${count(candidates)} (${share(reached, candidates)})`;
+export const noCases = 'Випадків не знайдено';
 /** After «з», «від» and «для». */
-export const zonesGenitive = (n: number) => `${count(n)} ${plural(n, 'зони', 'зон', 'зон')}`;
+export const casesGenitive = (n: number) => `${count(n)} ${plural(n, 'випадку', 'випадків', 'випадків')}`;
+export const entriesGenitive = (n: number) => `${count(n)} ${plural(n, 'порівняного входу', 'порівняних входів', 'порівняних входів')}`;
+export function headline({candidates, reached_state: {tracking}}: HypothesisSummary): string {
+  return `З ${casesGenitive(candidates)} до входу ${tracking ? `${plural(tracking, 'дійшов', 'дійшли', 'дійшли')} ${count(tracking)}` : 'не дійшов жоден'}`;
+}
+/** The history line. A share of all cases is shown only for runs without a comparison: it does not compare between setups. */
+export function savedSummary({candidates, reached, comparison}: Pick<HypothesisOverview, 'candidates' | 'reached' | 'comparison'>): string {
+  if (candidates === 0) return noCases;
+  if (!comparison) return `Ціль: ${count(reached)} з ${casesGenitive(candidates)} (${share(reached, candidates)})`;
+  const {compared, difference_pp, difference_ci_low_pp: low, difference_ci_high_pp: high} = comparison;
+  if (difference_pp === null) return 'Немає входів для порівняння';
+  return `Входів ${count(compared)} · ` + (low === null || high === null ? 'замало днів' :
+    `різниця з випадковими ${points(difference_pp)} в. п. (від ${points(low)} до ${points(high)})`);
+}
 
-/** A share of all zones: one decimal, half-up in integers; «0%» and «100%» only when they are exact. */
+/** A share: one decimal, half-up in integers; «0%» and «100%» only when they are exact. */
 export function share(part: number, all: number): string {
   if (all === 0) return '—';
   if (part === 0) return '0%';
@@ -39,6 +49,26 @@ export function share(part: number, all: number): string {
   if (tenths === 0) return '< 0,1%';
   return tenths >= 1000 ? '> 99,9%' : `${Math.floor(tenths / 10)},${tenths % 10}%`;
 }
+
+/** Percentage points: one decimal, half-up. A value that only looks like zero keeps its sign: «−менше 0,1». */
+export function points(value: string): string {
+  const units = pointUnits(value), size = units < 0n ? -units : units, sign = units < 0n ? '−' : '';
+  if (units === 0n) return '0';
+  const tenths = (size + 50_000_000_000n) / 100_000_000_000n;
+  return tenths === 0n ? `${sign || '+'}менше 0,1` : `${sign}${tenths / 10n},${tenths % 10n}`;
+}
+/** What the comparison says, decided on the exact values of the answer. */
+export function verdict(comparison: HypothesisComparison | null): string {
+  if (!comparison) return 'Цей запуск збережено до появи порівняння. Щоб його побачити, запустіть сетап ще раз.';
+  const {compared, days, difference_ci_low_pp: low, difference_ci_high_pp: high} = comparison;
+  if (compared === 0) return 'Немає входів, які можна порівняти.';
+  if (low === null || high === null) return `Замало днів із входами для висновку: ${count(days)}, потрібно щонайменше 30.`;
+  if (pointUnits(low) > 0n) return 'Сетап доходив до цілі частіше, ніж випадкові входи. Це ще не доказ переваги: витрати не враховано, а один збіг можливий випадково.';
+  if (pointUnits(high) < 0n) return 'Сетап доходив до цілі рідше, ніж випадкові входи.';
+  return 'Різниці з випадковими входами не видно.';
+}
+/** An exact decimal of the answer, without the zeros at its end. */
+export const exact = (value: string) => value.replace(/\.?0+$/, '').replace('.', ',') || '0';
 
 const decimal = (value: bigint) => {
   const part = String(value % 100n).padStart(2, '0').replace(/0+$/, '');
@@ -61,37 +91,22 @@ export const barsDuration = (bars: number) => horizon(String(BigInt(bars) * 300_
 
 export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {
   reached: {name: 'Ціль досягнуто', note: 'Ціна дійшла до вибраного Swing'},
-  invalidated: {name: 'Злам зони', note: 'Свічка закрилася за дальньою межею зони'},
+  invalidated: {name: 'Скасовано', note: 'Спрацювала умова скасування сетапу'},
   expired: {name: 'Час вийшов', note: 'Наступний крок не стався за відведені свічки'},
-  no_target: {name: 'Без цілі', note: 'Відбиття було, але придатного Swing немає'},
-  market_closed: {name: 'Ринок закрився', note: 'Зона не переходить через закриття ринку'},
+  no_target: {name: 'Без цілі', note: 'Умови входу виконано, але придатного Swing немає'},
+  market_closed: {name: 'Ринок закрився', note: 'Випадок не переходить через закриття ринку'},
   ambiguous: {name: 'Неоднозначно', note: 'Порядок руху всередині свічки невідомий'},
   unknown: {name: 'Невідомо', note: 'Бракує даних для висновку'},
   merged: {name: 'Об’єднано', note: 'Той самий рух уже дав вхід від іншого рівня'},
-  censored: {name: 'Обірвано', note: 'Період закінчився раніше за зону'},
+  censored: {name: 'Обірвано', note: 'Період закінчився раніше за випадок'},
 };
-export const resultLimits = [
-  'Немає контрольної групи: невідомо, як часто ціна доходить до таких рівнів без цієї послідовності.',
-  'Спред і виконання угод не враховано.',
-  'Прибуток не обчислюється.',
-  'Зони можуть перетинатися в часі, тож це не окремі незалежні випадки.',
-];
 
 export function funnel({candidates, reached_state}: HypothesisSummary, {steps}: Setup) {
   return steps.map(({state: step, name}, i) => {
-    const zones = reached_state[step], next = steps[i + 1]?.state;
-    return {step, label: name, zones, share: share(zones, candidates), lost: next ? zones - reached_state[next] : null};
+    const cases = reached_state[step], next = steps[i + 1]?.state;
+    return {step, label: name, cases, share: share(cases, candidates), lost: next ? cases - reached_state[next] : null};
   });
 }
-export function headline({candidates, terminal}: HypothesisSummary): string {
-  const first = `Ціна дійшла до цілі у ${count(terminal.reached)} з ${zonesGenitive(candidates)} (${share(terminal.reached, candidates)}).`;
-  const others = outcomes.filter(key => key !== 'reached');
-  const most = Math.max(...others.map(key => terminal[key])), leaders = others.filter(key => terminal[key] === most);
-  if (most === 0 || leaders.length > 1) return first;
-  const name = outcomeLabels[leaders[0]].name;
-  return `${first} Найчастіший інший підсумок — ${name[0].toLowerCase()}${name.slice(1)}: ${count(most)} (${share(most, candidates)}).`;
-}
-
 /** Rounded down, so 90% on screen is never less than 90% in the data. */
 export function coveredPercent({usable_bars, session_bars}: HypothesisGrid): string {
   const tenths = Math.floor(1000 * usable_bars / session_bars);
@@ -118,7 +133,7 @@ const codeOf = (error: unknown) => {
 };
 
 export const gappedTicks = problem('Тіки завантажено з проміжками', 'Між файлами тіків є проміжки, тому це джерело не вибрано автоматично. ' +
-  'Де даних бракує, зона отримає стан «Невідомо».', null, ['ticks'], 'warning');
+  'Де даних бракує, випадок отримає стан «Невідомо».', null, ['ticks'], 'warning');
 
 /** The launch was refused before anything was created. */
 export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {

@@ -2,10 +2,11 @@ import { Fragment, useEffect, useRef } from 'react';
 import { hypothesisDetail, hypothesisJob, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
+import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { parameterFields } from './hypothesisForm';
 import { HypothesisProblem } from './HypothesisProblem';
-import { barsToTarget, coveredPercent, directionLabel, funnel, headline, noZones, outcomeLabels, parameterText, resultLimits, resultProblem, runPeriod, share,
-  zoneLabel, zonesGenitive } from './hypothesisPresentation';
+import { barsToTarget, casesGenitive, coveredPercent, directionLabel, funnel, headline, noCases, outcomeLabels, parameterText, resultProblem, runPeriod,
+  share, zoneLabel } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
@@ -32,57 +33,59 @@ export function HypothesisResult({setups, id, visible, back, sessionLost}: {
 function Details({value, id, title, savedAt, back}: {
   value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode; back: () => void;
 }) {
-  const {setup, request, spec, summary, source} = value, {candidates, terminal} = summary;
+  const {setup, request, spec, summary, source, comparison} = value, {candidates, terminal} = summary;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
-        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">Зона {zoneLabel(request.zone_tf_s)}</span>
+        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{zoneLabel(request.zone_tf_s)}</span>
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {runPeriod(request)} (UTC)</span></div>
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
       {candidates ? <p className="hypothesis-headline">{headline(summary)}</p> : <div className="hypothesis-problem">
-        <div className="hypothesis-note neutral"><strong>{noZones}</strong><p>За цей період не утворилося жодної зони FVG.</p></div>
+        <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>За цей період сетап не трапився жодного разу.</p></div>
         <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
       {savedAt}
     </header>
-    <div className="hypothesis-result-grid">
-      {candidates > 0 && <><Funnel summary={summary} setup={setup} /><Bars summary={summary} /></>}
-      <section className="research-panel hypothesis-outcomes" aria-labelledby="hypothesis-outcomes"><h3 id="hypothesis-outcomes">Чим завершилися зони</h3>
-        <table className="hypothesis-table"><thead><tr><th scope="col">Стан</th><th scope="col">Що сталося</th><th scope="col">Зон</th><th scope="col">Частка</th></tr></thead>
+    <div className="hypothesis-result-blocks">
+      {candidates > 0 && <><HypothesisComparison value={comparison} /><Funnel summary={summary} setup={setup} /></>}
+      <Section title="Чим завершилися випадки">
+        <table className="hypothesis-table hypothesis-outcomes"><thead><tr><th scope="col">Стан</th><th scope="col">Що сталося</th><th scope="col">Випадків</th><th scope="col">Частка</th></tr></thead>
           <tbody>{(Object.keys(terminal) as Outcome[]).map(key => <tr key={key}><th scope="row">{outcomeLabels[key].name}</th><td>{outcomeLabels[key].note}</td>
             <td>{count(terminal[key]!)}</td><td>{share(terminal[key]!, candidates)}</td></tr>)}</tbody>
-          <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table></section>
-      <section className="research-panel hypothesis-limits" aria-labelledby="hypothesis-limits"><h3 id="hypothesis-limits">Чого результат не показує</h3>
-        <ul>{resultLimits.map(text => <li key={text}>{text}</li>)}</ul></section>
-      <section className="research-panel hypothesis-spec" aria-labelledby="hypothesis-spec"><h3 id="hypothesis-spec">Параметри запуску</h3>
-        <dl>{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters)}</dd></Fragment>)}</dl>
-        <details className="hypothesis-details"><summary>Технічні деталі</summary>
-          <Copy label="Номер запуску" value={id} />
-          {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
-          {(['spec_id', 'source_id', 'events_sha256'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
-          <p>Подій у журналі: {count(value.event_count)}</p>
-          {source.grids.map(grid => <p key={grid.timeframe_s}>Свічки {zoneLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>)}
-          <p>Сервер {source.profile.server}</p></details></section>
+          <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table>
+        <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
+      {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} /></Section>}
+      <Section title="Параметри запуску">
+        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters)}</dd></Fragment>)}</dl></Section>
+      <Section title="Технічні деталі">
+        <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
+        {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
+        {(['spec_id', 'source_id', 'events_sha256'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
+        <p>Подій у журналі: {count(value.event_count)}</p>
+        {source.grids.map(grid => <p key={grid.timeframe_s}>Свічки {zoneLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>)}
+        <p>Сервер {source.profile.server}</p></Section>
     </div>
     <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>
   </>;
 }
 
+const Section = ({title, children}: {title: string; children: React.ReactNode}) =>
+  <details className="research-panel hypothesis-more"><summary>{title}</summary><div>{children}</div></details>;
+
 function Funnel({summary, setup}: {summary: HypothesisSummary; setup: Setup}) {
   const {candidates} = summary;
-  return <section className="research-panel hypothesis-funnel" aria-labelledby="hypothesis-funnel"><h3 id="hypothesis-funnel">Скільки зон дійшло до кожного кроку</h3>
-    <p className="muted">Усі частки — від {count(candidates)} {plural(candidates, 'сформованої зони', 'сформованих зон', 'сформованих зон')}.</p>
-    <table className="hypothesis-table"><thead><tr><th scope="col">Крок</th><td aria-hidden="true" /><th scope="col">Зон</th><th scope="col">Частка</th><th scope="col">Далі не пішли</th></tr></thead>
-      <tbody>{funnel(summary, setup).map(({step, label, zones, share: part, lost}) => <tr key={step}><th scope="row">{label}</th>
-        <td aria-hidden="true"><span className="hypothesis-bar">{zones > 0 && <i style={{width: `${100 * zones / candidates}%`}} />}</span></td>
-        <td>{count(zones)}</td><td>{part}</td><td>{lost === null ? '—' : count(lost)}</td></tr>)}</tbody></table></section>;
+  return <section className="research-panel" aria-labelledby="hypothesis-funnel"><h3 id="hypothesis-funnel">Шлях до цілі</h3>
+    <p className="muted">Усі частки — від {casesGenitive(candidates)}.</p>
+    <table className="hypothesis-table hypothesis-funnel"><thead><tr><th scope="col">Крок</th><td aria-hidden="true" /><th scope="col">Випадків</th><th scope="col">Частка</th><th scope="col">Далі не пішли</th></tr></thead>
+      <tbody>{funnel(summary, setup).map(({step, label, cases, share: part, lost}) => <tr key={step}><th scope="row">{label}</th>
+        <td aria-hidden="true"><Bar part={cases} all={candidates} /></td>
+        <td>{count(cases)}</td><td>{part}</td><td>{lost === null ? '—' : count(lost)}</td></tr>)}</tbody></table></section>;
 }
 
 function Bars({summary: {bars_to_target: {observations, p25, median, p75}}}: {summary: HypothesisSummary}) {
-  return <section className="research-panel hypothesis-time" aria-labelledby="hypothesis-time"><h3 id="hypothesis-time">Час до цілі</h3>
-    {p25 === null || median === null || p75 === null ? <p>Немає що рахувати: жодна зона не досягла цілі.</p> : <>
-      <p className="muted">Рахуємо лише для {zonesGenitive(observations)}, {plural(observations, 'яка досягла', 'які досягли', 'які досягли')} цілі.</p>
-      <dl><dt>25% зон — не довше ніж</dt><dd>{barsToTarget(p25)}</dd><dt>50% зон (медіана)</dt><dd>{barsToTarget(median)}</dd>
-        <dt>75% зон — не довше ніж</dt><dd>{barsToTarget(p75)}</dd></dl>
-      <p className="hypothesis-hint">Бар — свічка 5 хв. Відлік починається з першої повної свічки після вибору цілі.</p></>}
-  </section>;
+  if (p25 === null || median === null || p75 === null) return <p>Немає що рахувати: жоден випадок не досяг цілі.</p>;
+  return <>
+    <p className="muted">Рахуємо лише для {casesGenitive(observations)}, {plural(observations, 'який досяг', 'які досягли', 'які досягли')} цілі.</p>
+    <dl className="hypothesis-facts"><dt>25% випадків — не довше ніж</dt><dd>{barsToTarget(p25)}</dd><dt>50% випадків (медіана)</dt><dd>{barsToTarget(median)}</dd>
+      <dt>75% випадків — не довше ніж</dt><dd>{barsToTarget(p75)}</dd></dl>
+    <p className="hypothesis-hint">Бар — свічка 5 хв. Відлік починається з першої повної свічки після вибору цілі.</p></>;
 }
