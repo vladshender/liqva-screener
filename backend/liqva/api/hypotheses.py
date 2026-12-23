@@ -1,6 +1,9 @@
 """Local, session-protected API for retained FX hypothesis runs."""
 
+from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 import json
+from pathlib import Path
 import sqlite3
 from typing import Any
 
@@ -13,10 +16,11 @@ from liqva.api import error_response, query_fields, require_uuid
 from liqva.api.contracts import Empty
 from liqva.api.research import result
 from liqva.domain.setups import DEFAULT
-from liqva.hypothesis_history import artifact_dir, overview
-from liqva.hypothesis_run import HypothesisRequest, catalogue, compute
+from liqva.hypothesis_history import artifact_dir, overview, year_events, year_file
+from liqva.hypothesis_run import HypothesisRequest, catalogue
+from liqva.hypothesis_years import compute_any
 from liqva.ingest import contained_open
-from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs
+from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs, YearsRefused
 from liqva.storage import StorageError
 from liqva.study_artifact import MAX_PAGE_BYTES, MAX_PAGE_ROWS
 
@@ -34,6 +38,12 @@ def setups(request: Request) -> dict[str, object]:
     return result(request, {"setups": catalogue()})
 
 
+@router.get("/years")
+def years(request: Request) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, service(request).years())
+
+
 @router.post("/preflight")
 def preflight(request: Request, body: HypothesisRequest) -> dict[str, object]:
     query_fields(request, set())
@@ -42,13 +52,15 @@ def preflight(request: Request, body: HypothesisRequest) -> dict[str, object]:
         jobs.admit(body)
     except FinalExists as exc:
         return result(request, {"available": False, "reason": str(exc), "run_id": exc.run_id})
+    except YearsRefused as exc:
+        return result(request, {"available": False, "reason": str(exc), "years": exc.years})
     except StorageError as exc:
         return result(request, {"available": False, "reason": str(exc)})
     with jobs.gate:
         if jobs.closed or not jobs.store.heavy.acquire(blocking=False):
             raise StorageError("job_busy")
         try:
-            evidence = compute(jobs.store.root / "fx-m1", body, None)
+            evidence = compute_any(jobs.store.root / "fx-m1", body, None)
             value: dict[str, Any] = {"available": True, "reason": None, "source": evidence}
         except fx_study.CoverageError as exc:
             value = {"available": False, "reason": str(exc), "message": exc.message}
@@ -74,6 +86,8 @@ def start(
         return error_response(request, str(exc), status=409, message=exc.message)
     except FinalExists as exc:
         return error_response(request, str(exc), details=[{"run_id": exc.run_id}])
+    except YearsRefused as exc:
+        return error_response(request, str(exc), details=[{"year": str(y)} for y in exc.years])
     except StorageError as exc:
         if str(exc) in {"disk_capacity", "disk_free_floor"}:
             return error_response(request, str(exc), status=409)
@@ -161,17 +175,27 @@ def transitions(
     run_id: str,
     cursor: str | None = None,
     limit: int = Query(default=MAX_PAGE_ROWS, ge=1, le=MAX_PAGE_ROWS),
+    year: int | None = None,
 ) -> dict[str, object]:
-    query_fields(request, {"limit", "cursor"})
+    query_fields(request, {"limit", "cursor", "year"})
     identifier = require_uuid(run_id)
     jobs = service(request)
     data = jobs.read(identifier)
+    page, file = identifier, "events.jsonl"
+    opened: Callable[[Path, str], AbstractContextManager[Iterable[bytes]]] = contained_open
+    if year is not None or "years" in data:
+        # A run on several years has a journal for each of them and none for all.
+        found = [row for row in data.get("years", ()) if row["year"] == year]
+        if not found:
+            raise StorageError("invalid_parameters")
+        [data] = found
+        page, file, opened = f"{identifier}:{year}", year_file(data["year"]), year_events
     offset = 0
     if cursor is not None:
-        binding, sep, value = cursor.partition(":")
+        binding, sep, value = cursor.rpartition(":")
         if (
             not sep
-            or binding != identifier
+            or binding != page
             or not value.isascii()
             or not value.isdigit()
             or len(value) > 7
@@ -182,7 +206,7 @@ def transitions(
         offset = int(value)
     rows: list[dict[str, Any]] = []
     size = 0
-    with contained_open(jobs.store.root, artifact_dir(identifier) + "/events.jsonl") as handle:
+    with opened(jobs.store.root, artifact_dir(identifier) + "/" + file) as handle:
         for index, raw in enumerate(handle):
             if index < offset:
                 continue
@@ -197,6 +221,6 @@ def transitions(
             "rows": rows,
             "offset": offset,
             "event_count": data["event_count"],
-            "next_cursor": f"{identifier}:{end}" if end < data["event_count"] else None,
+            "next_cursor": f"{page}:{end}" if end < data["event_count"] else None,
         },
     )

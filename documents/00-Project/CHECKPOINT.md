@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E3-YEARS-01 · гіпотеза на багатьох роках · 23.12.2026
+
+`feat/e3-years-01` від `origin/main=fbe076a`, три локальні коміти (A, B, C), чекає R2.
+[Receipt](../07-Implementation/E3-YEARS-01.md).
+
 #### E3-EDGE-01 · відкладений період і лічильник спроб · 23.12.2026
 
 `feat/e3-edge-01` від `origin/main=75a225a`, три локальні коміти (A, B, C), чекає R2.

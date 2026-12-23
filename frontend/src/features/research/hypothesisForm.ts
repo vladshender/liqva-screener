@@ -1,7 +1,6 @@
-import { contiguous, covers, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
-import { byTimeframe, denominatorOf, FIRST_SETUP, hypothesisBody, RESERVED_START, yearEnd, type Direction, type HypothesisBody, type HypothesisDetail,
-  type Setup, type SetupParameter,
-  type ZoneTimeframe } from '../../api/hypotheses';
+import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
+import { byTimeframe, denominatorOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, RESERVED_START, yearEnd, yearRange, type Direction, type HypothesisBody,
+  type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput } from './fxPresentation';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
@@ -22,11 +21,11 @@ export function parameterFields(setup: Setup): ParameterField[] {
 }
 export const isWindow = ({whole}: ParameterField) => whole.name.endsWith('_bars');
 
-/** `parameters` holds text as typed, and only for the fields the user has changed. */
+/** `parameters` holds text as typed, and only for the fields the user has changed; `years: null` stands for every year there is. */
 export type HypothesisFields = {
-  setup: string; start: string; end: string; direction: Direction; zone: ZoneTimeframe; parameters: Record<string, string>;
+  setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction; zone: ZoneTimeframe; parameters: Record<string, string>;
 };
-export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, start: '', end: '', direction: 'long', zone: 300, parameters: {}};
+export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long', zone: 300, parameters: {}};
 const usualText = ({whole, denominator}: ParameterField, zone: ZoneTimeframe) =>
   denominator ? `${whole.default[zone]}/${denominator.default[zone]}` : String(whole.default[zone]);
 /** The value shown in the field, whether or not it goes into the request. */
@@ -41,13 +40,15 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
     const text = halves.map((p, i) => sent[i] ?? p.default[zone]).join('/');
     if (halves.some(byTimeframe) || text !== usualText(field, zone)) parameters[field.key] = text;
   }
-  return {setup: id, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us)), direction: body.direction, zone, parameters};
+  // Years need no dates of their own: the form offers its usual period when the user asks for one.
+  const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
+    {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
+  return {setup: id, ...period, direction: body.direction, zone, parameters};
 }
 
-const yearStart = (year: number) => BigInt(Date.UTC(year, 0, 1)) * 1000n;
+const yearStart = (year: number) => yearRange(year).start;
 const yearOf = (value: bigint) => new Date(Number(value / 1000n)).getUTCFullYear();
-/** The market closes for the New Year at 22:00 UTC, and a yearly MT5 file ends there. */
-const lastClose = (year: number) => yearStart(year + 1) - 2n * HOUR_US;
+const lastClose = (year: number) => yearRange(year).end;
 /** What an ordinary run may use: the reserved year is left out even when its data are loaded. */
 function openBounds(series: FxSeries): FxPeriod {
   const {start, end} = seriesBounds(series);
@@ -78,6 +79,29 @@ export function defaultHypothesisPeriod(series: FxSeries[]): FxPeriod | null {
   const hours = {start: ceil(start, HOUR_US), end: floor(end, HOUR_US)};
   return hours.start < hours.end ? hours : null;
 }
+
+/** The years of one series. Years of different series are never put together. */
+export type YearSource = {series: FxSeries; years: LoadedYear[]};
+/** A series whose revision has changed between the two answers has no years until the list is read again. */
+export const yearSources = (options: FxSeries[], listed: SeriesYears[]): YearSource[] => options.flatMap(series => {
+  const found = listed.find(item => item.series_id === series.series_id && item.revision_id === series.revision_id);
+  return found?.years.length ? [{series, years: found.years}] : [];
+});
+export const openYears = ({years}: YearSource) => years.filter(y => !y.reserved).map(y => y.year);
+/** The series with the most years names the ones to choose from. */
+export const yearBase = (sources: YearSource[]): YearSource | null =>
+  sources.reduce<YearSource | null>((best, item) => !best || openYears(item).length > openYears(best).length ? item : best, null);
+/** Every year there is, or the ones the user has chosen that are still there. */
+export const chosenYears = (chosen: number[] | null, base: YearSource): number[] =>
+  chosen === null ? openYears(base).slice(-MAX_YEARS) : openYears(base).filter(year => chosen.includes(year));
+const wholeYears = ({years}: YearSource, chosen: number[]) => chosen.every(year => years.some(y => y.year === year && y.whole));
+/** Ticks first, then minute bars, as for one period; when no series has all the years whole, the one that offered them. */
+export const yearSource = (sources: YearSource[], base: YearSource, chosen: number[]) => sources.find(item => wholeYears(item, chosen)) ?? base;
+export const minuteYears = (sources: YearSource[], chosen: number[]) =>
+  sources.find(item => item.series.series_family === M1 && chosen.every(year => openYears(item).includes(year)))?.series ?? null;
+export const yearsPeriod = (years: number[]): FxPeriod => ({start: yearRange(years[0]).start, end: yearRange(years.at(-1)!).end});
+export const yearsProblem = (years: number[]): string | null => !years.length ? 'Виберіть хоча б один рік.' :
+  years.length > MAX_YEARS ? `Виберіть щонайбільше ${MAX_YEARS} років.` : null;
 
 /** Ticks that cover the period but were loaded with gaps: never chosen automatically, only offered. */
 export const ticksWithGaps = (options: FxSeries[], period: FxPeriod) =>
@@ -164,7 +188,7 @@ export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<Hyp
     (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
-export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod): HypothesisBody | null {
+export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[]): HypothesisBody | null {
   const parameters = parameterNumbers(fields, setup);
   if (!parameters) return null;
   // The server chooses a value that depends on the timeframe until the user does.
@@ -176,6 +200,6 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
     series_family, series_id, revision_id, manifest_sha256, start_us: String(period.start), end_us: String(period.end),
     direction: fields.direction, zone_tf_s: fields.zone, observation_tf_s: 300, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
-    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}),
+    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}),
   });
 }

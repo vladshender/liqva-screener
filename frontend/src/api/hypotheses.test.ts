@@ -5,6 +5,7 @@ import recorded from './fixtures/hypothesis/recorded.json';
 import saved from './fixtures/hypothesis/setups.json';
 import final from './fixtures/hypothesis/final.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
+import several from './fixtures/hypothesis/years.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -382,5 +383,88 @@ describe('hypothesis launch answers', () => {
     expect((await failure(final.refused) as ApiError).runId).toBe(final.exists.data.run_id);
     expect((await failure(changed(final.refused, ['json.error.details', [{run_id: '../x'}]])) as ApiError).runId).toBeNull();
     expect((await failure(refusal('final_exists')) as ApiError).runId).toBeNull();
+  });
+});
+
+describe('a run on several years', () => {
+  const {request} = several.twenty.data, all = Array.from({length: 20}, (_, i) => 2006 + i);
+  const {parameters: _p, years: _y, ...rest} = request, multi = {...rest, parameters: {target_bars: 96}};
+  const edges = (first: number, last: number) => ({start_us: String(api.yearRange(first).start), end_us: String(api.yearRange(last).end)});
+  it('ends a year where the server does, leap years included', () => {
+    expect(api.yearRange(2024)).toEqual({start: us('2024-01-01'), end: us('2025-01-01') - 7_200_000_000n});
+    expect(edges(2006, 2025)).toEqual({start_us: request.start_us, end_us: request.end_us});
+  });
+  it('is asked for with the exact list, and one period is asked for without it', () => {
+    const value = api.hypothesisBody({...multi, years: all});
+    expect(value.years).toEqual(all);
+    expect(api.hypothesisBody({...multi, ...edges(2019, 2024), years: [2019, 2021, 2024]}).years).toEqual([2019, 2021, 2024]);
+    expect(api.hypothesisBody({...multi, ...edges(2024, 2024)})).not.toHaveProperty('years');
+    expect(api.hypothesisBody({...multi, ...edges(1990, 2019), years: Array.from({length: 30}, (_, i) => 1990 + i)}).years).toHaveLength(30);
+  });
+  it.each<[string, Record<string, unknown>]>([
+    ['no years', {years: []}], ['a repeated year', {years: [2006, 2006, 2025]}], ['another order', {years: [2006, 2010, 2009, 2025]}], ['text', {years: ['2006', '2025']}],
+    ['a fraction', {years: [2006, 2010.5, 2025]}], ['null', {years: null}], ['a later start', {years: [2007, 2025]}], ['an earlier end', {years: [2006, 2024]}],
+    ['31 years', {...edges(1990, 2020), years: Array.from({length: 31}, (_, i) => 1990 + i)}], ['a year before 1970', {start_us: '0', end_us: edges(1970, 1970).end_us, years: [1969, 1970]}],
+    ['a final check', {...edges(2026, 2026), years: [2026], final_of: several.succeeded.data.job_id}], ['nothing at all', {}],
+  ])('rejects %s', (_name, changes) => expect(() => api.hypothesisBody({...multi, ...changes})).toThrow());
+
+  it('lists the years of each series', () => {
+    const [series] = api.parseYears(several.listed);
+    expect(series.years.filter(y => y.whole && !y.reserved).map(y => y.year)).toEqual(all);
+    expect(series.years.filter(y => !y.whole).map(y => y.year)).toEqual([2005, 2026]);
+    expect(series.years.filter(y => y.reserved).map(y => y.year)).toEqual([2026]);
+  });
+  it.each<[string, unknown]>([['0.years.0.year', 2006], ['0.years.0.year', '2005'], ['0.years.0.reserved', true], ['0.years.21.reserved', false], ['0.years.0.whole', null],
+    ['0.revision_id', 'x'], ['0.extra', 1], ['1', several.listed.data.series[0]]])('rejects a list with %s = %j', (path, value) => {
+    const changes = changed(several.listed, ['data.series.' + path, value]);
+    expect(() => api.parseYears(changes)).toThrow();
+  });
+  it('tells the step, the year and its place', () => {
+    const {checking, computing, combining} = several.progress;
+    expect(api.parseHypothesisJob(checking).progress).toMatchObject({stage: 'reading', year: {step: 'checking', number: 3, total: 20, year: 2008}});
+    expect(api.parseHypothesisJob(computing).progress).toMatchObject({stage: 'evaluating', year: {step: 'computing', number: 7, total: 20, year: 2012}});
+    expect(api.parseHypothesisJob(combining).progress?.year?.step).toBe('combining');
+    expect(api.parseHypothesisJob(recorded.reading.json).progress?.year).toBeNull();
+    for (const [path, value] of [['number', 21], ['number', 0], ['total', 31], ['step', 'other'], ['year', '2012'], ['extra', 1]] as const) {
+      expect(() => api.parseHypothesisJob(changed(computing, ['data.progress.year.' + path, value]))).toThrow();
+    }
+  });
+  it('reads the total and one row for each year', () => {
+    const value = api.parseHypothesisDetail(several.twenty, setups);
+    expect(value.years?.map(row => row.year)).toEqual(all);
+    expect(value.years?.reduce((sum, row) => sum + row.comparison.entries, 0)).toBe(value.comparison?.entries);
+    expect([value.events_sha256, value.final, value.source.grids]).toEqual([null, null, []]);
+    expect(value.censored).toHaveLength(value.summary.terminal.censored);
+    expect(value.years?.[0].grids[0].timeframe_s).toBe(300);
+    expect(api.parseHypothesisDetail(saved.sweep, setups).years).toBeNull();
+  });
+  const {data} = several.twenty;
+  it.each<[string, [string, unknown][]]>([
+    ['a missing year', [['years', data.years.slice(1)]]], ['years in another order', [['years', [...data.years].reverse()]]], ['a repeated year', [['years.1', data.years[0]]]],
+    ['a year of other edges', [['years.3.end_us', data.years[4].end_us]]], ['another list in the request', [['request.years', all.filter(y => y !== 2010)]]],
+    ['a request without the list', [['request.years', undefined]]], ['the format of one period', [['format', 'fx-hypothesis-v1']]], ['an unknown format', [['format', 'fx-hypothesis-years-v2']]],
+    ['events that do not add up', [['event_count', data.event_count + 1]]],
+    ['days that do not add up', [['comparison.days', data.comparison.days - 1]]],
+    ['a year whose entries moved to a neighbour', [['years.0.comparison', data.years[1].comparison], ['years.1.comparison', data.years[0].comparison]]],
+    ['a year without its comparison', [['years.5.comparison', undefined]]], ['a year without enough bars', [['years.5.grids.0.usable_bars', 1]]],
+    ['a damaged year', [['years.5.summary.candidates', 1]]], ['a year without its journal', [['years.5.events_sha256', undefined]]],
+    ['a journal of the total', [['events_sha256', data.years[0].events_sha256]]], ['bars of the total', [['source.grids', data.years[0].grids]]],
+    ['a place among final checks', [['final_rank', 1]]],
+  ])('shows no numbers for %s', (_name, changes) => {
+    expect(() => api.parseHypothesisDetail(changed(several.twenty, ...changes.map(([path, next]): [string, unknown] => ['data.' + path, next])), setups)).toThrow('invalid_response');
+  });
+  it('never takes years into a result of one period', () => {
+    expect(() => api.parseHypothesisDetail(changed(saved.sweep, ['data.years', data.years]), setups)).toThrow('invalid_response');
+  });
+  it('names the years of a history row', () => {
+    const page = api.parseHypothesisHistory(several.history, setups, null), years = page.runs.map(row => row.overview?.years);
+    expect(years).toEqual([[2006, 2010, 2025], [2023, 2024, 2025], undefined, all]);
+    const at = several.history.data.runs.findIndex(row => 'years' in row);
+    for (const wrong of [[2006, 2025, 2010], [2006, 2010], [], null]) {
+      expect(() => api.parseHypothesisHistory(changed(several.history, [`data.runs.${at}.years`, wrong]), setups, null)).toThrow();
+    }
+  });
+  it('knows that a refusal over missing years created nothing', () => {
+    expect(api.launchFailure(new ApiError('years_not_loaded', 409))).toBe('rejected');
   });
 });

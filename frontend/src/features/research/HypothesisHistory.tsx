@@ -3,7 +3,7 @@ import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, ty
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters } from './hypothesisForm';
-import { historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup } from './hypothesisPresentation';
+import { historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -65,6 +65,7 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
       <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>
       <details className="hypothesis-details"><summary>Точні дані</summary><div>
         <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
+        {overview?.years && yearsText(overview.years) !== yearsShort(overview.years) && <p>Роки: {yearsText(overview.years)}</p>}
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={hypothesisHref(id)}
         aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}

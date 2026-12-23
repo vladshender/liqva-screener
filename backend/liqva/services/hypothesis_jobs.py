@@ -1,5 +1,6 @@
 """One owned child, one heavy reservation, one immutable publication per successful job."""
 
+from dataclasses import fields
 import hashlib
 import json
 from pathlib import Path
@@ -14,17 +15,34 @@ from uuid import uuid4
 from liqva import fx_study, hypothesis_history as history
 from liqva.crypto_ingest import safe_directory
 from liqva import hypothesis_trials as trials
-from liqva.hypothesis_run import HypothesisRequest, compute, loaded_data
+from liqva.hypothesis_run import (
+    STAGES,
+    ActiveSeries,
+    HypothesisRequest,
+    compute,
+    loaded_data,
+    year_range,
+)
+from liqva.hypothesis_years import STEPS
 from liqva.storage import Store, StorageError
 from liqva.study_lifetime import ChildLifetime, reap_worker, spawn_worker
 from liqva.study_worker import encoded
 from liqva.services.study_jobs import CHILD_SECONDS, now
 
 
+YEAR_PLACE = len("progress-0-01")
+
+
 class FinalExists(StorageError):
     def __init__(self, run_id: str) -> None:
         super().__init__("final_exists")
         self.run_id = run_id
+
+
+class YearsRefused(StorageError):
+    def __init__(self, reason: str, years: list[int]) -> None:
+        super().__init__(reason)
+        self.years = years
 
 
 class HypothesisJobs:
@@ -65,12 +83,21 @@ class HypothesisJobs:
             directory = safe_directory(self.base / (".stage-" + identifier))
             latest = max((p.name for p in directory.glob("progress-*")), default="")
             if latest:
-                _, rank, tf, end = latest.split("-")
+                # A run on several years puts the place of the year before the stage.
+                *place, rank, tf, end = latest.split("-")[1:]
                 progress = {
-                    "stage": {"1": "reading", "2": "evaluating", "3": "writing"}[rank],
+                    "stage": next(name for name, value in STAGES.items() if value == int(rank)),
                     "timeframe_s": int(tf),
                     "through_us": str(int(end)),
                 }
+                if place:
+                    step, number, total, year = map(int, place)
+                    progress["year"] = {
+                        "step": STEPS[step],
+                        "number": number,
+                        "total": total,
+                        "year": year,
+                    }
         return {
             "progress": progress,
             "job_id": row["id"],
@@ -89,6 +116,8 @@ class HypothesisJobs:
         Runs before any price is read and before anything is created.
         """
         if req.final_of is None:
+            if req.years is not None:
+                return self._admit_years(req, req.years)
             if int(req.end_us) > trials.RESERVED.start_us:
                 raise StorageError("reserved_period")
             return
@@ -124,9 +153,46 @@ class HypothesisJobs:
         if not trials.covers(profile, loaded, trials.FINAL):
             raise StorageError("final_data_incomplete")
 
+    def years(self) -> dict[str, Any]:
+        """The calendar years of every series, whole or in part; no price is read."""
+        root = self.store.root / "fx-m1"
+        series = []
+        try:
+            for entry in fx_study.list_series(root):
+                pin = ActiveSeries(*(entry[f.name] for f in fields(ActiveSeries)))
+                profile, _, loaded = loaded_data(root, pin)
+                rows = [
+                    {
+                        "year": year,
+                        "whole": whole,
+                        "reserved": year_range(year).end_us > trials.RESERVED.start_us,
+                    }
+                    for year, whole in trials.loaded_years(profile, loaded).items()
+                ]
+                names = {"series_id": pin.series_id, "revision_id": pin.revision_id}
+                series.append({**names, "years": rows})
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise StorageError("study_unavailable") from exc
+        return {"series": series}
+
+    def _admit_years(self, req: HypothesisRequest, years: list[int]) -> None:
+        """Whether each year may be used and has any data; the worker checks how much of it."""
+        late = [year for year in years if year_range(year).end_us > trials.RESERVED.start_us]
+        if late:
+            raise YearsRefused("reserved_period", late)
+        try:
+            profile, _, loaded = loaded_data(self.store.root / "fx-m1", req)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise StorageError("study_unavailable") from exc
+        known = trials.loaded_years(profile, loaded)
+        missing = [year for year in years if year not in known]
+        if missing:
+            raise YearsRefused("years_not_loaded", missing)
+
     def final_check(self, identifier: str) -> dict[str, Any]:
         """Whether a saved run can go to the reserved year now, and the request that does it."""
-        saved = self.read(identifier)["request"]
+        # The check has its own period, however many years the saved run had.
+        saved = {k: v for k, v in self.read(identifier)["request"].items() if k != "years"}
         answer: dict[str, Any] = {
             "holdout": trials.HOLDOUT,
             "reason": None,
@@ -184,13 +250,15 @@ class HypothesisJobs:
                 raise StorageError("job_busy")
             identifier = str(uuid4())
             try:
-                self.store.admit(sum(history.FILES.values()))
-                try:
-                    compute(self.store.root / "fx-m1", req, None)
-                except fx_study.CoverageError:
-                    raise
-                except (ValueError, OSError) as exc:
-                    raise StorageError("study_unavailable") from exc
+                self.store.admit(sum(history.files_of(req.years).values()))
+                # Reading many years takes minutes, so there the worker does it before the rest.
+                if req.years is None:
+                    try:
+                        compute(self.store.root / "fx-m1", req, None)
+                    except fx_study.CoverageError:
+                        raise
+                    except (ValueError, OSError) as exc:
+                        raise StorageError("study_unavailable") from exc
                 with self.store.db() as db:
                     stamp = now()
                     db.execute(
@@ -221,7 +289,9 @@ class HypothesisJobs:
             )
 
     def _child(self, directory: Path) -> None:
+        """One period has one time limit; with several years every step on a year has its own."""
         deadline = time.monotonic() + CHILD_SECONDS
+        place = ""
         lifetime = ChildLifetime(self.store.root)
         try:
             child = spawn_worker(lifetime, directory, hypothesis=True)
@@ -234,7 +304,12 @@ class HypothesisJobs:
                             raise ValueError("study_unavailable")
                         return
                     except subprocess.TimeoutExpired:
-                        continue
+                        latest = max(
+                            (p.name for p in directory.glob("progress-?-??-??-*")), default=""
+                        )
+                        if latest[:YEAR_PLACE] != place:
+                            place = latest[:YEAR_PLACE]
+                            deadline = time.monotonic() + CHILD_SECONDS
                 raise ValueError("cancelled")
             finally:
                 reap_worker(child)

@@ -1,4 +1,4 @@
-import { finished, type HypothesisJob, type HypothesisStage, type Setup } from '../../api/hypotheses';
+import { finished, type HypothesisJob, type HypothesisStage, type Setup, type YearPlace } from '../../api/hypotheses';
 import { HypothesisProblem } from './HypothesisProblem';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { endedFinal, endedRun, FINAL_MARK, runPeriod, runTitle, setupName, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
@@ -8,6 +8,14 @@ import { requestFailure } from './LoadFailure';
 const stages: {stage: HypothesisStage; label: string}[] = [
   {stage: 'reading', label: 'Читаємо дані'}, {stage: 'evaluating', label: 'Перевіряємо випадки'}, {stage: 'writing', label: 'Зберігаємо результат'},
 ];
+
+const stageLabel = (stage: HypothesisStage) => stages.find(s => s.stage === stage)!.label;
+const yearPlace = ({number, total}: YearPlace) => `Рік ${number} із ${total}`;
+const yearSteps = [{step: 'checking', label: 'Перевіряємо дані всіх років'}, {step: 'computing', label: 'Рахуємо роки по черзі'},
+  {step: 'combining', label: 'Рахуємо загальний підсумок'}] as const;
+/** Announced once for a year, not for each stage of it. */
+const yearStatus = (place: YearPlace | null) => !place ? yearSteps[0].label : place.step === 'combining' ? yearSteps[2].label :
+  `${place.step === 'checking' ? 'Перевіряємо дані. ' : ''}${yearPlace(place)}: ${place.year}`;
 
 /** The launch after the server has named it: its stages, its end and its recovery after a reload. */
 export function HypothesisProgress({setups, launch, m1, act, open}: {
@@ -19,13 +27,14 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
+  const place = job?.progress?.year ?? null, several = !!place || !!intent?.body.years;
   const ended = !missing && job && finished(job) && job.state !== 'succeeded' ?
-    final ? endedFinal(job.error_code, job.message) : endedRun(job.error_code, job.message, m1) : null;
+    final ? endedFinal(job.error_code, job.message) : endedRun(job.error_code, job.message, m1, several) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
-    job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : 'Гіпотеза рахується';
+    job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Гіпотеза рахується';
   return <section className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">
     {/* Only a change of the stage is announced, not every poll. */}
-    <p className="sr-only" role="status">{current ? stages.find(s => s.stage === current)!.label : title ?? ''}</p>
+    <p className="sr-only" role="status">{current && several ? yearStatus(place) : current ? stageLabel(current) : title ?? ''}</p>
     {title && <h3>{title}</h3>}
     {about && <p className="hypothesis-about">{about}</p>}
     {missing && <><p>Сервер не знає цього запуску. Збережені результати є в історії.</p>
@@ -36,7 +45,7 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
       <button onClick={() => act('form')}>Нова гіпотеза</button></div>}
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>
-      {current ? <Stages job={job} current={current} hour={intent?.body.zone_tf_s === 3600} end={intent?.body.end_us} /> :
+      {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} hour={intent?.body.zone_tf_s === 3600} end={intent?.body.end_us} /> :
         <p className="hypothesis-stopping">Чекаємо, поки сервер зупинить розрахунок. Якщо він уже завершився, результат збережеться.</p>}
       <p className="hypothesis-hint">Сторінку можна перезавантажити: стан запуску відновиться. Якщо закрити вкладку, готовий результат буде в історії.</p>
       <div className="study-actions"><button disabled={stopping} onClick={launch.cancel}>{stopping ? 'Скасовуємо…' : 'Скасувати запуск'}</button></div>
@@ -51,6 +60,20 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   </section>;
 }
 
+function YearStages({place, stage}: {place: YearPlace | null; stage: HypothesisStage}) {
+  const at = place ? yearSteps.findIndex(s => s.step === place.step) : 0;
+  const note = !place || place.step === 'combining' ? '' : place.step === 'checking' ? `${yearPlace(place)} · ${place.year}` : `${place.year} · ${stageLabel(stage)}`;
+  // A year is done when the next one starts, so the line never says more than what is finished.
+  const done = !place || place.step === 'checking' ? 0 : place.step === 'computing' ? place.number - 1 : place.total;
+  return <>
+    {place && <span className="hypothesis-bar hypothesis-years-done" aria-hidden="true"><i style={{width: `${100 * done / place.total}%`}} /></span>}
+    <StageList items={yearSteps.map(({label}, i) => ({label, note: i === at ? note : ''}))} at={at} /></>;
+}
+const StageList = ({items, at}: {items: {label: string; note: string}[]; at: number}) =>
+  <ol className="hypothesis-stages">{items.map(({label, note}, i) => <li key={label} aria-current={i === at ? 'step' : undefined}>
+    <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{note}</span>
+    <em>{i < at ? 'Готово' : i === at ? 'Зараз' : 'Далі'}</em></li>)}</ol>;
+
 function Stages({job, current, hour, end}: {job: HypothesisJob; current: HypothesisStage; hour: boolean; end: string | undefined}) {
   const at = stages.findIndex(s => s.stage === current);
   const reading = job.progress?.stage === 'reading' ? job.progress : null;
@@ -61,7 +84,5 @@ function Stages({job, current, hour, end}: {job: HypothesisJob; current: Hypothe
       (reading && (hour || reading.timeframe_s === 3600) ? ` · свічки ${zoneLabel(reading.timeframe_s)}` : ''),
     evaluating: 'Кроки сетапу й ціль на свічках 5 хв', writing: '',
   };
-  return <ol className="hypothesis-stages">{stages.map(({stage, label}, i) => <li key={stage} aria-current={i === at ? 'step' : undefined}>
-    <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{notes[stage]}</span>
-    <em>{i < at ? 'Готово' : i === at ? 'Зараз' : 'Далі'}</em></li>)}</ol>;
+  return <StageList items={stages.map(({stage, label}) => ({label, note: notes[stage]}))} at={at} />;
 }

@@ -401,6 +401,29 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
   сетапу за `(created_us, id)`. Його рахуємо під час читання, у збереженому файлі поля немає.
 - Рядок історії фінального запуску має `final_of`.
 
+##### Запуск на кількох роках
+
+Рік — `[Y-01-01T00:00, Y-12-31T22:00)` UTC. Кожен рахується окремо, як звичайний запуск на цьому періоді.
+
+- `GET /years` — роки кожної серії: `series_id`, `revision_id` і `years` (`year`, `whole` — завантажено
+  всі торгові сесії, `reserved` — рік відкладено). Року без даних у списку немає.
+- Необов'язкове поле запиту `years`: від 1 до 30 унікальних років за зростанням. `start_us` —
+  початок першого, `end_us` — кінець останнього. Не поєднується з `final_of`. Без поля байти
+  й ідентичність запиту не змінюються.
+- До створення запуску `POST /jobs` перевіряє, що кожен рік завантажено хоч частково. Відмова 409:
+  `reserved_period` або `years_not_loaded`, `details: [{"year": "2020"}, …]`. `POST /preflight`
+  відповідає `available: false`, `reason` і `years`.
+- Робочий процес спершу перевіряє повноту всіх років. Якщо якийсь нижче порогу, запуск завершується
+  з `fx_study_insufficient_coverage`, а `message` називає всі такі роки з їхніми частками.
+- `progress` запуску має ще `year`: `step` (`checking`, `computing`, `combining`), `number`, `total`,
+  `year`. Межа часу 60 с діє на кожен крок і кожен рік окремо.
+- Результат має `format` = `fx-hypothesis-years-v1`. `summary`, `comparison` і `event_count` — для всіх
+  років разом: частки рахуються з усіх входів, інтервал — з днів усіх років. `years` — рядок на рік:
+  `year`, `start_us`, `end_us`, `grids`, `summary`, `comparison`, `censored`, `event_count`,
+  `events_sha256`. Загальних `censored`, `events_sha256` і `source.grids` немає.
+- `GET /history/{id}/transitions` такого запуску вимагає `year`, для звичайного запуску `year` — відмова 422.
+- Рядок історії має `years`. У лічильнику спроб запуск на кількох роках — одна перевірка.
+
 ##### `GET /trials` · лічильник спроб
 
 `setups` (рядок на сетап) і `total`: `variants`, `checks`, `above_zero`, `below_zero`,

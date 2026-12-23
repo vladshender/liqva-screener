@@ -5,6 +5,7 @@ import recorded from '../src/api/fixtures/hypothesis/recorded.json' with {type:'
 import compared from '../src/api/fixtures/hypothesis/comparison.json' with {type:'json'};
 import saved from '../src/api/fixtures/hypothesis/setups.json' with {type:'json'};
 import finals from '../src/api/fixtures/hypothesis/final.json' with {type:'json'};
+import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -64,13 +65,19 @@ async function screenshot(page: Page, name: string) {
   await page.screenshot({path:resolve(screens, name+'.png'), fullPage:true, animations:'disabled'});
 }
 
+/** The years of each series by its coverage, as the server lists them. */
+const yearsOf = (series: unknown[]) => ok({series:(series as (typeof pound)[]).map(({series_id, revision_id, coverage}) => {
+  const [first, last] = [coverage.start_us, String(BigInt(coverage.end_us) - 1n)].map(at => new Date(Number(BigInt(at) / 1000n)).getUTCFullYear());
+  return {series_id, revision_id, years:Array.from({length:last - first + 1}, (_, i) => first + i).map(value => ({year:value, reserved:value >= 2026,
+    whole:BigInt(coverage.start_us) <= BigInt(us(`${value}-01-02`)) && BigInt(coverage.end_us) >= BigInt(us(`${value}-12-31`))}))};
+})});
 /** The API is a set of replaceable answers; every hypothesis request is recorded. */
 async function shell(page: Page) {
   const calls: {path: string; body: Body; key: string | undefined}[] = [];
   const api = {
     calls, made: (path: string) => calls.filter(call => call.path === path),
     series: [pound, M1] as unknown[], study: null as Answer | null,
-    setups: (): Answer => ({status:200, json:saved.setups}), start: (): Answer | Promise<Answer> | null => jobAnswer('started'),
+    years: (): Answer => yearsOf(api.series), setups: (): Answer => ({status:200, json:saved.setups}), start: (): Answer | Promise<Answer> | null => jobAnswer('started'),
     job: (): Answer | Promise<Answer> => jobAnswer('evaluating'), cancel: (): Answer => jobAnswer('cancelRequested'),
     history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
     trials: () => ok({setups:[], total:{...nothing, unreadable:0}}), final: (_id: string): Answer => refusedFinal('final_data_incomplete'),
@@ -82,6 +89,7 @@ async function shell(page: Page) {
       const path = p.slice(base.length);
       calls.push({path, body:request.postDataJSON(), key:request.headers()['idempotency-key']});
       if (path === '/setups') return send(route, api.setups());
+      if (path === '/years') return send(route, api.years());
       if (path === '/jobs') { const answer = await api.start(); return answer ? send(route, answer) : route.abort('connectionreset'); }
       if (path.endsWith('/cancel')) return send(route, api.cancel());
       if (path.startsWith('/jobs/')) return send(route, await api.job());
@@ -103,12 +111,15 @@ async function shell(page: Page) {
   return api;
 }
 const gate = () => { let release = () => {}; const opened = new Promise<void>(done => { release = done; }); return {opened, release: () => release()}; };
-async function openForm(page: Page) {
+/** Years are the usual choice; most tests below are about one period. */
+const byPeriod = (page: Page) => byName(page, 'Свій період').click();
+async function openForm(page: Page, period = true) {
   await page.goto('/?view=research');
   await page.getByRole('tab', {name:'Гіпотеза'}).click();
   await expect(tab(page).getByLabel('Інструмент', {exact:true})).toBeVisible();
   await tab(page).getByLabel('Інструмент', {exact:true}).selectOption('GBPUSD');
   await byName(page, 'Short · вниз').click();
+  if (period) await byPeriod(page);
 }
 async function start(page: Page) {
   await launch(page).click();
@@ -535,10 +546,12 @@ test('6 offers ticks loaded with gaps instead of calling the period wrong', asyn
   const from = tab(page).getByLabel('Від (UTC)'), to = tab(page).getByLabel('До (UTC, не включно)');
   api.series = [gapped, M1];
   await page.goto('/?view=research&tab=hypothesis');
+  await byPeriod(page);
   await expect(source).toContainText('Хвилинні бари MT5 (Bid)');
   await expect(notice).toHaveCount(0);
   api.series = [gapped];
   await page.reload();
+  await byPeriod(page);
   await expect(tab(page).getByRole('alert')).toHaveText('Тіки завантажено з проміжками' +
     'Між файлами тіків є проміжки, тому це джерело не вибрано автоматично. Де даних бракує, випадок отримає стан «Невідомо».');
   await expect(from).toHaveValue('2025-01-01T00:00');
@@ -583,7 +596,7 @@ test('a wrong link asks for no run and a hidden tab reads no history', async ({p
   await page.goto('/?view=research&tab=hypothesis&hypothesis_run=broken');
   await expect(tab(page).getByRole('alert')).toHaveText('Посилання на гіпотезу некоректне. Виберіть запис з історії.');
   await expect(list(page)).toContainText('Збережених гіпотез ще немає.Тут з’являться лише завершені запуски.');
-  expect(api.calls.map(call => call.path)).toEqual(['/setups', '/history', '/trials']);
+  expect(api.calls.map(call => call.path)).toEqual(['/setups', '/history', '/trials', '/years']);
   api.job = () => recorded.missing;
   await page.goto('/?view=research&tab=hypothesis&hypothesis_job='+JOB);
   await expect(tab(page).getByRole('heading', {name:'Запуск не знайдено'})).toBeVisible();
@@ -939,6 +952,7 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
   await expect(finalButton(page)).toBeEnabled();
   await byName(page, '← До історії').click();
   // The form kept its own period: the reserved year never got there.
+  await byPeriod(page);
   await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
   await expect(launch(page)).toBeEnabled();
 
@@ -1001,5 +1015,175 @@ test('9 fits the page at every supported width', async ({page}) => {
     for (const more of await result(page).locator('details > summary').all()) await more.click();
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `result-sweep-open-${width}`);
+  }
+});
+
+// Twenty synthetic years recorded from the real API: 2005 is loaded in part, 2026 is reserved.
+const [listed] = several.listed.data.series, all = Array.from({length:20}, (_, i) => 2006 + i), yearsRequest = several.twenty.data.request;
+const long = {...euro, series_id:listed.series_id, revision_id:listed.revision_id, manifest_sha256:yearsRequest.manifest_sha256,
+  coverage:{...year, start_us:us('2005-09-01'), end_us:us('2026-03-01')}};
+const yearsJob = (json: unknown): Answer => ({status:200, json:JSON.parse(JSON.stringify(json).replaceAll(several.succeeded.data.job_id, JOB))});
+const yearsBox = (page: Page) => tab(page).getByRole('group', {name:'Роки', exact:true});
+const chip = (page: Page, value: number) => yearsBox(page).getByRole('button', {name:new RegExp(`^${value}`)});
+const table = (page: Page) => result(page).getByRole('region', {name:'За роками'});
+async function yearsShell(page: Page) {
+  const api = await shell(page);
+  api.series = [long];
+  api.years = () => ok(several.listed.data);
+  api.detail = () => ({status:200, json:several.twenty});
+  return api;
+}
+const openYears = async (page: Page) => {
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(yearsBox(page)).toBeVisible();
+  await tab(page).getByLabel('Сетап').selectOption(SWEEP);
+};
+
+test('years: all of them start once from a double click, show their place and end in a table @smoke', async ({page}) => {
+  const api = await yearsShell(page), starting = gate();
+  api.start = async () => { await starting.opened; return jobAnswer('started'); };
+  api.job = () => yearsJob(several.progress.checking);
+  await openYears(page);
+  await expect(byName(page, 'Роки')).toHaveAttribute('aria-pressed', 'true');
+  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
+  await expect(chip(page, 2004)).toHaveCount(0);
+  await expect(chip(page, 2026)).toBeDisabled();
+  await expect(tab(page).getByText('2026 рік відкладено для фінальної перевірки')).toBeVisible();
+  await yearsBox(page).getByRole('button', {name:'2005, завантажено частково', exact:true}).click();
+  await expect(yearsBox(page)).toContainText('Вибрано 20 з 21');
+  await expect(tab(page).getByText('20 років по черзі')).toBeVisible();
+  await screenshot(page, 'years-form-20-1440');
+  await launch(page).dblclick();
+  await expect(byName(page, 'Готуємо запуск…')).toBeDisabled();
+  await expect(chip(page, 2010)).toBeDisabled();
+  starting.release();
+  const current = tab(page).locator('.hypothesis-stages [aria-current]'), heading = (name: string) => tab(page).getByRole('heading', {name, exact:true});
+  await expect(current).toHaveText('●Перевіряємо дані всіх роківРік 3 із 20 · 2008Зараз');
+  api.job = () => yearsJob(several.progress.computing);
+  await expect(heading('Рік 7 із 20')).toBeVisible();
+  await expect(current).toHaveText('●Рахуємо роки по черзі2012 · Перевіряємо випадкиЗараз');
+  await expect(tab(page).getByText('Зняття ліквідності · EURUSD · Long · 5 хв · 2006–2025')).toBeVisible();
+  await expect(byName(page, 'Скасувати запуск')).toBeEnabled();
+  await screenshot(page, 'years-progress-1440');
+  await page.reload();
+  await expect(heading('Рік 7 із 20')).toBeVisible();
+  api.job = () => yearsJob(several.progress.combining);
+  await expect(current).toContainText('Рахуємо загальний підсумок');
+  api.history = () => ({status:200, json:several.history});
+  api.job = () => yearsJob(several.succeeded);
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  const sent = api.made('/jobs');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].body).toMatchObject({years:all, start_us:us('2006-01-01'), end_us:newYear, setup:SWEEP});
+
+  const rows = table(page).locator('tbody tr');
+  await expect(rows).toHaveCount(20);
+  await expect(table(page).locator('thead th')).toHaveText(['Рік', 'Входів', 'Сетап', 'Випадкові', 'Різниця, в. п.', '95% інтервал']);
+  await expect(rows.locator('th')).toHaveText(all.map(String));
+  await expect(table(page)).toContainText(/Різниця додатна в \d+ з 20 років, 95% інтервал вище нуля — в \d+, нижче нуля — в \d+\./);
+  await expect(table(page)).not.toContainText(/стабільн|перева|прибут/i);
+  const [total, below] = await Promise.all([result(page).getByRole('region', {name:'Сетап і випадкові входи'}), table(page)].map(part => part.boundingBox()));
+  expect(below!.y).toBeGreaterThanOrEqual(total!.y + total!.height);
+  await expect(result(page)).toContainText('Хвилинні бари MT5 · 2006–2025 (UTC)');
+  await screenshot(page, 'years-result-1440');
+  await byName(page, '← До історії').click();
+  await expect(launch(page)).toBeEnabled();
+});
+
+test('years: none, some of them and one period', async ({page}) => {
+  const api = await yearsShell(page);
+  await openYears(page);
+  const problem = tab(page).getByText('Виберіть хоча б один рік.');
+  await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+  await expect(problem).toBeVisible();
+  await expect(launch(page)).toBeDisabled();
+  await expect(tab(page).getByText('Спершу виправте: «Роки»')).toBeVisible();
+  await byName(page, 'Перейти до поля').click();
+  await expect(chip(page, 2005)).toBeFocused();
+  for (const value of [2024, 2019, 2021]) await chip(page, value).click();
+  await expect(problem).toHaveCount(0);
+  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
+  await screenshot(page, 'years-form-3-1440');
+  await byPeriod(page);
+  await expect(yearsBox(page)).toHaveCount(0);
+  await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-01-01T00:00');
+  await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
+  await byName(page, 'Роки').click();
+  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
+  await yearsBox(page).getByRole('button', {name:'Усі', exact:true}).click();
+  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
+  await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+  for (const value of [2019, 2021, 2024]) await chip(page, value).click();
+  await start(page);
+  await expect(tab(page).getByText('Зняття ліквідності · EURUSD · Long · 5 хв · 2019, 2021, 2024')).toBeVisible();
+  expect(api.made('/jobs')[0].body).toMatchObject({years:[2019, 2021, 2024], start_us:us('2019-01-01'), end_us:String(BigInt(us('2025-01-01')) - 7_200_000_000n)});
+  // The same years come back to the form after a reload and a run that ended without a result.
+  api.job = () => yearsJob({...several.incomplete, data:{...several.incomplete.data, job_id:JOB}});
+  await page.reload();
+  await expect(tab(page).getByRole('alert')).toContainText(/Недостатньо повних даних: 2005 \(\d+%\)/);
+  await byName(page, 'Змінити роки').click();
+  await expect(chip(page, 2005)).toBeFocused();
+  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
+  // One period is still sent without years.
+  await byPeriod(page);
+  await start(page);
+  await expect(tab(page).getByRole('alert')).toBeVisible();
+  expect(api.made('/jobs')[1].body).not.toHaveProperty('years');
+});
+
+test('years: a refusal and a list that did not load say what to do', async ({page}) => {
+  const api = await yearsShell(page);
+  api.years = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(tab(page).getByRole('alert')).toContainText('Не вдалося завантажити список років');
+  await expect(launch(page)).toBeDisabled();
+  await byPeriod(page);
+  await expect(launch(page)).toBeEnabled();
+  await byName(page, 'Роки').click();
+  api.years = () => ok(several.listed.data);
+  await byName(page, 'Повторити запит').click();
+  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
+  api.start = () => ({status:several.not_loaded.status, json:several.not_loaded.json});
+  await start(page);
+  await expect(tab(page).getByRole('alert')).toContainText('Немає даних за 2002, 2003.');
+  await byName(page, 'Змінити роки').click();
+  await expect(chip(page, 2005)).toBeFocused();
+  await expect(launch(page)).toBeEnabled();
+});
+
+test('years: the history names them and keeps a long list short', async ({page}) => {
+  const api = await yearsShell(page), {runs} = several.history.data, first = runs.find(run => 'years' in run)!;
+  const odd = [2006, 2008, 2010, 2012, 2014, 2025];
+  api.history = () => ({status:200, json:{...several.history, data:{next_after:null, runs:[{...first, id:other(9), created_us:String(BigInt(first.created_us) + 1n), years:odd, start_us:us('2006-01-01'), end_us:newYear}, ...runs]}}});
+  await openYears(page);
+  const items = list(page).getByRole('listitem');
+  for (const [i, text] of ['2006, 2008 … 2025 (6 років)', '2006, 2010, 2025', '2023–2025'].entries()) await expect(items.nth(i)).toContainText(text);
+  await expect(items.last()).toContainText('2006–2025');
+  await expect(items.first().getByText('Роки: 2006, 2008, 2010, 2012, 2014, 2025')).toBeHidden();
+  await items.first().getByText('Точні дані').click();
+  await expect(items.first().getByText('Роки: 2006, 2008, 2010, 2012, 2014, 2025')).toBeVisible();
+  await items.nth(1).getByText('Точні дані').click();
+  await expect(items.nth(1).getByText(/^Роки:/)).toHaveCount(0);
+  await screenshot(page, 'years-history-1440');
+});
+
+test('years: twenty of them fit the form and the result', async ({page}) => {
+  await yearsShell(page);
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({width, height:900});
+    await openYears(page);
+    await chip(page, 2005).click();
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+    expect((await yearsBox(page).boundingBox())!.height, `years at ${width}`).toBeLessThan(420);
+    if (width === 800) {
+      await screenshot(page, 'years-form-20-800');
+      await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+      for (const value of [2023, 2024, 2025]) await chip(page, value).click();
+      await screenshot(page, 'years-form-3-800');
+    }
+    await page.goto('/?view=research&tab=hypothesis&hypothesis_run='+other(2));
+    await expect(table(page).locator('tbody tr')).toHaveCount(20);
+    expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    if (width === 800) await screenshot(page, 'years-result-800');
   }
 });

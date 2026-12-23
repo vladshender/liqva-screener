@@ -64,6 +64,7 @@ ERRORS = {
         "study_unavailable",
         "study_job_limit",
         "reserved_period",
+        "years_not_loaded",
         "final_origin_unavailable",
         "final_mismatch",
         "final_no_interval",

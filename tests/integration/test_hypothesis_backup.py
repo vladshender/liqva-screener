@@ -113,8 +113,8 @@ def test_old_copy_without_tables_restores_and_later_copies_reuse_runs(hypothesis
 
 def alterations(directory):
     """Damage, remove and add every kind of run file, putting the original back each time."""
-    for name in (*FILES, MANIFEST):
-        path = directory / name
+    for path in sorted(directory.iterdir()):
+        name = path.name
         data = path.read_bytes()
         path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
         yield "damaged " + name

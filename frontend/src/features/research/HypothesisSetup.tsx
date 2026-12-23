@@ -1,37 +1,49 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
-import { RESERVED_START, type Setup } from '../../api/hypotheses';
+import { hypothesisYears, RESERVED_START, type SeriesYears, type Setup } from '../../api/hypotheses';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
-import { changedParameters, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, type HypothesisFields } from './hypothesisForm';
+import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, minuteYears,
+  parameterFields, parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, yearBase, yearSource, yearSources, yearsPeriod,
+  yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, zoneLabel,
+import { barsDuration, conflictingLaunch, damagedRequest, directionLabel, gappedTicks, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, yearsCount, zoneLabel,
   type HypothesisAction } from './hypothesisPresentation';
 import { FinalLaunch } from './HypothesisFinal';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisProgress } from './HypothesisProgress';
+import { YearsField } from './HypothesisYears';
 import { requestFailure } from './LoadFailure';
 import { PeriodAlert } from './PeriodAlert';
 import { readableUtc } from './presentation';
 import { useRead } from './read';
 
+/** Both answers describe the same files, so they are read together; without the years a period can still be chosen. */
+async function readData(signal: AbortSignal) {
+  const years = hypothesisYears(signal).then((value): SeriesYears[] | null => value, (error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return null;
+  });
+  const [series, listed] = await Promise.all([streamedFxSeries(signal), years]);
+  return {series, listed};
+}
+
 export function HypothesisSetup({setups, launch, history, refreshHistory, open, sessionLost}: {
   setups: Setup[]; launch: HypothesisLaunch; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const [catalogVersion, reloadCatalog] = useState(0);
-  const catalog = useRead(streamedFxSeries, String(catalogVersion), sessionLost);
+  const catalog = useRead(readData, String(catalogVersion), sessionLost);
   const [fields, setFields] = useState<HypothesisFields>(emptyFields);
   const [chosenSymbol, setSymbol] = useState(''), [mode, setMode] = useState('auto');
   const [missingSource, setMissingSource] = useState(false);
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
   const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null);
-  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
-  useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current.start : heading.current)?.focus(); }, [focus]);
+  const inputs = useRef<Record<string, HTMLElement | null>>({});
+  useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current[byYears ? 'years' : 'start'] : heading.current)?.focus(); }, [focus]);
 
   const setup = setups.find(s => s.id === fields.setup), parameters = setup ? parameterFields(setup) : [];
-  const series = catalog.data;
+  const series = catalog.data?.series, listed = catalog.data?.listed ?? null, byYears = fields.by === 'years';
   const symbols = [...new Set(series?.map(s => s.profile.symbol))].sort();
   const symbol = symbols.includes(chosenSymbol) ? chosenSymbol : symbols[0] ?? '';
   const options = candidates(series ?? [], symbol);
@@ -41,12 +53,17 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   try { period = {start: BigInt(utcInput(fields.start)), end: BigInt(utcInput(fields.end))}; }
   catch { /* the date inputs may be incomplete */ }
   const auto = period ? autoSource(options, symbol, period) : null;
-  const source = period && manual ? (covers(manual, period) ? manual : null) : auto?.source ?? null;
-  const issues = period && bounds ? hypothesisPeriodProblems(period, fields.zone, bounds, symbol) : [];
-  const uncovered = !!(period && bounds && !issues.length && !source);
+  // With years the list comes from one series, and the run uses one series too.
+  const offered = byYears && listed ? yearSources(manual ? [manual] : options, listed) : [], base = yearBase(offered);
+  const years = base ? chosenYears(fields.years, base) : [], wrongYears = base ? yearsProblem(years) : null;
+  const ofYears = base && years.length ? yearSource(offered, base, years).series : null;
+  const source = byYears ? ofYears : period && manual ? (covers(manual, period) ? manual : null) : auto?.source ?? null;
+  const issues = !byYears && period && bounds ? hypothesisPeriodProblems(period, fields.zone, bounds, symbol) : [];
+  const uncovered = !!(!byYears && period && bounds && !issues.length && !source);
   const gapped = uncovered && !manual ? ticksWithGaps(options, period!) : null, gap = uncovered && !gapped;
-  const body = setup && period && source && !issues.length ? hypothesisRequest(fields, setup, source, period) : null;
-  const m1 = source?.series_family === TICKS ? auto?.m1 ?? null : null;
+  const body = !setup || !source ? null : byYears ? wrongYears ? null : hypothesisRequest(fields, setup, source, yearsPeriod(years), years) :
+    period && !issues.length ? hypothesisRequest(fields, setup, source, period) : null;
+  const m1 = source?.series_family !== TICKS ? null : byYears ? minuteYears(yearSources(options, listed ?? []), years) : auto?.m1 ?? null;
 
   // Only the server's own refusal opens the form again, and the first change lets the refused request go.
   const attempt = launch.attempt, frozen = launch.locked && attempt?.state !== 'rejected';
@@ -55,12 +72,21 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     setFields(f => ({...f, start: next ? fxInput(next.start) : '', end: next ? fxInput(next.end) : ''}));
   const change = (next: Partial<HypothesisFields>) => edit(() => setFields(f => ({...f, ...next})));
   const chooseSymbol = (next: string) => edit(() => {
-    setSymbol(next); setMode('auto'); setMissingSource(false);
+    setSymbol(next); setMode('auto'); setMissingSource(false); setFields(f => ({...f, years: null}));
     setPeriod(defaultHypothesisPeriod(candidates(series ?? [], next)));
+  });
+  const chooseBy = (by: HypothesisFields['by']) => edit(() => {
+    setFields(f => ({...f, by}));
+    if (by === 'period' && !fields.start && !fields.end) setPeriod(defaultHypothesisPeriod(manual ? [manual] : options));
   });
   const chooseSource = (id: string) => edit(() => { setMissingSource(false); setMode(id); });
   const reload = () => edit(() => reloadCatalog(n => n + 1));
 
+  /** The series the form would pick by itself for the years it shows. */
+  const autoYears = () => {
+    const every = yearSources(options, listed ?? []), first = yearBase(every);
+    return first ? yearSource(every, first, fields.years ?? []).series.series_id : undefined;
+  };
   // A request restored from this tab is shown exactly as it was sent; a final check never enters the form.
   const final = launch.intent?.body.final_of ? launch.intent : null, request = final ? null : launch.intent;
   useEffect(() => {
@@ -72,7 +98,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     if (!series) return;
     const lost = mode !== 'auto' && !manual;
     if (lost) { setMode('auto'); setMissingSource(true); }
-    else if (request && mode === auto?.source?.series_id) setMode('auto');
+    else if (request && mode === (byYears && listed ? autoYears() : auto?.source?.series_id)) setMode('auto');
     if (!fields.start && !fields.end || chosenSymbol !== '' && chosenSymbol !== symbol) {
       setPeriod(defaultHypothesisPeriod(manual ? [manual] : options));
     }
@@ -90,7 +116,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     if (action === 'ticks' && gapped) return chooseSource(gapped.series_id);
     if (action === 'm1' && m1) return chooseSource(m1.series_id);
     if (action === 'catalog') return reload();
-    edit(() => setFocus({target: action === 'period' ? 'period' : 'form'}));
+    edit(() => setFocus({target: action === 'period' || action === 'years' ? 'period' : 'form'}));
   };
 
   const preparing = attempt?.state === 'preparing', inProgress = launch.id !== null;
@@ -100,11 +126,11 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
   const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field)));
-  const wrongFields = [...([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label})),
-    ...wrongParameters];
+  const wrongPeriod = ([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label}));
+  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongParameters];
   const goToProblem = () => {
     const [{key}] = wrongFields;
-    if (key !== 'start' && key !== 'end' && advanced.current) advanced.current.open = true;
+    if (key !== 'years' && key !== 'start' && key !== 'end' && advanced.current) advanced.current.open = true;
     inputs.current[key]?.focus();
   };
   const numbers = setup && parameterNumbers(fields, setup);
@@ -134,7 +160,14 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           <Choice label="Напрям" value={fields.direction} values={['long', 'short']} name={directionLabel} choose={direction => change({direction})} />
           <Choice label="Таймфрейм" value={fields.zone} values={[300, 3600]} name={zoneLabel} choose={zone => change({zone})} />
         </div>
-        <div className="study-fields">
+        {!!symbols.length && <Choice label="Період" value={fields.by} values={['years', 'period']} name={by => by === 'years' ? 'Роки' : 'Свій період'} choose={chooseBy} />}
+        {byYears && !!symbols.length && <>
+          {!listed ? <PeriodAlert title="Не вдалося завантажити список років" actions={<button onClick={catalog.retry}>Повторити запит</button>}>
+            <p>Можна вибрати свій період.</p></PeriodAlert> :
+            base ? <YearsField years={base.years} chosen={years} problem={wrongYears} choose={next => change({years: next})} first={node => { inputs.current.years = node; }} /> :
+              <p role="status">У цих даних немає жодного року. Оновіть список даних або виберіть свій період.</p>}
+          <p className="hypothesis-hint">{reservedYear}</p></>}
+        {!byYears && <div className="study-fields">
           {(['start', 'end'] as const).map(field => <div key={field}>
             <label>{field === 'start' ? 'Від (UTC)' : 'До (UTC, не включно)'}
               <input ref={node => { inputs.current[field] = node; }} type="datetime-local" value={fields[field]} disabled={!bounds}
@@ -154,7 +187,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           {bounds && <p id="hypothesis-period-hint" className="hypothesis-hint study-period-note">
             Дані {symbol}: {fxDate(bounds.start)} – {fxDate(bounds.end - 1n)} (UTC), період до одного року</p>}
           <p id="hypothesis-reserved-hint" className="hypothesis-hint study-period-note">{reservedYear}</p>
-        </div>
+        </div>}
         {setup && <details ref={advanced} className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
           {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :
             <span>{numbers && changedParameters(setup, fields.zone, numbers) || 'Типові'}</span>}</summary>
@@ -188,7 +221,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         {preparing ? <><button className="primary" disabled>Готуємо запуск…</button>
           <p className="hypothesis-hint" role="status">Сервер читає дані, це кілька секунд. Повторне натискання не створить другий запуск.</p></> :
           !problem && <><button className="primary" disabled={!body || launch.locked} onClick={() => { if (body) launch.start(body, symbol); }}>Запустити</button>
-            <p className="hypothesis-hint">Рік рахується приблизно пів хвилини</p></>}
+            <p className="hypothesis-hint">{byYears && years.length > 1 ? `${yearsCount(years.length)} по черзі, кожен рахується` : 'Рік рахується'} приблизно пів хвилини</p></>}
       </div>
     </section>
     {history}

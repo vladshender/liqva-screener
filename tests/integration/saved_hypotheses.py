@@ -1,5 +1,6 @@
 """Saved runs written directly: a verified artifact and its rows, without a calculation."""
 
+import gzip
 import hashlib
 import json
 from uuid import UUID, uuid4
@@ -41,6 +42,13 @@ def saved_value(comparison, *, symbol="EURUSD", **request):
         "source": {"dataset": {"identity_json": json.dumps({"instrument": {"symbol": symbol}})}},
         "summary": {"candidates": 0, "terminal": {"reached": 0}},
     }
+    if req.years:
+        row = {key: value[key] for key in ("events_sha256", "event_count", "summary")}
+        value = {
+            **{key: item for key, item in value.items() if key != "events_sha256"},
+            "format": history.YEARS_FORMAT,
+            "years": [{**row, "year": year} for year in req.years],
+        }
     # A result saved before comparisons existed has no such key at all.
     return value if comparison == "absent" else {**value, "comparison": comparison}
 
@@ -52,7 +60,9 @@ def save(store, value, created_us, identifier=None, key=None):
     body = encoded(value["request"])
     history.put(stage / "request.json", body)
     history.put(stage / "source.json", b"{}")
-    history.put(stage / "events.jsonl", b"")
+    years = value["request"].get("years")
+    for name in map(history.year_file, years) if years else ("events.jsonl",):
+        history.put(stage / name, gzip.compress(b"", mtime=0) if years else b"")
     history.put(stage / "result.json", encoded(value))
     sha = history.publish(stage, identifier)
     with store.db() as db:

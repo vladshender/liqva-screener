@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import compared from '../../api/fixtures/hypothesis/comparison.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
+import several from '../../api/fixtures/hypothesis/years.json';
 import { parseHypothesisDetail, parseSetups, UnknownSetup } from '../../api/hypotheses';
 import * as view from './hypothesisPresentation';
 
@@ -138,5 +139,43 @@ describe('hypothesis problems', () => {
     expect(view.setupsProblem(refused('internal_error', 500)).actions).toEqual(['reload']);
     expect(view.historyProblem(refused('invalid_cursor', 400))).toMatchObject({text: 'Сторінка історії застаріла.', actions: ['first-page']});
     expect(view.historyProblem(refused('internal_error', 500)).text).toBe('Збережені результати не змінено. Повторіть запит.');
+  });
+});
+
+describe('several years', () => {
+  it.each<[number[], string, string]>([
+    [[2024], '2024', '2024'], [[2023, 2024, 2025], '2023–2025', '2023–2025'], [[2019, 2021, 2024], '2019, 2021, 2024', '2019, 2021, 2024'],
+    [[2006, 2007, 2008, 2012, 2020, 2021], '2006–2008, 2012, 2020–2021', '2006–2008, 2012, 2020–2021'],
+    [[2005, 2007, 2009, 2011, 2013], '2005, 2007, 2009, 2011, 2013', '2005, 2007 … 2013 (5 років)'],
+    [[2001, 2003, 2005, 2006, 2008, 2010, 2012, 2013], '2001, 2003, 2005–2006, 2008, 2010, 2012–2013', '2001, 2003 … 2012–2013 (8 років)'],
+  ])('%j is «%s»', (years, full, short) => {
+    expect(view.yearsText(years)).toBe(full);
+    expect(view.yearsShort(years)).toBe(short);
+    expect(view.runPeriod({...first.request, years})).toBe(short);
+  });
+  const row = (difference: string | null, low: string | null = null, high: string | null = null) =>
+    ({comparison: {...first.comparison!, difference_pp: difference, difference_ci_low_pp: low, difference_ci_high_pp: high}});
+  it('counts the signs on the exact values', () => {
+    const rows = [row('0.000000000001', '0.000000000000', '1.000000000000'), row('2.000000000000', '0.000000000001', '4.000000000000'), row('0.000000000000', '-1.000000000000', '1.000000000000'),
+      row('-2.000000000000', '-4.000000000000', '-0.000000000001'), row('-1.000000000000', '-4.000000000000', '0.000000000000'), row('3.000000000000'), row(null)];
+    expect(view.yearsVerdict(rows)).toBe('Різниця додатна в 3 з 7 років, 95% інтервал вище нуля — в 1, нижче нуля — в 1.');
+  });
+  it('says nothing the counts do not', () => {
+    const {years} = parseHypothesisDetail(several.twenty, setups);
+    expect(view.yearsVerdict(years!)).toMatch(/^Різниця додатна в \d+ з 20 років, 95% інтервал вище нуля — в \d+, нижче нуля — в \d+\.$/);
+    expect(view.yearsVerdict(years!)).not.toMatch(/стабільн|перева|прибут/i);
+  });
+  it('leads back to the years after a refusal or a stop', () => {
+    const {error_code, message} = several.incomplete.data;
+    const gaps = view.endedRun(error_code, message, false, true);
+    expect(gaps.text).toBe(message + '.');
+    expect(gaps.text).toMatch(/2005 \(\d+%\)/);
+    expect(gaps.actions).toEqual(['years']);
+    expect(view.endedRun(error_code, message, true, true).actions).toEqual(['years', 'm1']);
+    expect(view.endedRun('study_timeout', null, false, true).text).toContain('Один із років рахувався понад хвилину');
+    expect(view.endedRun('study_timeout', null, false).actions).toEqual(['period']);
+    const missing = view.rejectedLaunch(refused('years_not_loaded', 409, '2002, 2003'), false);
+    expect([missing.text, missing.actions]).toEqual(['Немає даних за 2002, 2003. Оновіть список даних і виберіть роки ще раз.', ['catalog', 'years']]);
+    expect(view.rejectedLaunch(refused('years_not_loaded'), false).text).toBe('Оновіть список даних і виберіть роки ще раз.');
   });
 });

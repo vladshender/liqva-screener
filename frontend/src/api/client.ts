@@ -136,7 +136,7 @@ function parseJob(value: unknown): Job {
     revision_id: nullable(v.revision_id, id), cancellation_requested: bool(v.cancellation_requested) };
 }
 export class ApiError extends Error {
-  /** `note`: the server's own sentence, kept only where the interface shows it. */
+  /** `note`: the server's own sentence or the years it names, kept only where the interface shows them. */
   constructor(public code: string, public status: number, public retryAfter = 0, public note: string | null = null,
     /** The saved run a refusal points to. */ public runId: string | null = null) { super(code); }
 }
@@ -150,7 +150,9 @@ export async function request(path: string, signal?: AbortSignal, body?: object,
   if (!response.ok) {
     const e = object(object(value).error);
     const retry = response.headers.get('Retry-After');
-    const note = e.code === 'fx_study_insufficient_coverage' && typeof e.message === 'string' && e.message.length <= 512 ? e.message : null;
+    const missing = e.code === 'years_not_loaded' && Array.isArray(e.details) ? e.details.slice(0, 30).map((d: unknown) => object(d).year) : [];
+    const years = missing.length > 0 && missing.every(year => typeof year === 'string' && /^[0-9]{4}$/.test(year)) ? missing.join(', ') : null;
+    const note = e.code === 'fx_study_insufficient_coverage' && typeof e.message === 'string' && e.message.length <= 512 ? e.message : years;
     const detail: unknown = e.code === 'final_exists' && Array.isArray(e.details) ? e.details[0]?.run_id : null;
     const run = typeof detail === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(detail) ? detail : null;
     throw new ApiError(text(e.code), response.status, retry && /^[0-9]{1,4}$/.test(retry) ? Math.min(Number(retry), 3600) : 0, note, run);
