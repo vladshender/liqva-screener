@@ -20,9 +20,11 @@ from liqva.domain.hypothesis_comparison import (
     sample,
 )
 from liqva.domain.v2 import TimeRange
+from tests.unit.test_hypothesis import BASE, STEP
 from tests.unit.test_hypothesis_comparison import chosen, made, market, walk
 
 WINDOW = 96
+PROFILE = "same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2"
 
 
 def numbers(seed):
@@ -35,6 +37,12 @@ def numbers(seed):
 def below(size, *label):
     words = numbers(hashlib.sha256("|".join(["liqva-bootstrap-v1", *label]).encode()).digest())
     return (word % size for word in words if word < 2**64 - 2**64 % size)
+
+
+def named(kind, *parts):
+    """The identity a draw starts from, written out in full."""
+    text = json.dumps(list(parts), separators=(",", ":"))
+    return f"{kind}_{hashlib.sha256(text.encode()).hexdigest()}"
 
 
 def follow(candles, at, reward, risk, sign):
@@ -51,26 +59,27 @@ def plain(periods, sign, total_identity):
     """Every entry of every period in one list; then shares, days and the interval."""
     rows, skipped, ends = [], Counter(), {"setup": Counter(), "random": Counter()}
     for shift, candles, picks, identity in periods:
-        for n, (at, reward, risk) in enumerate(picks):
+        for at, reward, risk in picks:
             if risk <= 0:
                 skipped["stop"] += 1
                 continue
             hour = at // 12 % 24
-            pool = [i for i in range(len(candles)) if i // 12 % 24 == hour]
-            if len(pool) - 1 < 20:
+            if len(candles) // 24 - 1 < 100:
                 skipped["few"] += 1
                 continue
             seen = []
-            for place in below(len(pool), identity, f"entry-{n}", "0"):
-                if pool[place] != at and pool[place] not in seen:
-                    seen.append(pool[place])
-                if len(seen) == 20:
+            time = str(BASE + at * STEP)
+            for place in below(len(candles) // 24, identity, "random-candle", time):
+                there = place // 12 * 288 + hour * 12 + place % 12
+                if there != at and there not in seen:
+                    seen.append(there)
+                if len(seen) == 100:
                     break
             states = [follow(candles, i, reward, risk, sign) for i in seen]
             own = follow(candles, at, reward, risk, sign)
             ends["setup"][own] += 1
             ends["random"].update(states)
-            own_share, random_share = own == "reached", Fraction(states.count("reached"), 20)
+            own_share, random_share = own == "reached", Fraction(states.count("reached"), 100)
             rows.append((shift + at // 288, 100 * (own_share - random_share), reward, risk))
     days = {}
     for day, difference, *_ in rows:
@@ -106,7 +115,9 @@ def test_total_equals_a_plain_recount(direction, seed):
         first = period.start_us // 86_400_000_000
         value.days = {day - first + 100 * part: cluster for day, cluster in value.days.items()}
         total.add(value)
-        identity = period_identity(result, period)
+        identity = named(
+            "hypothesis-comparison", PROFILE, "synthetic", 300, period.start_us, period.end_us
+        )
         periods.append((100 * part, candles, picks, identity))
         separate.append(compare(result, rows, period))
     answer = describe(total, "the-whole-request")
@@ -154,10 +165,10 @@ def test_one_period_is_its_own_total():
 
 def test_a_day_shared_by_two_periods_stays_one_day():
     rng = Random("shared")
-    series, rows, period = market(walk(rng, 8))
-    result = made(series, rows, chosen(rng, 8))
+    series, rows, period = market(walk(rng, 20))
+    result = made(series, rows, chosen(rng, 20))
     total = Sample()
-    middle = period.start_us + 4 * 86_400_000_000
+    middle = period.start_us + 10 * 86_400_000_000
     for part in (TimeRange(period.start_us, middle), TimeRange(middle, period.end_us), period):
         total.add(sample(result, rows, part))
-    assert len(total.days) == 8
+    assert len(total.days) == 20

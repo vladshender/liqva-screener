@@ -95,20 +95,26 @@ def test_known_difference_by_hand(direction):
     assert (value["entries"], value["compared"], value["days"]) == (25, 24, 24)
     assert value["excluded"] == {"no_stop_distance": 1, "few_random_candles": 0}
     assert value["setup"]["reached_share"] == {"numerator": 18, "denominator": 24}
-    assert value["random"]["reached_share"] == {"numerator": 0, "denominator": 480}
+    assert value["random"]["reached_share"] == {"numerator": 0, "denominator": 2400}
     assert value["difference_pp"] == "75.000000000000"
     assert value["difference_ci_low_pp"] is value["difference_ci_high_pp"] is None
     assert value["difference_ci_reason"] == "insufficient_days"
     assert (value["setup"]["terminal"]["invalidated"], value["limits"]) == (6, LIMITS)
-    assert sum(value["random"]["terminal"].values()) == 480
+    assert sum(value["random"]["terminal"].values()) == 2400
     assert value["median_target_distance"] == "0.000900000"
     assert value["median_stop_distance"] == "0.000900000"  # Between 0.60 and 1.20.
     assert value["median_target_to_stop"] == "1.1250"  # Between 90/60 and 90/120.
 
 
 def test_scarce_hours_and_no_entries():
-    series, rows, period = market([(20_000, 20_010, 19_990, 20_000)] * 288)
-    value = compare(made(series, rows, [(40, 50, 50)]), rows, period)
+    # Nine days have 108 candles of an hour; an entry needs a hundred besides its own.
+    series, rows, period = market([(20_000, 20_010, 19_990, 20_000)] * (9 * 288))
+    result = made(series, rows, [(40, 50, 50)])
+    for closed, few in ((7, 0), (8, 1)):
+        end = TimeRange(period.start_us, period.end_us - DAY + (4 * 12 - closed) * STEP)
+        value = compare(result, rows, end)
+        assert value["excluded"]["few_random_candles"] == few
+        assert value["random"]["reached_share"]["denominator"] == 100 * (1 - few)
     assert value["excluded"]["few_random_candles"] == 1 and value["compared"] == 0
     for key in ("difference_pp", "median_target_distance", "median_target_to_stop"):
         assert value[key] is None
@@ -154,8 +160,8 @@ def test_random_candles_share_the_hour_and_the_period():
     pools = Market(result, rows).pools(period)
     assert {hour: len(pool) for hour, pool in pools.items()} == dict.fromkeys(range(24), 12)
     for hour, pool in pools.items():
-        for i in pool:
-            start = rows[i].event_time_us
+        for start, i in pool.items():
+            assert rows[i].event_time_us == start
             assert start // HOUR % 24 == hour
             assert period.start_us <= start < period.end_us
 
@@ -211,7 +217,7 @@ def test_added_pattern_gives_a_positive_difference_and_repeats_exactly():
     shares = [value[k]["reached_share"] for k in ("setup", "random")]
     points = [D(100) * s["numerator"] / s["denominator"] for s in shares]
     assert abs(points[0] - points[1] - D(value["difference_pp"])) < D("1e-11")
-    # Another setup or period is another draw.
+    # Another period is another draw.
     other = compare(result, rows, TimeRange(period.start_us, period.end_us - DAY))
     assert other["random"] != value["random"]
 

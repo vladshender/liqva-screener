@@ -6,6 +6,7 @@ import compared from '../src/api/fixtures/hypothesis/comparison.json' with {type
 import saved from '../src/api/fixtures/hypothesis/setups.json' with {type:'json'};
 import finals from '../src/api/fixtures/hypothesis/final.json' with {type:'json'};
 import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json'};
+import hundred from '../src/api/fixtures/hypothesis/hundred.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -802,6 +803,22 @@ test('a result leads with the comparison and says only what the interval allows'
   await expect(block).toContainText('Немає входів, які можна порівняти.');
   await expect(block).not.toContainText('в. п.');
   await expect(block).not.toContainText('%');
+});
+
+test('runs with twenty and with a hundred random candles open side by side', async ({page}) => {
+  const api = await shell(page), block = result(page).getByRole('region', {name:'Сетап і випадкові входи'});
+  api.history = () => ({status:200, json:hundred.history});
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('listitem')).toHaveCount(5);
+  for (const [answer, each, difference] of [[ok(fvg), 20, 'Різниця −1,1 в. п. · 95% інтервал від −8,3 до 5,6'], [{status:200, json:hundred.year}, 100, 'Різниця +менше 0,1 в. п. · 95% інтервал від −1,6 до 1,6']] as const) {
+    api.detail = () => answer;
+    await page.goto('/?view=research&tab=hypothesis&hypothesis_run='+other(2));
+    await expect(block).toContainText(difference);
+    await block.getByText('Деталі порівняння').click();
+    await expect(block).toContainText(`Виключено: менше ${each} інших свічок цієї години`);
+    await expect(block).toContainText(`Випадкових входів на один вхід${each}`);
+    await screenshot(page, `result-${each}-candles`);
+  }
 });
 
 const ORIGIN = finals.available.data.request.final_of, FINAL = finals.exists.data.run_id;
