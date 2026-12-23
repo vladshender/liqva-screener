@@ -101,7 +101,7 @@ def test_platform_pytest_budgets():
     assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 150
     assert (
         check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "linux")
-        == 360
+        == 540
     )
 
 

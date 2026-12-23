@@ -114,7 +114,8 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
             if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
                 # CI01 measured 218s for this partition after isolating transport; main
                 # ran it in 215s (19.12.2026) and E3-pre's tests pushed it past 240s.
-                return 360
+                # CI for PR #71 (23.12.2026) was stopped at 360s; the estimated need is ~460s.
+                return 540
     return 180
 
 
