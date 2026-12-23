@@ -125,8 +125,8 @@ def test_key_of_an_old_request_repeats_the_same_run(hypothesis_input):
 
 @pytest.fixture
 def walk(tmp_path):
-    """Three quiet trading days of a synthetic random walk in a pinned store."""
-    start, end = us(2025, 3, 11), us(2025, 3, 14)
+    """Nine trading days of a synthetic random walk: enough random candles for an entry."""
+    start, end = us(2025, 3, 11), us(2025, 3, 22)
     rng, price, lines = Random(7), 110_000, [fx_m1.HEADER]
     for session in fx_m1.sessions(EURUSD, TimeRange(start, end)):
         for minute in range(max(start, session.start_us), min(end, session.end_us), MIN):

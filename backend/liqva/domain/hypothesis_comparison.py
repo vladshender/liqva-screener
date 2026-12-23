@@ -1,6 +1,6 @@
 """Entries of a setup against random candles of the same hour, under the same exit rules."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
@@ -20,8 +20,8 @@ from liqva.domain.study_statistics import (
 )
 from liqva.domain.v2 import TimeRange, digest
 
-PROFILE = "same-hour-20-paired-day-bootstrap-2000-p2.5-p97.5-min30-v1"
-PER_ENTRY = 20
+PROFILE = "same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2"
+PER_ENTRY = 100
 HOUR = 3_600_000_000
 DAY = 24 * HOUR
 UNIT = 10**8  # Every admitted price is a whole number of these units.
@@ -42,7 +42,6 @@ LIMITS = (
 
 @dataclass(frozen=True)
 class Entry:
-    candidate: str
     bar_us: int
     reward: int  # From the entry to the target, in units.
     risk: int  # From the stop to the entry; not positive when there is no room for one.
@@ -80,7 +79,6 @@ def entries(result: HypothesisResult) -> list[Entry]:
         close = units(prices.close)
         rows.append(
             Entry(
-                key,
                 event.event_time_us,
                 sign * (units(event.target.price) - close),
                 sign * (close - units(stop)),
@@ -136,9 +134,12 @@ class Market:
                 return "invalidated"
         return "censored"
 
-    def pools(self, period: TimeRange) -> dict[int, list[int]]:
-        """Candles that could carry an entry, by UTC hour: usable and last known at release."""
-        pools: dict[int, list[int]] = {}
+    def pools(self, period: TimeRange) -> dict[int, dict[int, int]]:
+        """Candles that could carry an entry, by UTC hour: usable and last known at release.
+
+        A pool leads from the start of a candle to its place among the bars.
+        """
+        pools: dict[int, dict[int, int]] = {}
         last = len(self.bars) - 1
         for i, (start, end, release, issue, *_) in enumerate(self.bars):
             if (
@@ -147,7 +148,7 @@ class Market:
                 and end <= period.end_us
                 and (i == last or self.bars[i + 1][2] != release)
             ):
-                pools.setdefault(start // HOUR % 24, []).append(i)
+                pools.setdefault(start // HOUR % 24, {})[start] = i
         return pools
 
 
@@ -196,10 +197,45 @@ class Sample:
 
 
 def period_identity(result: HypothesisResult, period: TimeRange) -> str:
+    """What the random choice depends on: neither the revision of the data nor the setup."""
+    bars = result.series[0]
     return digest(
         "hypothesis-comparison",
-        [result.spec.spec_id, result.source_id, period.start_us, period.end_us, PROFILE],
+        [
+            PROFILE,
+            bars.dataset.instrument_id,
+            bars.timeframe_s,
+            period.start_us,
+            period.end_us,
+        ],
     )
+
+
+def years_identity(instrument_id: str, timeframe_s: int, years: Sequence[int]) -> str:
+    return digest("hypothesis-comparison-years", [PROFILE, instrument_id, timeframe_s, *years])
+
+
+def random_candles(
+    identity: str, bar_us: int, pool: Mapping[int, int], period: TimeRange, step: int
+) -> list[int]:
+    """Different candles of the entry's hour; the pool must have enough besides the entry's own.
+
+    Places are drawn from the calendar, every UTC day of the period by every candle of the hour,
+    and a place without a usable candle is drawn again. So a candle that appears or disappears
+    changes only the entries that met it.
+    """
+    first, slots = period.start_us // DAY, HOUR // step
+    days = (period.end_us - 1) // DAY - first + 1
+    opening = first * DAY + bar_us // HOUR % 24 * HOUR
+    chosen: dict[int, None] = {}
+    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), days * slots):
+        day, slot = divmod(place, slots)
+        start = opening + day * DAY + slot * step
+        if start != bar_us and start in pool:
+            chosen[pool[start]] = None
+            if len(chosen) == PER_ENTRY:
+                break
+    return list(chosen)
 
 
 def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange) -> Sample:
@@ -213,23 +249,15 @@ def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRang
         if entry.risk <= 0:
             value.no_stop_distance += 1
             continue
-        pool = pools.get(entry.bar_us // HOUR % 24, [])
-        own = {i for i in pool if market.bars[i][0] == entry.bar_us}
-        if len(pool) - len(own) < PER_ENTRY:
+        pool = pools.get(entry.bar_us // HOUR % 24, {})
+        if len(pool) - (entry.bar_us in pool) < PER_ENTRY:
             value.few_random_candles += 1
             continue
-        chosen = dict.fromkeys(own)
         hits = 0
-        for position in _indices(_words(_seed(identity, entry.candidate, 0)), len(pool)):
-            index = pool[position]
-            if index in chosen:
-                continue
-            chosen[index] = None
+        for index in random_candles(identity, entry.bar_us, pool, period, market.series.step):
             state = market.outcome(index, entry.reward, entry.risk)
             value.random[state] += 1
             hits += state == "reached"
-            if len(chosen) == PER_ENTRY + len(own):
-                break
         value.setup[entry.outcome] += 1
         value.distances.append((entry.reward, entry.risk))
         day = value.day(entry.bar_us // DAY)

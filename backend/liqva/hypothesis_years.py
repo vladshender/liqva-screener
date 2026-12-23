@@ -6,9 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from liqva import fx_study
-from liqva.domain.hypothesis_comparison import Sample, describe
+from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
-from liqva.domain.v2 import digest
 from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
 from liqva.hypothesis_run import (
     DAY,
@@ -125,7 +124,9 @@ def compute_years(
         "source_id": source_id,
         "source": {"dataset": asdict(ref)},
         "summary": {**described(counts, elapsed), "interpretation": INTERPRETATION},
-        "comparison": describe(entries, digest("hypothesis-comparison-years", req.model_dump())),
+        "comparison": describe(
+            entries, years_identity(ref.instrument_id, req.observation_tf_s, req.years)
+        ),
         "event_count": sum(row["event_count"] for row in rows),
         "years": rows,
     }
