@@ -85,6 +85,17 @@ def _identity(series: BarSeriesRef) -> tuple[object, ...]:
     )
 
 
+def source_identity(bars: BarSeriesRef, formation: BarSeriesRef) -> str:
+    return digest(
+        "hypothesis-source",
+        [
+            _identity(bars),
+            bars.quality.profile_id,
+            [(s.config_id, s.lag_us, s.algorithm) for s in (formation, bars)],
+        ],
+    )
+
+
 class _Machine:
     def __init__(self, spec: SetupSpec, bars: BarSeriesRef, source_id: str) -> None:
         self.spec = spec
@@ -375,14 +386,7 @@ def evaluate(
         raise ValueError("hypothesis_source_mismatch")
     if any(s.fx and not s.variable_release for s in (bars, formation)):
         raise ValueError("hypothesis_requires_fx_release_schedule")
-    source_id = digest(
-        "hypothesis-source",
-        [
-            _identity(bars),
-            bars.quality.profile_id,
-            [(s.config_id, s.lag_us, s.algorithm) for s in (formation, bars)],
-        ],
-    )
+    source_id = source_identity(bars, formation)
     rows = admitted(observations, bars, as_of_us)
     zone_rows: Iterator[BarRecord]
     if zone_bars is None:

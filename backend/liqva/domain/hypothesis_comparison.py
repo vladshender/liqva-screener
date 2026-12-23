@@ -9,6 +9,8 @@ from typing import Any
 from liqva.domain.features import BarRecord
 from liqva.domain.hypothesis import admitted
 from liqva.domain.hypothesis_types import HypothesisResult, Transition
+from liqva.domain.long_life import Hours, LongLifeResult, exit_state, window
+from liqva.domain.setups.long_life import Candle, Kind
 from liqva.domain.study_statistics import (
     MIN_EVIDENCE,
     SCALE,
@@ -152,6 +154,69 @@ class Market:
         return pools
 
 
+class LongLifeMarket:
+    """The same for setups with a long life: one rule for an open trade, whoever opened it."""
+
+    def __init__(
+        self,
+        result: LongLifeResult,
+        rows: Sequence[Candle],
+        hours: Hours,
+        period: TimeRange,
+    ) -> None:
+        spec = result.spec
+        if not (spec.strict_invalidation_close and spec.target_hit_inclusive):
+            raise ValueError("unsupported_comparison_policy")
+        self.series, self.window, self.hours = result.series[0], spec.target_bars, hours
+        long = spec.direction == "long"
+        self.bars: list[tuple[int, int, int, Kind, int, int]] = []
+        for row in rows:
+            if row.start_us < period.start_us:
+                continue
+            if row.available_at_us > result.as_of_us:
+                break
+            high = close = 0
+            if row.prices is not None:
+                high = units(row.prices.high) if long else -units(row.prices.low)
+                close = units(row.prices.close) if long else -units(row.prices.close)
+            self.bars.append((row.start_us, row.end_us, row.available_at_us, row.kind, high, close))
+
+    def outcome(self, index: int, reward: int, risk: int) -> str:
+        """Follow one entry made at the last quoted close of a release."""
+        _, _, decision, _, _, close = self.bars[index]
+        target, stop = close + reward, close - risk
+        first, deadline = window(self.hours, decision, self.window, self.series.step)
+        for i in range(index + 1, len(self.bars)):
+            start, _, release, kind, high, close = self.bars[i]
+            if kind == "quoted" and high < target and close >= stop and release < deadline:
+                continue  # Nothing happened: spares most of the calls.
+            if release == decision:
+                continue  # Known at the entry, so it cannot follow it.
+            state = exit_state(kind, start, release, first, deadline, high >= target, close < stop)
+            if state is not None:
+                return state
+        return "censored"
+
+    def pools(self, period: TimeRange) -> dict[int, dict[int, int]]:
+        """Candles that could carry an entry, by UTC hour: the last quoted one of a release.
+
+        Like an entry of the setup, it survives silence and a long gap in the same release only.
+        """
+        pools: dict[int, dict[int, int]] = {}
+        after, barred = -1, False  # The later candles of the same release.
+        for i in range(len(self.bars) - 1, -1, -1):
+            start, end, release, kind, _, _ = self.bars[i]
+            if release != after:
+                after, barred = release, False
+            if kind == "quoted":
+                if not barred and end <= period.end_us:
+                    pools.setdefault(start // HOUR % 24, {})[start] = i
+                barred = True
+            elif kind in ("closed", "not_loaded"):
+                barred = True
+        return pools
+
+
 def _median(values: Sequence[int | Fraction]) -> Fraction | None:
     if not values:
         return None
@@ -239,8 +304,11 @@ def random_candles(
 
 
 def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange) -> Sample:
+    return paired(result, Market(result, rows), period)
+
+
+def paired(result: HypothesisResult, market: Market | LongLifeMarket, period: TimeRange) -> Sample:
     """Paired by entry: its own outcome minus the mean of its random candles."""
-    market = Market(result, rows)
     pools = market.pools(period)
     identity = period_identity(result, period)
     value = Sample()

@@ -95,8 +95,17 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
         rows = http.get(BASE + "/setups").json()["data"]["setups"]
         assert [r["id"] for r in rows] == list(SETUPS)
         for row in rows:
-            assert set(row) == {"id", "name", "description", "steps", "parameters"}
+            assert set(row) == {"id", "name", "description", "current", "steps", "parameters"}
             assert all(s["name"] and s["note"] for s in row["steps"])
+        # Every setup has one current version, under the same name as the earlier one.
+        assert [r["current"] for r in rows] == [False, False, True, True]
+        assert [r["name"] for r in rows[:2]] == [r["name"] for r in rows[2:]]
+        long = {p["name"]: p for r in rows[2:] for p in r["parameters"]}
+        assert [n for n, p in long.items() if p["unit"] == "setup"] == ["return_bars", "sweep_bars"]
+        for name, usual in (("return_bars", [48, 48, 48]), ("sweep_bars", [288, 288, 96])):
+            assert (long[name]["minimum"], long[name]["maximum"]) == (1, 500)
+            found = [set(by.values()) for by in long[name]["default"].values()]
+            assert found == [{count} for count in [*usual, 24, 24, 24]]
         window = next(p for p in rows[0]["parameters"] if p["name"] == "return_bars")
         # The first two pairs keep their values; the rest is every pair and nothing else.
         assert window["default"]["300"]["300"] == 48 and window["default"]["3600"]["300"] == 288
@@ -111,6 +120,10 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
             ({"setup": "unknown-v1"}, "body.setup"),
             ({"parameters": {"return_bars": 0}}, "body.parameters.return_bars"),
             ({"parameters": {"other": 1}}, "body.parameters.other"),
+            (
+                {"setup": "fvg-retest-rejection-swing-v2", "parameters": {"return_bars": 501}},
+                "body.parameters.return_bars",
+            ),
         ):
             answer = http.post(
                 BASE + "/preflight", json={**req.model_dump(), **change}, headers=headers
@@ -168,7 +181,7 @@ def walk(tmp_path):
         store.close()
 
 
-SWEEP = "swing-sweep-reclaim-v1"
+SWEEP, LONG_FVG = "swing-sweep-reclaim-v1", "fvg-retest-rejection-swing-v2"
 
 
 def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
@@ -176,12 +189,13 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
     jobs = HypothesisJobs(store)
     try:
         req = HypothesisRequest(**body, setup=SWEEP, parameters={"reclaim_bars": 4})
-        first, again, fvg = (
+        first, again, fvg, long = (
             finished(jobs, "sweep", req),
             finished(jobs, "again", req),
             finished(jobs, "fvg", HypothesisRequest(**body)),
+            finished(jobs, "long", HypothesisRequest(**body, setup=LONG_FVG)),
         )
-        assert [j["state"] for j in (first, again, fvg)] == ["succeeded"] * 3
+        assert [j["state"] for j in (first, again, fvg, long)] == ["succeeded"] * 4
         for name in FILES:
             paths = [jobs.base / j["run_id"] / name for j in (first, again)]
             assert paths[0].read_bytes() == paths[1].read_bytes()
@@ -190,7 +204,7 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
         assert value["spec"]["reclaim_bars"] == 4
         assert value["summary"]["terminal"]["merged"] and value["summary"]["terminal"]["reached"]
         assert sum(value["summary"]["terminal"].values()) == value["summary"]["candidates"]
-        for job in (first, fvg):
+        for job in (first, fvg, long):
             saved = jobs.read(job["run_id"])
             comparison = saved["comparison"]
             tracked = saved["summary"]["reached_state"]["tracking"]
@@ -201,6 +215,14 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
             words = json.dumps(comparison, ensure_ascii=False).lower()
             assert not any(word in words for word in ("перевага", "прибуток", "значуще"))
             assert saved["summary"]["interpretation"] == INTERPRETATION
+        with_history = jobs.read(long["run_id"])
+        # The data begins with the period, so its history is known to be incomplete.
+        assert with_history["history"]["known_from_us"] == body["start_us"]
+        assert with_history["history"]["start_us"] < body["start_us"]
+        assert with_history["summary"]["carried_in"] == 0
+        assert with_history["summary"]["long_gaps"] == {"cases": 0, "entries": 0}
+        assert not {"history", "handed_over"} & value.keys()
+        assert not {"carried_in", "long_gaps"} & value["summary"].keys()
         assert "merged" not in jobs.read(fvg["run_id"])["summary"]["terminal"]
     finally:
         jobs.close()
@@ -222,6 +244,7 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
     service = HypothesisJobs(other)
     try:
         assert service.read(first["run_id"]) == value
+        assert service.read(long["run_id"]) == with_history
         assert service.start("sweep", req)["run_id"] == first["run_id"]
     finally:
         service.close()

@@ -28,7 +28,7 @@ from tests.unit.test_fx_m1 import EURUSD, MIN, us, write
 from tests.unit.test_hypothesis_oracle import normalized as fvg_events
 from tests.unit.test_swing_sweep import normalized as sweep_events, ordered
 
-FVG, SWEEP = SETUPS
+FVG, SWEEP, *_ = SETUPS
 # Four weeks around 9 March, when New York changes its clocks and Europe does not yet.
 START, END = us(2025, 2, 24), us(2025, 3, 21, 21)
 CUT = us(2025, 3, 13, 9, 17)

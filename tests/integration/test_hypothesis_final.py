@@ -311,6 +311,25 @@ def test_a_variant_is_checked_once_with_the_same_rules_on_a_newer_revision(scene
         other.close()
 
 
+def test_the_check_of_a_long_life_takes_its_history_from_the_year_before(scene):
+    store, jobs, body, _ = scene
+    # The evening of Sunday belongs to the week before the reserved one.
+    sunday = walk(us(2025, 4, 27, 21), FINAL.start_us, 9)
+    fx_m1.ingest(store.root / "fx-m1", write(store.root.parent, "c.csv", sunday), EURUSD)
+    [entry] = fx_study.list_series(store.root / "fx-m1")
+    newest = {key: entry[key] for key in ("revision_id", "manifest_sha256")}
+    long = {**body, **newest, "setup": "swing-sweep-reclaim-v2"}
+    origin = finished(jobs, "long", HypothesisRequest.model_validate(long))
+    job = finished(jobs, "long-final", final_of(jobs, origin["run_id"]))
+    assert job["state"] == "succeeded", job
+    value = jobs.read(job["run_id"])
+    # The cases that waited over the weekend before the reserved period are its own.
+    assert int(value["history"]["start_us"]) < FINAL.start_us
+    assert value["history"]["known_from_us"] is None
+    assert value["summary"]["carried_in"] > 0
+    assert jobs.final_check(origin["run_id"])["reason"] == "final_exists"
+
+
 def test_every_difference_from_the_saved_run_is_refused(scene, monkeypatch):
     _, jobs, body, origin = scene
     good = final_of(jobs, origin)

@@ -1,7 +1,7 @@
 """A confirmed Swing is taken, the price closes back, the target is the opposite Swing."""
 
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import ClassVar, Literal
 
@@ -19,6 +19,14 @@ from liqva.domain.setups.base import (
     Wait,
     setup_candles,
 )
+from liqva.domain.setups.long_life import (
+    MAX_SETUP_WAIT,
+    Candle,
+    LongLife,
+    SetupWait,
+    Wake,
+    strict_extreme,
+)
 
 
 def sweep_seconds(zone_tf_s: int) -> int:
@@ -31,7 +39,7 @@ class SweepSpec(SetupSpec):
     sweep_bars: int = Wait(sweep_seconds)
     reclaim_bars: int = setup_candles(3, 1)
     active_limit: int = 1024  # A level waits a whole day whatever the price does above it.
-    version: Literal["swing-sweep-reclaim-v1"] = "swing-sweep-reclaim-v1"
+    version: str = "swing-sweep-reclaim-v1"
 
     phases: ClassVar = {"await_sweep": "sweep_bars", "await_reclaim": "reclaim_bars"}
     origin_kind: ClassVar[str] = "hypothesis-level"
@@ -78,7 +86,34 @@ class SweepSpec(SetupSpec):
         return min(prices) if self.direction == "long" else max(prices)
 
 
+@dataclass(frozen=True)
+class LongSweepSpec(LongLife, SweepSpec):
+    """The same level, sweep and return; the level waits through closures and silence."""
+
+    sweep_bars: int = SetupWait(sweep_seconds)
+    version: str = "swing-sweep-reclaim-v2"
+
+    waits_through_close: ClassVar = frozenset({"await_sweep", "await_reclaim"})
+    setup_candle_steps: ClassVar = frozenset({"await_sweep"})
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self.swing_left + self.swing_right + 1, self.swing_left
+
+    def found(self, window: Sequence[Candle]) -> Level | None:
+        side: Literal["high", "low"] = "low" if self.direction == "long" else "high"
+        price = strict_extreme(window, self.swing_left, side)
+        return None if price is None else Level(price, window[self.swing_left].start_us)
+
+    def wakes_at(self, candidate: Candidate) -> Wake | None:
+        if candidate.phase != "await_sweep":
+            return None
+        price = candidate.origin.price
+        return Wake(below=price) if self.direction == "long" else Wake(above=price)
+
+
 SETUP = Setup(
+    current=False,
     spec=SweepSpec,
     name="Зняття ліквідності",
     description=(
@@ -104,4 +139,14 @@ SETUP = Setup(
             "Скільки свічок {entry} після свічки зняття чекати на закриття назад",
         ),
     ),
+)
+SWEEP = Parameter(
+    "sweep_bars",
+    "Чекати зняття",
+    MAX_SETUP_WAIT,
+    "Скільки свічок {setup} рівень чекає на ціну",
+    unit="setup",
+)
+LONG_SETUP = replace(
+    SETUP, spec=LongSweepSpec, parameters=(SWEEP, *SETUP.parameters[1:]), current=True
 )

@@ -1,6 +1,6 @@
 """One setup on several calendar years. Every year is calculated as an ordinary run of its own."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import gzip
 from pathlib import Path
 from typing import Any
@@ -8,6 +8,7 @@ from typing import Any
 from liqva import fx_study
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
+from liqva.hypothesis_life import Place, Tally
 from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
 from liqva.hypothesis_run import (
     CHUNK,
@@ -17,10 +18,11 @@ from liqva.hypothesis_run import (
     Progress,
     add_counts,
     calculate,
+    checked,
     compute,
     described,
     pinned,
-    prepare,
+    place_of,
     write_events,
 )
 from liqva.study_worker import encoded
@@ -45,6 +47,18 @@ class YearsCoverageError(fx_study.CoverageError):
         )
 
 
+def neighbours(req: HypothesisRequest, place: Place | None) -> set[int]:
+    """Chosen years after which the market does not trade until the next chosen one begins."""
+    if place is None or not req.years:
+        return set()
+    parts = [(year, req.of_year(year)) for year in req.years]
+    return {
+        year
+        for (year, part), (_, following) in zip(parts, parts[1:])
+        if not place.hours.between(int(part.end_us), int(following.start_us))
+    }
+
+
 def compute_years(
     root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = CHUNK
 ) -> dict[str, Any]:
@@ -65,19 +79,21 @@ def compute_years(
 
     years, rows, elapsed = [], [], []
     counts: HypothesisSummary | None = None
+    tally, handed, carried_in = Tally(), 0, 0
+    handed_over: frozenset[str] | None = None  # Who waited into this year from the last one.
+    outside: frozenset[str] = frozenset()  # Who came from before the chosen years.
     entries, source_id = Sample(), ""
+    place = place_of(root, req)
+    joined = neighbours(req, place)
     with pinned(root, req) as (ref, read):
         short = {}
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("checking", number)
             progress("reading", req.observation_tf_s, 0)
             try:
-                grids = [
-                    prepare(read, ref, part, tf, chunk_us, lambda at: progress("reading", tf, at))[
-                        2
-                    ]
-                    for tf in req.grids
-                ]
+                grids = checked(
+                    read, ref, part, chunk_us, lambda tf, at: progress("reading", tf, at)
+                )
             except fx_study.CoverageError as exc:
                 short[year] = exc.percentage
             else:
@@ -89,7 +105,16 @@ def compute_years(
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("computing", number)
             progress("reading", req.observation_tf_s, 0)
-            done = calculate(read, ref, part, chunk_us, progress)
+            done = calculate(read, ref, part, chunk_us, progress, place)
+            if done.owned is not None:
+                # The case is counted where it ends, so both years must name the same ones.
+                if handed_over is not None and handed_over != done.owned.carried:
+                    raise ValueError("hypothesis_years_mismatch")
+                carried = done.owned.carried
+                outside = carried if handed_over is None else outside & carried
+                handed_over = done.owned.waiting if year in joined else None
+                handed += len(handed_over or ())
+                carried_in += len(outside - (handed_over or frozenset()))
             progress("writing", req.observation_tf_s, int(part.end_us))
             path = directory / year_file(year)
             with (
@@ -109,12 +134,17 @@ def compute_years(
                     **done.fields(events_sha256),
                 }
             )
-            counts = done.counts if counts is None else add_counts(counts, done.counts)
+            part_counts, part_tally = done.total(year in joined)
+            counts = part_counts if counts is None else add_counts(counts, part_counts)
+            tally += part_tally
             elapsed += done.elapsed
             entries.add(done.sample)
             source_id = done.result.source_id
             del done
     assert counts is not None
+    summary = {**described(counts, elapsed), "interpretation": INTERPRETATION}
+    if place is not None:
+        summary |= replace(tally, carried_in=carried_in).fields()
     step("combining", total)("evaluating", req.observation_tf_s, int(req.end_us))
     detail = {
         "format": YEARS_FORMAT,
@@ -123,7 +153,8 @@ def compute_years(
         "spec_id": req.spec().spec_id,
         "source_id": source_id,
         "source": {"dataset": asdict(ref)},
-        "summary": {**described(counts, elapsed), "interpretation": INTERPRETATION},
+        "summary": summary,
+        **({} if place is None else {"handed_over": handed}),
         "comparison": describe(
             entries, years_identity(ref.instrument_id, req.observation_tf_s, req.years)
         ),

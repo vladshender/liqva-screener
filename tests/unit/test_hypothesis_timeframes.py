@@ -18,7 +18,7 @@ from tests.unit.test_fx_m1 import MIN, us
 from tests.unit.test_hypothesis import FORM, IDLE, REJECTION, RETURN, SOURCE, TARGET, sample
 from tests.unit.test_hypothesis_pooled import below
 
-FVG, SWEEP = SETUPS
+FVG, SWEEP, *_ = SETUPS
 REF = {
     "series_family": "fx-m1-bid-v1",
     "series_id": "s2_" + "0" * 64,
