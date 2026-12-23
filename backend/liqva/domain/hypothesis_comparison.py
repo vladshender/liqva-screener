@@ -1,7 +1,7 @@
 """Entries of a setup against random candles of the same hour, under the same exit rules."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
@@ -166,29 +166,57 @@ def _text(value: Fraction | None, digits: int) -> str | None:
     return format(Decimal(round(value * 10**digits)).scaleb(-digits), "f")
 
 
-def compare(
-    result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange
-) -> dict[str, Any]:
-    """Paired by entry: its own outcome minus the mean of its random candles."""
-    market = Market(result, rows)
-    pools = market.pools(period)
-    identity = digest(
+@dataclass
+class Sample:
+    """Entries with their random candles. Periods of one run are added, never averaged."""
+
+    entries: int = 0
+    no_stop_distance: int = 0
+    few_random_candles: int = 0
+    setup: dict[str, int] = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))
+    random: dict[str, int] = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))
+    distances: list[tuple[int, int]] = field(default_factory=list)  # Reward and risk, in units.
+    days: dict[int, Cluster] = field(default_factory=dict)
+
+    def day(self, key: int) -> Cluster:
+        return self.days.setdefault(key, Cluster())
+
+    def add(self, other: "Sample") -> None:
+        self.entries += other.entries
+        self.no_stop_distance += other.no_stop_distance
+        self.few_random_candles += other.few_random_candles
+        for mine, theirs in ((self.setup, other.setup), (self.random, other.random)):
+            for state, count in theirs.items():
+                mine[state] += count
+        self.distances += other.distances
+        for key, cluster in other.days.items():
+            day = self.day(key)
+            day.event_sum += cluster.event_sum
+            day.event_count += cluster.event_count
+
+
+def period_identity(result: HypothesisResult, period: TimeRange) -> str:
+    return digest(
         "hypothesis-comparison",
         [result.spec.spec_id, result.source_id, period.start_us, period.end_us, PROFILE],
     )
-    found = entries(result)
-    setup, random = dict.fromkeys(OUTCOMES, 0), dict.fromkeys(OUTCOMES, 0)
-    compared: list[Entry] = []
-    days: dict[int, Cluster] = {}
-    flat = scarce = 0
-    for entry in found:
+
+
+def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange) -> Sample:
+    """Paired by entry: its own outcome minus the mean of its random candles."""
+    market = Market(result, rows)
+    pools = market.pools(period)
+    identity = period_identity(result, period)
+    value = Sample()
+    for entry in entries(result):
+        value.entries += 1
         if entry.risk <= 0:
-            flat += 1
+            value.no_stop_distance += 1
             continue
         pool = pools.get(entry.bar_us // HOUR % 24, [])
         own = {i for i in pool if market.bars[i][0] == entry.bar_us}
         if len(pool) - len(own) < PER_ENTRY:
-            scarce += 1
+            value.few_random_candles += 1
             continue
         chosen = dict.fromkeys(own)
         hits = 0
@@ -198,19 +226,24 @@ def compare(
                 continue
             chosen[index] = None
             state = market.outcome(index, entry.reward, entry.risk)
-            random[state] += 1
+            value.random[state] += 1
             hits += state == "reached"
             if len(chosen) == PER_ENTRY + len(own):
                 break
-        setup[entry.outcome] += 1
-        compared.append(entry)
-        day = days.setdefault(entry.bar_us // DAY, Cluster())
+        value.setup[entry.outcome] += 1
+        value.distances.append((entry.reward, entry.risk))
+        day = value.day(entry.bar_us // DAY)
         # Percentage points in the integer scale of the shared bootstrap.
         day.event_sum += (PER_ENTRY * (entry.outcome == "reached") - hits) * (
             100 * SCALE // PER_ENTRY
         )
         day.event_count += 1
-    size = len(compared)
+    return value
+
+
+def describe(value: Sample, identity: str) -> dict[str, Any]:
+    """The numbers of a sample; `identity` seeds the interval."""
+    size, days = len(value.distances), value.days
     low = high = None
     if len(days) >= MIN_EVIDENCE:
         clusters = [days[key] for key in sorted(days)]
@@ -220,28 +253,42 @@ def compare(
     )
     return {
         "profile": PROFILE,
-        "entries": len(found),
+        "entries": value.entries,
         "compared": size,
-        "excluded": {"no_stop_distance": flat, "few_random_candles": scarce},
+        "excluded": {
+            "no_stop_distance": value.no_stop_distance,
+            "few_random_candles": value.few_random_candles,
+        },
         "random_per_entry": PER_ENTRY,
         "setup": {
-            "terminal": setup,
-            "reached_share": {"numerator": setup["reached"], "denominator": size},
+            "terminal": value.setup,
+            "reached_share": {"numerator": value.setup["reached"], "denominator": size},
         },
         "random": {
-            "terminal": random,
-            "reached_share": {"numerator": random["reached"], "denominator": size * PER_ENTRY},
+            "terminal": value.random,
+            "reached_share": {
+                "numerator": value.random["reached"],
+                "denominator": size * PER_ENTRY,
+            },
         },
         "difference_pp": _text(difference, 12),
         "difference_ci_low_pp": low,
         "difference_ci_high_pp": high,
         "difference_ci_reason": None if low is not None else "insufficient_days",
         "days": len(days),
-        "median_target_distance": _text(_scaled([e.reward for e in compared]), 9),
-        "median_stop_distance": _text(_scaled([e.risk for e in compared]), 9),
-        "median_target_to_stop": _text(_median([Fraction(e.reward, e.risk) for e in compared]), 4),
+        "median_target_distance": _text(_scaled([reward for reward, _ in value.distances]), 9),
+        "median_stop_distance": _text(_scaled([risk for _, risk in value.distances]), 9),
+        "median_target_to_stop": _text(
+            _median([Fraction(reward, risk) for reward, risk in value.distances]), 4
+        ),
         "limits": LIMITS,
     }
+
+
+def compare(
+    result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange
+) -> dict[str, Any]:
+    return describe(sample(result, rows, period), period_identity(result, period))
 
 
 def _scaled(values: list[int]) -> Fraction | None:

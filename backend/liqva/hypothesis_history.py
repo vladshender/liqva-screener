@@ -29,6 +29,13 @@ FILES = {
     "events.jsonl": 256 * 1024**2,
 }
 MANIFEST = "manifest.json"
+# A run on several years keeps the events of each year in a compressed file of its own.
+YEARS_FORMAT = "fx-hypothesis-years-v1"
+YEAR_LIMIT = 32 * 1024**2
+
+
+def year_file(year: int) -> str:
+    return f"events-{year}.jsonl.gz"
 
 
 def source_bytes() -> bytes:
