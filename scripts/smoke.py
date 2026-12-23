@@ -13,9 +13,9 @@ import time
 from urllib.request import urlopen
 
 if __package__:
-    from .provision_fixture import provision, provision_chart
+    from .provision_fixture import provision, provision_chart, provision_mt5
 else:
-    from provision_fixture import provision, provision_chart
+    from provision_fixture import provision, provision_chart, provision_mt5
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +33,7 @@ def main() -> None:
     fixture = Path(scratch.name) / "inbox"
     provision(fixture)
     provision_chart(fixture)
+    provision_mt5(Path(scratch.name) / "mt5")
     token = secrets.token_urlsafe(32)
     runner = (
         "import sys,threading,uvicorn; from liqva.api import create_app; "
@@ -48,6 +49,7 @@ def main() -> None:
             **os.environ,
             "PYTHONPATH": str(ROOT / "backend"),
             "LIQVA_INBOX": str(fixture),
+            "LIQVA_MT5_INBOX": str(Path(scratch.name) / "mt5"),
             "LIQVA_DATA_ROOT": str(Path(scratch.name) / "store"),
         },
         stdin=subprocess.PIPE,

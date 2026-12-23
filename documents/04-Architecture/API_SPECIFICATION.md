@@ -443,6 +443,29 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 у ціні, `median_target_to_stop` — їх відношення по входах. `limits` показуємо дослівно.
 Десяткові числа — рядки.
 
+#### Імпорт хвилинних барів MT5 · `/api/v2/fx/m1-import`
+
+Файли беруться з однієї папки `LIQVA_MT5_INBOX` (абсолютний шлях). Пише лише `fx_m1.ingest`:
+файл входить цілком або не лишає жодного бара. Шлях папки API не віддає і від клієнта не приймає.
+
+- `GET /files` — `folder` (`ready`, `unconfigured`, `unavailable`), `servers` і `files`: кожен `.csv`
+  верхнього рівня з `name`, `size`, `symbol`, `start` і `end` (час сервера з назви), `sha256`,
+  `reserved` (зачіпає відкладений рік), `loaded` (сервери, для яких цей файл уже завантажено) і
+  `file_id`. Файл, який імпортувати не можна, має `file_id: null` і `reason`: `link`, `size`, `name`,
+  `symbol`, `unreadable`. Посилання й завеликі файли не читаються.
+- `POST /jobs` з `Idempotency-Key` — `server` і `file_ids` із переліку, від 1 до 1000. `file_id`
+  визначає назву й вміст, тож змінений файл — уже інший. Відмови 409: `mt5_files_changed`,
+  `mt5_inbox_unconfigured`, `mt5_inbox_unavailable`, `job_busy` (робота вже триває),
+  `idempotency_conflict`. Той самий ключ із тим самим тілом повертає ту саму роботу.
+- `GET /job` — остання робота цього процесу або `null`. `state`: `running`, `cancel_requested`,
+  `cancelled`, `finished`. Файли йдуть за датою початку, стан кожного: `waiting`, `importing`,
+  `imported`, `unchanged`, `failed`, `cancelled`. `result` — кількості рядків та ідентифікатори
+  ревізії, `error` — `code` і, якщо відомо, `row` (рядок файла) або `time_us` (хвилина UTC).
+- `POST /jobs/{id}/cancel` діє між файлами: розпочатий завершується.
+
+Імпорт не займає спільного слота розрахунків. Сховище лише дописується, а розрахунок читає ревізію
+зі свого запиту, тому його результат не змінюється.
+
 #### Existing v1 baseline
 
 Фактичні handlers/DTO — `backend/liqva/api/{__init__,contracts}.py`, клієнт `frontend/src/api/client.ts`. Health/bootstrap/session/logout, source-files, imports/jobs/cancel, series/bars, pairs, diagnostics і SPA serving реалізовані. Source/series DTO BTC-only; TF1m/5m/15m, chart/query caps і signed process-local cursors. Original precision/full manifest у Source DTO відсутні. Exact historical v1 details збережені у [archive](../90-History/README.md) та source baseline f0192f1.

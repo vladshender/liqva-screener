@@ -67,7 +67,7 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
       select={(runId, runFormat = 'legacy') => update({ ...route, runId, runFormat, invalidRun: false },
         runId !== route.runId || runFormat !== route.runFormat || route.invalidRun)}
       href={(runId, runFormat = 'legacy') => navigationSearch({ ...route, view: 'research', runId, runFormat, invalidRun: false })} goData={() => navigate('data')} />}
-    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
+    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} sessionLost={session.lock} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;
           update({ ...current, query: !datasets.length && !queryExplicit.current ? readNavigation('', updated).query : current.query, selection: { ...current.selection, [source.market]: s.series_id } }); } }} /></div>

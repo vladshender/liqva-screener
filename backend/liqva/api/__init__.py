@@ -72,6 +72,10 @@ ERRORS = {
         "final_data_incomplete",
         "worker_recovery_busy",
         "worker_recovery_unproven",
+        "mt5_inbox_unconfigured",
+        "mt5_inbox_unavailable",
+        "mt5_files_changed",
+        "fx_m1_store_unavailable",
     },
     410: {"revision_unavailable"},
     413: {"payload_too_large", "sync_response_limit"},
@@ -219,6 +223,7 @@ def create_app(
         application.state.sources = (
             sources if sources is not None else catalogue(Path(inbox)) if inbox else []
         )
+        mt5_inbox = os.environ.get("LIQVA_MT5_INBOX")
         application.state.security = Security(startup_token)
         try:
             store = Store(root or Path(os.environ.get("LIQVA_DATA_ROOT", "data/runtime")))
@@ -236,6 +241,7 @@ def create_app(
                 manual_worker = None
                 research_worker = None
                 hypothesis_worker = None
+                import_worker = None
                 native_reads: set[asyncio.Task[Any]] = set()
                 application.state.native_reads = native_reads
 
@@ -269,15 +275,18 @@ def create_app(
                     from liqva.services.study_jobs import StudyJobs
 
                     def start_research() -> None:
+                        from liqva.services.fx_m1_import import FxM1Import
                         from liqva.services.hypothesis_jobs import HypothesisJobs
 
-                        nonlocal research_worker, hypothesis_worker
+                        nonlocal research_worker, hypothesis_worker, import_worker
                         research_worker = StudyJobs(store, native_metadata_root)
                         hypothesis_worker = HypothesisJobs(store)
+                        import_worker = FxM1Import(store, Path(mt5_inbox) if mt5_inbox else None)
 
                     await research_io(start_research)
                     application.state.study_jobs = research_worker
                     application.state.hypothesis_jobs = hypothesis_worker
+                    application.state.fx_m1_import = import_worker
                     if sync_config is not None:
                         from liqva.historical_sync import AppSync, load_config
 
@@ -298,8 +307,12 @@ def create_app(
                     try:
                         try:
                             try:
-                                if hypothesis_worker is not None:
-                                    await research_io(hypothesis_worker.close)
+                                try:
+                                    if import_worker is not None:
+                                        await research_io(import_worker.close)
+                                finally:
+                                    if hypothesis_worker is not None:
+                                        await research_io(hypothesis_worker.close)
                             finally:
                                 if research_worker is not None:
                                     await research_io(research_worker.close)
@@ -349,6 +362,9 @@ def create_app(
 
     from liqva.api.hypotheses import router as hypothesis_router
 
+    from liqva.api.fx_import import router as fx_import_router
+
+    application.include_router(fx_import_router)
     application.include_router(hypothesis_router)
     application.include_router(research_router)
     application.include_router(streamed_research_router)

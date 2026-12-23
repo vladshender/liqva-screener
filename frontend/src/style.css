@@ -604,6 +604,34 @@ footer { border-top: 1px solid var(--grid); margin-top: var(--space-24); padding
 .sync-plan-table th, .sync-plan-table td { padding-block: 4px; }
 .sync-plan-table tbody tr:nth-child(even) { background: var(--positive-bg); }
 .sync-plan-actions .primary { flex: 1; }
+.mt5-import { grid-column: 1 / -1; border-color: var(--accent); }
+.mt5-import h4 { margin-top: 16px; }
+.mt5-import :is(ul, ol) { margin: 8px 0 0; }
+.mt5-import ul { padding: 0; list-style: none; }
+.mt5-import ol { padding-left: 20px; }
+.mt5-import .empty p { margin-top: 8px; }
+.mt5-import small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--type-12); overflow-wrap: anywhere; }
+.mt5-import fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.mt5-loaded { font-family: var(--font-body); }
+.mt5-loaded :is(th, td) { padding: 6px 16px 6px 0; text-align: left; white-space: normal; }
+.mt5-heading, .mt5-choice, .mt5-start, .mt5-progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.mt5-start { justify-content: flex-start; margin-top: 12px; }
+.mt5-choice { align-items: end; margin-top: 8px; }
+.mt5-files { max-height: 420px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.mt5-files li { padding: 8px 12px; border-bottom: 1px solid var(--grid); }
+.mt5-files li:last-child { border-bottom: 0; }
+.mt5-files label { display: flex; align-items: flex-start; gap: 10px; }
+.mt5-files input { flex: none; margin-top: 3px; }
+.mt5-files .badge { padding: 1px 8px; border-radius: var(--radius-sm); font-size: var(--type-12); }
+.mt5-files .mt5-reserved { color: var(--warning); }
+.mt5-files .mt5-refused { padding-left: 40px; background: var(--raised); }
+.mt5-job { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.mt5-job h4 { margin-top: 0; }
+.mt5-progress p { overflow-wrap: anywhere; }
+.mt5-job li { padding: 8px 12px; border-left: 3px solid var(--border); margin-top: 8px; overflow-wrap: anywhere; }
+.mt5-job li > :is(strong, span) { display: block; }
+.mt5-job li[data-state=imported] { border-color: var(--positive); }
+.mt5-job li[data-state=failed] { border-color: var(--negative); background: var(--negative-bg); }
 .local-import > button { width: 100%; margin-top: 6px; }
 .local-import .source { display: grid; grid-template-columns: minmax(0,1fr); gap: 3px; padding: 8px 0; overflow-wrap: anywhere; }
 .local-import .source dd { margin: 0 0 5px; }

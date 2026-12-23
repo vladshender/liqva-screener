@@ -138,6 +138,43 @@ test('actual import → exact API → independent screen and tri-state pair', {t
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '3');
 });
 
+test('MT5 files → import → the new year in the form of a hypothesis', {tag: '@smoke'}, async () => {
+  const own = await context.newPage();
+  try {
+    await own.goto('/');
+    const card = own.getByRole('region', { name: 'Хвилинні бари MT5' });
+    const file = (year: number) => card.getByRole('checkbox', { name: new RegExp(`EURUSD · .*${year}`) });
+    const start = card.getByRole('button', { name: 'Імпортувати', exact: true });
+    await expect(card.getByLabel('Сервер MT5')).toHaveValue('MetaQuotes-Demo');
+    await expect(file(2024)).toBeChecked();
+    await expect(file(2025)).toBeChecked();
+    await expect(file(2026)).not.toBeChecked();
+    await expect(card.getByText('2026 рік відкладено для фінальної перевірки')).toBeVisible();
+    await expect(card.getByText('Невідома пара')).toBeVisible();
+    const years = own.getByRole('group', { name: 'Роки', exact: true });
+    const openForm = async () => {
+      await own.getByRole('button', { name: 'Дослідження', exact: true }).click();
+      await own.getByRole('tab', { name: 'Гіпотеза' }).click();
+    };
+    await file(2025).uncheck();
+    await start.click();
+    await expect(card.getByText('Готово: імпортовано 1 файл')).toBeVisible();
+    await expect(card.getByText('Додано 120 барів · збіглися з наявними: 0')).toBeVisible();
+    await expect(card.getByRole('row', { name: /EURUSD MetaQuotes-Demo частково 2024$/ })).toBeVisible();
+    await openForm();
+    await expect(years.getByRole('button', { name: /^2024/ })).toBeVisible();
+    await expect(years.getByRole('button', { name: /^2025/ })).toHaveCount(0);
+    await own.getByRole('button', { name: 'Дані', exact: true }).click();
+    await card.getByRole('button', { name: 'Вибрати нові' }).click();
+    await expect(card.getByText('Вибрано 1 файл')).toBeVisible();
+    await start.click();
+    await expect(card.getByRole('row', { name: /частково 2024–2025$/ })).toBeVisible();
+    await openForm();
+    // The page was not reloaded: the form asks for the years again.
+    await expect(years.getByRole('button', { name: /^2025/ })).toHaveAttribute('aria-pressed', 'true');
+  } finally { await own.close(); }
+});
+
 test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ browser }) => {
   test.setTimeout(90000);
   await importFile('chart_spot_raw.zip');

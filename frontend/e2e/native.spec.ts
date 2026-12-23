@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readabilityEvidence } from './readabilityEvidence';
+import { emptyMt5Card } from './mt5Import';
 const fixture = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
 const syncFixture = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
@@ -50,6 +51,7 @@ test('native metadata selection, pages, old pin and unavailable states', async (
       if(delayOld && revision===fixture.datasets.data.items[0].manifest.revision_id){oldStarted?.(); await oldGate;}
       return item?json({...fixture.datasets,data:item}):json({error:{code:'revision_unavailable'}},410);
     }
+    const mt5 = emptyMt5Card(path); if (mt5) return json(mt5);
     return route.continue();
   });
   await page.goto('/');

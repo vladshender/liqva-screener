@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### FX-IMPORT-UI-01 · імпорт файлів MT5 у застосунку · 23.12.2026
+
+`feat/fx-import-ui-01` від `origin/main=c4ba860`, два локальні коміти (A, B), чекає R2.
+[Receipt](../07-Implementation/FX-IMPORT-UI-01.md).
+
 #### E3-YEARS-01 · гіпотеза на багатьох роках · 23.12.2026
 
 `feat/e3-years-01` від `origin/main=fbe076a`, три локальні коміти (A, B, C), чекає R2.
