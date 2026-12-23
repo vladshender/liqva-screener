@@ -7,6 +7,7 @@ import final from './fixtures/hypothesis/final.json';
 import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import several from './fixtures/hypothesis/years.json';
 import hundred from './fixtures/hypothesis/hundred.json';
+import timeframes from './fixtures/hypothesis/timeframes.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -39,8 +40,9 @@ describe('catalogue of setups', () => {
     ['an unknown field', 'data.setups.0.color', 'red'], ['a nameless setup', 'data.setups.0.name', ' '], ['a repeated step', 'data.setups.0.steps.1.state', 'await_return'],
     ['a step named as an end', 'data.setups.0.steps.0.state', 'expired'], ['another order of the last steps', 'data.setups.0.steps.3.state', 'confirmed'],
     ['no first step', 'data.setups.0.steps', fvg.steps.slice(-3)], ['a repeated parameter', 'data.setups.0.parameters.1.name', 'return_bars'],
-    ['a usual value above the limit', 'data.setups.0.parameters.0.default.3600', 2881], ['a usual value below the limit', 'data.setups.0.parameters.0.minimum', 49],
-    ['a missing timeframe', 'data.setups.0.parameters.0.default', {300: 48}], ['another type', 'data.setups.0.parameters.0.type', 'decimal'],
+    ['a usual value above the limit', 'data.setups.0.parameters.0.default.3600.300', 20001], ['a usual value below the limit', 'data.setups.0.parameters.0.minimum', 49],
+    ['a missing pair', 'data.setups.0.parameters.0.default.900.60', undefined], ['no pairs', 'data.setups.0.parameters.0.default', {}],
+    ['an unknown timeframe', 'data.setups.0.parameters.0.default.86400', {300: 1}], ['one value for every entry', 'data.setups.0.parameters.0.default.300', 48], ['another type', 'data.setups.0.parameters.0.type', 'decimal'],
   ])('rejects %s', (_name, path, value) => {
     expect(() => api.parseSetups(changed(saved.setups, [path, value]))).toThrow('invalid_response');
   });
@@ -64,7 +66,7 @@ describe('hypothesis request', () => {
   });
   it.each<[string, unknown]>([
     ['parameters.return_bars', null], ['parameters.rejection_bars', '12'], ['parameters.target_bars', 1.5], ['parameters.Swing', 1], ['parameters', []],
-    ['setup', null], ['setup', 'Sweep'], ['setup', 'sweep'], ['extra', 1], ['observation_tf_s', 60], ['zone_tf_s', '3600'], ['direction', 'up'],
+    ['setup', null], ['setup', 'Sweep'], ['setup', 'sweep'], ['extra', 1], ['observation_tf_s', 120], ['observation_tf_s', 14400], ['zone_tf_s', 86400], ['zone_tf_s', '3600'], ['direction', 'up'],
     ['end_us', body.start_us], ['start_us', '1741579500000000'], ['series_family', 'binance'], ['manifest_sha256', 'x'],
   ])('rejects %s = %j', (path, value) => {
     expect(() => api.hypothesisBody(changed(body, [path, value]))).toThrow();
@@ -91,7 +93,7 @@ describe('hypothesis run', () => {
     expect(() => api.parseHypothesisJob(recorded[name].json, '10000000-0000-4000-8000-000000000000')).toThrow();
   });
   it.each<['reading' | 'failed' | 'job_succeeded', string, unknown]>([
-    ['reading', 'data.stage', 'writing'], ['reading', 'data.progress.timeframe_s', 60], ['reading', 'data.run_id', recorded.reading.json.data.job_id],
+    ['reading', 'data.stage', 'writing'], ['reading', 'data.progress.timeframe_s', 120], ['reading', 'data.run_id', recorded.reading.json.data.job_id],
     ['reading', 'data.error_code', 'x'], ['failed', 'data.error_code', null], ['failed', 'data.progress', recorded.reading.json.data.progress],
     ['job_succeeded', 'data.run_id', null], ['job_succeeded', 'data.run_id', recorded.failed.json.data.job_id], ['job_succeeded', 'data.updated_us', '1'],
   ])('rejects %s with %s = %j', (name, path, value) => {
@@ -170,7 +172,7 @@ describe('result of the second setup', () => {
   it.each<[string, [string, unknown][]]>([
     ['another version', [['spec.version', api.FIRST_SETUP]]], ['a missing version', [['spec.version', undefined]]],
     ['a request parameter that was not used', [['request.parameters.sweep_bars', 200]]], ['a used parameter that was not asked for', [['spec.reclaim_bars', 4]]],
-    ['a usual value of the other timeframe', [['spec.reclaim_bars', 12]]], ['a parameter above its limit', [['request.parameters.reclaim_bars', 289], ['spec.reclaim_bars', 289]]],
+    ['a usual value of the other timeframe', [['spec.reclaim_bars', 12]]], ['a parameter above its limit', [['request.parameters.reclaim_bars', 20001], ['spec.reclaim_bars', 20001]]],
     ['a parameter below its limit', [['request.parameters.sweep_bars', 0], ['spec.sweep_bars', 0]]], ['null where the usual value is one', [['request.parameters.sweep_bars', null]]],
     ['a parameter of the first setup', [['request.parameters.return_bars', 48]]], ['a missing parameter', [['request.parameters.reclaim_bars', undefined]]],
     ['a missing parameter of the spec', [['spec.sweep_bars', undefined]]], ['an undeclared number', [['spec.depth', 5]]], ['an undeclared object', [['spec.depth', {}]]],
@@ -196,10 +198,29 @@ describe('result of the second setup', () => {
   });
 });
 
+describe('a run on other timeframes', () => {
+  const {detail, history} = timeframes;
+  it('is read with the usual values of its own pair', () => {
+    const value = api.parseHypothesisDetail(detail, setups);
+    expect([value.request.zone_tf_s, value.request.observation_tf_s, value.source.grids.map(g => g.timeframe_s)]).toEqual([14400, 900, [900, 14400]]);
+    expect(value.request.parameters).toEqual({sweep_bars: 384, reclaim_bars: null, target_bars: 96, swing_left: 2, swing_right: 2});
+    expect(value.spec.parameters).toEqual({sweep_bars: 384, reclaim_bars: 16, target_bars: 96, swing_left: 2, swing_right: 2});
+    expect(api.parseHypothesisHistory(history, setups, null).runs[0].overview).toMatchObject({zone_tf_s: 14400, observation_tf_s: 900});
+  });
+  it.each<[string, unknown]>([['data.spec.observation_tf_s', 300], ['data.request.observation_tf_s', 300], ['data.spec.reclaim_bars', 48], ['data.source.grids.1.timeframe_s', 3600]])(
+    'rejects %s = %j', (path, next) => expect(() => api.parseHypothesisDetail(changed(detail, [path, next]), setups)).toThrow('invalid_response'));
+  it('starts and ends on whole entry candles, from one hour on whole hours', () => {
+    const at = (zone: number, entry: number, minutes: number) => () => api.hypothesisBody(changed(body, ['zone_tf_s', zone], ['observation_tf_s', entry],
+      ['start_us', String(us('2025-02-03') + BigInt(minutes) * 60_000_000n)], ['end_us', String(us('2025-02-05'))]));
+    for (const [zone, entry, minutes] of [[60, 60, 1], [900, 60, 1], [900, 300, 5], [900, 900, 15], [3600, 60, 60], [28800, 3600, 60]]) expect(at(zone, entry, minutes)).not.toThrow();
+    for (const [zone, entry, minutes] of [[900, 300, 1], [900, 900, 5], [3600, 60, 1], [14400, 900, 15]]) expect(at(zone, entry, minutes)).toThrow();
+  });
+});
+
 /** A setup that exists only in this answer: nothing on the client may know it by name. */
 export const third: api.Setup = {...sweep, id: 'range-break-v3', name: 'Вихід з діапазону',
   steps: [{state: 'await_break', name: 'Діапазон', note: 'Ціна стоїть'}, ...sweep.steps.slice(-3)],
-  parameters: [{...sweep.parameters[0], name: 'break_bars', label: 'Чекати виходу', default: {300: 10, 3600: 20}}, ...sweep.parameters.slice(-3)]};
+  parameters: [{...sweep.parameters[0], name: 'break_bars', label: 'Чекати виходу', default: {300: {300: 10}, 3600: {300: 20}}}, ...sweep.parameters.slice(-3).map(p => ({...p, default: {300: {300: p.default[300]![300]!}, 3600: {300: p.default[3600]![300]!}}}))]};
 describe('a setup added on the server only', () => {
   const share = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([state, numerator]) => [state, {numerator, denominator: 9}]));
   const terminal = {reached: 2, invalidated: 3, ambiguous: 0, expired: 4, no_target: 0, market_closed: 0, unknown: 0, censored: 0};

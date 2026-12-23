@@ -42,7 +42,8 @@ MAX_ROWS = 600_000  # > one year of minutes
 MAX_OUTPUT_BARS = 20_480
 MAX_RANGE_US = 400 * 86_400_000_000
 UTC_TIMEFRAMES = (60, 300, 900, 3_600)
-SESSION_TIMEFRAMES = (14_400, 86_400)  # anchored to the FX day, New York 17:00
+# Anchored to the FX day, New York 17:00. Eight hours are offered to hypotheses only.
+SESSION_TIMEFRAMES = (14_400, 28_800, 86_400)
 NO_VOLUME = "fx_quote_bars_no_executed_volume"
 # Market layer (any provider): daily rollover around 17:00 New York, when liquidity
 # providers pause and minutes without ticks are normal; full market closures, as the FX day
@@ -377,7 +378,7 @@ def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
         days = _fx_day_starts(interval.start_us, interval.end_us)
         edges = []
         for begin, finish in zip(days, days[1:]):
-            edges.extend(range(begin, finish, step) if timeframe_s == 14_400 else [begin])
+            edges.extend([begin] if timeframe_s == 86_400 else range(begin, finish, step))
         edges.append(days[-1])
         edges = [e for e in edges if interval.start_us <= e <= interval.end_us]
         if not edges or edges[0] != interval.start_us or edges[-1] != interval.end_us:
@@ -400,6 +401,17 @@ def close_at_or_after(value: int, timeframe_s: int) -> int:
     if timeframe_s == 86_400:
         return previous if value == previous else following
     return min(previous + (value - previous + step - 1) // step * step, following)
+
+
+def close_at_or_before(value: int, timeframe_s: int) -> int:
+    """Last grid boundary at or before value; the last candle of a clock-change day is short."""
+    step = timeframe_s * 1_000_000
+    if timeframe_s in UTC_TIMEFRAMES:
+        return value // step * step
+    previous = _fx_day_starts(value, value)[-2]
+    if timeframe_s == 86_400:
+        return previous
+    return previous + (value - previous) // step * step
 
 
 @dataclass(frozen=True)

@@ -89,7 +89,7 @@ def entries(result: HypothesisResult) -> list[Entry]:
 
 
 class Market:
-    """Oriented integer prices of the visible 5-minute candles and the shared exit rules."""
+    """Oriented integer prices of the visible entry candles and the shared exit rules."""
 
     def __init__(self, result: HypothesisResult, rows: Sequence[BarRecord]) -> None:
         spec = result.spec

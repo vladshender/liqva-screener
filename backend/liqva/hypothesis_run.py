@@ -24,7 +24,7 @@ from pydantic import (
 )
 
 from liqva import fx_m1, fx_study, fx_ticks
-from liqva.domain.completed_bars import CompletedBar
+from liqva.domain.completed_bars import CompletedBar, OrderedQuality
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain.hypothesis import evaluate
@@ -37,7 +37,7 @@ from liqva.domain.hypothesis_types import (
     _wire,
 )
 from liqva.domain.setups import DEFAULT, SETUPS
-from liqva.domain.setups.base import Setup
+from liqva.domain.setups.base import PAIRS, SETUP_TIMEFRAMES, Setup
 from liqva.domain.v2 import TimeRange, digest
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
@@ -45,7 +45,21 @@ from liqva.study_worker import encoded
 
 DAY = 86_400_000_000
 MAX_YEARS = 30
+CHUNK = 28 * DAY
+HOUR_S = 3_600
+OLD_PAIRS = ((300, 300), (3_600, 300))  # The only pairs of the runs saved before E3-TF-01.
 EVENTS_LIMIT = 256 * 1024**2  # Of one period, before any compression.
+# Refusals of a finished check of the data: the calculation itself grew too large.
+LIMITS = {
+    "hypothesis_active_limit": (
+        "Одночасно активних випадків більше, ніж дозволяє розрахунок. "
+        "Зменште очікування або виберіть більший таймфрейм сетапу"
+    ),
+    "hypothesis_artifact_limit": (
+        "Подій більше, ніж можна зберегти за один період. "
+        "Виберіть коротший період або більший таймфрейм сетапу"
+    ),
+}
 INTERPRETATION = (
     "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється."
 )
@@ -58,18 +72,43 @@ def year_range(year: int) -> TimeRange:
     return TimeRange(start, end - 2 * fx_m1.HOUR_US)
 
 
-def _parameters(setup: Setup) -> type[BaseModel]:
-    """None stands for a usual value that depends on the timeframe of the origin."""
+def _parameters(setup: Setup, defaults: tuple[int | None, ...]) -> type[BaseModel]:
     fields: dict[str, Any] = {}
-    for item in setup.all_parameters:
-        usual = {setup.usual(item.name, tf) for tf in (300, 3600)}
+    for item, usual in zip(setup.all_parameters, defaults, strict=True):
         kind = Annotated[int, Field(ge=item.minimum, le=item.maximum)]
-        fields[item.name] = (kind, usual.pop()) if len(usual) == 1 else (kind | None, None)
+        fields[item.name] = (kind | None if usual is None else kind, usual)
     return create_model("Rules", __config__=ConfigDict(extra="forbid", strict=True), **fields)
 
 
-PARAMETERS = {key: _parameters(setup) for key, setup in SETUPS.items()}
-Rules = PARAMETERS[DEFAULT]
+def _defaults(setup: Setup, zone: int, entry: int) -> tuple[int | None, ...]:
+    """What a request holds for a parameter it does not name.
+
+    None stands for the usual value of its timeframes. Only a parameter that already differed
+    between the first two pairs is written so: the others were saved as plain numbers, and
+    a request for those pairs must keep its bytes.
+    """
+    return tuple(
+        setup.usual(item.name, zone, entry)
+        if len({setup.usual(item.name, *pair) for pair in OLD_PAIRS}) == 1
+        else None
+        for item in setup.all_parameters
+    )
+
+
+def _all_parameters() -> dict[tuple[str, int, int], type[BaseModel]]:
+    """One model for every setup and pair; pairs with the same defaults share it."""
+    found, models = {}, {}
+    for key, setup in SETUPS.items():
+        for pair in PAIRS:
+            defaults = _defaults(setup, *pair)
+            if (key, defaults) not in models:
+                models[key, defaults] = _parameters(setup, defaults)
+            found[key, *pair] = models[key, defaults]
+    return found
+
+
+PARAMETERS = _all_parameters()
+Rules = PARAMETERS[DEFAULT, 300, 300]
 
 
 def catalogue() -> list[dict[str, Any]]:
@@ -86,8 +125,15 @@ def catalogue() -> list[dict[str, Any]]:
                     "type": "integer",
                     "minimum": item.minimum,
                     "maximum": item.maximum,
-                    # The usual value for each timeframe the origin can be found on.
-                    "default": {str(tf): setup.usual(item.name, tf) for tf in (300, 3600)},
+                    # The usual value of every allowed pair: setup timeframe, then entry timeframe.
+                    "default": {
+                        str(zone): {
+                            str(entry): setup.usual(item.name, zone, entry)
+                            for known, entry in PAIRS
+                            if known == zone
+                        }
+                        for zone in SETUP_TIMEFRAMES
+                    },
                     "note": item.note,
                 }
                 for item in setup.all_parameters
@@ -106,8 +152,8 @@ class HypothesisRequest(BaseModel):
     start_us: Stamp
     end_us: Stamp
     direction: Literal["long", "short"]
-    zone_tf_s: Literal[300, 3600]
-    observation_tf_s: Literal[300] = 300
+    zone_tf_s: Literal[60, 300, 900, 3600, 14400, 28800]
+    observation_tf_s: Annotated[Literal[60, 300, 900, 3600], Field(validate_default=True)] = 300
     # Absent for the first setup, so its saved requests keep their bytes and identity.
     setup: str | None = None
     parameters: SerializeAsAny[BaseModel] = Field(default={}, validate_default=True)
@@ -124,6 +170,14 @@ class HypothesisRequest(BaseModel):
         | None
     ) = None
 
+    @field_validator("observation_tf_s")
+    @classmethod
+    def known_pair(cls, value: int, info: ValidationInfo) -> int:
+        zone = info.data.get("zone_tf_s")
+        if zone is not None and (zone, value) not in PAIRS:
+            raise ValueError("invalid_hypothesis_series")
+        return value
+
     @field_validator("setup")
     @classmethod
     def known_setup(cls, value: str | None) -> str | None:
@@ -134,7 +188,11 @@ class HypothesisRequest(BaseModel):
     @field_validator("parameters", mode="plain")
     @classmethod
     def setup_parameters(cls, value: object, info: ValidationInfo) -> BaseModel:
-        return PARAMETERS[info.data.get("setup") or DEFAULT].model_validate(value)
+        # A wrong timeframe is reported by its own field.
+        known = info.data
+        pair = known.get("zone_tf_s", 0), known.get("observation_tf_s", 0)
+        zone, entry = pair if pair in PAIRS else (300, 300)
+        return PARAMETERS[known.get("setup") or DEFAULT, zone, entry].model_validate(value)
 
     @model_serializer(mode="wrap")
     def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -148,8 +206,18 @@ class HypothesisRequest(BaseModel):
         return SETUPS[self.setup or DEFAULT].spec(
             direction=self.direction,
             zone_tf_s=self.zone_tf_s,
+            observation_tf_s=self.observation_tf_s,
             **self.parameters.model_dump(exclude_none=True),
         )
+
+    @property
+    def warmup_us(self) -> int:
+        """Candles read before the period, so that its first setups and targets are known."""
+        return (7 if self.zone_tf_s > HOUR_S else 2) * DAY
+
+    @property
+    def grids(self) -> list[int]:
+        return sorted({self.observation_tf_s, self.zone_tf_s})
 
     def of_year(self, year: int) -> "HypothesisRequest":
         """The ordinary request for the same rules on one of the years."""
@@ -174,7 +242,7 @@ class HypothesisRequest(BaseModel):
                 raise ValueError("study_bounds")
             self.spec()
             return self
-        step = self.zone_tf_s * 1_000_000
+        step = (HOUR_S if self.zone_tf_s >= HOUR_S else self.observation_tf_s) * 1_000_000
         day = date(1970, 1, 1) + timedelta(days=start // DAY)
         try:
             anniversary = day.replace(year=day.year + 1)
@@ -281,20 +349,33 @@ def prepare(
     chunk_us: int,
     progress: Callable[[int], None] | None = None,
 ) -> tuple[BarSeriesRef, list[CompletedBar], dict[str, Any]]:
+    """Every whole candle of one timeframe from the warm-up to the end of the period.
+
+    Four and eight hours follow New York and periods follow UTC, so candles that cross an
+    edge are left out. Parts are cut on the grid and hold no more candles than one reading may.
+    """
     start, end = int(req.start_us), int(req.end_us)
-    bounds = TimeRange(max(0, start - 2 * DAY), end)
+    first = fx_m1.close_at_or_after(max(0, start - req.warmup_us), tf)
+    last = fx_m1.close_at_or_before(end, tf)
+    if first >= last:
+        raise fx_study.CoverageError(0, 0)
+    bounds = TimeRange(first, end)
+    chunk_us = min(chunk_us, fx_m1.MAX_OUTPUT_BARS * tf * 1_000_000 // DAY * DAY)
     release = session = usable = 0
-    bars = []
-    for left in range(bounds.start_us, end, chunk_us):
-        for item in read(TimeRange(left, min(end, left + chunk_us)), tf):
+    bars: list[CompletedBar] = []
+    left = first
+    while left < last:
+        right = min(last, fx_m1.close_at_or_after(left + chunk_us, tf))
+        for item in read(TimeRange(left, right), tf):
             release = max(release, item.bar.end_us, item.available_at_us)
             bar = fx_study._completed(item, bounds, release)
             bars.append(bar)
             if item.bar.start_us >= start and item.session_minutes:
                 session += 1
                 usable += bar.bar.coverage == "complete"
+        left = right
         if progress is not None:
-            progress(min(end, left + chunk_us))
+            progress(right if right < last else end)
     if not session or usable * 100 < fx_study.MIN_COVERAGE * session:
         raise fx_study.CoverageError(usable, session)
     fields = {"timeframe_s": tf, "profile": FX_STUDY_QUALITY, "release_policy": FX_STUDY_RELEASE}
@@ -306,7 +387,8 @@ def prepare(
         "calendar": fx_m1.MARKET_CALENDAR,
         "gap_rule": fx_m1.GAP_RULE,
     }
-    series = BarSeriesRef(ref, tf, 0, digest("bar-config2", fields), fx_study._quality(tuple(bars)))
+    quality = fx_study._quality(tuple(bars), OrderedQuality)
+    series = BarSeriesRef(ref, tf, 0, digest("bar-config2", fields), quality)
     return series, bars, proof
 
 
@@ -404,11 +486,11 @@ def calculate(
 ) -> Outcome:
     start, end = int(req.start_us), int(req.end_us)
     grids = {}
-    for tf in sorted({300, req.zone_tf_s}):
+    for tf in req.grids:
         grids[tf] = prepare(read, ref, req, tf, chunk_us, lambda at: progress("reading", tf, at))
-    obs, bars, _ = grids[300]
+    obs, bars, _ = grids[req.observation_tf_s]
     zone, zbars, _ = grids[req.zone_tf_s]
-    progress("evaluating", 300, end)
+    progress("evaluating", req.observation_tf_s, end)
     rows = [BarRecord(obs, b) for b in bars]
     result = evaluate(
         req.spec(),
@@ -454,7 +536,7 @@ def write_events(events: Iterable[Transition], out: Sink) -> str:
 
 
 def compute(
-    root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = 28 * DAY
+    root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = CHUNK
 ) -> dict[str, Any]:
     if req.years is not None:
         raise ValueError("study_years")
@@ -462,16 +544,14 @@ def compute(
     def progress(stage: str, tf: int, end: int) -> None:
         if directory is not None:
             # Immutable empty markers allow status reads without sharing open handles on Windows.
-            (directory / f"progress-{STAGES[stage]}-{tf:04d}-{end:018d}").touch(exist_ok=False)
+            (directory / f"progress-{STAGES[stage]}-{tf:05d}-{end:018d}").touch(exist_ok=False)
 
     with pinned(root, req) as (ref, read):
         if directory is None:
-            grids = [
-                prepare(read, ref, req, tf, chunk_us)[2] for tf in sorted({300, req.zone_tf_s})
-            ]
+            grids = [prepare(read, ref, req, tf, chunk_us)[2] for tf in req.grids]
             return {"dataset": asdict(ref), "grids": grids}
         done = calculate(read, ref, req, chunk_us, progress)
-    progress("writing", 300, int(req.end_us))
+    progress("writing", req.observation_tf_s, int(req.end_us))
     with (directory / "events.jsonl").open("xb") as out:
         events_sha256 = write_events(done.result.events, out)
     detail = {

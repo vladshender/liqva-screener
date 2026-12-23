@@ -121,7 +121,9 @@ def _release_bars(
     return tuple(bars), tuple(delays)
 
 
-def _quality(bars: tuple[CompletedBar, ...]) -> QualityPolicy:
+def _quality(
+    bars: tuple[CompletedBar, ...], policy: type[QualityPolicy] = QualityPolicy
+) -> QualityPolicy:
     spans: list[QualitySpan] = []
     for item in bars:
         bar = item.bar
@@ -134,7 +136,7 @@ def _quality(bars: tuple[CompletedBar, ...]) -> QualityPolicy:
         if spans and spans[-1].coverage == coverage and spans[-1].range.end_us == start:
             start = spans.pop().range.start_us
         spans.append(QualitySpan(TimeRange(start, bar.end_us), coverage, FX_STUDY_QUALITY))
-    return QualityPolicy(FX_STUDY_QUALITY, tuple(spans))
+    return policy(FX_STUDY_QUALITY, tuple(spans))
 
 
 def _identity(body: NativeStudyRequest, *, variable: bool) -> dict[str, object]:

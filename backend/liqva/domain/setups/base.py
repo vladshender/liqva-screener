@@ -1,7 +1,7 @@
 """What a setup declares, and the immutable evidence every setup leaves behind."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, fields
 from decimal import Decimal
 import json
@@ -21,15 +21,34 @@ from liqva.domain.v2 import MAX_TIME_US, digest
 OriginFact = FvgResult | FeatureResult
 
 
-class ByTimeframe(int):
-    """A default number of 5-minute bars that is larger for hourly origins."""
+SETUP_TIMEFRAMES = (60, 300, 900, 3_600, 14_400, 28_800)
+ENTRY_TIMEFRAMES = (60, 300, 900, 3_600)
+# Every pair a hypothesis may use: an entry candle is never longer than a setup candle.
+PAIRS = tuple(
+    (zone, entry) for zone in SETUP_TIMEFRAMES for entry in ENTRY_TIMEFRAMES if entry <= zone
+)
+MAX_WAIT = 20_000  # The most entry candles any step may be told to wait.
 
-    hour: int
 
-    def __new__(cls, five_minutes: int, hour: int) -> "ByTimeframe":
-        value = super().__new__(cls, five_minutes)
-        value.hour = hour
+class Wait(int):
+    """A default number of entry candles: a time set by the setup timeframe, one rule for all.
+
+    As a plain number it is the default of the 5-minute setup with 5-minute entries.
+    """
+
+    seconds: Callable[[int], int]
+
+    def __new__(cls, seconds: Callable[[int], int]) -> "Wait":
+        value = super().__new__(cls, seconds(300) // 300)
+        value.seconds = seconds
         return value
+
+    def candles(self, zone_tf_s: int, observation_tf_s: int) -> int:
+        return self.seconds(zone_tf_s) // observation_tf_s
+
+
+def setup_candles(up_to_15_minutes: int, from_an_hour: int) -> Wait:
+    return Wait(lambda tf: tf * (from_an_hour if tf >= 3_600 else up_to_15_minutes))
 
 
 @dataclass
@@ -87,21 +106,20 @@ class SetupSpec(ABC):
     one_entry: ClassVar[bool] = False
 
     def __post_init__(self) -> None:
-        for field in fields(self):
-            value = getattr(self, field.name)
-            if isinstance(value, ByTimeframe):
-                value = value.hour if self.zone_tf_s == 3600 else int(value)
-                object.__setattr__(self, field.name, value)
         if (
             self.direction not in ("long", "short")
-            or self.observation_tf_s != 300
-            or self.zone_tf_s not in (300, 3600)
+            or (self.zone_tf_s, self.observation_tf_s) not in PAIRS
             or self.swing_rule != SWING_ALGORITHM
         ):
             raise ValueError("invalid_hypothesis_series")
         for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, Wait):
+                value = value.candles(self.zone_tf_s, self.observation_tf_s)
+                object.__setattr__(self, field.name, value)
+        for field in fields(self):
             value, default = getattr(self, field.name), field.default
-            if type(value) is not (int if isinstance(default, ByTimeframe) else type(default)):
+            if type(value) is not (int if isinstance(default, Wait) else type(default)):
                 raise ValueError("invalid_hypothesis_parameter")
             if (field.name.endswith("_rule") or field.name == "version") and value != default:
                 raise ValueError("unsupported_hypothesis_policy")
@@ -155,7 +173,10 @@ class Step:
 
 @dataclass(frozen=True)
 class Parameter:
-    """An integer setting; its usual value is the default of the same field in the spec."""
+    """An integer setting; its usual value is the default of the same field in the spec.
+
+    `{entry}` in the note stands for the entry timeframe, which only the reader of it knows.
+    """
 
     name: str
     label: str
@@ -186,8 +207,8 @@ class Setup:
     def all_parameters(self) -> tuple[Parameter, ...]:
         return self.parameters + TARGET_PARAMETERS
 
-    def usual(self, name: str, zone_tf_s: int) -> int:
-        value = getattr(self.spec(zone_tf_s=zone_tf_s), name)
+    def usual(self, name: str, zone_tf_s: int, observation_tf_s: int) -> int:
+        value = getattr(self.spec(zone_tf_s=zone_tf_s, observation_tf_s=observation_tf_s), name)
         assert type(value) is int
         return value
 
@@ -197,7 +218,9 @@ TARGET_STEPS = (
     Step("reached", "Ціль досягнуто", "Ціна дійшла до вибраного Swing"),
 )
 TARGET_PARAMETERS = (
-    Parameter("target_bars", "Чекати цілі", 2880, "Скільки свічок 5 хв після входу чекати цілі"),
+    Parameter(
+        "target_bars", "Чекати цілі", MAX_WAIT, "Скільки свічок {entry} після входу чекати цілі"
+    ),
     Parameter(
         "swing_left", "Swing: свічок до", 32, "Скільки свічок перед вершиною чи дном порівнюємо"
     ),

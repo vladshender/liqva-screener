@@ -54,7 +54,7 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
 
 function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
   const name = overview?.setup.name ?? unknown ?? 'Результат пошкоджено';
-  const changed = overview && changedParameters(overview.setup, overview.zone_tf_s, overview.parameters);
+  const changed = overview && changedParameters(overview.setup, overview, overview.parameters);
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview ? <><p>{runTitle(overview.symbol, overview)}</p><p>{runPeriod(overview)} · {sourceName(overview)}</p></> :

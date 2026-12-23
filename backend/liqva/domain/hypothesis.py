@@ -186,7 +186,7 @@ class _Machine:
     def _window(self, decision: int, count: int) -> tuple[int, int]:
         first = self.bars.close_at_or_after(decision)
         # A theoretical deadline may extend beyond the last supported input date.
-        # The spec bounds and the 5m grid keep this UTC offset within int64.
+        # The spec bounds and the entry grid, at most hourly, keep this UTC offset within int64.
         return first, first + (count + 1) * self.bars.step
 
     def form(self, fact: OriginFact) -> Candidate | None:
@@ -358,7 +358,7 @@ def evaluate(
     zone_series: BarSeriesRef | None = None,
     zone_bars: Iterable[BarRecord] | None = None,
 ) -> HypothesisResult:
-    """Consume a single observation stream and, for 1h/5m, its pinned 1h sibling."""
+    """Consume the entry candles and, on another timeframe, the setup candles of the same data."""
     utc_us(as_of_us, endpoint=True)
     bars = observation_series
     formation = zone_series if zone_series is not None else bars

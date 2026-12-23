@@ -14,7 +14,7 @@ from liqva.hypothesis_years import YearsCoverageError, compute_years
 from liqva.study_worker import encoded
 from tests.integration import short_years
 from tests.integration.short_years import body, ingest, request, short_year
-from tests.unit.test_fx_m1 import EURUSD, MIN
+from tests.unit.test_fx_m1 import EURUSD
 
 YEARS = [2019, 2021, 2022]
 OTHER = "Other-Server"
@@ -54,6 +54,7 @@ PERIOD_KEYS = ("summary", "comparison", "censored", "events_sha256", "event_coun
         (EURUSD.server, {"setup": None, "direction": "short", "zone_tf_s": 3600}),
         (OTHER, {"parameters": {"target_bars": 40}}),
         (OTHER, {"setup": None}),
+        (EURUSD.server, {"zone_tf_s": 14400, "observation_tf_s": 900}),
     ],
 )
 def test_every_year_is_the_ordinary_run_and_the_total_is_their_sum(
@@ -68,7 +69,7 @@ def test_every_year_is_the_ordinary_run_and_the_total_is_their_sum(
     assert json.loads((out / "result.json").read_bytes()) == json.loads(encoded(detail))
     assert not {"events", "events_sha256", "censored"} & set(detail)
 
-    events, elapsed = [], []
+    events, elapsed, step = [], [], values.get("observation_tf_s", 300) * 1_000_000
     for year, row in zip(YEARS, detail["years"], strict=True):
         alone = tmp_path / str(year)
         alone.mkdir()
@@ -91,9 +92,9 @@ def test_every_year_is_the_ordinary_run_and_the_total_is_their_sum(
         starts = {}
         for event in found:
             if event["state"] == "tracking":
-                starts[event["candidate"]] = -(-int(event["decision_us"]) // (5 * MIN))
+                starts[event["candidate"]] = -(-int(event["decision_us"]) // step)
             elif event["state"] == "reached":
-                done = int(event["event_time_us"]) // (5 * MIN) + 1
+                done = int(event["event_time_us"]) // step + 1
                 elapsed.append(done - starts[event["candidate"]])
 
     summary, comparison = detail["summary"], detail["comparison"]

@@ -10,7 +10,7 @@ from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
 from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
 from liqva.hypothesis_run import (
-    DAY,
+    CHUNK,
     INTERPRETATION,
     STAGES,
     HypothesisRequest,
@@ -46,7 +46,7 @@ class YearsCoverageError(fx_study.CoverageError):
 
 
 def compute_years(
-    root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = 28 * DAY
+    root: Path, req: HypothesisRequest, directory: Path | None, *, chunk_us: int = CHUNK
 ) -> dict[str, Any]:
     """The years one by one; only what the total needs is kept from a finished year."""
     assert req.years
@@ -58,7 +58,7 @@ def compute_years(
 
         def progress(stage: str, tf: int, end: int) -> None:
             if directory is not None:
-                marker = f"progress-{place}-{STAGES[stage]}-{tf:04d}-{end:018d}"
+                marker = f"progress-{place}-{STAGES[stage]}-{tf:05d}-{end:018d}"
                 (directory / marker).touch(exist_ok=False)
 
         return progress
@@ -70,13 +70,13 @@ def compute_years(
         short = {}
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("checking", number)
-            progress("reading", 300, 0)
+            progress("reading", req.observation_tf_s, 0)
             try:
                 grids = [
                     prepare(read, ref, part, tf, chunk_us, lambda at: progress("reading", tf, at))[
                         2
                     ]
-                    for tf in sorted({300, req.zone_tf_s})
+                    for tf in req.grids
                 ]
             except fx_study.CoverageError as exc:
                 short[year] = exc.percentage
@@ -88,9 +88,9 @@ def compute_years(
             return {"dataset": asdict(ref), "years": years}
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("computing", number)
-            progress("reading", 300, 0)
+            progress("reading", req.observation_tf_s, 0)
             done = calculate(read, ref, part, chunk_us, progress)
-            progress("writing", 300, int(part.end_us))
+            progress("writing", req.observation_tf_s, int(part.end_us))
             path = directory / year_file(year)
             with (
                 path.open("xb") as raw,
@@ -115,7 +115,7 @@ def compute_years(
             source_id = done.result.source_id
             del done
     assert counts is not None
-    step("combining", total)("evaluating", 300, int(req.end_us))
+    step("combining", total)("evaluating", req.observation_tf_s, int(req.end_us))
     detail = {
         "format": YEARS_FORMAT,
         "request": req.model_dump(),

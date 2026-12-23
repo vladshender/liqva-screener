@@ -1,11 +1,13 @@
 import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
-import { byTimeframe, denominatorOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, RESERVED_START, yearEnd, yearRange, type Direction, type HypothesisBody,
-  type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type ZoneTimeframe } from '../../api/hypotheses';
-import { fxDate, fxInput } from './fxPresentation';
+import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, type Direction,
+  type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
+import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
 
 const HOUR_US = 3_600_000_000n;
+/** Only hypotheses know candles of eight hours, so the shared list, which the Study form offers whole, has none. */
+export const timeframeLabel = (tf: ZoneTimeframe) => tf === 28800 ? '8 год' : timeframeLabels[tf];
 const floor = (value: bigint, step: bigint) => value / step * step;
 const ceil = (value: bigint, step: bigint) => floor(value + step - 1n, step);
 
@@ -23,27 +25,34 @@ export const isWindow = ({whole}: ParameterField) => whole.name.endsWith('_bars'
 
 /** `parameters` holds text as typed, and only for the fields the user has changed; `years: null` stands for every year there is. */
 export type HypothesisFields = {
-  setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction; zone: ZoneTimeframe; parameters: Record<string, string>;
-};
-export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long', zone: 300, parameters: {}};
-const usualText = ({whole, denominator}: ParameterField, zone: ZoneTimeframe) =>
-  denominator ? `${whole.default[zone]}/${denominator.default[zone]}` : String(whole.default[zone]);
+  setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction;
+  parameters: Record<string, string>;
+} & Timeframes;
+export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
+  zone_tf_s: 300, observation_tf_s: 300, parameters: {}};
+/** The entry timeframe of a new setup timeframe: the same one, or the longest the catalogue allows with it. */
+export function entryFor(setup: Setup, zone: ZoneTimeframe, entry: EntryTimeframe): EntryTimeframe {
+  const allowed = entriesOf(setup.parameters[0], zone);
+  return allowed.includes(entry) ? entry : allowed.at(-1)!;
+}
+const usualText = ({whole, denominator}: ParameterField, pair: Timeframes) =>
+  denominator ? `${usualValue(whole, pair)}/${usualValue(denominator, pair)}` : String(usualValue(whole, pair));
 /** The value shown in the field, whether or not it goes into the request. */
-export const parameterValue = (fields: Pick<HypothesisFields, 'zone' | 'parameters'>, field: ParameterField) =>
-  fields.parameters[field.key] ?? usualText(field, fields.zone);
+export const parameterValue = (fields: Pick<HypothesisFields, keyof Timeframes | 'parameters'>, field: ParameterField) =>
+  fields.parameters[field.key] ?? usualText(field, fields);
 
 export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFields {
-  const id = body.setup ?? FIRST_SETUP, setup = setups.find(s => s.id === id), zone = body.zone_tf_s, parameters: Record<string, string> = {};
+  const id = body.setup ?? FIRST_SETUP, setup = setups.find(s => s.id === id), parameters: Record<string, string> = {};
   for (const field of setup ? parameterFields(setup) : []) {
     const halves = [field.whole, field.denominator].filter(p => p !== null), sent = halves.map(p => body.parameters[p.name]);
     if (sent.every(value => value === undefined)) continue;
-    const text = halves.map((p, i) => sent[i] ?? p.default[zone]).join('/');
-    if (halves.some(byTimeframe) || text !== usualText(field, zone)) parameters[field.key] = text;
+    const text = halves.map((p, i) => sent[i] ?? usualValue(p, body)).join('/');
+    if (halves.some(byTimeframe) || text !== usualText(field, body)) parameters[field.key] = text;
   }
   // Years need no dates of their own: the form offers its usual period when the user asks for one.
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
-  return {setup: id, ...period, direction: body.direction, zone, parameters};
+  return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -74,7 +83,7 @@ export function defaultHypothesisPeriod(series: FxSeries[]): FxPeriod | null {
     if (!best || later > 0 || later === 0 && next.end - next.start > best.end - best.start) best = next;
   }
   if (best || !series.length) return best;
-  // Less than a full day of data: offer whole hours, which fit both zone timeframes.
+  // Less than a full day of data: offer whole hours, which fit every pair of timeframes.
   const {start, end} = openBounds(series[0]);
   const hours = {start: ceil(start, HOUR_US), end: floor(end, HOUR_US)};
   return hours.start < hours.end ? hours : null;
@@ -111,7 +120,7 @@ export const reservedYear = '2026 рік відкладено для фінал�
 export type HypothesisPeriodProblem = {
   field: 'start' | 'end'; title: string | null; text: string; fix?: {label: string; start?: bigint; end?: bigint};
 };
-export function hypothesisPeriodProblems(period: FxPeriod, zone: ZoneTimeframe, bounds: FxPeriod, symbol: string): HypothesisPeriodProblem[] {
+export function hypothesisPeriodProblems(period: FxPeriod, pair: Timeframes, bounds: FxPeriod, symbol: string): HypothesisPeriodProblem[] {
   const order = periodOrder(period);
   if (order) return [{field: 'end', title: order.title, text: order.text}];
   if (period.end > RESERVED_START) {
@@ -119,9 +128,10 @@ export function hypothesisPeriodProblems(period: FxPeriod, zone: ZoneTimeframe, 
     return [{field: 'end', title: 'Період зачіпає 2026 рік', text: `${reservedYear}. Виберіть кінець не пізніше 31.12.2025.`,
       fix: {label: 'Поставити 31.12.2025', end, ...(period.start < end ? {} : {start: yearStart(2025)})}}];
   }
-  const step = BigInt(zone) * 1_000_000n;
+  const step = periodStep(pair), entry = pair.observation_tf_s;
   const uneven = (['start', 'end'] as const).filter(field => period[field] % step).map(field => ({field, title: null,
-    text: zone === 3600 ? 'Для таймфрейму 1 год вкажіть цілу годину, наприклад 10:00.' : 'Час має ділитися на 5 хв, наприклад 10:05.'}));
+    text: pair.zone_tf_s >= 3600 ? `Для таймфрейму ${timeframeLabel(pair.zone_tf_s)} вкажіть цілу годину, наприклад 10:00.` :
+      `Час має ділитися на ${timeframeLabel(entry)}, наприклад 10:${String(entry / 60).padStart(2, '0')}.`}));
   if (uneven.length) return uneven;
   if (period.end > bounds.end) {
     const end = floor(bounds.end, step);
@@ -157,13 +167,13 @@ export const parameterProblem = (field: ParameterField, value: string): string |
   ? 'Введіть частку від 0/1 до 1/1, наприклад 1/2.' : `Введіть ціле число від ${count(field.whole.minimum)} до ${count(field.whole.maximum)}.`;
 export const quoted = (labels: string[]) => labels.map(label => `«${label}»`).join(', ');
 
-/** What differs from the usual values of this timeframe, named by the catalogue; null when nothing does. */
-export function changedParameters(setup: Setup, zone: ZoneTimeframe, values: Record<string, number | null>): string | null {
+/** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. */
+export function changedParameters(setup: Setup, pair: Timeframes, values: Record<string, number | null>): string | null {
   const changed = parameterFields(setup).flatMap(({label, whole, denominator}) => {
-    const value = values[whole.name] ?? whole.default[zone];
-    if (!denominator) return value === whole.default[zone] ? [] : [`${label} ${count(value)}`];
-    const below = values[denominator.name] ?? denominator.default[zone];
-    return value * denominator.default[zone] === below * whole.default[zone] ? [] : [`${label} ${value}/${below}`];
+    const usual = usualValue(whole, pair), value = values[whole.name] ?? usual;
+    if (!denominator) return value === usual ? [] : [`${label} ${count(value)}`];
+    const usualBelow = usualValue(denominator, pair), below = values[denominator.name] ?? usualBelow;
+    return value * usualBelow === below * usual ? [] : [`${label} ${value}/${below}`];
   });
   return changed.length ? changed.join(' · ') : null;
 }
@@ -178,8 +188,8 @@ export function parameterNumbers(fields: HypothesisFields, setup: Setup): Record
   return all;
 }
 /** Every parameter a request stands for: what it leaves out, the server takes from the usual values. */
-export const resolvedParameters = (setup: Setup, {parameters, zone_tf_s}: Pick<HypothesisBody, 'parameters' | 'zone_tf_s'>): Record<string, number> =>
-  Object.fromEntries(setup.parameters.map(p => [p.name, parameters[p.name] ?? p.default[zone_tf_s]]));
+export const resolvedParameters = (setup: Setup, body: Pick<HypothesisBody, 'parameters' | keyof Timeframes>): Record<string, number> =>
+  Object.fromEntries(setup.parameters.map(p => [p.name, body.parameters[p.name] ?? usualValue(p, body)]));
 /** A final check may differ from its first run only in the period and in a newer revision of the same series. */
 export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<HypothesisDetail, 'setup' | 'request' | 'spec'>): boolean {
   const values = resolvedParameters(setup, body);
@@ -198,7 +208,7 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
   const {series_family, series_id, revision_id, manifest_sha256} = source;
   return hypothesisBody({
     series_family, series_id, revision_id, manifest_sha256, start_us: String(period.start), end_us: String(period.end),
-    direction: fields.direction, zone_tf_s: fields.zone, observation_tf_s: 300, parameters,
+    direction: fields.direction, zone_tf_s: fields.zone_tf_s, observation_tf_s: fields.observation_tf_s, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
     ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}),
   });
