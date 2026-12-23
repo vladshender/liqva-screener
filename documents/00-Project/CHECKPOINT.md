@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E3-UI-02 · екрани сетапів у «Гіпотезі» · 23.12.2026
+
+`feat/e3-ui-02` від `origin/main=def4fcc`, три локальні коміти (A, B, C), чекає review.
+[Receipt](../07-Implementation/E3-UI-02.md).
+
 #### E3-COMPOSE-01 · спільний механізм сетапів · 22.12.2026
 
 `feat/e3-compose-01` від `origin/main=3c0bb5b`, три локальні коміти (A, B, C), чекає review.

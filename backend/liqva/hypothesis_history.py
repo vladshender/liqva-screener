@@ -131,7 +131,9 @@ OVERVIEW = (
     "parameters",
     "candidates",
     "reached",
+    "comparison",
 )
+COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")
 
 
 def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
@@ -146,12 +148,15 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
         value = json.loads(raw)
         request = value["request"]
         summary = value["summary"]
+        # Results saved before entries were compared with random ones have no such key.
+        compared = value.get("comparison")
         profile = json.loads(value["source"]["dataset"]["identity_json"])
         return {
             "symbol": profile["instrument"]["symbol"],
-            **{key: request[key] for key in OVERVIEW[1:-2]},
+            **{key: request[key] for key in OVERVIEW[1:-3]},
             "candidates": summary["candidates"],
             "reached": summary["terminal"]["reached"],
+            "comparison": None if compared is None else {k: compared[k] for k in COMPARISON},
             # Rows of the first setup, saved before there was a choice, do not name it.
             **({"setup": request["setup"]} if "setup" in request else {}),
         }

@@ -14,7 +14,7 @@ from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
 from liqva.hypothesis_history import FILES
-from liqva.hypothesis_run import HypothesisRequest, Rules
+from liqva.hypothesis_run import INTERPRETATION, HypothesisRequest, Rules
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from liqva.storage import Store
 from liqva.study_worker import encoded
@@ -192,6 +192,7 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
             assert comparison["difference_ci_reason"] == "insufficient_days"
             words = json.dumps(comparison, ensure_ascii=False).lower()
             assert not any(word in words for word in ("перевага", "прибуток", "значуще"))
+            assert saved["summary"]["interpretation"] == INTERPRETATION
         assert "merged" not in jobs.read(fvg["run_id"])["summary"]["terminal"]
     finally:
         jobs.close()
@@ -202,6 +203,8 @@ def test_second_setup_runs_repeats_and_restores_like_the_first(walk, tmp_path):
         assert rows[first["run_id"]]["setup"] == SWEEP
         assert rows[first["run_id"]]["parameters"]["reclaim_bars"] == 4
         assert "setup" not in rows[fvg["run_id"]]
+        shown = rows[first["run_id"]]["comparison"]
+        assert len(shown) == 4 and shown.items() <= value["comparison"].items()
         page = http.get(f"{BASE}/history/{first['run_id']}/transitions").json()["data"]
         assert "level" in page["rows"][0] and page["rows"][0]["state"] == "await_sweep"
     _, market, _, _ = seed(tmp_path / "seed")

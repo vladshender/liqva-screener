@@ -1,9 +1,12 @@
+import hashlib
+
 from fastapi.testclient import TestClient
 
 from liqva import hypothesis_history as history
 from liqva.api import ORIGIN, create_app
 from liqva.hypothesis_run import Rules
 from liqva.services.hypothesis_jobs import HypothesisJobs
+from liqva.study_worker import encoded
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_jobs import finished
 
@@ -91,6 +94,13 @@ def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_i
         },
         "candidates": 1,
         "reached": 0,
+        # The only candidate never got a target, so there was nothing to compare.
+        "comparison": {
+            "compared": 0,
+            "difference_pp": None,
+            "difference_ci_low_pp": None,
+            "difference_ci_high_pp": None,
+        },
     }
     empty = dict.fromkeys(good)
     opened = []
@@ -125,6 +135,40 @@ def test_history_rows_describe_verified_runs_without_reading_events(hypothesis_i
         assert fields(http) == [empty, short, empty]
         (owner / "hypotheses" / ids[1] / "result.json").unlink()
         assert fields(http) == [empty, empty, empty]
+
+
+def test_history_row_carries_the_verified_comparison_or_null(tmp_path):
+    numbers = {
+        "compared": 40,
+        "difference_pp": "-1.500000000000",
+        "difference_ci_low_pp": "-4.000000000000",
+        "difference_ci_high_pp": "1.000000000000",
+    }
+    value = {
+        "format": "fx-hypothesis-v1",
+        "events_sha256": hashlib.sha256(b"").hexdigest(),
+        "request": dict.fromkeys(history.OVERVIEW[1:-3], "x"),
+        "source": {"dataset": {"identity_json": '{"instrument":{"symbol":"EURUSD"}}'}},
+        "summary": {"candidates": 90, "terminal": {"reached": 90}},
+    }
+
+    def row(number, **extra):
+        identifier = f"10000000-0000-4000-8000-00000000000{number}"
+        stage = tmp_path / "hypotheses" / ".stage"
+        stage.mkdir(parents=True)
+        history.put(stage / "request.json", encoded(value["request"]))
+        history.put(stage / "source.json", b"{}")
+        history.put(stage / "events.jsonl", b"")
+        history.put(stage / "result.json", encoded({**value, **extra}))
+        sha = history.publish(stage, identifier)
+        return history.overview(tmp_path, identifier, sha)
+
+    new = row(1, comparison={**numbers, "days": 35, "limits": "x"})
+    assert (new["candidates"], new["comparison"]) == (90, numbers)
+    old = row(2)
+    assert (old["candidates"], old["comparison"]) == (90, None)
+    # A comparison without its numbers is damage, not an older result.
+    assert row(3, comparison={"compared": 40}) == dict.fromkeys(history.OVERVIEW)
 
 
 def test_quartiles_from_confirmed_to_reached():

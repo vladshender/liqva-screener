@@ -12,9 +12,13 @@ const time = (v: unknown) => {
   const s = integer(v);
   return BigInt(s) <= 4102444800000000n ? s : fail();
 };
-/** Every value must be present and every key known; `T` names the keys in display order. */
+/** Every value must be present and every key known. */
 const tally = <const K extends string, T>(keys: readonly K[], parse: Parser<T>) =>
   shape(Object.fromEntries(keys.map(key => [key, parse])) as Record<K, Parser<T>>);
+
+function unwrap(value: unknown): unknown {
+  return shape({data: (v: unknown) => v, meta: shape({request_id: uuid, truncated: one(false)})})(value).data;
+}
 
 const DAY_US = 86_400_000_000n;
 /** The latest end the server accepts: one calendar year of the UTC start date, 29 February → 28 February. */
@@ -29,42 +33,83 @@ export const direction = one('long', 'short');
 export const zoneTimeframe = choice(300, 3600);
 export type Direction = ReturnType<typeof direction>;
 export type ZoneTimeframe = ReturnType<typeof zoneTimeframe>;
-export const defaultReturnBars = (zone: ZoneTimeframe) => zone === 3600 ? 288 : 48;
 
-export const limits = {window: [1, 2880], swing: [1, 32], numerator: [0, 1000], denominator: [1, 1000]} as const;
-const windowBars = between(...limits.window), swingBars = between(...limits.swing);
-const ruleFields = {
-  rejection_bars: windowBars, target_bars: windowBars, swing_left: swingBars, swing_right: swingBars,
-  wick_numerator: between(...limits.numerator), wick_denominator: between(...limits.denominator),
-};
-const parseRules = shape(ruleFields);
-type Rules = ReturnType<typeof parseRules> & {return_bars?: number};
+// ---- what the server can run: names, steps and parameters of every setup come from here
+/** Requests, results and history rows without a `setup` belong to this one. */
+export const FIRST_SETUP = 'fvg-retest-rejection-swing-v1';
+const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/), key = pattern(/^[a-z][a-z0-9_]{0,63}$/);
+const label = (v: unknown) => { const s = text(v); return s.trim() ? s : fail(); };
+const whole = between(0, 1_000_000_000);
+const parseParameter = shape({
+  name: key, label, note: label, type: one('integer'), minimum: whole, maximum: whole, default: shape({300: whole, 3600: whole}),
+});
+export type SetupParameter = ReturnType<typeof parseParameter>;
+const parseSetup = shape({
+  id: setupId, name: label, description: label, steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
+});
+export type Setup = ReturnType<typeof parseSetup>;
+const lastSteps = ['confirmed', 'tracking', 'reached'];
+const unique = (values: string[]) => new Set(values).size === values.length;
+export function parseSetups(value: unknown): Setup[] {
+  const {setups} = shape({setups: array(parseSetup, 200)})(unwrap(value));
+  if (!setups.length || !unique(setups.map(s => s.id))) fail();
+  for (const {steps, parameters} of setups) {
+    const states = steps.map(s => s.state);
+    if (states.length < 4 || states.slice(-3).join() !== lastSteps.join() || !unique([...states.slice(0, -1), ...outcomes, 'merged']) ||
+      !unique(parameters.map(p => p.name))) fail();
+    if (parameters.some(p => [p.default[300], p.default[3600]].some(v => v < p.minimum || v > p.maximum))) fail();
+  }
+  return setups;
+}
+/** The steps a candidate waits in before its entry. */
+const phasesOf = (setup: Setup) => setup.steps.slice(0, -3).map(s => s.state);
+/** The server picks such a value itself, so it is sent only when the user has changed it. */
+export const byTimeframe = (p: SetupParameter) => p.default[300] !== p.default[3600];
+/** `X_numerator` and `X_denominator` are the two halves of one share. */
+export const denominatorOf = (setup: Setup, {name}: SetupParameter) => !name.endsWith('_numerator') ? undefined :
+  setup.parameters.find(p => p.name === name.replace(/_numerator$/, '_denominator'));
+
+type Saved = Record<string, number | null>;
+/** Every parameter of the setup within its limits; null stands for a usual value that depends on the timeframe. */
+function savedRules(setup: Setup): Parser<Saved> {
+  const fields = shape(Object.fromEntries(setup.parameters.map(p => {
+    const value = between(p.minimum, p.maximum);
+    return [p.name, byTimeframe(p) ? nullable(value) : value];
+  })) as Record<string, Parser<number | null>>);
+  return v => {
+    const rules = fields(v);
+    for (const p of setup.parameters) {
+      const denominator = denominatorOf(setup, p);
+      if (denominator && rules[p.name]! > rules[denominator.name]!) fail();
+    }
+    return rules;
+  };
+}
+
 const sourceFields = {series_family: fxFamily, ...fxSeriesRef};
 const requestFields = {
   ...sourceFields, start_us: time, end_us: time, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
 };
-type RequestFields = {start_us: string; end_us: string; zone_tf_s: ZoneTimeframe;
-  parameters: Pick<Rules, 'wick_numerator' | 'wick_denominator'>};
+type RequestFields = {start_us: string; end_us: string; zone_tf_s: ZoneTimeframe};
 function checkRequest<T extends RequestFields>(body: T): T {
   const start = BigInt(body.start_us), end = BigInt(body.end_us), step = BigInt(body.zone_tf_s) * 1_000_000n;
-  if (start >= end || end > yearEnd(start) || start % step || end % step ||
-    body.parameters.wick_numerator > body.parameters.wick_denominator) fail();
+  if (start >= end || end > yearEnd(start) || start % step || end % step) fail();
   return body;
 }
-/** `return_bars` stays absent until the user changes it: the server picks 48 or 288 itself. */
+const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+/**
+ * The structure of a request only: it may be read from the tab before the catalogue is. The form and the server check the limits.
+ * Keys are written in one order, so equal requests are equal strings.
+ */
 export function hypothesisBody(value: unknown) {
-  return checkRequest(shape({...requestFields, parameters: (v: unknown): Rules => {
-    const {return_bars, ...rest} = object(v);
-    return {...(return_bars === undefined ? {} : {return_bars: windowBars(return_bars)}), ...parseRules(rest)};
-  }})(value));
+  const {setup, ...rest} = object(value);
+  const body = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
+    Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest));
+  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)})};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
-function unwrap(value: unknown): unknown {
-  return shape({data: (v: unknown) => v, meta: shape({request_id: uuid, truncated: one(false)})})(value).data;
-}
-
-// ---- input evidence shared by the check and the saved result
+// ---- input evidence of the saved result
 const datasetFields = {
   instrument_id: pattern(/^i2_[0-9a-f]{64}$/), ...fxSeriesRef, identity_json: text, provenance_json: one('{}'), pin_id: one(null),
 };
@@ -89,18 +134,6 @@ function parseSource(value: unknown, body: PinnedRequest) {
 const reason = pattern(/^[a-z][a-z0-9_]{0,127}$/);
 const message = (v: unknown) => { const s = text(v); return s.trim() && s.length <= 512 ? s : fail(); };
 
-export function parsePreflight(value: unknown, body: HypothesisBody) {
-  const data = object(unwrap(value));
-  if (data.available === true) {
-    const {source} = shape({available: one(true), reason: one(null), source: (v: unknown) => parseSource(v, body)})(data);
-    return {available: true as const, source};
-  }
-  const refusal = {available: one(false), reason};
-  const {message: note, ...rest} = data;
-  return {...shape(refusal)(rest), available: false as const, message: note === undefined ? null : message(note)};
-}
-export type HypothesisPreflight = ReturnType<typeof parsePreflight>;
-
 // ---- jobs
 const states = ['running', 'cancel_requested', 'succeeded', 'failed', 'cancelled', 'interrupted'] as const;
 const stages = ['reading', 'evaluating', 'writing'] as const;
@@ -123,33 +156,34 @@ export const finished = (job: HypothesisJob) => job.state !== 'running' && job.s
 
 // ---- saved result
 export const outcomes = ['reached', 'invalidated', 'expired', 'no_target', 'market_closed', 'ambiguous', 'unknown', 'censored'] as const;
-export type Outcome = typeof outcomes[number];
-export const steps = ['await_return', 'await_rejection', 'confirmed', 'tracking', 'reached'] as const;
-export type Step = typeof steps[number];
-const active = ['await_return', 'await_rejection', 'tracking'] as const;
-const stateKeys = [...active, 'confirmed', ...outcomes] as const;
+export type Outcome = typeof outcomes[number] | 'merged';
+export type Tally = Partial<Record<Outcome, number>> & Record<typeof outcomes[number], number>;
 const share = shape({numerator: count, denominator: count});
 const quartile = pattern(/^(0|[1-9][0-9]{0,8})(\.[0-9]{1,2})?$/);
-const parseSummary = shape({
-  candidates: count, reached_state: tally(stateKeys, count), terminal: tally(outcomes, count), censored_phase: tally(active, count),
-  reached_share: tally(stateKeys, share), terminal_share: tally(outcomes, share),
-  bars_to_target: shape({observations: count, p25: nullable(quartile), median: nullable(quartile), p75: nullable(quartile)}),
-  interpretation: text,
-});
 /** Exact hundredths of a bar; the wire value is a decimal string and never becomes a float. */
 export function hundredths(value: string): bigint {
   const [whole, part = ''] = value.split('.');
   return BigInt(whole) * 100n + BigInt(part.padEnd(2, '0'));
 }
-export function hypothesisSummary(value: unknown) {
-  const s = parseSummary(value), {candidates, reached_state, terminal, bars_to_target: bars} = s;
-  if (outcomes.reduce((sum, key) => sum + terminal[key], 0) !== candidates || reached_state.await_return !== candidates) fail();
-  if (steps.some((step, i) => i > 0 && reached_state[step] > reached_state[steps[i - 1]])) fail();
-  if (outcomes.some(key => reached_state[key] !== terminal[key]) || terminal.reached !== bars.observations) fail();
-  if (active.reduce((sum, key) => sum + s.censored_phase[key], 0) !== terminal.censored) fail();
+export function hypothesisSummary(value: unknown, setup: Setup) {
+  const terminalOf = object(object(value).terminal);
+  // Only a setup that joins entries has this end; the first one never does.
+  const ends: Outcome[] = 'merged' in terminalOf && setup.id !== FIRST_SETUP ? [...outcomes, 'merged'] : [...outcomes];
+  const active = [...phasesOf(setup), 'tracking'], states = [...active, 'confirmed', ...ends], path = setup.steps.map(s => s.state);
+  const s = shape({
+    candidates: count, reached_state: tally(states, count), terminal: tally(ends, count) as Parser<Tally>, censored_phase: tally(active, count),
+    reached_share: tally(states, share), terminal_share: tally(ends, share),
+    bars_to_target: shape({observations: count, p25: nullable(quartile), median: nullable(quartile), p75: nullable(quartile)}),
+    interpretation: text,
+  })(value);
+  const {candidates, reached_state, terminal, bars_to_target: bars} = s;
+  if (ends.reduce((sum, end) => sum + terminal[end]!, 0) !== candidates || reached_state[path[0]] !== candidates) fail();
+  if (path.some((step, i) => i > 0 && reached_state[step] > reached_state[path[i - 1]])) fail();
+  if (ends.some(end => reached_state[end] !== terminal[end]) || terminal.reached !== bars.observations) fail();
+  if (active.reduce((sum, phase) => sum + s.censored_phase[phase], 0) !== terminal.censored) fail();
   for (const [counts, shares] of [[reached_state, s.reached_share], [terminal, s.terminal_share]] as const) {
-    for (const [key, part] of Object.entries(shares)) {
-      if (part.denominator !== candidates || part.numerator !== (counts as Record<string, number>)[key]) fail();
+    for (const [state, part] of Object.entries(shares)) {
+      if (part.denominator !== candidates || part.numerator !== (counts as Record<string, number>)[state]) fail();
     }
   }
   const {p25, median, p75} = bars;
@@ -165,7 +199,7 @@ export function hypothesisSummary(value: unknown) {
 export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 
 // ---- entries against random candles; runs saved before it was introduced do not have it
-const entryStates = ['reached', 'invalidated', 'ambiguous', 'expired', 'market_closed', 'unknown', 'censored'] as const;
+export const entryStates = ['reached', 'invalidated', 'ambiguous', 'expired', 'market_closed', 'unknown', 'censored'] as const;
 const entryGroup = shape({terminal: tally(entryStates, count), reached_share: share});
 const points = pattern(/^-?(0|[1-9][0-9]{0,2})\.[0-9]{12}$/), positive = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{1,9}$/);
 const comparisonFields = shape({
@@ -175,93 +209,116 @@ const comparisonFields = shape({
   difference_ci_reason: nullable(one('insufficient_days')), days: count,
   median_target_distance: nullable(positive), median_stop_distance: nullable(positive), median_target_to_stop: nullable(positive), limits: text,
 });
+/** Exact 10⁻¹² of a percentage point: signs and zero are decided on this value, never on a rounded one. */
+export const pointUnits = (value: string) => BigInt(value.replace('.', ''));
+type Difference = {compared: number; difference_pp: string | null; difference_ci_low_pp: string | null; difference_ci_high_pp: string | null};
+function checkDifference({compared, difference_pp, difference_ci_low_pp: low, difference_ci_high_pp: high}: Difference) {
+  if ((difference_pp === null) !== (compared === 0) || (low === null) !== (high === null) || low !== null && compared === 0 ||
+    low !== null && high !== null && pointUnits(low) > pointUnits(high)) fail();
+}
 export function hypothesisComparison(value: unknown) {
-  const c = comparisonFields(value), {compared, difference_ci_low_pp: low, difference_ci_high_pp: high} = c;
+  const c = comparisonFields(value), {compared, difference_ci_low_pp: low} = c;
   if (c.entries !== compared + c.excluded.no_stop_distance + c.excluded.few_random_candles || c.days > compared) fail();
   for (const [group, size] of [[c.setup, compared], [c.random, compared * c.random_per_entry]] as const) {
     if (entryStates.reduce((sum, key) => sum + group.terminal[key], 0) !== size || group.reached_share.denominator !== size ||
       group.reached_share.numerator !== group.terminal.reached) fail();
   }
-  if ([c.difference_pp, c.median_target_distance, c.median_stop_distance, c.median_target_to_stop].some(v => (v === null) !== (compared === 0))) fail();
-  if ((low === null) !== (high === null) || (low === null) !== (c.difference_ci_reason !== null) ||
-    low !== null && high !== null && Number(low) > Number(high)) fail();
+  checkDifference(c);
+  if ([c.median_target_distance, c.median_stop_distance, c.median_target_to_stop].some(v => (v === null) !== (compared === 0))) fail();
+  if ((low === null) !== (c.difference_ci_reason !== null)) fail();
   return c;
 }
 export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
 
-const specFields = shape({
-  direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300), return_bars: windowBars, ...ruleFields,
-  target_max_age_us: choice(86_400_000_000), active_limit: choice(256),
-  return_inclusive: one(true), require_zone_contact: one(true), strict_rejection_close: one(true),
+// ---- rules every setup shares; its own settings are declared by the catalogue or are plain words and switches
+const sharedSpec = {
+  direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300), target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
   strict_invalidation_close: one(true), strict_target_selection: one(true), target_hit_inclusive: one(true),
-  version: one('fvg-retest-rejection-swing-v1'), fvg_rule: one('strict-three-candle-fvg-v1'), swing_rule: one('strict-window-swing-v1'),
-  window_rule: one('whole-bar-release-half-open-v1'), priority_rule: one('invalidation-first-ambiguous-target-v1'),
-  target_rule: one('nearest-latest-pivot-freeze-v1'), quality_rule: one('unknown-on-gap-reset-swings-v1'),
-  order_rule: one('release-close-swing-bar-zone-v1'),
-});
-/** Saved parameters always name `return_bars`; null means the usual value for the zone timeframe. */
-const savedRules = shape({...ruleFields, return_bars: nullable(windowBars)});
-export type SavedRules = ReturnType<typeof savedRules>;
-const savedRequest = (v: unknown) => checkRequest(shape({...requestFields, parameters: savedRules})(v));
-const parseDetail = shape({
-  format: one('fx-hypothesis-v1'), request: savedRequest, spec: specFields, spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/),
-  source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/), source: (v: unknown) => v, summary: hypothesisSummary,
-  censored: array(shape({candidate: pattern(/^hypothesis-zone_[0-9a-f]{64}$/), deadline_us: integer,
-    phase: one(...active), reason: one('end_of_input')}), 100_000),
-  events_sha256: hash, event_count: count,
-});
-export function parseHypothesisDetail(value: unknown) {
+  swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1'),
+  priority_rule: one('invalidation-first-ambiguous-target-v1'), target_rule: one('nearest-latest-pivot-freeze-v1'),
+  quality_rule: one('unknown-on-gap-reset-swings-v1'), order_rule: one('release-close-swing-bar-zone-v1'),
+};
+function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}) {
+  const spec = object(value), rest = {...spec};
+  const shared = shape(sharedSpec)(Object.fromEntries(Object.keys(sharedSpec).map(name => { delete rest[name]; return [name, spec[name]]; })));
+  if (shared.direction !== body.direction || shared.zone_tf_s !== body.zone_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
+    rest.version !== setup.id) fail();
+  delete rest.version;
+  const parameters: Record<string, number> = {};
+  for (const p of setup.parameters) {
+    const used = body.parameters[p.name] ?? p.default[body.zone_tf_s];
+    if (rest[p.name] !== used) fail();
+    parameters[p.name] = used;
+    delete rest[p.name];
+  }
+  if (Object.values(rest).some(v => typeof v !== 'string' && typeof v !== 'boolean')) fail();
+  return {...shared, version: setup.id, parameters};
+}
+/** `setup` is absent in the requests of the first one. */
+export class UnknownSetup extends Error { constructor(readonly id: string) { super('unknown_setup'); } }
+function setupOf(value: Record<string, unknown>, setups: Setup[]) {
+  const id = value.setup === undefined ? FIRST_SETUP : setupId(value.setup);
+  return {id, setup: setups.find(s => s.id === id) ?? null};
+}
+export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   const {comparison: compared, ...saved} = object(unwrap(value));
-  const detail = parseDetail(saved), {request: body, spec, summary} = detail;
-  const comparison = compared === undefined ? null : hypothesisComparison(compared);
-  const {return_bars, ...rules} = body.parameters;
-  const expected: Record<string, unknown> = {...rules, return_bars: return_bars ?? defaultReturnBars(body.zone_tf_s),
-    direction: body.direction, zone_tf_s: body.zone_tf_s};
-  if (Object.entries(expected).some(([key, v]) => spec[key as keyof typeof spec] !== v) ||
-    detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
-  return {...detail, comparison, source: parseSource(detail.source, body)};
+  const {setup: _, ...request} = object(saved.request), {id, setup} = setupOf(object(saved.request), setups);
+  if (!setup) throw new UnknownSetup(id);
+  const detail = shape({
+    format: one('fx-hypothesis-v1'), request: (v: unknown) => checkRequest(shape({...requestFields, parameters: savedRules(setup)})(v)),
+    spec: (v: unknown) => v, spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/), source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/),
+    source: (v: unknown) => v, summary: (v: unknown) => hypothesisSummary(v, setup),
+    censored: array(shape({candidate: pattern(/^hypothesis-[a-z]+_[0-9a-f]{64}$/), deadline_us: integer,
+      phase: one(...phasesOf(setup), 'tracking'), reason: one('end_of_input')}), 100_000),
+    events_sha256: hash, event_count: count,
+  })({...saved, request});
+  const comparison = compared === undefined ? null : hypothesisComparison(compared), {summary} = detail;
+  if (detail.censored.length !== summary.terminal.censored || comparison && comparison.entries !== summary.reached_state.tracking) fail();
+  return {...detail, setup, comparison, spec: parseSpec(detail.spec, setup, detail.request), source: parseSource(detail.source, detail.request)};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 
 // ---- history
 const overviewFields = {
   symbol: pattern(/^[A-Z]{6}$/), series_family: fxFamily, direction, zone_tf_s: zoneTimeframe, observation_tf_s: choice(300),
-  start_us: time, end_us: time, parameters: savedRules, candidates: count, reached: count,
+  start_us: time, end_us: time, candidates: count, reached: count,
+  comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-const parseOverview = shape(overviewFields);
+function parseOverview(value: unknown, setup: Setup) {
+  const overview = shape({...overviewFields, parameters: savedRules(setup)})(value), {comparison} = overview;
+  if (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
+  if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
+  return {...overview, setup};
+}
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
-const setupId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/);
-const parseRow = (value: unknown) => {
-  const {id, created_us, setup, ...rest} = object(value);
-  if (setup !== undefined) return {id: uuid(id), created_us: time(created_us), overview: null, setup: setupId(setup)};
-  const damaged = Object.keys(overviewFields).length === Object.keys(rest).length &&
-    Object.keys(overviewFields).every(key => rest[key] === null);
-  const overview = damaged ? null : parseOverview(rest);
-  if (overview && (overview.reached > overview.candidates || BigInt(overview.start_us) >= BigInt(overview.end_us) ||
-    overview.parameters.wick_numerator > overview.parameters.wick_denominator)) fail();
-  return {id: uuid(id), created_us: time(created_us), overview, setup: null};
+/** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */
+const parseRow = (setups: Setup[]) => (value: unknown) => {
+  const {id: run, created_us, ...rest} = object(value), {id, setup} = setupOf(rest, setups);
+  const row = {id: uuid(run), created_us: time(created_us), overview: null, unknown: null};
+  const names = [...Object.keys(overviewFields), 'parameters'];
+  if (names.length === Object.keys(rest).length && names.every(name => rest[name] === null)) return row;
+  if (!setup) return {...row, unknown: id};
+  const {setup: _, ...fields} = rest;
+  return {...row, overview: parseOverview(fields, setup)};
 };
-export type HypothesisRow = ReturnType<typeof parseRow>;
+export type HypothesisRow = ReturnType<ReturnType<typeof parseRow>>;
 export const HISTORY_PAGE = 25;
-export function parseHypothesisHistory(value: unknown, after: string | null, limit = HISTORY_PAGE) {
-  const page = shape({runs: array(parseRow, limit), next_after: nullable(uuid)})(unwrap(value));
+export function parseHypothesisHistory(value: unknown, setups: Setup[], after: string | null, limit = HISTORY_PAGE) {
+  const page = shape({runs: array(parseRow(setups), limit), next_after: nullable(uuid)})(unwrap(value));
   for (const [i, row] of page.runs.entries()) {
     const next = page.runs[i + 1];
     if (row.id === after || next && (BigInt(next.created_us) > BigInt(row.created_us) ||
       next.created_us === row.created_us && next.id >= row.id)) fail();
   }
   if (page.next_after !== null && (page.runs.length !== limit || page.next_after !== page.runs.at(-1)?.id)) fail();
-  // This screen knows one setup, whose rows do not name it. Runs of the others keep their place in the paging only.
-  return {...page, runs: page.runs.filter(row => row.setup === null)};
+  return page;
 }
 
 // ---- requests
 const base = '/research/hypotheses';
 const get = (path: string, signal: AbortSignal) => request(base + path, signal, undefined, undefined, 'v2');
-/** No signal on purpose: the server reads the period to the end even when the browser gives up on it. */
-export async function hypothesisPreflight(value: HypothesisBody) {
-  const body = hypothesisBody(value);
-  return parsePreflight(await request(base + '/preflight', undefined, body, undefined, 'v2'), body);
+export async function hypothesisSetups(signal: AbortSignal) {
+  return parseSetups(await get('/setups', signal));
 }
 export async function hypothesisStart(value: HypothesisBody, key: string) {
   return parseHypothesisJob(await request(base + '/jobs', undefined, hypothesisBody(value), uuid(key), 'v2'));
@@ -272,12 +329,12 @@ export async function hypothesisJob(id: string, signal: AbortSignal) {
 export async function hypothesisCancel(id: string) {
   return parseHypothesisJob(await request(`${base}/jobs/${uuid(id)}/cancel`, undefined, {}, undefined, 'v2'), id);
 }
-export async function hypothesisHistory(after: string | null, signal: AbortSignal) {
+export async function hypothesisHistory(setups: Setup[], after: string | null, signal: AbortSignal) {
   return parseHypothesisHistory(await get('/history?' + new URLSearchParams({
-    limit: String(HISTORY_PAGE), ...(after === null ? {} : {after: uuid(after)})}), signal), after);
+    limit: String(HISTORY_PAGE), ...(after === null ? {} : {after: uuid(after)})}), signal), setups, after);
 }
-export async function hypothesisDetail(id: string, signal: AbortSignal) {
-  return parseHypothesisDetail(await get('/history/' + uuid(id), signal));
+export async function hypothesisDetail(setups: Setup[], id: string, signal: AbortSignal) {
+  return parseHypothesisDetail(await get('/history/' + uuid(id), signal), setups);
 }
 
 const notCreated = ['job_busy', 'study_job_limit', 'disk_capacity', 'disk_free_floor', 'study_unavailable', 'fx_study_insufficient_coverage'];

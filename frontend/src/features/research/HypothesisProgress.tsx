@@ -1,20 +1,20 @@
-import { finished, type HypothesisJob, type HypothesisStage } from '../../api/hypotheses';
+import { finished, type HypothesisJob, type HypothesisStage, type Setup } from '../../api/hypotheses';
 import { HypothesisProblem } from './HypothesisProblem';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { endedRun, runPeriod, runTitle, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
+import { endedRun, runPeriod, runTitle, setupName, zoneLabel, type HypothesisAction } from './hypothesisPresentation';
 import { fxDate } from './fxPresentation';
 import { requestFailure } from './LoadFailure';
 
 const stages: {stage: HypothesisStage; label: string}[] = [
-  {stage: 'reading', label: 'Читаємо дані'}, {stage: 'evaluating', label: 'Перевіряємо зони'}, {stage: 'writing', label: 'Зберігаємо результат'},
+  {stage: 'reading', label: 'Читаємо дані'}, {stage: 'evaluating', label: 'Перевіряємо випадки'}, {stage: 'writing', label: 'Зберігаємо результат'},
 ];
 
 /** The launch after the server has named it: its stages, its end and its recovery after a reload. */
-export function HypothesisProgress({launch, m1, act, open}: {
-  launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void; open: (id: string) => void;
+export function HypothesisProgress({setups, launch, m1, act, open}: {
+  setups: Setup[]; launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void; open: (id: string) => void;
 }) {
   const {id, job, intent, missing, pollError, cancelling} = launch;
-  const about = intent && `${runTitle(intent.symbol, intent.body)} · ${runPeriod(intent.body)}`;
+  const about = intent && [setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), runPeriod(intent.body)].join(' · ');
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
@@ -57,7 +57,7 @@ function Stages({job, current, hour, end}: {job: HypothesisJob; current: Hypothe
   const notes: Record<HypothesisStage, string> = {
     reading: !through || through === '0' ? '' : `Прочитано до ${fxDate(BigInt(through) - 1n)}` +
       (reading && (hour || reading.timeframe_s === 3600) ? ` · свічки ${zoneLabel(reading.timeframe_s)}` : ''),
-    evaluating: 'Повернення, відбиття і ціль на свічках 5 хв', writing: '',
+    evaluating: 'Кроки сетапу й ціль на свічках 5 хв', writing: '',
   };
   return <ol className="hypothesis-stages">{stages.map(({stage, label}, i) => <li key={stage} aria-current={i === at ? 'step' : undefined}>
     <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{notes[stage]}</span>

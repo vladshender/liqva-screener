@@ -1,55 +1,69 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
-import gbpusd from '../../api/fixtures/hypothesis/summary-gbpusd.json';
-import { hypothesisSummary, outcomes } from '../../api/hypotheses';
+import compared from '../../api/fixtures/hypothesis/comparison.json';
+import saved from '../../api/fixtures/hypothesis/setups.json';
+import { parseHypothesisDetail, parseSetups, UnknownSetup } from '../../api/hypotheses';
 import * as view from './hypothesisPresentation';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
-const summary = hypothesisSummary(gbpusd);
+const setups = parseSetups(saved.setups), [fvg] = setups;
+const first = parseHypothesisDetail(compared.interval, setups), second = parseHypothesisDetail(saved.sweep, setups);
 const refused = (code: string, status = 409, note: string | null = null) => new ApiError(code, status, 0, note);
 
 describe('hypothesis numbers', () => {
-  it('shows every step as a share of all zones with its losses', () => {
-    expect(view.funnel(summary).map(row => [row.label, row.zones, row.share, row.lost])).toEqual([
-      ['Зона FVG', 8200, '100%', 2651], ['Повернення до зони', 5549, '67,7%', 4295], ['Відбиття', 1254, '15,3%', 51],
-      ['Ціль визначено', 1203, '14,7%', 636], ['Ціль досягнуто', 567, '6,9%', null]]);
-    expect(outcomes.map(key => view.share(summary.terminal[key], summary.candidates))).toEqual(
-      ['6,9%', '66,5%', '24,3%', '0,6%', '1,0%', '< 0,1%', '0,7%', '0%']);
+  it('shows every step as a share of all cases with its losses, named by the catalogue', () => {
+    const {summary, setup} = second;
+    const {candidates, reached_state: at} = summary;
+    expect(view.funnel(summary, setup).map(row => [row.label, row.cases, row.share, row.lost])).toEqual([
+      ['Рівень Swing', candidates, '100%', candidates - at.await_reclaim], ['Рівень знято', at.await_reclaim, view.share(at.await_reclaim, candidates), at.await_reclaim - at.confirmed],
+      ['Повернення', at.confirmed, view.share(at.confirmed, candidates), at.confirmed - at.tracking],
+      ['Ціль визначено', at.tracking, view.share(at.tracking, candidates), at.tracking - at.reached], ['Ціль досягнуто', at.reached, view.share(at.reached, candidates), null]]);
+    expect(view.funnel(first.summary, fvg).map(row => row.label)).toEqual(['Зона FVG', 'Повернення до зони', 'Відбиття', 'Ціль визначено', 'Ціль досягнуто']);
   });
   it.each([[0, 0, '—'], [0, 5, '0%'], [5, 5, '100%'], [4, 8200, '< 0,1%'], [5, 10000, '0,1%'], [9994, 10000, '99,9%'], [9995, 10000, '> 99,9%'],
     [1, 8, '12,5%'], [1, 3, '33,3%'], [2, 3, '66,7%']])('share of %i in %i is %s', (part, all, text) => expect(view.share(part, all)).toBe(text));
-  it('names the most frequent other end only when it is the only one', () => {
-    expect(plain(view.headline(summary))).toBe('Ціна дійшла до цілі у 567 з 8 200 зон (6,9%). Найчастіший інший підсумок — злам зони: 5 450 (66,5%).');
-    const tie = {...summary, terminal: {...summary.terminal, expired: 5450}};
-    expect(view.headline(tie)).not.toContain('Найчастіший');
-    const only = {...summary, candidates: 21, terminal: {...Object.fromEntries(outcomes.map(key => [key, 0])), reached: 21} as typeof summary.terminal};
-    expect(view.headline(only)).toBe('Ціна дійшла до цілі у 21 з 21 зони (100%).');
+  it('says in one line how many cases became entries', () => {
+    const line = (candidates: number, tracking: number) => plain(view.headline({...first.summary, candidates, reached_state: {...first.summary.reached_state, tracking}}));
+    expect(line(4300, 712)).toBe('З 4 300 випадків до входу дійшли 712');
+    expect(line(21, 1)).toBe('З 21 випадку до входу дійшов 1');
+    expect(line(5, 0)).toBe('З 5 випадків до входу не дійшов жоден');
   });
   it.each([['1', '1 бар · 5 хв'], ['3', '3 бари · 15 хв'], ['6', '6 барів · 30 хв'], ['1.75', '1,75 бара · 8,75 хв'], ['2.5', '2,5 бара · 12,5 хв'],
     ['21', '21 бар · 105 хв'], ['11', '11 барів · 55 хв'], ['3.00', '3 бари · 15 хв']])('time %s', (value, text) => expect(view.barsToTarget(value)).toBe(text));
-  it.each([[1, '1 зони'], [2, '2 зон'], [5, '5 зон'], [11, '11 зон'], [21, '21 зони'],
-    [564, '564 зон'], [8200, '8 200 зон']])('declines %i zones', (n, genitive) => {
-    expect(plain(view.zonesGenitive(n))).toBe(genitive);
+  it.each([[1, '1 випадку'], [2, '2 випадків'], [11, '11 випадків'], [21, '21 випадку'], [4300, '4 300 випадків']])('declines %i cases', (n, genitive) => {
+    expect(plain(view.casesGenitive(n))).toBe(genitive);
   });
-  it.each([[8178, 566, 'Ціль: 566 з 8 178 (6,9%)'], [564, 0, 'Ціль: 0 з 564 (0%)'], [1, 1, 'Ціль: 1 з 1 (100%)'], [0, 0, 'Зон не знайдено']])(
-    'a history line for %i zones, %i reached', (candidates, reached, text) => expect(plain(view.reachedOf({candidates, reached}))).toBe(text));
-  const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
-  it.each<[string, 300 | 3600, Partial<Record<keyof typeof usual, number | null>>, string | null]>([
-    ['nothing', 300, {}, null], ['the usual return of a 5-minute zone', 300, {return_bars: 48}, null],
-    ['the usual return of an hour zone', 3600, {return_bars: 288}, null], ['the return of the other zone', 3600, {return_bars: 48}, 'чекати повернення 48'],
-    ['the same return for five minutes', 300, {return_bars: 288}, 'чекати повернення 288'], ['an equal shadow', 300, {wick_numerator: 2, wick_denominator: 4}, null],
-    ['two parameters', 300, {target_bars: 48, swing_left: 3, swing_right: 3}, 'чекати цілі 48 · Swing 3 / 3'], ['one side of Swing', 300, {swing_right: 4}, 'Swing 2 / 4'],
-    ['the rest', 300, {return_bars: 2880, rejection_bars: 6, wick_numerator: 0}, 'чекати повернення 2 880 · чекати відбиття 6 · тінь від 0/2'],
-  ])('names what was changed: %s', (_name, zone_tf_s, changes, text) => {
-    const value = view.changedParameters({zone_tf_s, parameters: {...usual, ...changes} as Parameters<typeof view.changedParameters>[0]['parameters']});
-    expect(value && plain(value)).toBe(text);
+  it.each<[string, Parameters<typeof view.savedSummary>[0], string]>([
+    ['an older run', {candidates: 4300, reached: 215, comparison: null}, 'Ціль: 215 з 4 300 випадків (5,0%)'],
+    ['a run without cases', {candidates: 0, reached: 0, comparison: null}, 'Випадків не знайдено'],
+    ['an interval', {candidates: 4300, reached: 215, comparison: {compared: 1705, difference_pp: '-0.840000000000', difference_ci_low_pp: '-2.250000000000', difference_ci_high_pp: '0.660000000000'}},
+      'Входів 1 705 · різниця з випадковими −0,8 в. п. (від −2,3 до 0,7)'],
+    ['few days', {candidates: 90, reached: 9, comparison: {compared: 12, difference_pp: '5.000000000000', difference_ci_low_pp: null, difference_ci_high_pp: null}}, 'Входів 12 · замало днів'],
+    ['nothing to compare', {candidates: 90, reached: 0, comparison: {compared: 0, difference_pp: null, difference_ci_low_pp: null, difference_ci_high_pp: null}}, 'Немає входів для порівняння'],
+  ])('a history line for %s', (_name, value, text) => expect(plain(view.savedSummary(value))).toBe(text));
+  it.each([['0.000000000000', '0'], ['0.049999999999', '+менше 0,1'], ['-0.049999999999', '−менше 0,1'], ['0.050000000000', '0,1'], ['-0.050000000000', '−0,1'],
+    ['0.000000000001', '+менше 0,1'], ['-1.123188405797', '−1,1'], ['9.950000000000', '10,0'], ['100.000000000000', '100,0'], ['-12.340000000000', '−12,3']])(
+    'percentage points %s', (value, text) => expect(view.points(value)).toBe(text));
+  it.each([['0.000220000', '0,00022'], ['1.5590', '1,559'], ['0.000000000', '0'], ['10.0', '10'], ['120.500', '120,5']])('exact decimal %s', (value, text) => expect(view.exact(value)).toBe(text));
+
+  const between = (low: string | null, high: string | null, changes = {}) => view.verdict({...first.comparison!, difference_ci_low_pp: low, difference_ci_high_pp: high, ...changes});
+  const none = 'Різниці з випадковими входами не видно.';
+  it.each<[string, string, string, string]>([
+    ['zero inside', '-1.000000000000', '2.000000000000', none], ['zero at the lower edge', '0.000000000000', '2.000000000000', none],
+    ['zero at the upper edge', '-2.000000000000', '0.000000000000', none],
+    ['a lower edge that only rounds to zero', '0.000000000001', '2.000000000000',
+      'Сетап доходив до цілі частіше, ніж випадкові входи. Це ще не доказ переваги: витрати не враховано, а один збіг можливий випадково.'],
+    ['an upper edge that only rounds to zero', '-2.000000000000', '-0.000000000001', 'Сетап доходив до цілі рідше, ніж випадкові входи.'],
+  ])('concludes from the exact interval: %s', (_name, low, high, text) => expect(between(low, high)).toBe(text));
+  it('explains why there is no conclusion', () => {
+    expect(between(null, null, {days: 12})).toBe('Замало днів із входами для висновку: 12, потрібно щонайменше 30.');
+    expect(between(null, null, {days: 0, compared: 0})).toBe('Немає входів, які можна порівняти.');
+    expect(view.verdict(null)).toBe('Цей запуск збережено до появи порівняння. Щоб його побачити, запустіть сетап ще раз.');
   });
-  it('rounds the covered share down and picks the weaker grid', () => {
+  it('rounds the covered share down', () => {
     const grid = {profile: 'fx-study-bar-admission-v1', release_policy: 'fx-monotone-bar-release-v1', calendar: 'fx-market-calendar-v1',
-      gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0'} as const;
-    const five = {...grid, timeframe_s: 300 as const, session_bars: 1000, usable_bars: 999}, hour = {...grid, timeframe_s: 3600 as const, session_bars: 1000, usable_bars: 986};
-    expect(view.coveredPercent({...five, session_bars: 10000, usable_bars: 9999})).toBe('99,9%');
-    expect(view.coveredPercent(view.weakestGrid([five, hour]))).toBe('98,6%');
+      gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0', timeframe_s: 300} as const;
+    expect(view.coveredPercent({...grid, session_bars: 10000, usable_bars: 9999})).toBe('99,9%');
   });
   it('describes the period and the waits', () => {
     expect(view.periodLabel('1735689600000000', '1767225600000000')).toBe('01.01–31.12.2025');
@@ -60,15 +74,10 @@ describe('hypothesis numbers', () => {
 
 describe('hypothesis problems', () => {
   const words = ({title, text, actions}: view.HypothesisProblem) => [title, text, actions];
-  it('explains a refused check', () => {
-    expect(words(view.checkProblem(refused('job_busy'), false))).toEqual(['Сервер досліджень зайнятий', 'Повторіть перевірку пізніше.', ['recheck']]);
-    expect(words(view.refusalProblem('fx_study_insufficient_coverage', 'Недостатньо повних даних за період (84% з потрібних 90%)', true)))
-      .toEqual(['Забагато пропусків у даних', 'Недостатньо повних даних за період (84% з потрібних 90%).', ['period', 'm1']]);
-    expect(words(view.refusalProblem('fx_m1_revision_unavailable', null, false)))
-      .toEqual(['Дані змінилися або недоступні', 'Оновіть список даних і перевірте період ще раз.', ['catalog']]);
-    expect(view.checkProblem(refused('invalid_parameters', 422), false).text).toBe('Сервер не прийняв параметри. Перевірте період і додаткові параметри.');
-    expect(view.checkProblem(new ApiError('rate_limited', 429, 7), false)).toMatchObject({text: 'Сервер зайнятий, повторіть через 7 с.', actions: ['reload']});
-    expect(view.checkProblem(new DOMException('late', 'TimeoutError'), false).text).toBe('Сервер не відповів вчасно. Повторіть запит.');
+  it('explains insufficient coverage and answers without a known code', () => {
+    const coverage = refused('fx_study_insufficient_coverage', 409, 'Недостатньо повних даних за період (84% з потрібних 90%)');
+    expect(words(view.rejectedLaunch(coverage, true))).toEqual(['Забагато пропусків у даних', 'Недостатньо повних даних за період (84% з потрібних 90%).', ['period', 'm1']]);
+    expect(view.rejectedLaunch(coverage, false).actions).toEqual(['period']);
   });
   it.each<[string, string, view.HypothesisAction[]]>([
     ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'form']],
@@ -96,6 +105,8 @@ describe('hypothesis problems', () => {
       'Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо. Гіпотезу можна запустити ще раз.', ['history', 'reload']]);
     expect(view.resultProblem(refused('not_found', 404))).toMatchObject({text: 'Збережений запуск не знайдено.', actions: ['history']});
     expect(view.resultProblem(Error('invalid_response')).text).toContain('Чисел не показуємо.');
+    expect(view.resultProblem(new UnknownSetup('old-idea-v1'))).toMatchObject({title: 'Цей сетап невідомий застосунку', code: 'old-idea-v1', actions: ['history']});
+    expect(view.setupsProblem(refused('internal_error', 500)).actions).toEqual(['reload']);
     expect(view.historyProblem(refused('invalid_cursor', 400))).toMatchObject({text: 'Сторінка історії застаріла.', actions: ['first-page']});
     expect(view.historyProblem(refused('internal_error', 500)).text).toBe('Збережені результати не змінено. Повторіть запит.');
   });
