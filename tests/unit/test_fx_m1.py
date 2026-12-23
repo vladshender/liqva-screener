@@ -3,8 +3,10 @@
 Synthetic data only: the repository is public and real exports never enter Git.
 """
 
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -505,6 +507,173 @@ def test_quotes_in_closed_market_time_are_refused(tmp_path):
         revision = rd.revision(EURUSD.series_id, result["revision_id"])
         with pytest.raises(ValueError, match="fx_m1_quotes_in_closed_session"):
             rd.completed(revision, TimeRange(us(2025, 12, 25, 10), us(2025, 12, 25, 10, 1)), 60)
+
+
+# FX-M1-03: stray quotes in a holiday closure are skipped. Server days 25.12.2025 (Thursday)
+# and 1.1.2026 are closed; the server day is the FX day in winter.
+CHRISTMAS = datetime(2025, 12, 25)
+NEW_YEAR = datetime(2026, 1, 1)
+CLOSED = "fx_m1_quotes_in_closed_session"
+
+
+def span(start: datetime, minutes: int) -> list[datetime]:
+    return [start + timedelta(minutes=i) for i in range(minutes)]
+
+
+def quotes(*walls: datetime) -> bytes:
+    rows = [row(wall, i) for i, wall in enumerate(walls)]
+    return ("\r\n".join([fx_m1.HEADER, *rows]) + "\r\n").encode()
+
+
+def stored(root: Path) -> list[int]:
+    with closing(sqlite3.connect(root / fx_m1.DATABASE)) as db:
+        return [t for (t,) in db.execute("SELECT time_us FROM bars ORDER BY time_us")]
+
+
+def refused_without_store(tmp_path: Path, data: bytes, first_us: int, profile=EURUSD) -> None:
+    root = tmp_path / "refused"
+    with pytest.raises(ValueError) as error:
+        fx_m1.ingest(root, write(tmp_path, "refused.csv", data), profile)
+    assert str(error.value) == f"{CLOSED}:{first_us}"
+    assert not root.exists()
+
+
+def test_stray_holiday_quotes_are_skipped_and_the_rest_is_kept(tmp_path):
+    root = tmp_path / "store"
+    before = span(datetime(2025, 12, 24, 22), 119)
+    after = span(datetime(2025, 12, 26), 60)
+    holiday = [CHRISTMAS + timedelta(minutes=17 * i) for i in range(77)]
+    data = quotes(*before, *holiday, *after)
+    source = write(tmp_path, "a.csv", data)
+    result = fx_m1.ingest(root, source, EURUSD)
+    assert (result["status"], result["source_rows"], result["closed_rows"]) == ("imported", 256, 77)
+    assert (result["added_rows"], result["overlap_rows"], result["revision_rows"]) == (179, 0, 179)
+    # Prices of the kept rows are those of the file, not shifted by the skipped ones.
+    kept = [bar for bar in fx_m1.decode(data, EURUSD) if not in_christmas(bar.time_us)]
+    with fx_m1.reader(root) as rd:
+        revision = rd.revision(EURUSD.series_id, result["revision_id"])
+        assert list(rd.minutes(revision, TimeRange(us(2025, 12, 24), us(2025, 12, 27)))) == kept
+        # The closure reads as closed, not as a gap.
+        closed = TimeRange(us(2025, 12, 24, 22), us(2025, 12, 25, 22))
+        assert rd.quality(revision, closed) == [(closed, "declared_closed")]
+    with closing(sqlite3.connect(root / fx_m1.DATABASE)) as db:
+        assert db.execute("SELECT sha256, size, rows FROM sources").fetchall() == [
+            (hashlib.sha256(data).hexdigest(), len(data), 256)
+        ]
+    assert fx_m1.verify(root)["pass"] is True
+    again = fx_m1.ingest(root, source, EURUSD)
+    assert (again["status"], again["closed_rows"]) == ("unchanged", 77)
+    # A later file over the same days: skipped rows are neither added nor an overlap.
+    more = quotes(*before, *holiday, *after, datetime(2025, 12, 26, 1))
+    second = fx_m1.ingest(root, write(tmp_path, "b.csv", more), EURUSD)
+    assert (second["added_rows"], second["overlap_rows"], second["closed_rows"]) == (1, 179, 77)
+    assert fx_m1.verify(root)["pass"] is True
+
+
+def in_christmas(time_us: int) -> bool:
+    return us(2025, 12, 24, 22) <= time_us < us(2025, 12, 25, 22)
+
+
+def test_holiday_closure_edges(tmp_path):
+    root = tmp_path / "store"
+    edges = (
+        datetime(2025, 12, 24, 23, 59),  # last minute before the closure
+        CHRISTMAS,  # first inside
+        datetime(2025, 12, 25, 23, 59),  # last inside
+        datetime(2025, 12, 26),  # first after
+    )
+    result = fx_m1.ingest(root, write(tmp_path, "a.csv", quotes(*edges)), EURUSD)
+    assert (result["closed_rows"], result["added_rows"]) == (2, 2)
+    assert stored(root) == [us(2025, 12, 24, 21, 59), us(2025, 12, 25, 22)]
+
+
+def test_holiday_row_limit_is_per_closure(tmp_path):
+    root = tmp_path / "store"
+    open_minute = datetime(2025, 12, 24, 12)
+    data = quotes(open_minute, *span(CHRISTMAS, 120), *span(NEW_YEAR, 120))
+    result = fx_m1.ingest(root, write(tmp_path, "a.csv", data), EURUSD)
+    assert (result["closed_rows"], result["added_rows"]) == (240, 1)
+    assert fx_m1.verify(root)["pass"] is True
+    refused_without_store(
+        tmp_path, quotes(open_minute, *span(CHRISTMAS, 121)), us(2025, 12, 24, 22)
+    )
+    refused_without_store(
+        tmp_path,
+        quotes(open_minute, CHRISTMAS, *span(NEW_YEAR, 121)),
+        us(2025, 12, 31, 22),
+    )
+
+
+@pytest.mark.parametrize(
+    "walls,first",
+    [
+        # Friday 1.1.2027 is closed; the weekend starts at its end.
+        ((datetime(2026, 12, 31, 12), datetime(2027, 1, 1, 23, 59), datetime(2027, 1, 2)), 2),
+        # Monday 25.12.2023 is closed; Sunday's last minute is still the weekend.
+        ((datetime(2023, 12, 24, 23, 59), datetime(2023, 12, 25), datetime(2023, 12, 26)), 0),
+        # Sunday 25.12.2022 is both a holiday and a weekend: the weekend wins.
+        ((datetime(2022, 12, 23, 12), datetime(2022, 12, 25, 12), datetime(2022, 12, 26)), 1),
+    ],
+)
+def test_weekend_quotes_next_to_a_holiday_refuse_the_file(tmp_path, walls, first):
+    refused_without_store(
+        tmp_path, quotes(*walls), fx_m1.decode(quotes(walls[first]), EURUSD)[0].time_us
+    )
+    rest = [wall for i, wall in enumerate(walls) if i != first]
+    result = fx_m1.ingest(tmp_path / "store", write(tmp_path, "a.csv", quotes(*rest)), EURUSD)
+    assert result["closed_rows"] == (0 if walls[first].year == 2022 else 1)
+
+
+def test_holiday_minutes_before_the_server_week_opens_refuse_the_file(tmp_path, monkeypatch):
+    # This server's Monday starts two hours after the market opens, inside the closed FX day.
+    monkeypatch.setitem(
+        fx_m1.SERVERS, "Test-Server", fx_m1.Server("Europe/London", "server_midnight", True, "test")
+    )
+    profile = fx_m1.Profile("EURUSD", "Test-Server", 5)
+    tuesday = datetime(2023, 12, 26, 12)
+    refused_without_store(
+        tmp_path,
+        quotes(datetime(2023, 12, 24, 23, 59), tuesday),
+        us(2023, 12, 24, 23, 59),
+        profile,
+    )
+    data = quotes(datetime(2023, 12, 25), tuesday)
+    result = fx_m1.ingest(tmp_path / "store", write(tmp_path, "a.csv", data), profile)
+    assert (result["closed_rows"], result["added_rows"]) == (1, 1)
+
+
+def test_file_ending_inside_a_closure_covers_only_its_stored_rows(tmp_path):
+    root = tmp_path / "store"
+    data = quotes(*span(datetime(2025, 12, 24, 20), 60), *span(CHRISTMAS, 5))
+    result = fx_m1.ingest(root, write(tmp_path, "a.csv", data), EURUSD)
+    assert result["closed_rows"] == 5
+    with fx_m1.reader(root) as rd:
+        revision = rd.revision(EURUSD.series_id, result["revision_id"])
+        assert rd.loaded(revision) == [TimeRange(us(2025, 12, 24, 18), us(2025, 12, 24, 19))]
+        assert revision.last_us == us(2025, 12, 24, 18, 59)
+    assert fx_m1.verify(root)["pass"] is True
+
+
+@pytest.mark.parametrize(
+    "data,manifest",
+    [
+        (
+            csv(WEEK, 120, {5}),
+            "1949fb24f3d1d73c3f6aaf82c4c42a5f4b88b4309e1e505554516abf74efc681",
+        ),
+        (
+            csv(datetime(2025, 12, 22), 5 * 1440 - 1, range(3 * 1440, 4 * 1440)),
+            "25d1c165f4ede864a7613db2d532966efecba727562bb3eb92a1f48a5efd9959",
+        ),
+    ],
+    ids=["ordinary week", "Christmas week without holiday quotes"],
+)
+def test_files_without_holiday_quotes_keep_their_manifest(tmp_path, data, manifest):
+    # Manifests recorded with the code before FX-M1-03.
+    result = fx_m1.ingest(tmp_path / "store", write(tmp_path, "a.csv", data), EURUSD)
+    assert result["manifest_sha256"] == manifest
+    assert result["closed_rows"] == 0
+    assert result["source_rows"] == result["added_rows"] == result["revision_rows"]
 
 
 def test_prices_are_exact_whatever_the_decimal_context(tmp_path):
