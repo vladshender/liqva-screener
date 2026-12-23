@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
 import json
@@ -11,6 +12,7 @@ from liqva import fx_m1
 from liqva import hypothesis_history as history
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.v2 import TimeRange
+from liqva.hypothesis_run import year_range
 from liqva.ingest import contained_open
 from liqva.storage import Store
 
@@ -22,13 +24,38 @@ RESERVED = TimeRange(1_767_225_600_000_000, 1_798_761_600_000_000)  # 2026-01-01
 FINAL = TimeRange(RESERVED.start_us, RESERVED.end_us - 2 * fx_m1.HOUR_US)
 
 
+def _whole(spans: list[tuple[int, int]], sessions: tuple[TimeRange, ...]) -> bool:
+    return all(
+        any(first <= session.start_us and session.end_us <= end for first, end in spans)
+        for session in sessions
+    )
+
+
 def covers(profile: fx_m1.Profile, loaded: list[TimeRange], period: TimeRange) -> bool:
     """Every trading session of the period is loaded, up to edge minutes that had no ticks."""
     spans = [fx_m1.coverage(profile, span.start_us, span.end_us) for span in loaded]
-    return all(
-        any(first <= session.start_us and session.end_us <= end for first, end in spans)
-        for session in fx_m1.sessions(profile, period)
+    return _whole(spans, fx_m1.sessions(profile, period))
+
+
+def loaded_years(profile: fx_m1.Profile, loaded: list[TimeRange]) -> dict[int, bool]:
+    """Every calendar year with any trading data, and whether all of its sessions are loaded."""
+    spans = [fx_m1.coverage(profile, span.start_us, span.end_us) for span in loaded]
+    found: dict[int, bool] = {}
+    if not spans:
+        return found
+    first, last = (
+        datetime.fromtimestamp(edge // 1_000_000, timezone.utc).year
+        for edge in (min(s for s, _ in spans), max(e for _, e in spans))
     )
+    for year in range(first, last + 1):
+        period = year_range(year)
+        near = [s for s in spans if s[0] < period.end_us and period.start_us < s[1]]
+        sessions = fx_m1.sessions(profile, period) if near else ()
+        if any(
+            s < session.end_us and session.start_us < e for session in sessions for s, e in near
+        ):
+            found[year] = _whole(near, sessions)
+    return found
 
 
 READERS = 8
@@ -53,7 +80,8 @@ class Attempt:
     # The instrument and the setup with its side, timeframe and resolved parameters.
     # The source, its revision and the period do not make another variant.
     variant: tuple[str, str]
-    period: tuple[str, str]
+    # Two time stamps, or the list of years: a run on several years is one check.
+    period: tuple[str, ...]
     interval: str
 
     @classmethod
@@ -63,7 +91,7 @@ class Attempt:
             request.get("setup", DEFAULT),
             request.get("final_of"),
             (history.instrument_symbol(value), value["spec_id"]),
-            (request["start_us"], request["end_us"]),
+            tuple(map(str, request.get("years", ()))) or (request["start_us"], request["end_us"]),
             interval(value.get("comparison")),
         )
 
@@ -109,7 +137,7 @@ class Attempts:
         A check is a variant on a period. Repeating it, on a newer revision or on ticks too,
         adds nothing: the newest readable result stands for it. Final checks are counted apart.
         """
-        checks: dict[tuple[tuple[str, str], tuple[str, str]], Attempt] = {}
+        checks: dict[tuple[tuple[str, str], tuple[str, ...]], Attempt] = {}
         finals: list[str] = []
         unreadable = 0
         for _, attempt in self.saved():

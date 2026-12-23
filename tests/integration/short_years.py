@@ -2,15 +2,18 @@
 
 from datetime import datetime, timezone
 from random import Random
+import subprocess
 
-from liqva import fx_m1, fx_study, hypothesis_run, study_lifetime
+from liqva import fx_m1, fx_study, hypothesis_run, hypothesis_trials, study_lifetime
 from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
 from liqva.hypothesis_run import HypothesisRequest
+from liqva.services import hypothesis_jobs
 from tests.unit.test_fx_m1 import MIN, us, write
 
 SWEEP = "swing-sweep-reclaim-v1"
 PINNED = ("series_id", "series_family", "revision_id", "manifest_sha256")
+POPEN = subprocess.Popen
 # The same cut for the worker, which starts from clean modules.
 WORKER = """
 import datetime
@@ -19,6 +22,7 @@ from liqva.domain.v2 import TimeRange
 def us(*wall):
     return int(datetime.datetime(*wall, tzinfo=datetime.timezone.utc).timestamp()) * 1_000_000
 hypothesis_run.year_range = lambda y: TimeRange(us(y, 2, 1), us(y, 2, 21, 22))
+# HERE
 from liqva.hypothesis_child import main
 main()
 """
@@ -29,12 +33,12 @@ def short_year(year):
 
 
 def cut(monkeypatch, worker=WORKER):
-    monkeypatch.setattr(hypothesis_run, "year_range", short_year)
-    real = study_lifetime.subprocess.Popen
+    for module in (hypothesis_run, hypothesis_trials, hypothesis_jobs):
+        monkeypatch.setattr(module, "year_range", short_year)
 
     def popen(command, **options):
         place = command.index("-m")
-        return real([*command[:place], "-c", worker, *command[place + 2 :]], **options)
+        return POPEN([*command[:place], "-c", worker, *command[place + 2 :]], **options)
 
     monkeypatch.setattr(study_lifetime.subprocess, "Popen", popen)
 

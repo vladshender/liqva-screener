@@ -60,6 +60,7 @@ from liqva.study_history import (
 FORMAT = "liqva-scoped-backup-v1"
 POLICY = "implemented-artifacts-v1"
 MAX_FILES = 10_000
+MAX_MANIFEST = 4 * 1024**2  # Room for the records of MAX_FILES files.
 MAX_DB = 64 * 1024**2
 TABLES = {
     "crypto-v2.sqlite3": {
@@ -126,9 +127,9 @@ def opened(root: Path, path: str) -> Iterator[BinaryIO]:
         yield handle
 
 
-def read_json(root: Path, path: str) -> dict[str, Any]:
+def read_json(root: Path, path: str, limit: int = MAX_METADATA) -> dict[str, Any]:
     with opened(root, path) as handle:
-        result = bounded_json(handle, MAX_METADATA)
+        result = bounded_json(handle, limit)
     if not isinstance(result, dict):
         raise ValueError("invalid_backup_json")
     return result
@@ -318,8 +319,14 @@ def hypothesis_records(db: sqlite3.Connection) -> Iterator[tuple[str, str, str]]
         raise ValueError("invalid_hypothesis_link")
 
 
-def inventory(base: Path, selected: list[str]) -> tuple[dict[str, str | None], dict[str, str]]:
-    """Derive required closure from bounded DB metadata, without opening market files."""
+def inventory(
+    base: Path, selected: list[str], owner_files: Path | None = None
+) -> tuple[dict[str, str | None], dict[str, str]]:
+    """Derive required closure from bounded DB metadata, without opening market files.
+
+    The files of a hypothesis run are named by its manifest, which the database binds.
+    """
+    owner_files = owner_files or base / "owner"
     required: dict[str, str | None] = {"market/crypto-v2.json": None}
     external: dict[str, str] = {}
 
@@ -376,7 +383,7 @@ def inventory(base: Path, selected: list[str]) -> tuple[dict[str, str | None], d
                 for run_id, manifest_sha, body_sha in hypothesis_records(db):
                     prefix = "owner/" + hypotheses.artifact_dir(run_id) + "/"
                     add(prefix + hypotheses.MANIFEST, manifest_sha)
-                    for file in hypotheses.FILES:
+                    for file in hypotheses.manifest_hashes(owner_files, run_id, manifest_sha):
                         add(prefix + file, body_sha if file == "request.json" else None)
                 if has_history(db):
                     columns = [r[1] for r in db.execute("PRAGMA table_info(study_runs)")]
@@ -473,7 +480,7 @@ def repository(path: Path, *, create: bool = False) -> Iterator[Path]:
 def snapshot_manifest(repo: Path, sid: str) -> dict[str, Any]:
     identifier(sid)
     directory = "snapshots/" + sid + "/"
-    result = read_json(repo, directory + "manifest.json")
+    result = read_json(repo, directory + "manifest.json", MAX_MANIFEST)
     if read_json(repo, directory + "COMPLETE.json") != {
         "sha256": digest(canonical(result).encode())
     }:
@@ -551,10 +558,10 @@ def snapshot_manifest(repo: Path, sid: str) -> dict[str, Any]:
 def file_limit(logical: str) -> int:
     if logical.startswith("owner/hypotheses/"):
         parts = logical.split("/")
-        if len(parts) != 4 or parts[3] not in {*hypotheses.FILES, hypotheses.MANIFEST}:
+        if len(parts) != 4:
             raise ValueError("unsafe_backup_path")
         identifier(parts[2])
-        return hypotheses.FILES.get(parts[3], 4096)
+        return hypotheses.file_limit(parts[3])
     limit = (
         study_file_limit(logical.removeprefix("owner/")) if logical.startswith("owner/") else None
     )
@@ -718,11 +725,11 @@ def create_owned(
                 # Validated public sync settings only; no arbitrary config-directory scan.
                 write_file(data / "sync-config.json", canonical(config.payload()).encode())
             hook("databases_copied")
-            required, external = inventory(data, selected)
+            required, external = inventory(data, selected, owner_root)
             if (data / "owner/control.sqlite3").exists():
                 with database(data, "owner/control.sqlite3") as db:
-                    for run_id, _, _ in hypothesis_records(db):
-                        hypotheses.require_exact_files(owner_root, run_id)
+                    for run_id, manifest_sha, _ in hypothesis_records(db):
+                        hypotheses.require_exact_files(owner_root, run_id, manifest_sha)
             records: dict[str, dict[str, Any]] = {}
             for logical, expected in sorted(required.items()):
                 control.check()
@@ -811,8 +818,9 @@ def create_owned(
                 ):
                     (data / logical).unlink()
             wire = canonical(manifest).encode()
-            if len(wire) > MAX_METADATA:
+            if len(wire) > MAX_MANIFEST:
                 raise ValueError("backup_manifest_size_limit")
+            admission(repo, len(wire) + MAX_METADATA, limits)
             write_file(stage / "manifest.json", wire)
             hook("verified")
             control.check()

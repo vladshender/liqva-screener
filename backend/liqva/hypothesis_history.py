@@ -1,11 +1,15 @@
 """Immutable FX hypothesis artifacts. SQLite binds each manifest to one published run."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+import gzip
 import hashlib
 from importlib import metadata
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import stat
 from typing import Any
 from uuid import UUID
@@ -29,13 +33,32 @@ FILES = {
     "events.jsonl": 256 * 1024**2,
 }
 MANIFEST = "manifest.json"
+MANIFEST_LIMIT = 4096
+FORMAT = "fx-hypothesis-v1"
 # A run on several years keeps the events of each year in a compressed file of its own.
 YEARS_FORMAT = "fx-hypothesis-years-v1"
+YEAR_FILE = re.compile(r"events-([0-9]{4})\.jsonl\.gz", re.ASCII)
 YEAR_LIMIT = 32 * 1024**2
 
 
 def year_file(year: int) -> str:
     return f"events-{year}.jsonl.gz"
+
+
+def files_of(years: list[int] | None) -> dict[str, int]:
+    """Every file of a run except its manifest, with the size limit of each."""
+    if years is None:
+        return FILES
+    shared = {name: limit for name, limit in FILES.items() if name != "events.jsonl"}
+    return {**shared, **{year_file(year): YEAR_LIMIT for year in years}}
+
+
+def file_limit(name: str) -> int:
+    if name == MANIFEST:
+        return MANIFEST_LIMIT
+    if name not in FILES and YEAR_FILE.fullmatch(name) is None:
+        raise ValueError("invalid_hypothesis_artifact")
+    return FILES.get(name, YEAR_LIMIT)
 
 
 def source_bytes() -> bytes:
@@ -85,34 +108,36 @@ def artifact_dir(identifier: str) -> str:
 
 def manifest_hashes(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
     with contained_open(root, artifact_dir(identifier) + "/" + MANIFEST) as handle:
-        raw = handle.read(4097)
+        raw = handle.read(MANIFEST_LIMIT + 1)
     # The database binds these bytes; nothing is parsed before the match.
-    if len(raw) > 4096 or hashlib.sha256(raw).hexdigest() != manifest_sha:
+    if len(raw) > MANIFEST_LIMIT or hashlib.sha256(raw).hexdigest() != manifest_sha:
         raise ValueError("invalid_hypothesis_artifact")
     manifest = json.loads(raw)
-    if (
-        set(manifest) != {"id", "files", "format"}
-        or manifest["id"] != identifier
-        or manifest["format"] != "fx-hypothesis-v1"
-        or set(manifest["files"]) != set(FILES)
-    ):
+    if set(manifest) != {"id", "files", "format"} or manifest["id"] != identifier:
+        raise ValueError("invalid_hypothesis_artifact")
+    found = [YEAR_FILE.fullmatch(name) for name in manifest["files"]]
+    years = sorted(int(match[1]) for match in found if match)
+    if (manifest["format"], bool(years)) not in ((FORMAT, False), (YEARS_FORMAT, True)) or set(
+        manifest["files"]
+    ) != set(files_of(years or None)):
         raise ValueError("invalid_hypothesis_artifact")
     hashes: dict[str, str] = manifest["files"]
     return hashes
 
 
-def require_exact_files(root: Path, identifier: str) -> None:
+def require_exact_files(root: Path, identifier: str, manifest_sha: str) -> None:
+    expected = manifest_hashes(root, identifier, manifest_sha)
     directory = safe_directory(root / artifact_dir(identifier))
     names = {p.name for p in directory.iterdir()} if directory.is_dir() else set()
-    if names != {*FILES, MANIFEST}:
+    if names != {*expected, MANIFEST}:
         raise ValueError("hypothesis_artifact_files_mismatch")
 
 
 def verify(root: Path, identifier: str, manifest_sha: str) -> dict[str, str]:
     prefix = artifact_dir(identifier)
     hashes = manifest_hashes(root, identifier, manifest_sha)
-    for file, limit in FILES.items():
-        if checksum(root, prefix + "/" + file, limit) != hashes[file]:
+    for file, expected in hashes.items():
+        if checksum(root, prefix + "/" + file, file_limit(file)) != expected:
             raise ValueError("hypothesis_artifact_corrupt")
     return hashes
 
@@ -174,24 +199,68 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
             "reached": summary["terminal"]["reached"],
             "comparison": None if compared is None else {k: compared[k] for k in COMPARISON},
             # Rows of the first setup, saved before there was a choice, do not name it.
-            **{key: request[key] for key in ("setup", "final_of") if key in request},
+            **{key: request[key] for key in ("setup", "final_of", "years") if key in request},
         }
     except (KeyError, OSError, TypeError, ValueError):
         return dict.fromkeys(OVERVIEW)
 
 
+@contextmanager
+def year_events(root: Path, path: str) -> Iterator[gzip.GzipFile]:
+    with contained_open(root, path) as raw, gzip.GzipFile(fileobj=raw, mode="rb") as events:
+        yield events
+
+
+def _events_sha256(root: Path, path: str, limit: int) -> str:
+    h, size = hashlib.sha256(), 0
+    with year_events(root, path) as events:
+        while block := events.read(1024**2):
+            size += len(block)
+            if size > limit:
+                raise ValueError("hypothesis_artifact_limit")
+            h.update(block)
+    return h.hexdigest()
+
+
+def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -> bool:
+    """Whether the numbers belong to the files next to them."""
+    if hashlib.sha256(encoded(result["request"])).hexdigest() != hashes["request.json"]:
+        return False
+    parts = [result]
+    if result["format"] == YEARS_FORMAT:
+        rows = result["years"]
+        if [row["year"] for row in rows] != result["request"]["years"]:
+            return False
+        limit = FILES["events.jsonl"]
+        for row in rows:
+            if _events_sha256(directory, year_file(row["year"]), limit) != row["events_sha256"]:
+                return False
+        if result["event_count"] != sum(row["event_count"] for row in rows):
+            return False
+        for state, count in result["summary"]["terminal"].items():
+            if count != sum(row["summary"]["terminal"][state] for row in rows):
+                return False
+        parts += rows
+    elif result["events_sha256"] != hashes["events.jsonl"]:
+        return False
+    return all(
+        sum(part["summary"]["terminal"].values()) == part["summary"]["candidates"] for part in parts
+    )
+
+
 def publish(directory: Path, identifier: str) -> str:
-    hashes = {f: checksum(directory, f, cap, sync=True) for f, cap in FILES.items()}
+    checksum(directory, "result.json", FILES["result.json"])
     with contained_open(directory, "result.json") as f:
         result = json.load(f)
-    if (
-        result["format"] != "fx-hypothesis-v1"
-        or result["events_sha256"] != hashes["events.jsonl"]
-        or hashlib.sha256(encoded(result["request"])).hexdigest() != hashes["request.json"]
-        or sum(result["summary"]["terminal"].values()) != result["summary"]["candidates"]
-    ):
+    if result["format"] not in (FORMAT, YEARS_FORMAT):
         raise ValueError("invalid_hypothesis_artifact")
-    raw = encoded({"id": identifier, "format": "fx-hypothesis-v1", "files": hashes})
+    files = files_of(result["request"]["years"] if result["format"] == YEARS_FORMAT else None)
+    hashes = {f: checksum(directory, f, cap, sync=True) for f, cap in files.items()}
+    if not _complete(directory, result, hashes):
+        raise ValueError("invalid_hypothesis_artifact")
+    raw = encoded({"id": identifier, "format": result["format"], "files": hashes})
+    if len(raw) > MANIFEST_LIMIT:
+        raise ValueError("hypothesis_artifact_limit")
     put(directory / MANIFEST, raw)
     from liqva.crypto_ingest import sync_directory
 
