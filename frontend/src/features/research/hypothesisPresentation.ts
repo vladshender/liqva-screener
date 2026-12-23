@@ -1,4 +1,4 @@
-import { hundredths, UnknownSetup, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type Setup,
+import { FIRST_SETUP, hundredths, UnknownSetup, type Direction, type HypothesisBody, type HypothesisGrid, type HypothesisSummary, type Outcome, type Setup,
   outcomes, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { requestFailure } from './LoadFailure';
@@ -18,6 +18,8 @@ export function periodLabel(start_us: string, end_us: string): string {
 type Described = Pick<HypothesisBody, 'direction' | 'zone_tf_s' | 'series_family' | 'start_us' | 'end_us'>;
 export const runTitle = (symbol: string, run: Described) =>
   `${symbol} · ${directionName(run.direction)} · зона ${zoneLabel(run.zone_tf_s)}`;
+/** The name from the catalogue, or the id of a setup it no longer has. */
+export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id)?.name ?? id;
 export const runPeriod = (run: Described) => periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
@@ -95,11 +97,8 @@ export function coveredPercent({usable_bars, session_bars}: HypothesisGrid): str
   const tenths = Math.floor(1000 * usable_bars / session_bars);
   return `${Math.floor(tenths / 10)},${tenths % 10}%`;
 }
-export const weakestGrid = (grids: HypothesisGrid[]) => grids.reduce((least, grid) =>
-  grid.usable_bars * least.session_bars < least.usable_bars * grid.session_bars ? grid : least);
-
 // ---- problems: title, text and the actions offered next to them
-export type HypothesisAction = 'recheck' | 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page';
+export type HypothesisAction = 'repeat' | 'form' | 'period' | 'm1' | 'ticks' | 'catalog' | 'history' | 'refresh-history' | 'reload' | 'first-page';
 export type HypothesisProblem = {
   title: string; text: string; tone: 'error' | 'warning' | 'neutral'; code: string | null; actions: HypothesisAction[];
 };
@@ -121,19 +120,6 @@ const codeOf = (error: unknown) => {
 export const gappedTicks = problem('Тіки завантажено з проміжками', 'Між файлами тіків є проміжки, тому це джерело не вибрано автоматично. ' +
   'Де даних бракує, зона отримає стан «Невідомо».', null, ['ticks'], 'warning');
 
-/** A preflight refusal; `m1` when minute bars cover the period the ticks do not. */
-export function refusalProblem(reason: string, message: string | null, m1: boolean): HypothesisProblem {
-  if (reason === COVERAGE) return coverageProblem(message, m1 ? ['period', 'm1'] : ['period']);
-  if (reason === 'fx_m1_revision_unavailable' || reason === 'study_unavailable') return changedData(reason, ['catalog']);
-  return problem('Запуск недоступний', 'Сервер не дозволив запуск для вибраних даних.', reason, ['recheck'], 'warning');
-}
-export function checkProblem(error: unknown, m1: boolean): HypothesisProblem {
-  const {code, message, note} = codeOf(error);
-  if (code === 'job_busy') return problem('Сервер досліджень зайнятий', 'Повторіть перевірку пізніше.', code, ['recheck'], 'warning');
-  if (code === 'invalid_parameters') return invalidParameters([]);
-  if (code === COVERAGE || code === 'fx_m1_revision_unavailable' || code === 'study_unavailable') return refusalProblem(code, note, m1);
-  return problem('Дані не перевірено', message, code, ['reload']);
-}
 /** The launch was refused before anything was created. */
 export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
   const {code, message, note} = codeOf(error);

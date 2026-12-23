@@ -35,12 +35,10 @@ describe('hypothesis numbers', () => {
   });
   it.each([[8178, 566, 'Ціль: 566 з 8 178 (6,9%)'], [564, 0, 'Ціль: 0 з 564 (0%)'], [1, 1, 'Ціль: 1 з 1 (100%)'], [0, 0, 'Зон не знайдено']])(
     'a history line for %i zones, %i reached', (candidates, reached, text) => expect(plain(view.reachedOf({candidates, reached}))).toBe(text));
-  it('rounds the covered share down and picks the weaker grid', () => {
+  it('rounds the covered share down', () => {
     const grid = {profile: 'fx-study-bar-admission-v1', release_policy: 'fx-monotone-bar-release-v1', calendar: 'fx-market-calendar-v1',
-      gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0'} as const;
-    const five = {...grid, timeframe_s: 300 as const, session_bars: 1000, usable_bars: 999}, hour = {...grid, timeframe_s: 3600 as const, session_bars: 1000, usable_bars: 986};
-    expect(view.coveredPercent({...five, session_bars: 10000, usable_bars: 9999})).toBe('99,9%');
-    expect(view.coveredPercent(view.weakestGrid([five, hour]))).toBe('98,6%');
+      gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0', timeframe_s: 300} as const;
+    expect(view.coveredPercent({...grid, session_bars: 10000, usable_bars: 9999})).toBe('99,9%');
   });
   it('describes the period and the waits', () => {
     expect(view.periodLabel('1735689600000000', '1767225600000000')).toBe('01.01–31.12.2025');
@@ -51,15 +49,10 @@ describe('hypothesis numbers', () => {
 
 describe('hypothesis problems', () => {
   const words = ({title, text, actions}: view.HypothesisProblem) => [title, text, actions];
-  it('explains a refused check', () => {
-    expect(words(view.checkProblem(refused('job_busy'), false))).toEqual(['Сервер досліджень зайнятий', 'Повторіть перевірку пізніше.', ['recheck']]);
-    expect(words(view.refusalProblem('fx_study_insufficient_coverage', 'Недостатньо повних даних за період (84% з потрібних 90%)', true)))
-      .toEqual(['Забагато пропусків у даних', 'Недостатньо повних даних за період (84% з потрібних 90%).', ['period', 'm1']]);
-    expect(words(view.refusalProblem('fx_m1_revision_unavailable', null, false)))
-      .toEqual(['Дані змінилися або недоступні', 'Оновіть список даних і перевірте період ще раз.', ['catalog']]);
-    expect(view.checkProblem(refused('invalid_parameters', 422), false).text).toBe('Сервер не прийняв параметри. Перевірте період і додаткові параметри.');
-    expect(view.checkProblem(new ApiError('rate_limited', 429, 7), false)).toMatchObject({text: 'Сервер зайнятий, повторіть через 7 с.', actions: ['reload']});
-    expect(view.checkProblem(new DOMException('late', 'TimeoutError'), false).text).toBe('Сервер не відповів вчасно. Повторіть запит.');
+  it('explains insufficient coverage and answers without a known code', () => {
+    const coverage = refused('fx_study_insufficient_coverage', 409, 'Недостатньо повних даних за період (84% з потрібних 90%)');
+    expect(words(view.rejectedLaunch(coverage, true))).toEqual(['Забагато пропусків у даних', 'Недостатньо повних даних за період (84% з потрібних 90%).', ['period', 'm1']]);
+    expect(view.rejectedLaunch(coverage, false).actions).toEqual(['period']);
   });
   it.each<[string, string, view.HypothesisAction[]]>([
     ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'form']],

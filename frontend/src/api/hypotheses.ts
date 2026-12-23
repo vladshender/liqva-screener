@@ -134,18 +134,6 @@ function parseSource(value: unknown, body: PinnedRequest) {
 const reason = pattern(/^[a-z][a-z0-9_]{0,127}$/);
 const message = (v: unknown) => { const s = text(v); return s.trim() && s.length <= 512 ? s : fail(); };
 
-export function parsePreflight(value: unknown, body: HypothesisBody) {
-  const data = object(unwrap(value));
-  if (data.available === true) {
-    const {source} = shape({available: one(true), reason: one(null), source: (v: unknown) => parseSource(v, body)})(data);
-    return {available: true as const, source};
-  }
-  const refusal = {available: one(false), reason};
-  const {message: note, ...rest} = data;
-  return {...shape(refusal)(rest), available: false as const, message: note === undefined ? null : message(note)};
-}
-export type HypothesisPreflight = ReturnType<typeof parsePreflight>;
-
 // ---- jobs
 const states = ['running', 'cancel_requested', 'succeeded', 'failed', 'cancelled', 'interrupted'] as const;
 const stages = ['reading', 'evaluating', 'writing'] as const;
@@ -331,11 +319,6 @@ const base = '/research/hypotheses';
 const get = (path: string, signal: AbortSignal) => request(base + path, signal, undefined, undefined, 'v2');
 export async function hypothesisSetups(signal: AbortSignal) {
   return parseSetups(await get('/setups', signal));
-}
-/** No signal on purpose: the server reads the period to the end even when the browser gives up on it. */
-export async function hypothesisPreflight(value: HypothesisBody) {
-  const body = hypothesisBody(value);
-  return parsePreflight(await request(base + '/preflight', undefined, body, undefined, 'v2'), body);
 }
 export async function hypothesisStart(value: HypothesisBody, key: string) {
   return parseHypothesisJob(await request(base + '/jobs', undefined, hypothesisBody(value), uuid(key), 'v2'));

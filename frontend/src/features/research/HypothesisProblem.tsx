@@ -1,7 +1,7 @@
 import type { HypothesisAction, HypothesisProblem as Problem } from './hypothesisPresentation';
 
 const labels: Record<HypothesisAction, string> = {
-  recheck: 'Повторити перевірку', repeat: 'Повторити той самий запит', form: 'Повернутися до форми', period: 'Змінити період',
+  repeat: 'Повторити той самий запит', form: 'Повернутися до форми', period: 'Змінити період',
   m1: 'Спробувати хвилинні бари MT5', ticks: 'Використати тіки', catalog: 'Оновити список даних', history: 'До історії', 'refresh-history': 'Оновити історію',
   reload: 'Повторити запит', 'first-page': 'До початку історії',
 };

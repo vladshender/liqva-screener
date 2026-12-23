@@ -76,28 +76,6 @@ describe('hypothesis request', () => {
   });
 });
 
-describe('hypothesis preflight', () => {
-  it('reads one grid for 5 minutes and two for an hour', () => {
-    const hour = api.parsePreflight(recorded.preflight.json, body);
-    expect(hour.available && hour.source.grids.map(g => g.timeframe_s)).toEqual([300, 3600]);
-    const five = api.parsePreflight(recorded.preflight5m.json, {...body, zone_tf_s: 300});
-    expect(five.available && five.source.grids.length).toBe(1);
-    expect(() => api.parsePreflight(recorded.preflight5m.json, body)).toThrow();
-  });
-  it('keeps the reason and the server message of a refusal', () => {
-    expect(api.parsePreflight(recorded.coverage.json, body)).toEqual({available: false, reason: 'fx_study_insufficient_coverage',
-      message: 'Недостатньо повних даних за період (14% з потрібних 90%)'});
-    expect(api.parsePreflight(recorded.missingRevision.json, body)).toEqual({available: false, reason: 'fx_m1_revision_unavailable', message: null});
-  });
-  it.each<[string, unknown]>([
-    ['data.source.dataset.series_id', 's2_' + '0'.repeat(64)], ['data.source.dataset.revision_id', '10000000-0000-4000-8000-000000000000'],
-    ['data.source.dataset.manifest_sha256', '0'.repeat(64)], ['data.source.grids.0.usable_bars', 43], ['data.source.grids.0.usable_bars', 49],
-    ['data.source.grids', []], ['data.reason', 'x'], ['data.source.dataset.identity_json', '{}'], ['data.extra', 1], ['meta.truncated', true],
-  ])('rejects a check with %s = %j', (path, value) => {
-    expect(() => api.parsePreflight(changed(recorded.preflight.json, [path, value]), body)).toThrow();
-  });
-});
-
 describe('hypothesis run', () => {
   it.each([['started', 'running', 'running'], ['reading', 'running', 'reading'], ['readingHour', 'running', 'reading'], ['evaluating', 'running', 'evaluating'],
     ['writing', 'running', 'writing'], ['cancelRequested', 'cancel_requested', 'cancel_requested'], ['cancelled', 'cancelled', 'cancelled'],
@@ -161,6 +139,12 @@ describe('hypothesis result', () => {
     ['data.source.dataset.revision_id', '10000000-0000-4000-8000-000000000000'], ['data.format', 'fx-hypothesis-v2'], ['data.events_sha256', 'x'],
   ])('rejects a result with %s = %j', (path, value) => {
     expect(() => api.parseHypothesisDetail(changed(detail, [path, value]), setups)).toThrow('invalid_response');
+  });
+  it.each<[string, unknown]>([
+    ['dataset.series_id', 's2_' + '0'.repeat(64)], ['dataset.manifest_sha256', '0'.repeat(64)], ['dataset.identity_json', '{}'], ['extra', 1],
+    ['grids', []], ['grids.0.usable_bars', 1], ['grids.0.usable_bars', 1e6], ['grids.1', undefined],
+  ])('rejects input evidence with %s = %j', (path, value) => {
+    expect(() => api.parseHypothesisDetail(changed(detail, ['data.source.' + path, value]), setups)).toThrow();
   });
   it('never lets the first setup have the end of another one', () => {
     const joined = {'terminal.merged': 0, 'reached_state.merged': 0, 'terminal_share.merged': {numerator: 0, denominator: 1}, 'reached_share.merged': {numerator: 0, denominator: 1}};
