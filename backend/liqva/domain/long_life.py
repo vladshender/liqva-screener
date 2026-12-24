@@ -237,7 +237,12 @@ class _Machine:
             wake: Wake | None = Wake(*(prices if self.long else prices[::-1]))
         else:
             wake = self.spec.wakes_at(case)
-        if wake is None or case.deadline <= now:
+        if case.deadline <= now:
+            # The candle that took the deadline from the queue opened too early to end the wait:
+            # the next one of an open market must see the case, even a silent one.
+            heappush(self.deadlines, (case.deadline, case.ordinal))
+            return
+        if wake is None:
             self.awake[case.ordinal] = case
             return
         for price, alarms in ((wake.below, self.below), (wake.above, self.above)):

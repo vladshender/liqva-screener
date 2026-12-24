@@ -9,7 +9,7 @@ from random import Random
 
 import pytest
 
-from liqva import hypothesis_run, fx_m1
+from liqva import hypothesis_run, fx_m1, fx_study
 from liqva.domain.hypothesis_comparison import LongLifeMarket, units
 from liqva.domain.v2 import TimeRange
 from liqva.fx_hours import TradingHours
@@ -78,6 +78,34 @@ def test_a_literal_recount_agrees_at_every_moment(market, number, setup):
         assert met == {name: minutes for name, minutes in expected.met.items() if minutes}
         assert partial.events == tuple(e for e in full.events if e.decision_us <= moment)
     assert {"tracking"} <= {e.state for e in full.events}
+
+
+@pytest.mark.parametrize("setup", [FVG, SWEEP])
+@pytest.mark.parametrize("seed", [4, 7, 11])
+def test_a_short_wait_runs_out_on_time_in_a_broken_market(tmp_path, monkeypatch, seed, setup):
+    """A silence can become known after the deadline of a wait that began just before it."""
+    monkeypatch.setattr(fx_study, "MIN_COVERAGE", 0)
+    rng, gone = Random(seed), set()
+    span = TimeRange(us(2025, 3, 6, 22), us(2025, 3, 11, 6))  # Over a weekend.
+    for _ in range(150):
+        at = rng.randrange(span.start_us, span.end_us, MIN)
+        gone |= set(range(at, at + rng.randint(6, 70) * MIN, MIN))
+    root = store(tmp_path, export(span, seed=seed, skip=gone))
+    direction = "long" if (seed + (setup == SWEEP)) % 2 else "short"
+    edges = span.start_us, span.end_us
+    req = request(root, 60, 60, *edges, setup=setup, direction=direction)
+    waits = ("return_bars", "rejection_bars") if setup == FVG else ("sweep_bars", "reclaim_bars")
+    short = {name: rng.randint(1, 5) for name in (*waits, "target_bars")}
+    spec = replace(tuned(req.spec()), **short)
+    at, _ = evaluated(root, req, span.start_us, spec)
+    rows, zones = reference_rows(root, req, span.start_us)
+    releases = sorted({row.release for row in rows})
+    for moment in (releases[len(releases) // 2], span.end_us):
+        events, pending, met = normalized(at(moment), direction)
+        expected = reference(rows, zones, spec, moment)
+        assert ordered(events) == ordered(expected.events)
+        assert pending == expected.pending
+        assert met == {name: minutes for name, minutes in expected.met.items() if minutes}
 
 
 def test_random_entries_end_by_the_rules_of_the_setup(market):
