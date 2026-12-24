@@ -17,6 +17,7 @@ from liqva.api.contracts import Empty
 from liqva.api.research import result
 from liqva.domain.setups import DEFAULT
 from liqva.hypothesis_history import artifact_dir, overview, year_events, year_file
+from liqva.hypothesis_report import run_report
 from liqva.hypothesis_run import HypothesisRequest, catalogue
 from liqva.hypothesis_years import compute_any
 from liqva.ingest import contained_open
@@ -167,6 +168,12 @@ def summary(request: Request, run_id: str) -> dict[str, object]:
 def final(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     return result(request, service(request).final_check(require_uuid(run_id)))
+
+
+@router.get("/history/{run_id}/report")
+def report(request: Request, run_id: str) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, run_report(service(request), require_uuid(run_id)))
 
 
 @router.get("/history/{run_id}/transitions")

@@ -70,6 +70,7 @@ ERRORS = {
         "final_no_interval",
         "final_exists",
         "final_data_incomplete",
+        "hypothesis_report_mismatch",
         "worker_recovery_busy",
         "worker_recovery_unproven",
         "mt5_inbox_unconfigured",
