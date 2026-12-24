@@ -3,6 +3,8 @@
 A case is evaluated candle by candle, only on what was available at each moment:
 
 - a wait is counted in entry candles that have trading minutes, so its deadline is known;
+- a formation of days, weeks or months lives for whole ones by the calendar, and joins over
+  closures;
 - before the entry a silent candle, a long gap and, if the setup says so, a closure are
   skipped; a long gap is remembered as minutes. Data that is not loaded ends the case;
 - after the entry a silent candle is skipped; a long gap, a closure and data that is not
@@ -11,7 +13,7 @@ A case is evaluated candle by candle, only on what was available at each moment:
 
 from bisect import bisect_left, bisect_right, insort
 from collections import deque
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from heapq import heappop, heappush
@@ -35,6 +37,8 @@ from liqva.domain.v2 import digest, utc_us
 
 class Hours(Protocol):
     def end_of(self, first_us: int, count: int, step: int) -> int: ...
+
+    def candle_end(self, after_us: int, count: int, timeframe_s: int) -> int: ...
 
 
 def window(hours: Hours, decision: int, count: int, step: int) -> tuple[int, int]:
@@ -86,13 +90,14 @@ class LongLifeResult(HypothesisResult):
 
 
 class _Quoted:
-    """Quoted candles in a row: silence between them is skipped, anything else starts over."""
+    """Quoted candles in a row: what may be skipped between them is, anything else starts over."""
 
-    def __init__(self, size: int) -> None:
+    def __init__(self, size: int, skips: frozenset[Kind] = frozenset({"silent"})) -> None:
         self.rows: deque[Candle] = deque(maxlen=size)
+        self.skips = skips
 
     def add(self, row: Candle) -> tuple[Candle, ...] | None:
-        if row.kind == "silent":
+        if row.kind in self.skips:
             return None
         if row.kind != "quoted":
             self.rows.clear()
@@ -151,14 +156,12 @@ class _Targets:
 
 
 class _Machine:
-    def __init__(
-        self, spec: LongLife, step: int, source_id: str, hours: Hours, rows: Sequence[Candle]
-    ) -> None:
-        self.spec, self.step, self.hours, self.rows = spec, step, hours, rows
+    def __init__(self, spec: LongLife, step: int, source_id: str, hours: Hours) -> None:
+        self.spec, self.step, self.hours = spec, step, hours
         self.namespace = digest("hypothesis-series", [spec.spec_id, source_id])
         self.long = spec.direction == "long"
         self.targets = _Targets(spec)
-        self.seen = 0  # Rows already observed by the active cases.
+        self.recent: deque[Candle] = deque()  # Observed rows that a later formation may need.
         self.formed = 0
         self.active: dict[int, Case] = {}
         self.confirmed: list[tuple[Case, int]] = []
@@ -175,8 +178,15 @@ class _Machine:
     # ---- one release: everything that became available at one moment
 
     def release(
-        self, decision: int, batch: Sequence[Candle], found: list[tuple[Candle, ...]]
+        self,
+        decision: int,
+        batch: Sequence[Candle],
+        found: list[tuple[Candle, ...]],
+        formed_from: float,
     ) -> None:
+        """No formation of this release or of a later one ends before `formed_from`."""
+        while self.recent and self.recent[0].end_us <= formed_from:
+            self.recent.popleft()
         for row in batch:
             self.targets.learn(row)
             if row.gap_minutes:
@@ -189,7 +199,8 @@ class _Machine:
             for case in self._due(row):
                 self._observe(case, row, batch, decision)
                 self._rest(case, row.available_at_us)
-            self.seen += 1
+            if row.end_us > formed_from:
+                self.recent.append(row)
         for formation in waiting:
             self._form(formation, decision)
         if self.confirmed:
@@ -253,9 +264,15 @@ class _Machine:
 
     def _open(self, case: Case, decision: int, step: str) -> None:
         """Start the window of a step."""
-        case.next_start, case.deadline = window(
-            self.hours, decision, self.spec.wait(step), self.step
-        )
+        if self.spec.follows_calendar(step):
+            # Whole setup candles after the one that began the step, whenever it became known.
+            case.next_start = -(-decision // self.step) * self.step
+            last = self.hours.candle_end(case.basis_end, self.spec.bars(step), self.spec.zone_tf_s)
+            case.deadline = last + self.step
+        else:
+            case.next_start, case.deadline = window(
+                self.hours, decision, self.spec.wait(step), self.step
+            )
         heappush(self.deadlines, (case.deadline, case.ordinal))
 
     def _form(self, formation: tuple[Candle, ...], decision: int) -> None:
@@ -286,10 +303,9 @@ class _Machine:
             )
         )
         # Entry candles closed after the formation but available no later than it.
-        place = self.seen
-        while place and self.rows[place - 1].end_us > end:
-            place -= 1
-        for row in self.rows[place : self.seen]:
+        for row in self.recent:
+            if row.end_us <= end:
+                continue
             self._observe(case, row, (row,), decision)
             if case.ordinal not in self.active:
                 return
@@ -460,17 +476,33 @@ class _Machine:
             yield Censored(case.key, case.phase, case.deadline)
 
 
+def _in_order(rows: Iterable[Candle]) -> Iterator[Candle]:
+    last = None
+    for row in rows:
+        if last is not None and (
+            row.available_at_us < last.available_at_us
+            or row.start_us < last.end_us
+            or (row.start_us > last.end_us and last.kind != "closed")
+        ):
+            raise ValueError("nonmonotone_hypothesis_input")
+        last = row
+        yield row
+
+
 def evaluate(
     spec: LongLife,
     series: BarSeriesRef,
-    candles: Sequence[Candle],
+    candles: Iterable[Candle],
     hours: Hours,
     *,
     as_of_us: int,
     zone_series: BarSeriesRef | None = None,
-    zone_candles: Sequence[Candle] | None = None,
+    zone_candles: Iterable[Candle] | None = None,
 ) -> LongLifeResult:
-    """Entry candles and, on another timeframe, setup candles of the same data, in time order."""
+    """Entry candles and, on another timeframe, setup candles of the same data, in time order.
+
+    Both are read once and not kept, so a long history may come part by part.
+    """
     utc_us(as_of_us, endpoint=True)
     formation = zone_series if zone_series is not None else series
     if spec.observation_tf_s != series.timeframe_s or spec.zone_tf_s != formation.timeframe_s:
@@ -480,36 +512,26 @@ def evaluate(
     ):
         raise ValueError("hypothesis_zone_stream_mismatch")
     source_id = source_identity(series, formation)
-    zones = candles if zone_candles is None else zone_candles
-    for rows in (candles, zones):
-        if any(
-            b.available_at_us < a.available_at_us
-            or b.start_us < a.end_us
-            or (b.start_us > a.end_us and a.kind != "closed")
-            for a, b in zip(rows, rows[1:])
-        ):
-            raise ValueError("nonmonotone_hypothesis_input")
-    machine = _Machine(spec, series.step, source_id, hours, candles)
-    quoted = _Quoted(spec.shape[0])
-    row = zone = 0
-    while row < len(candles) or zone < len(zones):
-        decision = min(
-            rows[place].available_at_us
-            for rows, place in ((candles, row), (zones, zone))
-            if place < len(rows)
-        )
+    machine = _Machine(spec, series.step, source_id, hours)
+    quoted = _Quoted(spec.shape[0], spec.formation_skips)
+    rows, zones = _in_order(candles), _in_order(zone_candles or ())
+    row, zone = next(rows, None), next(zones, None)
+    while row is not None or zone is not None:
+        decision = min(c.available_at_us for c in (row, zone) if c is not None)
         if decision > as_of_us:
             break
-        opened = row
-        while row < len(candles) and candles[row].available_at_us == decision:
-            row += 1
-        found = []
-        while zone < len(zones) and zones[zone].available_at_us == decision:
-            formed = quoted.add(zones[zone])
-            zone += 1
-            if formed is not None:
-                found.append(formed)
-        machine.release(decision, candles[opened:row], found)
+        # A formation of the entry candles themselves is found before the next one is observed.
+        formed_from = inf if zone is None else zone.end_us
+        batch: list[Candle] = []
+        while row is not None and row.available_at_us == decision:
+            batch.append(row)
+            row = next(rows, None)
+        parts = batch if zone_candles is None else []
+        while zone is not None and zone.available_at_us == decision:
+            parts.append(zone)
+            zone = next(zones, None)
+        found = [formed for part in parts if (formed := quoted.add(part)) is not None]
+        machine.release(decision, batch, found, formed_from)
     censored = tuple(machine.censored())
     used = (series,) if zone_series is None else (series, formation)
     return LongLifeResult(

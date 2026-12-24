@@ -5,7 +5,7 @@ candle became available. So the last candle of a year, closed at its very end, b
 and neighbouring periods never share a decision nor lose one.
 """
 
-from collections.abc import Callable, Set
+from collections.abc import Callable, Iterator, Sequence, Set
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -21,7 +21,7 @@ from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.long_life import LongLifeResult
 from liqva.domain.setups.base import CandlePrices
 from liqva.domain.setups.long_life import KINDS, Candle, LongLife
-from liqva.domain.v2 import TimeRange, digest
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, FX_DAY, FX_MONTH, FX_WEEK, TimeRange, digest
 from liqva.fx_hours import TradingHours
 
 DAY = 86_400_000_000
@@ -36,8 +36,20 @@ class Place:
     hours: TradingHours
 
 
-def history_start(spec: LongLife, hours: TradingHours, start_us: int) -> int:
-    """The earliest moment that can matter to a period.
+@dataclass(frozen=True)
+class History:
+    """The earliest moments that can matter to a period."""
+
+    setup_us: int  # Of the setup candles.
+    entry_us: int  # Of the entry candles.
+
+    @property
+    def start_us(self) -> int:
+        return min(self.setup_us, self.entry_us)
+
+
+def history(spec: LongLife, hours: TradingHours, start_us: int) -> History:
+    """What the oldest formation and the oldest target of a period need.
 
     The oldest formation still waiting at the start lived through every step before the entry;
     the oldest target was known the longest allowed time before the first entry. The history
@@ -45,12 +57,25 @@ def history_start(spec: LongLife, hours: TradingHours, start_us: int) -> int:
     """
     step = spec.observation_tf_s * 1_000_000
     late = FX_STUDY_LAG_US // step + 2  # The latest release, and the candle it falls into.
-    waits = sum(spec.wait(phase) + late for phase in spec.phases)
-    shape = spec.shape[0] * (spec.zone_tf_s // spec.observation_tf_s)
-    formation = hours.start_of(start_us, waits + shape, step)
     swing = spec.swing_left + spec.swing_right + 1 + late
     target = hours.start_of(max(0, start_us - spec.target_max_age_us), swing, step)
-    return min(start_us, hours.session_start(min(formation, target)))
+    if not spec.calendar:
+        waits = sum(spec.wait(phase) + late for phase in spec.phases)
+        shape = spec.shape[0] * (spec.zone_tf_s // spec.observation_tf_s)
+        formation = hours.start_of(start_us, waits + shape, step)
+        first = min(start_us, hours.session_start(min(formation, target)))
+        return History(first, first)
+    # Back through the steps: a formation that ended earlier could not wait until the start.
+    alive = start_us
+    for phase in reversed(tuple(spec.phases)):
+        if spec.follows_calendar(phase):
+            alive = hours.start_of(alive, late, step) - step  # The wait ends an entry candle late.
+            _, alive = hours.candle_back(alive, spec.bars(phase), spec.zone_tf_s)
+        else:
+            alive = hours.start_of(alive, spec.wait(phase) + late + 1, step)
+    # Entry candles before the end of that formation cannot matter, only its setup candles.
+    shaped, _ = hours.candle_back(alive - 1, spec.shape[0] - 1, spec.zone_tf_s)
+    return History(shaped, min(start_us, hours.session_start(min(alive, target))))
 
 
 def known_from(place: Place, first_us: int, start_us: int) -> int | None:
@@ -72,64 +97,107 @@ def known_from(place: Place, first_us: int, start_us: int) -> int | None:
     return known
 
 
-def candles(
-    read: ReadBars,
-    ref: DatasetRef,
-    timeframe_s: int,
-    first_us: int,
-    period: TimeRange,
-    chunk_us: int,
-    progress: Callable[[int], None] | None = None,
-) -> tuple[BarSeriesRef, list[Candle], dict[str, Any]]:
-    """Every whole candle from the history to the end of the period; the rest is not read.
+class SetupCoverageError(fx_study.CoverageError):
+    """Not one usable day, week or month closed in the period, or in each of these years."""
 
-    The share of quoted candles is required of the period alone.
+    def __init__(self, timeframe_s: int, total: int, years: Sequence[int] = ()) -> None:
+        super().__init__(0, total)
+        self.timeframe_s, self.years = timeframe_s, tuple(years)
+
+    @property
+    def message(self) -> str:
+        name = {FX_DAY: "денної", FX_WEEK: "тижневої", FX_MONTH: "місячної"}[self.timeframe_s]
+        place, other = "У періоді", "довший період"
+        if self.years:
+            place, other = f"У роках {', '.join(map(str, self.years))}", "інші роки"
+        return (
+            f"{place} немає жодної придатної {name} свічки. "
+            f"Виберіть {other} або менший таймфрейм сетапу"
+        )
+
+
+class Reading:
+    """Every whole candle of one timeframe from a moment to the end of the period, once.
+
+    It is read part by part, so whoever takes the candles decides how many of them to keep.
+    `proof` counts those of the period alone and is known when all of them have been read.
     """
-    first = fx_m1.close_at_or_before(first_us, timeframe_s)
-    last = fx_m1.close_at_or_before(period.end_us, timeframe_s)
-    chunk_us = min(chunk_us, fx_m1.MAX_OUTPUT_BARS * timeframe_s * 1_000_000 // DAY * DAY)
-    counts = dict.fromkeys(("session", "usable", "silent", "gap", "not_loaded"), 0)
-    rows: list[Candle] = []
-    release, left = 0, first
-    while left < last:
-        right = min(last, fx_m1.close_at_or_after(left + chunk_us, timeframe_s))
-        for item in read(TimeRange(left, right), timeframe_s):
-            bar = item.bar
-            release = max(release, item.available_at_us)
-            kind = KINDS[bar.coverage, bar.reasons]
-            if kind == "closed" and rows and rows[-1].kind == "closed":
-                continue
-            prices = None
-            if kind == "quoted":
-                assert bar.open is not None and bar.high is not None
-                assert bar.low is not None and bar.close is not None
-                prices = CandlePrices(bar.open, bar.high, bar.low, bar.close)
-            gap = item.missing_minutes if kind == "gap" else 0
-            rows.append(Candle(bar.start_us, bar.end_us, release, kind, prices, gap))
-            if bar.start_us >= period.start_us and kind != "closed":
-                counts["session"] += 1
-                if release <= period.end_us:
-                    counts["usable" if kind == "quoted" else kind] += 1
-        left = right
-        if progress is not None:
-            progress(right if right < last else period.end_us)
-    if not counts["session"] or counts["usable"] * 100 < fx_study.MIN_COVERAGE * counts["session"]:
-        raise fx_study.CoverageError(counts["usable"], counts["session"])
-    fields = {
-        "timeframe_s": timeframe_s,
-        "profile": FX_STUDY_QUALITY,
-        "release_policy": FX_STUDY_RELEASE,
-        "bar_rule": fx_m1.QUOTED_BARS,
-    }
-    proof = {
-        **fields,
-        **{f"{name}_bars": count for name, count in counts.items()},
-        "calendar": fx_m1.MARKET_CALENDAR,
-        "gap_rule": fx_m1.GAP_RULE,
-    }
-    config = digest("bar-config2", fields)
-    series = BarSeriesRef(ref, timeframe_s, 0, config, QualityPolicy(FX_STUDY_QUALITY))
-    return series, rows, proof
+
+    def __init__(
+        self,
+        read: ReadBars,
+        ref: DatasetRef,
+        timeframe_s: int,
+        first_us: int,
+        period: TimeRange,
+        chunk_us: int,
+        progress: Callable[[int], None] | None = None,
+    ) -> None:
+        self.read, self.timeframe_s, self.period = read, timeframe_s, period
+        self.first = fx_m1.close_at_or_before(first_us, timeframe_s)
+        self.last = fx_m1.close_at_or_before(period.end_us, timeframe_s)
+        self.chunk, self.progress = chunk_us, progress
+        self.calendar = timeframe_s in CALENDAR_TIMEFRAMES
+        if not self.calendar:
+            most = fx_m1.MAX_OUTPUT_BARS * timeframe_s * 1_000_000
+            self.chunk = min(chunk_us, most // DAY * DAY)
+        self.counts = dict.fromkeys(("session", "usable", "silent", "gap", "not_loaded"), 0)
+        self.fields = {
+            "timeframe_s": timeframe_s,
+            "profile": FX_STUDY_QUALITY,
+            "release_policy": FX_STUDY_RELEASE,
+            "bar_rule": fx_m1.CALENDAR_BARS if self.calendar else fx_m1.QUOTED_BARS,
+        }
+        config = digest("bar-config2", self.fields)
+        quality = QualityPolicy(FX_STUDY_QUALITY)
+        self.series = BarSeriesRef(ref, timeframe_s, 0, config, quality)
+
+    def __iter__(self) -> Iterator[Candle]:
+        release, left, closed = 0, self.first, False
+        while left < self.last:
+            right = min(self.last, fx_m1.close_at_or_after(left + self.chunk, self.timeframe_s))
+            for item in self.read(TimeRange(left, right), self.timeframe_s):
+                bar = item.bar
+                release = max(release, item.available_at_us)
+                kind = KINDS[bar.coverage, bar.reasons]
+                if kind == "closed" and closed:
+                    continue
+                closed = kind == "closed"
+                prices = None
+                if kind == "quoted":
+                    assert bar.open is not None and bar.high is not None
+                    assert bar.low is not None and bar.close is not None
+                    prices = CandlePrices(bar.open, bar.high, bar.low, bar.close)
+                gap = item.missing_minutes if kind == "gap" else 0
+                if not closed and self._counted(bar.start_us, bar.end_us):
+                    self.counts["session"] += 1
+                    if release <= self.period.end_us:
+                        self.counts["usable" if kind == "quoted" else kind] += 1
+                yield Candle(bar.start_us, bar.end_us, release, kind, prices, gap)
+            left = right
+            if self.progress is not None:
+                self.progress(right if right < self.last else self.period.end_us)
+
+    def _counted(self, start_us: int, end_us: int) -> bool:
+        # A month opens before the year it belongs to, so a candle of the calendar counts
+        # where it closes, like a decision.
+        start = self.period.start_us
+        return end_us > start if self.calendar else start_us >= start
+
+    def proof(self) -> dict[str, Any]:
+        """The share of quoted candles is required of the period, and of entry candles alone."""
+        usable, session = self.counts["usable"], self.counts["session"]
+        if self.calendar:
+            if not usable:
+                raise SetupCoverageError(self.timeframe_s, session)
+        elif not session or usable * 100 < fx_study.MIN_COVERAGE * session:
+            raise fx_study.CoverageError(usable, session)
+        return {
+            **self.fields,
+            **{f"{name}_bars": count for name, count in self.counts.items()},
+            "calendar": fx_m1.MARKET_CALENDAR,
+            "gap_rule": fx_m1.GAP_RULE,
+        }
 
 
 @dataclass(frozen=True)

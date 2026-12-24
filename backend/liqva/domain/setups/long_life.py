@@ -11,6 +11,7 @@ from typing import Any, ClassVar, Literal, NamedTuple
 
 from liqva.domain.features import BarRecord, BarSeriesRef
 from liqva.domain.setups.base import (
+    ALL_PAIRS,
     Candidate,
     CandlePrices,
     InputBar,
@@ -18,8 +19,17 @@ from liqva.domain.setups.base import (
     SetupSpec,
     Wait,
 )
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, FX_DAY, FX_MONTH, FX_WEEK
 
 MAX_SETUP_WAIT = 500  # The most setup candles a formation may live.
+MAX_CALENDAR_WAIT = {FX_WEEK: 104, FX_MONTH: 24}
+# The usual life of a formation, chosen before any result was seen.
+CALENDAR_WAIT = {FX_DAY: 20, FX_WEEK: 12, FX_MONTH: 6}
+# Days, weeks and months follow the calendar, join over closures and forgive small losses.
+CALENDAR_RULES = {
+    "window_rule": "trading-calendar-release-half-open-v3",
+    "quality_rule": "join-closures-tolerate-gaps-v3",
+}
 Kind = Literal["quoted", "silent", "gap", "not_loaded", "closed"]
 EVIDENCE: dict[Kind, tuple[str, str]] = {
     "quoted": ("complete", ""),
@@ -53,10 +63,10 @@ class Candle:
 
 
 class SetupWait(Wait):
-    """A default number of setup candles, with the time of the first version of the setup."""
+    """A default number of setup candles: up to 8 hours, the time of the first version."""
 
     def candles(self, zone_tf_s: int, observation_tf_s: int) -> int:
-        return self.seconds(zone_tf_s) // zone_tf_s
+        return CALENDAR_WAIT.get(zone_tf_s) or self.seconds(zone_tf_s) // zone_tf_s
 
 
 class Wake(NamedTuple):
@@ -70,16 +80,38 @@ class Wake(NamedTuple):
 class LongLife(SetupSpec):
     """A setup whose formations wait in trading time, through closures and missing quotes.
 
-    It declares the shape of its formation, which steps wait through a closure and which are
-    counted in setup candles. After an entry a closure ends the case for every setup.
+    It declares the shape of its formation, what may lie inside it, which steps wait through a
+    closure and which are counted in setup candles. After an entry a closure ends the case for
+    every setup.
     """
 
     active_limit: int = 4096
     window_rule: str = "trading-bar-release-half-open-v2"
     quality_rule: str = "skip-silence-mark-long-gaps-v2"
 
+    pairs: ClassVar = ALL_PAIRS
     waits_through_close: ClassVar[frozenset[str]]
     setup_candle_steps: ClassVar[frozenset[str]] = frozenset()
+
+    def __post_init__(self) -> None:
+        if self.calendar:
+            for name, rule in CALENDAR_RULES.items():
+                if getattr(self, name) == getattr(LongLife, name):
+                    object.__setattr__(self, name, rule)
+        super().__post_init__()
+
+    def policy(self, name: str, default: object) -> object:
+        return CALENDAR_RULES.get(name, default) if self.calendar else default
+
+    @property
+    def calendar(self) -> bool:
+        """Whether the setup candles are days, weeks or months."""
+        return self.zone_tf_s in CALENDAR_TIMEFRAMES
+
+    @property
+    def formation_skips(self) -> frozenset[Kind]:
+        """What may lie between the candles of a formation; anything else breaks it."""
+        return frozenset({"silent", "closed"} if self.calendar else {"silent"})
 
     @property
     @abstractmethod
@@ -94,13 +126,21 @@ class LongLife(SetupSpec):
         """Only to look less often: None means that every candle matters to this step."""
         return None
 
-    def wait(self, step: str) -> int:
-        """The length of a step in entry candles."""
+    def bars(self, step: str) -> int:
         count = getattr(self, self.phases.get(step, "target_bars"))
         assert type(count) is int
-        if step in self.setup_candle_steps:
-            count *= self.zone_tf_s // self.observation_tf_s
         return count
+
+    def follows_calendar(self, step: str) -> bool:
+        """Whether a step lasts for whole days, weeks or months, whose length is not a number."""
+        return self.calendar and step in self.setup_candle_steps
+
+    def wait(self, step: str) -> int:
+        """The length of a step in entry candles, unless it follows the calendar."""
+        assert not self.follows_calendar(step)
+        if step in self.setup_candle_steps:
+            return self.bars(step) * (self.zone_tf_s // self.observation_tf_s)
+        return self.bars(step)
 
     def detect(self, records: Iterable[BarRecord], series: BarSeriesRef) -> Iterator[OriginFact]:
         raise NotImplementedError("the mechanism collects the candles for `found`")

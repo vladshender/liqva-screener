@@ -6,9 +6,25 @@ The classes of missing minutes are an input: their rule is older and has its own
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 MIN = 60_000_000
+NEW_YORK = ZoneInfo("America/New_York")
+DAY, WEEK, MONTH = 86_400, 604_800, 2_592_000
+
+
+def calendar(tf, first: date, last: date):
+    """Every edge of days, weeks or months from one date to another: 17:00 in New York."""
+    edges, day = [], first
+    while day <= last:
+        tomorrow = day + timedelta(days=1)
+        if tf == DAY or tf == WEEK and f"{day:%a}" == "Sun" or tf == MONTH and tomorrow.day == 1:
+            wall = datetime.combine(day, time(17), NEW_YORK)
+            edges.append(int(wall.timestamp()) * 1_000_000)
+        day = tomorrow
+    return edges
 
 
 @dataclass(frozen=True)
@@ -24,8 +40,11 @@ class Row:
     gap: int = 0
 
 
-def read(edges, quotes, status, final, direction):
-    """Candles between grid edges. `quotes` is minute -> (open, high, low, close) as numbers."""
+def read(edges, quotes, status, final, direction, long=False):
+    """Candles between grid edges. `quotes` is minute -> (open, high, low, close) as numbers.
+
+    `long` ones are days, weeks and months, which may lose a little.
+    """
 
     def run(minute):
         first = last = minute
@@ -34,6 +53,30 @@ def read(edges, quotes, status, final, direction):
         while last + MIN in status and status[last + MIN] in ("quiet", "gap"):
             last += MIN
         return first, last + MIN
+
+    def settled(minute):
+        """When the class of a missing minute is certain, and whether it is of a long gap."""
+        first, after = run(minute)
+        if (after - first) // MIN > 5:
+            return final[minute], status[minute] == "gap"
+        if after in quotes:
+            return after + MIN, False
+        return after if after not in status else final[minute], False
+
+    def whole(minutes, end):
+        """Look again after every minute: is the verdict the same for the best and worst future?"""
+        traded = [i for i, m in enumerate(minutes) if m in quotes]
+        if not traded or traded[0] > 15 or len(minutes) - 1 - traded[-1] > 15:
+            return "gap", end
+        empty = [settled(m) for m in minutes if m not in quotes]
+        at = end
+        while True:
+            sure = sum(is_long for known, is_long in empty if known <= at)
+            open_ = sum(known > at for known, _ in empty)
+            verdicts = {200 * n <= len(minutes) for n in (sure, sure + open_)}
+            if len(verdicts) == 1:
+                return ("quoted" if verdicts.pop() else "gap"), at
+            at += MIN
 
     rows, release = [], 0
     for start, end in zip(edges, edges[1:]):
@@ -57,7 +100,9 @@ def read(edges, quotes, status, final, direction):
                     known.append(after)  # The market has closed.
                 else:
                     known.append(final[m])  # Data ends here: nothing after it proves the end.
-        if not minutes:
+        if long and minutes and not lost:
+            kind, at = whole(minutes, end)
+        elif not minutes:
             kind, at = "closed", end
         elif lost:
             kind, at, gap = "not_loaded", end, 0
@@ -74,15 +119,18 @@ def read(edges, quotes, status, final, direction):
     return rows
 
 
-def windows(rows, size):
-    """Every `size` quoted candles in a row; silence between them does not count."""
+def windows(rows, size, between=("silent",)):
+    """Every `size` quoted candles in a row; silence between them does not count.
+
+    Between days, weeks and months a closure does not count either.
+    """
     found, line = [], []
     for row in rows:
         if row.kind == "quoted":
             line.append(row)
             if len(line) >= size:
                 found.append(line[-size:])
-        elif row.kind != "silent":
+        elif row.kind not in between:
             line = []
     return found
 
@@ -118,11 +166,29 @@ class Reference:
         self.zones = [r for r in zones if r.release <= upto]
         self.spec, self.step = spec, spec.observation_tf_s * 1_000_000
         self.clock = Clock(sessions, self.step)
-        self.ratio = spec.zone_tf_s // spec.observation_tf_s
+        self.sessions = sessions
         self.starts = [r.start for r in self.rows]
         self.highs = swings(self.rows, spec.swing_left, spec.swing_right)
         self.lost = [r for r in self.rows if r.kind == "not_loaded"]
         self.events, self.pending, self.met = [], {}, {}
+
+    def formations(self, size):
+        long = self.spec.zone_tf_s >= DAY
+        return windows(self.zones, size, ("silent", "closed") if long else ("silent",))
+
+    def life(self, at, end, count):
+        """The window of a formation that ended at `end` and was known at `at`."""
+        if self.spec.zone_tf_s < DAY:
+            ratio = self.spec.zone_tf_s // self.spec.observation_tf_s
+            return self.clock.window(at, count * ratio)
+        first = at + (-at) % self.step
+        begins = datetime.fromtimestamp(end // 1_000_000, NEW_YORK).date()
+        edges = calendar(self.spec.zone_tf_s, begins, begins + timedelta(days=900))
+        for start, close in zip(edges, edges[1:]):
+            if any(a < close and start < b for a, b in self.sessions):
+                count -= 1
+                if count == 0:
+                    return first, close + self.step
 
     def gaps(self, since, until):
         place = bisect_left(self.starts, since)
@@ -262,7 +328,7 @@ class Fvg(Reference):
 
     def paths(self):
         spec = self.spec
-        for a, pivot, z in windows(self.zones, 3):
+        for a, pivot, z in self.formations(3):
             if a.high >= z.low:
                 continue
             far, near, at, name = a.high, z.low, z.release, pivot.start
@@ -284,7 +350,7 @@ class Fvg(Reference):
                 )
                 return broken(row) or ("next" if good else None)
 
-            first, deadline = self.clock.window(at, spec.return_bars * self.ratio)
+            first, deadline = self.life(at, z.end, spec.return_bars)
             self.add(name, None, "await_return", "fvg_formed", name, at, deadline)
             phase, basis = "await_return", z.end
             for count, match, state, why in (
@@ -313,13 +379,13 @@ class Sweep(Reference):
         spec, together = self.spec, {}
         lows = [
             w
-            for w in windows(self.zones, spec.swing_left + spec.swing_right + 1)
+            for w in self.formations(spec.swing_left + spec.swing_right + 1)
             if all(w[spec.swing_left].low < b.low for i, b in enumerate(w) if i != spec.swing_left)
         ]
         for w in lows:
             pivot, last = w[spec.swing_left], w[-1]
             name, level, at = pivot.start, pivot.low, last.release
-            first, deadline = self.clock.window(at, spec.sweep_bars * self.ratio)
+            first, deadline = self.life(at, last.end, spec.sweep_bars)
             self.add(name, None, "await_sweep", "swing_confirmed", name, at, deadline)
             row, when = self.wait(
                 name,

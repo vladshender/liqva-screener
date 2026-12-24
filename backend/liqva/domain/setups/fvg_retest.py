@@ -19,7 +19,14 @@ from liqva.domain.setups.base import (
     Step,
     setup_candles,
 )
-from liqva.domain.setups.long_life import MAX_SETUP_WAIT, Candle, LongLife, SetupWait, Wake
+from liqva.domain.setups.long_life import (
+    MAX_CALENDAR_WAIT,
+    MAX_SETUP_WAIT,
+    Candle,
+    LongLife,
+    SetupWait,
+    Wake,
+)
 
 MATH = Context(prec=100)
 
@@ -160,6 +167,7 @@ RETURN = Parameter(
     MAX_SETUP_WAIT,
     "Скільки свічок {setup} зона чекає на повернення ціни",
     unit="setup",
+    maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
     SETUP, spec=LongFvgSpec, parameters=(RETURN, *SETUP.parameters[1:]), current=True

@@ -11,7 +11,7 @@ import pytest
 from liqva import backup, fx_m1, fx_study
 from liqva.api import ORIGIN, create_app
 from liqva.domain.setups import DEFAULT, SETUPS
-from liqva.domain.setups.base import PAIRS
+from liqva.domain.setups.base import ALL_PAIRS, PAIRS
 from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
 from liqva.hypothesis_history import FILES
@@ -84,6 +84,9 @@ def test_declared_parameters_match_the_spec(key):
                     HypothesisRequest(**BODY, setup=key, parameters={item.name: bad})
 
 
+LONG = {"setup": "fvg-retest-rejection-swing-v2"}
+
+
 def test_catalogue_and_refusals_over_http(hypothesis_input):
     store, req = hypothesis_input
     owner = store.root
@@ -105,7 +108,8 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
         for name, usual in (("return_bars", [48, 48, 48]), ("sweep_bars", [288, 288, 96])):
             assert (long[name]["minimum"], long[name]["maximum"]) == (1, 500)
             found = [set(by.values()) for by in long[name]["default"].values()]
-            assert found == [{count} for count in [*usual, 24, 24, 24]]
+            assert found == [{count} for count in [*usual, 24, 24, 24, 20, 12, 6]]
+            assert long[name]["maximum_by_setup"] == {"604800": 104, "2592000": 24}
         window = next(p for p in rows[0]["parameters"] if p["name"] == "return_bars")
         # The first two pairs keep their values; the rest is every pair and nothing else.
         assert window["default"]["300"]["300"] == 48 and window["default"]["3600"]["300"] == 288
@@ -113,7 +117,8 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
         for row in rows:
             for item in row["parameters"]:
                 pairs = [(int(z), int(e)) for z, by in item["default"].items() for e in by]
-                assert pairs == list(PAIRS)
+                assert pairs == list(ALL_PAIRS if row["current"] else PAIRS)
+                assert item["maximum_by_setup"] == {} or item["unit"] == "setup"
                 assert "5 хв" not in item["note"]
         assert (window["type"], window["minimum"], window["maximum"]) == ("integer", 1, 20_000)
         for change, field in (
@@ -121,9 +126,16 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
             ({"parameters": {"return_bars": 0}}, "body.parameters.return_bars"),
             ({"parameters": {"other": 1}}, "body.parameters.other"),
             (
-                {"setup": "fvg-retest-rejection-swing-v2", "parameters": {"return_bars": 501}},
+                {**LONG, "parameters": {"return_bars": 501}},
                 "body.parameters.return_bars",
             ),
+            (
+                {**LONG, "zone_tf_s": 604_800, "parameters": {"return_bars": 105}},
+                "body.parameters.return_bars",
+            ),
+            ({**LONG, "zone_tf_s": 86_400, "observation_tf_s": 14_400}, "body.observation_tf_s"),
+            # Days, weeks and months are not for the earlier versions.
+            ({"zone_tf_s": 86_400}, "body.zone_tf_s"),
         ):
             answer = http.post(
                 BASE + "/preflight", json={**req.model_dump(), **change}, headers=headers

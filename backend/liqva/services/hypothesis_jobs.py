@@ -15,6 +15,7 @@ from uuid import uuid4
 from liqva import fx_study, hypothesis_history as history
 from liqva.crypto_ingest import safe_directory
 from liqva import hypothesis_trials as trials
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES
 from liqva.hypothesis_run import (
     STAGES,
     ActiveSeries,
@@ -31,11 +32,14 @@ from liqva.services.study_jobs import CHILD_SECONDS, now
 
 
 YEAR_PLACE = len("progress-0-01")
-MINUTE_SECONDS = 300.0  # A year of one-minute entries has five times the candles.
+# A year of one-minute entries has five times the candles; a setup of a day, a week or a month
+# reads years of history before its period.
+LONG_SECONDS = 300.0
 
 
 def step_seconds(req: HypothesisRequest) -> float:
-    return MINUTE_SECONDS if req.observation_tf_s == 60 else CHILD_SECONDS
+    long = req.observation_tf_s == 60 or req.zone_tf_s in CALENDAR_TIMEFRAMES
+    return LONG_SECONDS if long else CHILD_SECONDS
 
 
 class FinalExists(StorageError):

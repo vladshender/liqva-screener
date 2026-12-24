@@ -1,5 +1,6 @@
 """Pinned FX input, coverage admission and deterministic hypothesis computation."""
 
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
@@ -16,12 +17,14 @@ from pydantic import (
     Field,
     SerializeAsAny,
     SerializerFunctionWrapHandler,
+    ValidationError,
     ValidationInfo,
     create_model,
     field_validator,
     model_serializer,
     model_validator,
 )
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from liqva import fx_m1, fx_study, fx_ticks, hypothesis_life
 from liqva.domain.completed_bars import CompletedBar, OrderedQuality
@@ -45,9 +48,9 @@ from liqva.domain.hypothesis_types import (
     _wire,
 )
 from liqva.domain.setups import DEFAULT, SETUPS
-from liqva.domain.setups.base import PAIRS, SETUP_TIMEFRAMES, Setup
-from liqva.domain.setups.long_life import LongLife
-from liqva.domain.v2 import TimeRange, digest
+from liqva.domain.setups.base import ALL_PAIRS, Setup
+from liqva.domain.setups.long_life import Candle, LongLife
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, TimeRange, digest
 from liqva.fx_hours import TradingHours
 from liqva.hypothesis_life import Owned, Place, Tally
 from liqva.storage import canonical
@@ -87,10 +90,12 @@ def year_range(year: int) -> TimeRange:
     return TimeRange(start, end - 2 * fx_m1.HOUR_US)
 
 
-def _parameters(setup: Setup, defaults: tuple[int | None, ...]) -> type[BaseModel]:
+def _parameters(
+    setup: Setup, defaults: tuple[int | None, ...], limits: tuple[int, ...]
+) -> type[BaseModel]:
     fields: dict[str, Any] = {}
-    for item, usual in zip(setup.all_parameters, defaults, strict=True):
-        kind = Annotated[int, Field(ge=item.minimum, le=item.maximum)]
+    for item, usual, limit in zip(setup.all_parameters, defaults, limits, strict=True):
+        kind = Annotated[int, Field(ge=item.minimum, le=limit)]
         fields[item.name] = (kind | None if usual is None else kind, usual)
     return create_model("Rules", __config__=ConfigDict(extra="forbid", strict=True), **fields)
 
@@ -111,14 +116,15 @@ def _defaults(setup: Setup, zone: int, entry: int) -> tuple[int | None, ...]:
 
 
 def _all_parameters() -> dict[tuple[str, int, int], type[BaseModel]]:
-    """One model for every setup and pair; pairs with the same defaults share it."""
+    """One model for every setup and pair; pairs with the same defaults and limits share it."""
     found, models = {}, {}
     for key, setup in SETUPS.items():
-        for pair in PAIRS:
+        for pair in setup.spec.pairs:
             defaults = _defaults(setup, *pair)
-            if (key, defaults) not in models:
-                models[key, defaults] = _parameters(setup, defaults)
-            found[key, *pair] = models[key, defaults]
+            limits = tuple(item.limit(pair[0]) for item in setup.all_parameters)
+            if (key, defaults, limits) not in models:
+                models[key, defaults, limits] = _parameters(setup, defaults, limits)
+            found[key, *pair] = models[key, defaults, limits]
     return found
 
 
@@ -142,14 +148,16 @@ def catalogue() -> list[dict[str, Any]]:
                     "type": "integer",
                     "minimum": item.minimum,
                     "maximum": item.maximum,
+                    # A smaller one of some setup timeframes.
+                    "maximum_by_setup": {str(zone): most for zone, most in item.maxima.items()},
                     # The usual value of every allowed pair: setup timeframe, then entry timeframe.
                     "default": {
                         str(zone): {
                             str(entry): setup.usual(item.name, zone, entry)
-                            for known, entry in PAIRS
+                            for known, entry in setup.spec.pairs
                             if known == zone
                         }
-                        for zone in SETUP_TIMEFRAMES
+                        for zone in dict.fromkeys(zone for zone, _ in setup.spec.pairs)
                     },
                     "note": item.note,
                     "unit": item.unit,
@@ -170,7 +178,8 @@ class HypothesisRequest(BaseModel):
     start_us: Stamp
     end_us: Stamp
     direction: Literal["long", "short"]
-    zone_tf_s: Literal[60, 300, 900, 3600, 14400, 28800]
+    # From a day, only for setups with a long life. The number of a month is only its name.
+    zone_tf_s: Literal[60, 300, 900, 3600, 14400, 28800, 86400, 604800, 2592000]
     observation_tf_s: Annotated[Literal[60, 300, 900, 3600], Field(validate_default=True)] = 300
     # Absent for the first setup, so its saved requests keep their bytes and identity.
     setup: str | None = None
@@ -192,7 +201,7 @@ class HypothesisRequest(BaseModel):
     @classmethod
     def known_pair(cls, value: int, info: ValidationInfo) -> int:
         zone = info.data.get("zone_tf_s")
-        if zone is not None and (zone, value) not in PAIRS:
+        if zone is not None and (zone, value) not in ALL_PAIRS:
             raise ValueError("invalid_hypothesis_series")
         return value
 
@@ -208,9 +217,10 @@ class HypothesisRequest(BaseModel):
     def setup_parameters(cls, value: object, info: ValidationInfo) -> BaseModel:
         # A wrong timeframe is reported by its own field.
         known = info.data
+        setup = known.get("setup") or DEFAULT
         pair = known.get("zone_tf_s", 0), known.get("observation_tf_s", 0)
-        zone, entry = pair if pair in PAIRS else (300, 300)
-        return PARAMETERS[known.get("setup") or DEFAULT, zone, entry].model_validate(value)
+        zone, entry = pair if pair in SETUPS[setup].spec.pairs else (300, 300)
+        return PARAMETERS[setup, zone, entry].model_validate(value)
 
     @model_serializer(mode="wrap")
     def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -246,6 +256,16 @@ class HypothesisRequest(BaseModel):
         period = year_range(year)
         bounds = {"start_us": str(period.start_us), "end_us": str(period.end_us)}
         return self.model_copy(update={**bounds, "years": None})
+
+    @model_validator(mode="after")
+    def setup_has_pair(self) -> Self:
+        """The setup is known after its timeframes, so the field at fault is named here."""
+        pair = self.zone_tf_s, self.observation_tf_s
+        if pair not in SETUPS[self.setup or DEFAULT].spec.pairs:
+            fault = PydanticCustomError("value_error", "invalid_hypothesis_series")
+            detail = InitErrorDetails(type=fault, loc=("zone_tf_s",), input=self.zone_tf_s)
+            raise ValidationError.from_exception_data("HypothesisRequest", [detail])
+        return self
 
     @model_validator(mode="after")
     def validate_bounds(self) -> Self:
@@ -441,9 +461,13 @@ def checked(
             progress(tf, at)
 
         if req.long_life:
-            start = fx_m1.close_at_or_after(period.start_us, tf)
-            found = hypothesis_life.candles(read, ref, tf, start, period, chunk_us, step)
-            proofs.append(found[2])
+            # A candle of the calendar counts where it closes, so the first may open earlier.
+            start = period.start_us
+            if tf not in CALENDAR_TIMEFRAMES:
+                start = fx_m1.close_at_or_after(start, tf)
+            found = hypothesis_life.Reading(read, ref, tf, start, period, chunk_us, step)
+            deque(found, maxlen=0)
+            proofs.append(found.proof())
         else:
             proofs.append(prepare(read, ref, req, tf, chunk_us, step)[2])
     return proofs
@@ -596,6 +620,13 @@ def calculate(
     )
 
 
+def _keeping(rows: Iterable[Candle], start_us: int, kept: list[Candle]) -> Iterator[Candle]:
+    for row in rows:
+        if row.start_us >= start_us:
+            kept.append(row)
+        yield row
+
+
 def calculate_long_life(
     read: ReadBars,
     ref: DatasetRef,
@@ -606,38 +637,56 @@ def calculate_long_life(
 ) -> Outcome:
     spec, period = req.spec(), TimeRange(int(req.start_us), int(req.end_us))
     assert isinstance(spec, LongLife)
-    first = hypothesis_life.history_start(spec, place.hours, period.start_us)
-    known = hypothesis_life.known_from(place, first, period.start_us)
-    grids = {}
-    for tf in req.grids:
-        grids[tf] = hypothesis_life.candles(
-            read, ref, tf, first, period, chunk_us, lambda at: progress("reading", tf, at)
+    history = hypothesis_life.history(spec, place.hours, period.start_us)
+    known = hypothesis_life.known_from(place, history.start_us, period.start_us)
+
+    def reading(tf: int, first_us: int, stage: str) -> hypothesis_life.Reading:
+        return hypothesis_life.Reading(
+            read, ref, tf, first_us, period, chunk_us, lambda at: progress(stage, tf, at)
         )
-    series, rows, _ = grids[spec.observation_tf_s]
-    zone_series, zone_rows, _ = grids[spec.zone_tf_s]
-    progress("evaluating", spec.observation_tf_s, period.end_us)
-    split = zone_series is not series
+
+    entry_tf, zone_tf = spec.observation_tf_s, spec.zone_tf_s
+    setup, setup_candles = None, None
+    kept: list[Candle] = []  # Entry candles of the period: random entries need them again.
+    if spec.calendar:
+        setup = reading(zone_tf, history.setup_us, "reading")
+        setup_candles = list(setup)
+        setup.proof()
+        # Years of history may not fit in memory, so its candles are evaluated as they are read.
+        entry = reading(entry_tf, history.entry_us, "evaluating")
+        rows = _keeping(entry, period.start_us, kept)
+    else:
+        entry = reading(entry_tf, history.entry_us, "reading")
+        kept.extend(entry)
+        entry.proof()
+        if zone_tf != entry_tf:
+            setup = reading(zone_tf, history.setup_us, "reading")
+            setup_candles = list(setup)
+            setup.proof()
+        progress("evaluating", entry_tf, period.end_us)
+        rows = iter(kept)
     result = long_life.evaluate(
         spec,
-        series,
+        entry.series,
         rows,
         place.hours,
         as_of_us=period.end_us,
-        zone_series=zone_series if split else None,
-        zone_candles=zone_rows if split else None,
+        zone_series=setup.series if setup else None,
+        zone_candles=setup_candles,
     )
+    deque(rows, maxlen=0)  # Candles known after the end of the period are counted too.
     mine = hypothesis_life.owned(result, period.start_us)
-    market = LongLifeMarket(mine.result, rows, place.hours, period)
+    market = LongLifeMarket(mine.result, kept, place.hours, period)
     entries = paired(mine.result, market, period)
     return Outcome(
         mine.result,
-        [grid[2] for grid in grids.values()],
+        [part.proof() for part in (entry, setup) if part is not None],
         mine.result.summary(),
         bars_to_target(mine.result),
         entries,
         describe(entries, period_identity(mine.result, period)),
         mine,
-        {"start_us": str(first), "known_from_us": None if known is None else str(known)},
+        {"start_us": str(history.start_us), "known_from_us": None if known is None else str(known)},
     )
 
 

@@ -3,6 +3,8 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 from random import Random
+from unittest.mock import patch
+from uuid import UUID
 
 from liqva import fx_m1, hypothesis_life
 from liqva.domain import long_life
@@ -51,13 +53,13 @@ def _day(value):
     return day.year, day.month, day.day
 
 
-def export(period, seed=1, skip=frozenset(), start=110_000):
+def export(period, seed=1, skip=frozenset(), start=110_000, drift=lambda minute: 0):
     """One MT5 file of a random walk: few ticks at night, many by day."""
     rng, price, lines = Random(seed), start, [fx_m1.HEADER]
     for session in fx_m1.sessions(EURUSD, period):
         price += rng.randint(-60, 60)  # The market may open away from its last close.
         for minute in range(session.start_us, session.end_us, MIN):
-            opening, price = price, price + rng.randint(-9, 9)
+            opening, price = price, price + rng.randint(-9, 9) + drift(minute)
             high = max(opening, price) + rng.randrange(4)
             low = min(opening, price) - rng.randrange(4)
             if minute in skip:
@@ -71,9 +73,11 @@ def export(period, seed=1, skip=frozenset(), start=110_000):
 
 
 def store(tmp, *files):
+    """Every revision has a known id, so the same files always give the same bytes of a run."""
     root = tmp / "fx-m1"
     for number, data in enumerate(files):
-        fx_m1.ingest(root, write(tmp, f"{number}.csv", data), EURUSD)
+        with patch.object(fx_m1.uuid, "uuid4", return_value=UUID(int=number + 1)):
+            fx_m1.ingest(root, write(tmp, f"{number}.csv", data), EURUSD)
     return root
 
 
@@ -109,16 +113,22 @@ def request(root, zone, entry, start, end, **changes):
     return HypothesisRequest.model_validate(values)
 
 
+def candles(root, req, first):
+    """Every candle of each timeframe from a moment to the end of the request."""
+    end, grids = int(req.end_us), {}
+    period = TimeRange(max(first, end - 4 * DAY), end)
+    with pinned(root, req) as (ref, read):
+        for tf in req.grids:
+            part = hypothesis_life.Reading(read, ref, tf, first, period, 28 * DAY)
+            grids[tf] = part.series, list(part)
+    return grids
+
+
 def evaluated(root, req, first, spec=None):
     """The mechanism on everything from a moment to the end of the request, and its input."""
     spec = spec or req.spec()
-    end = int(req.end_us)
-    period = TimeRange(max(first, end - 4 * DAY), end)
     hours = TradingHours(EURUSD, first)
-    grids = {}
-    with pinned(root, req) as (ref, read):
-        for tf in req.grids:
-            grids[tf] = hypothesis_life.candles(read, ref, tf, first, period, 28 * DAY)[:2]
+    grids = candles(root, req, first)
     (series, rows), (zone_series, zones) = grids[req.observation_tf_s], grids[req.zone_tf_s]
     split = series is not zone_series
 
@@ -152,11 +162,17 @@ def reference_rows(root, req, first):
     quotes = {m: (b.open, b.high, b.low, b.close) for m, b in present.items()}
     for tf in (req.observation_tf_s, req.zone_tf_s):
         grid = TimeRange(fx_m1.close_at_or_before(first, tf), fx_m1.close_at_or_before(end, tf))
-        if tf <= 3600:
+        if tf >= long_life_reference.DAY:
+            days = (
+                datetime.fromtimestamp(v // 1_000_000, timezone.utc).date() for v in (first, end)
+            )
+            edges = [e for e in long_life_reference.calendar(tf, *days) if first <= e <= end]
+        elif tf <= 3600:
             edges = list(range(grid.start_us, grid.end_us + 1, tf * 1_000_000))
         else:
             edges = [grid.start_us, *(b.end_us for b in fx_m1.buckets(grid, tf))]
-        grids.append(long_life_reference.read(edges, quotes, status, final, req.direction))
+        long = tf >= long_life_reference.DAY
+        grids.append(long_life_reference.read(edges, quotes, status, final, req.direction, long))
     return grids
 
 

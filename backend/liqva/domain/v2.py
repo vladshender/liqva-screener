@@ -16,6 +16,8 @@ DAY_US = 86_400_000_000
 # Crypto only: FX bars have their own session-aware request.
 BASE_TIMEFRAMES = (60, 300, 900)
 NATIVE_TIMEFRAMES = (*BASE_TIMEFRAMES, 3_600, 14_400, 86_400)
+# Candles of a setup that follow the calendar. The number of a month is only its name.
+CALENDAR_TIMEFRAMES = FX_DAY, FX_WEEK, FX_MONTH = 86_400, 604_800, 2_592_000
 INT64_MAX = 2**63 - 1
 CRYPTO = {"BTCUSDT": "BTC", "ETHUSDT": "ETH", "SOLUSDT": "SOL"}
 FX = {

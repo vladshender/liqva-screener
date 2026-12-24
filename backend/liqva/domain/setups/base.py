@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from decimal import Decimal
 import json
 from typing import Any, ClassVar, Literal
@@ -16,7 +16,7 @@ from liqva.domain.features import (
     SwingSpec,
 )
 from liqva.domain.fvg import FvgResult, FvgZone
-from liqva.domain.v2 import MAX_TIME_US, digest
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, MAX_TIME_US, digest
 
 OriginFact = FvgResult | FeatureResult
 
@@ -27,6 +27,8 @@ ENTRY_TIMEFRAMES = (60, 300, 900, 3_600)
 PAIRS = tuple(
     (zone, entry) for zone in SETUP_TIMEFRAMES for entry in ENTRY_TIMEFRAMES if entry <= zone
 )
+# With days, weeks and months, which only setups with a long life may use.
+ALL_PAIRS = PAIRS + tuple((z, e) for z in CALENDAR_TIMEFRAMES for e in ENTRY_TIMEFRAMES)
 MAX_WAIT = 20_000  # The most entry candles any step may be told to wait.
 
 
@@ -92,6 +94,7 @@ class SetupSpec(ABC):
     quality_rule: str = "unknown-on-gap-reset-swings-v1"
     order_rule: Literal["release-close-swing-bar-zone-v1"] = "release-close-swing-bar-zone-v1"
 
+    pairs: ClassVar[tuple[tuple[int, int], ...]] = PAIRS
     # Steps before the entry, in order: state name -> the field with its number of bars.
     phases: ClassVar[Mapping[str, str]]
     origin_kind: ClassVar[str]
@@ -108,26 +111,32 @@ class SetupSpec(ABC):
     def __post_init__(self) -> None:
         if (
             self.direction not in ("long", "short")
-            or (self.zone_tf_s, self.observation_tf_s) not in PAIRS
+            or (self.zone_tf_s, self.observation_tf_s) not in self.pairs
             or self.swing_rule != SWING_ALGORITHM
         ):
             raise ValueError("invalid_hypothesis_series")
-        for field in fields(self):
-            value = getattr(self, field.name)
+        for item in fields(self):
+            value = getattr(self, item.name)
             if isinstance(value, Wait):
                 value = value.candles(self.zone_tf_s, self.observation_tf_s)
-                object.__setattr__(self, field.name, value)
-        for field in fields(self):
-            value, default = getattr(self, field.name), field.default
+                object.__setattr__(self, item.name, value)
+        for item in fields(self):
+            value, default = getattr(self, item.name), item.default
             if type(value) is not (int if isinstance(default, Wait) else type(default)):
                 raise ValueError("invalid_hypothesis_parameter")
-            if (field.name.endswith("_rule") or field.name == "version") and value != default:
+            if (item.name.endswith("_rule") or item.name == "version") and (
+                value != self.policy(item.name, default)
+            ):
                 raise ValueError("unsupported_hypothesis_policy")
-            if field.name.endswith("_bars") and not 1 <= value <= 1_000_000:
+            if item.name.endswith("_bars") and not 1 <= value <= 1_000_000:
                 raise ValueError("invalid_hypothesis_bounds")
         if self.active_limit < 1 or not 0 <= self.target_max_age_us <= MAX_TIME_US:
             raise ValueError("invalid_hypothesis_bounds")
         self.swing_spec()
+
+    def policy(self, name: str, default: object) -> object:
+        """The only allowed name of a rule; a setup may have another one for some timeframes."""
+        return default
 
     @abstractmethod
     def detect(self, records: Iterable[BarRecord], series: BarSeriesRef) -> Iterator[OriginFact]:
@@ -184,6 +193,11 @@ class Parameter:
     note: str
     minimum: int = 1
     unit: Literal["entry", "setup"] = "entry"  # The timeframe whose candles it counts.
+    # A smaller maximum of some setup timeframes.
+    maxima: Mapping[int, int] = field(default_factory=dict)
+
+    def limit(self, zone_tf_s: int) -> int:
+        return self.maxima.get(zone_tf_s, self.maximum)
 
 
 @dataclass(frozen=True)
