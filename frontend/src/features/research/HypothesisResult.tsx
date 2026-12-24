@@ -8,7 +8,7 @@ import { parameterFields, timeframeLabel } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
-import { barsToTarget, casesGenitive, coveredPercent, directionLabel, EARLIER, FINAL_MARK, funnel, headline, lifeFacts, noCases, outcomeLabels, outcomeNote, parameterText, resultProblem, runPeriod,
+import { barsToTarget, casesGenitive, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, outcomeLabels, outcomeNote, parameterText, resultProblem, runPeriod,
   share, shortHistory, timeframesLabel, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
@@ -76,7 +76,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
         {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
         <p>Подій у журналі: {count(value.event_count)}</p>
         {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
-          {year === null ? 'Свічки' : `${year}: свічки`} {timeframeLabel(grid.timeframe_s)}: повних {count(grid.usable_bars)} з {count(grid.session_bars)} ({coveredPercent(grid)})</p>))}
+          {year === null ? gridText(grid).replace('с', 'С') : `${year}: ${gridText(grid)}`}</p>))}
         <p>Сервер {source.profile.server}</p></Section>
     </div>
     <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>

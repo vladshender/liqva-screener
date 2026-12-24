@@ -1,4 +1,4 @@
-import { FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
+import { byCalendar, FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
   type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
@@ -116,9 +116,13 @@ export const parameterText = (field: ParameterField, values: Record<string, numb
   const value = values[field.whole.name];
   return field.denominator ? `${value}/${values[field.denominator.name]}` : isWindow(field) ? waitText(field, value, pair) : count(value);
 };
-/** «24 свічки · 24 год торгів»: a wait in setup candles counts only the hours of an open market. */
+const calendarUnits: Partial<Record<ZoneTimeframe, [string, string, string]>> = {
+  86400: ['торговий день', 'торгові дні', 'торгових днів'], 604800: ['тиждень', 'тижні', 'тижнів'], 2592000: ['місяць', 'місяці', 'місяців'],
+};
+/** «24 свічки · 24 год торгів»: a wait in setup candles counts only the hours of an open market; «12 свічок · 12 тижнів» by the calendar. */
 const waitText = ({whole: {unit}}: ParameterField, bars: number, {zone_tf_s, observation_tf_s}: Timeframes) =>
-  unit === 'setup' ? `${windowText(bars, zone_tf_s)} торгів` : windowText(bars, observation_tf_s);
+  unit === 'setup' && calendarUnits[zone_tf_s] ? `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${count(bars)} ${plural(bars, ...calendarUnits[zone_tf_s])}` :
+    unit === 'setup' ? `${windowText(bars, zone_tf_s)} торгів` : windowText(bars, observation_tf_s);
 /** Under a field of the form: what its number means, and the note of the catalogue. */
 export const parameterHint = (field: ParameterField, value: string, pair: Timeframes) => {
   const note = field.whole.note.replace('{setup}', timeframeLabel(pair.zone_tf_s)).replace('{entry}', timeframeLabel(pair.observation_tf_s));
@@ -157,6 +161,9 @@ export function funnel({candidates, reached_state}: HypothesisSummary, {steps}: 
     return {step, label: name, cases, share: share(cases, candidates), lost: next ? cases - reached_state[next] : null};
   });
 }
+/** «свічки тиждень: придатних 48 з 52»: a large candle may lose a little, so it is usable rather than whole, and needs no share. */
+export const gridText = (grid: HypothesisGrid) => `свічки ${timeframeLabel(grid.timeframe_s)}: ` + (byCalendar(grid.timeframe_s) ?
+  `придатних ${count(grid.usable_bars)} з ${count(grid.session_bars)}` : `повних ${count(grid.usable_bars)} з ${count(grid.session_bars)} (${coveredPercent(grid)})`);
 /** Rounded down, so 90% on screen is never less than 90% in the data. */
 export function coveredPercent({usable_bars, session_bars}: HypothesisGrid): string {
   const tenths = Math.floor(1000 * usable_bars / session_bars);
@@ -246,16 +253,17 @@ export const damagedRequest = problem('Збережений запит пошк�
 export const unknownLaunch = (error: unknown) => problem('Невідомо, чи запуск створено',
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
-/** The limit of one period on the server; minute entries have a longer one. */
-const timeLimit = (entry: EntryTimeframe) => entry === 60 ? 'понад 5 хвилин' : 'понад хвилину';
+const usualPair: Timeframes = {zone_tf_s: 300, observation_tf_s: 300};
+/** The limit of one period on the server; minute entries and setups of a day and longer have more time. */
+const timeLimit = ({zone_tf_s, observation_tf_s}: Timeframes) => observation_tf_s === 60 || byCalendar(zone_tf_s) ? 'понад 5 хвилин' : 'понад хвилину';
 /** A run that ended without a result. */
-export function endedRun(code: string | null, message: string | null, m1: boolean, years = false, entry: EntryTimeframe = 300): HypothesisProblem {
+export function endedRun(code: string | null, message: string | null, m1: boolean, years = false, pair: Timeframes = usualPair): HypothesisProblem {
   const change = years ? 'years' : 'period';
   switch (code) {
     case COVERAGE: return coverageProblem(message, m1 ? [change, 'm1'] : [change]);
-    case 'study_timeout': return years ? problem('Розрахунок зупинено', `Один із років рахувався ${timeLimit(entry)}, тому сервер зупинив увесь запуск. ` +
+    case 'study_timeout': return years ? problem('Розрахунок зупинено', `Один із років рахувався ${timeLimit(pair)}, тому сервер зупинив увесь запуск. ` +
       'Результат не збережено.', code, ['form']) :
-      problem('Розрахунок зупинено', `Він тривав ${timeLimit(entry)}, тому сервер його зупинив. Виберіть коротший період.`, code, ['period']);
+      problem('Розрахунок зупинено', `Він тривав ${timeLimit(pair)}, тому сервер його зупинив. Виберіть коротший період.`, code, ['period']);
     case 'hypothesis_active_limit': case 'hypothesis_artifact_limit':
       return problem('Розрахунок завеликий', `${message ?? 'Сервер зупинив розрахунок'}. Результат не збережено.`, code, ['form']);
     case 'cancelled': return problem('Запуск скасовано', 'Результат не збережено.', code, ['form'], 'neutral');
@@ -267,9 +275,9 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
     default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
 }
-export function endedFinal(code: string | null, message: string | null, entry: EntryTimeframe = 300): HypothesisProblem {
-  const ended = endedRun(code, message, false, false, entry);
-  return {...ended, actions: ['origin'], ...(code === 'study_timeout' ? {text: `Він тривав ${timeLimit(entry)}, тому сервер його зупинив. Результат не збережено.`} : {})};
+export function endedFinal(code: string | null, message: string | null, pair: Timeframes = usualPair): HypothesisProblem {
+  const ended = endedRun(code, message, false, false, pair);
+  return {...ended, actions: ['origin'], ...(code === 'study_timeout' ? {text: `Він тривав ${timeLimit(pair)}, тому сервер його зупинив. Результат не збережено.`} : {})};
 }
 export const unknownSetup = 'Цей сетап невідомий застосунку';
 export function resultProblem(error: unknown): HypothesisProblem {

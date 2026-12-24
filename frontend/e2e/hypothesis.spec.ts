@@ -9,6 +9,7 @@ import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json
 import hundred from '../src/api/fixtures/hypothesis/hundred.json' with {type:'json'};
 import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {type:'json'};
 import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:'json'};
+import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -1129,6 +1130,72 @@ test('zones that live through closures: form, result with carried cases and an e
   await expect(result(page).locator('.research-hero')).toContainText('попередні правила');
   await expect(result(page)).not.toContainText('Перейшло з минулого періоду');
   await screenshot(page, 'earlier-800');
+});
+
+test('a setup of days and of weeks: form, run, result and history @smoke', async ({page}) => {
+  const api = await shell(page), {day, weeks} = calendar, {request} = day.data, WEEKS = other(1);
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2022-01-02'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:calendar.setups});
+  api.history = () => history(calendar.history.data.runs.map((run, i) => ({...run, id:[JOB, WEEKS][i]})));
+  api.trials = () => ok(calendar.trials.data);
+  api.detail = id => ({status:200, json:id === WEEKS ? weeks : day});
+  api.job = () => jobAnswer('job_succeeded');
+  await page.goto('/?view=research&tab=hypothesis');
+
+  await expect(setupTf(page).getByRole('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год', 'день', 'тиждень', 'місяць']);
+  await section(page, 'Додаткові параметри').click();
+  const wait = tab(page).getByLabel('Чекати повернення'), few = tab(page).getByText('За рік буде небагато випадків. Дивіться кілька років разом.');
+  for (const [name, usual, text, rare] of [['місяць', '6', '6 свічок · 6 місяців', 1], ['тиждень', '12', '12 свічок · 12 тижнів', 1], ['день', '20', '20 свічок · 20 торгових днів', 0]] as const) {
+    await setupTf(page).selectOption(name);
+    await expect(entryTf(page).getByRole('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год']);
+    await expect(wait).toHaveValue(usual);
+    await expect(wait).toHaveAccessibleDescription(new RegExp(`^${text}\\. `));
+    await expect(few).toHaveCount(rare);
+    for (const width of [1440, 800]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `form of ${name} at ${width}`).toBeLessThanOrEqual(0);
+      await screenshot(page, `form-${usual}-${width}`);
+    }
+  }
+  // A shorter setup lowers the entry, as before.
+  await entryTf(page).selectOption('1 год');
+  await setupTf(page).selectOption('15 хв');
+  await expect(entryTf(page)).toHaveValue('900');
+  await setupTf(page).selectOption('день');
+  await entryTf(page).selectOption('1 год');
+  await start(page);
+  await expect.poll(() => api.made('/jobs').length).toBe(1);
+  expect(api.made('/jobs')[0].body).toMatchObject({setup:'fvg-retest-rejection-swing-v2', zone_tf_s:86400, observation_tf_s:3600});
+  expect(api.made('/jobs')[0].body.parameters).not.toHaveProperty('return_bars');
+
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await expect(result(page).locator('.research-context')).toContainText('день → 1 год');
+  for (const name of ['Параметри запуску', 'Технічні деталі']) await section(page, name).click();
+  await expect(result(page)).toContainText('20 свічок · 20 торгових днів');
+  const [, days] = day.data.source.grids, [, first] = weeks.data.years[0].grids;
+  await expect(result(page)).toContainText(`Свічки день: придатних ${days.usable_bars} з ${days.session_bars}`);
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `result-day-${width}`);
+  }
+  await byName(page, '← До історії').click();
+  const items = list(page).getByRole('listitem');
+  await expect(items.nth(0)).toContainText('день → 1 год');
+  await expect(items.nth(1)).toContainText('тиждень → 15 хв');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `history-${width}`);
+  }
+  await items.nth(1).getByRole('link').click();
+  await section(page, 'Технічні деталі').click();
+  await expect(result(page)).toContainText(`2023: свічки тиждень: придатних ${first.usable_bars} з ${first.session_bars}`);
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `years of weeks at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `result-weeks-${width}`);
+  }
 });
 
 test('9 fits the page at every supported width', async ({page}) => {
