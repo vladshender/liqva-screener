@@ -283,6 +283,7 @@
 .hypothesis-headline { font-size: var(--type-16); }
 .hypothesis-result .research-hero > .hypothesis-saved { display: none; }
 .hypothesis-saved { color: var(--muted); }
+.hypothesis-report { margin-top: 12px; }
 .hypothesis-result-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0; }
 .hypothesis .hypothesis-verdict { margin: 12px 0 8px; font-size: var(--type-16); font-weight: 650; }
 .hypothesis .hypothesis-verdict ~ p + p { margin-top: 4px; }

@@ -8,6 +8,7 @@ import { parameterFields, timeframeLabel } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
+import { HypothesisReport } from './HypothesisReport';
 import { barsToTarget, casesGenitive, coveredPercent, directionLabel, EARLIER, FINAL_MARK, funnel, headline, lifeFacts, noCases, outcomeLabels, outcomeNote, parameterText, resultProblem, runPeriod,
   share, shortHistory, timeframesLabel, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
@@ -52,6 +53,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
       {lifeFacts(summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
       {value.historyFrom !== null && <div className="hypothesis-note neutral"><p>{shortHistory(value.historyFrom, request.start_us)}</p></div>}
       {savedAt}
+      <HypothesisReport key={id} id={id} sessionLost={sessionLost} />
     </header>
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> : <>
