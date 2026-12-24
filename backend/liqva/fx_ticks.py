@@ -824,6 +824,21 @@ class Reader:
             study=study,
         )
 
+    def quoted(self, interval: TimeRange, timeframe_s: int) -> list[fx_m1.FxBar]:
+        self.check_sessions()
+        return fx_m1.quoted_bids(
+            self.profile,
+            interval,
+            timeframe_s,
+            *fx_m1.minute_statuses(
+                self.profile,
+                interval,
+                self.loaded,
+                lambda bounds: self._minutes(bounds, lambda: None),
+                stable_release=True,
+            ),
+        )
+
     def completed_bars(self, request: FXBarRequest) -> Iterator[ObservedBar]:
         if not self._ticks_verified:
             _verify_series(self._db, self._series, self._profile_wire, through=self._seq)

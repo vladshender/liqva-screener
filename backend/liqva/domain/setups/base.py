@@ -84,12 +84,12 @@ class SetupSpec(ABC):
     target_hit_inclusive: bool = True
     version: str = ""
     swing_rule: Literal["strict-window-swing-v1"] = "strict-window-swing-v1"
-    window_rule: Literal["whole-bar-release-half-open-v1"] = "whole-bar-release-half-open-v1"
+    window_rule: str = "whole-bar-release-half-open-v1"
     priority_rule: Literal["invalidation-first-ambiguous-target-v1"] = (
         "invalidation-first-ambiguous-target-v1"
     )
     target_rule: Literal["nearest-latest-pivot-freeze-v1"] = "nearest-latest-pivot-freeze-v1"
-    quality_rule: Literal["unknown-on-gap-reset-swings-v1"] = "unknown-on-gap-reset-swings-v1"
+    quality_rule: str = "unknown-on-gap-reset-swings-v1"
     order_rule: Literal["release-close-swing-bar-zone-v1"] = "release-close-swing-bar-zone-v1"
 
     # Steps before the entry, in order: state name -> the field with its number of bars.
@@ -175,7 +175,7 @@ class Step:
 class Parameter:
     """An integer setting; its usual value is the default of the same field in the spec.
 
-    `{entry}` in the note stands for the entry timeframe, which only the reader of it knows.
+    `{entry}` and `{setup}` in the note stand for the timeframes, which only its reader knows.
     """
 
     name: str
@@ -183,6 +183,7 @@ class Parameter:
     maximum: int
     note: str
     minimum: int = 1
+    unit: Literal["entry", "setup"] = "entry"  # The timeframe whose candles it counts.
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,7 @@ class Setup:
     description: str
     steps: tuple[Step, ...]
     parameters: tuple[Parameter, ...]
+    current: bool = True  # False once a later version has replaced its rules.
 
     @property
     def id(self) -> str:
@@ -230,7 +232,7 @@ TARGET_PARAMETERS = (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class CandlePrices:
     open: Decimal
     high: Decimal
@@ -295,11 +297,12 @@ class Transition:
     level: Level | None = None
     stop: Decimal | None = None
     merged_into: str | None = None
+    gap_minutes: int | None = None  # Of long gaps before the entry, in the event of the entry.
 
     def payload(self) -> dict[str, Any]:
         """Fields of later setups are absent, not null: a saved FVG event keeps its bytes."""
         value = asdict(self)
-        for key in ("level", "stop", "merged_into"):
+        for key in ("level", "stop", "merged_into", "gap_minutes"):
             if value[key] is None:
                 del value[key]
         return value

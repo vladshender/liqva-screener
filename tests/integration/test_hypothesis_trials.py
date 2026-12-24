@@ -18,6 +18,7 @@ from tests.integration.test_api import TOKEN, login
 
 BASE = "/api/v2/research/hypotheses"
 SWEEP = "swing-sweep-reclaim-v1"
+LONG_FVG, LONG_SWEEP = "fvg-retest-rejection-swing-v2", "swing-sweep-reclaim-v2"
 Y2024 = {"start_us": "1704067200000000", "end_us": "1735682400000000"}
 FINAL = {"start_us": "1767225600000000", "end_us": "1798754400000000"}
 ABOVE, BELOW, AROUND = interval("0.1", "2.0"), interval("-2.0", "-0.1"), interval("-1.0", "1.0")
@@ -71,6 +72,9 @@ def test_two_setups_counted_by_hand(store):
         saved_value(interval("-3.0", "0.000000000000"), setup=SWEEP, direction="short"),
         saved_value(interval("0.000000000001", "3.0"), setup=SWEEP, **Y2024),
         saved_value(ABOVE, setup=SWEEP, **final),
+        # A new version of the rules is a new variant, with its own usual values.
+        saved_value(BELOW, setup=LONG_FVG),
+        saved_value(ABOVE, setup=LONG_FVG, parameters={"return_bars": 48}),
     ]
     for number, value in enumerate(rows, 1):
         save(store, value, number, number)
@@ -83,8 +87,10 @@ def test_two_setups_counted_by_hand(store):
         "setups": [
             {"setup": DEFAULT, **counts(5, 6, above=1, below=2, includes=1, none=2)},
             {"setup": SWEEP, **counts(2, 3, above=1, includes=2, finals=1)},
+            {"setup": LONG_FVG, **counts(1, 1, above=1)},
+            {"setup": LONG_SWEEP, **counts()},
         ],
-        "total": counts(7, 9, above=2, below=2, includes=3, none=2, finals=1, unreadable=1),
+        "total": counts(8, 10, above=3, below=2, includes=3, none=2, finals=1, unreadable=1),
     }
 
 

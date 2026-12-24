@@ -23,12 +23,20 @@ from pydantic import (
     model_validator,
 )
 
-from liqva import fx_m1, fx_study, fx_ticks
+from liqva import fx_m1, fx_study, fx_ticks, hypothesis_life
 from liqva.domain.completed_bars import CompletedBar, OrderedQuality
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
+from liqva.domain import long_life
 from liqva.domain.hypothesis import evaluate
-from liqva.domain.hypothesis_comparison import Sample, describe, period_identity, sample
+from liqva.domain.hypothesis_comparison import (
+    LongLifeMarket,
+    Sample,
+    describe,
+    paired,
+    period_identity,
+    sample,
+)
 from liqva.domain.hypothesis_types import (
     HypothesisResult,
     HypothesisSummary,
@@ -38,7 +46,10 @@ from liqva.domain.hypothesis_types import (
 )
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.setups.base import PAIRS, SETUP_TIMEFRAMES, Setup
+from liqva.domain.setups.long_life import LongLife
 from liqva.domain.v2 import TimeRange, digest
+from liqva.fx_hours import TradingHours
+from liqva.hypothesis_life import Owned, Place, Tally
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
 from liqva.study_worker import encoded
@@ -58,6 +69,10 @@ LIMITS = {
     "hypothesis_artifact_limit": (
         "Подій більше, ніж можна зберегти за один період. "
         "Виберіть коротший період або більший таймфрейм сетапу"
+    ),
+    "hypothesis_years_mismatch": (
+        "Випадки, що перейшли між сусідніми роками, не збіглися, тому підсумок не збережено. "
+        "Це помилка розрахунку, а не ваших даних"
     ),
 }
 INTERPRETATION = (
@@ -117,6 +132,8 @@ def catalogue() -> list[dict[str, Any]]:
             "id": key,
             "name": setup.name,
             "description": setup.description,
+            # New runs use the current version; an earlier one still opens and repeats its runs.
+            "current": setup.current,
             "steps": [asdict(step) for step in setup.all_steps],
             "parameters": [
                 {
@@ -135,6 +152,7 @@ def catalogue() -> list[dict[str, Any]]:
                         for zone in SETUP_TIMEFRAMES
                     },
                     "note": item.note,
+                    "unit": item.unit,
                 }
                 for item in setup.all_parameters
             ],
@@ -209,6 +227,10 @@ class HypothesisRequest(BaseModel):
             observation_tf_s=self.observation_tf_s,
             **self.parameters.model_dump(exclude_none=True),
         )
+
+    @property
+    def long_life(self) -> bool:
+        return issubclass(SETUPS[self.setup or DEFAULT].spec, LongLife)
 
     @property
     def warmup_us(self) -> int:
@@ -319,7 +341,9 @@ def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Rea
                     canonical(profile.payload()),
                     "{}",
                 ),
-                (lambda bounds, tf: reader.completed(rev, bounds, tf, study=True)),
+                (lambda bounds, tf: reader.quoted(rev, bounds, tf))
+                if req.long_life
+                else (lambda bounds, tf: reader.completed(rev, bounds, tf, study=True)),
             )
     else:
         if req.revision_id != fx_ticks.study_revision_id(req.manifest_sha256):
@@ -337,7 +361,9 @@ def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Rea
                     canonical(fx_ticks.study_profile(profile)),
                     "{}",
                 ),
-                (lambda bounds, tf: ticks.completed(bounds, tf, study=True)),
+                ticks.quoted
+                if req.long_life
+                else (lambda bounds, tf: ticks.completed(bounds, tf, study=True)),
             )
 
 
@@ -390,6 +416,37 @@ def prepare(
     quality = fx_study._quality(tuple(bars), OrderedQuality)
     series = BarSeriesRef(ref, tf, 0, digest("bar-config2", fields), quality)
     return series, bars, proof
+
+
+def place_of(root: Path, req: HypothesisRequest) -> Place | None:
+    """Only setups with a long life look before their period further than a fixed warm-up."""
+    if not req.long_life:
+        return None
+    profile, _, loaded = loaded_data(root, req)
+    return Place(tuple(loaded), TradingHours(profile, int(req.start_us)))
+
+
+def checked(
+    read: ReadBars,
+    ref: DatasetRef,
+    req: HypothesisRequest,
+    chunk_us: int,
+    progress: Callable[[int, int], None] = lambda tf, at: None,
+) -> list[dict[str, Any]]:
+    """The evidence that a period has enough whole candles, before anything is calculated."""
+    period, proofs = TimeRange(int(req.start_us), int(req.end_us)), []
+    for tf in req.grids:
+
+        def step(at: int, tf: int = tf) -> None:
+            progress(tf, at)
+
+        if req.long_life:
+            start = fx_m1.close_at_or_after(period.start_us, tf)
+            found = hypothesis_life.candles(read, ref, tf, start, period, chunk_us, step)
+            proofs.append(found[2])
+        else:
+            proofs.append(prepare(read, ref, req, tf, chunk_us, step)[2])
+    return proofs
 
 
 def bars_to_target(result: HypothesisResult) -> list[int]:
@@ -461,6 +518,18 @@ class Outcome:
     elapsed: list[int]
     sample: Sample
     comparison: dict[str, Any]
+    owned: Owned | None = None  # Of a setup with a long life, with the history it had.
+    history: dict[str, str | None] | None = None
+
+    def total(self, handed_over: bool) -> tuple[HypothesisSummary, Tally]:
+        """What a sum of periods takes from this one.
+
+        Cases still waiting at its end are left to the next period, when that one is summed too.
+        """
+        if self.owned is None:
+            return self.counts, Tally()
+        kept = self.owned.without(self.owned.waiting) if handed_over else self.owned
+        return kept.result.summary(), kept.tally()
 
     def fields(self, events_sha256: str) -> dict[str, Any]:
         """What is saved about a period, whether it is a whole run or one of its years."""
@@ -469,7 +538,9 @@ class Outcome:
             "summary": {
                 **described(self.counts, self.elapsed),
                 "interpretation": INTERPRETATION,
+                **({} if self.owned is None else self.owned.tally().fields()),
             },
+            **({} if self.history is None else {"history": self.history}),
             "comparison": self.comparison,
             "censored": _wire([asdict(c) for c in self.result.censored]),
             "events_sha256": events_sha256,
@@ -482,8 +553,15 @@ Progress = Callable[[str, int, int], None]
 
 
 def calculate(
-    read: ReadBars, ref: DatasetRef, req: HypothesisRequest, chunk_us: int, progress: Progress
+    read: ReadBars,
+    ref: DatasetRef,
+    req: HypothesisRequest,
+    chunk_us: int,
+    progress: Progress,
+    place: Place | None = None,
 ) -> Outcome:
+    if place is not None:
+        return calculate_long_life(read, ref, req, chunk_us, progress, place)
     start, end = int(req.start_us), int(req.end_us)
     grids = {}
     for tf in req.grids:
@@ -518,6 +596,51 @@ def calculate(
     )
 
 
+def calculate_long_life(
+    read: ReadBars,
+    ref: DatasetRef,
+    req: HypothesisRequest,
+    chunk_us: int,
+    progress: Progress,
+    place: Place,
+) -> Outcome:
+    spec, period = req.spec(), TimeRange(int(req.start_us), int(req.end_us))
+    assert isinstance(spec, LongLife)
+    first = hypothesis_life.history_start(spec, place.hours, period.start_us)
+    known = hypothesis_life.known_from(place, first, period.start_us)
+    grids = {}
+    for tf in req.grids:
+        grids[tf] = hypothesis_life.candles(
+            read, ref, tf, first, period, chunk_us, lambda at: progress("reading", tf, at)
+        )
+    series, rows, _ = grids[spec.observation_tf_s]
+    zone_series, zone_rows, _ = grids[spec.zone_tf_s]
+    progress("evaluating", spec.observation_tf_s, period.end_us)
+    split = zone_series is not series
+    result = long_life.evaluate(
+        spec,
+        series,
+        rows,
+        place.hours,
+        as_of_us=period.end_us,
+        zone_series=zone_series if split else None,
+        zone_candles=zone_rows if split else None,
+    )
+    mine = hypothesis_life.owned(result, period.start_us)
+    market = LongLifeMarket(mine.result, rows, place.hours, period)
+    entries = paired(mine.result, market, period)
+    return Outcome(
+        mine.result,
+        [grid[2] for grid in grids.values()],
+        mine.result.summary(),
+        bars_to_target(mine.result),
+        entries,
+        describe(entries, period_identity(mine.result, period)),
+        mine,
+        {"start_us": str(first), "known_from_us": None if known is None else str(known)},
+    )
+
+
 class Sink(Protocol):
     def write(self, data: bytes, /) -> int: ...
 
@@ -548,9 +671,8 @@ def compute(
 
     with pinned(root, req) as (ref, read):
         if directory is None:
-            grids = [prepare(read, ref, req, tf, chunk_us)[2] for tf in req.grids]
-            return {"dataset": asdict(ref), "grids": grids}
-        done = calculate(read, ref, req, chunk_us, progress)
+            return {"dataset": asdict(ref), "grids": checked(read, ref, req, chunk_us)}
+        done = calculate(read, ref, req, chunk_us, progress, place_of(root, req))
     progress("writing", req.observation_tf_s, int(req.end_us))
     with (directory / "events.jsonl").open("xb") as out:
         events_sha256 = write_events(done.result.events, out)

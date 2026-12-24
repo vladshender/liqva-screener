@@ -3,5 +3,14 @@
 from liqva.domain.setups import fvg_retest, swing_sweep
 from liqva.domain.setups.base import Setup
 
+# A request without a setup means this one, whatever version is current.
 DEFAULT = fvg_retest.SETUP.id
-SETUPS: dict[str, Setup] = {setup.id: setup for setup in (fvg_retest.SETUP, swing_sweep.SETUP)}
+SETUPS: dict[str, Setup] = {
+    setup.id: setup
+    for setup in (
+        fvg_retest.SETUP,
+        swing_sweep.SETUP,
+        fvg_retest.LONG_SETUP,
+        swing_sweep.LONG_SETUP,
+    )
+}

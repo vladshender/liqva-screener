@@ -30,6 +30,9 @@ export type HypothesisFields = {
 } & Timeframes;
 export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
   zone_tf_s: 300, observation_tf_s: 300, parameters: {}};
+export const newFields = (setups: Setup[]): HypothesisFields => ({...emptyFields, setup: setups.find(s => s.current)!.id});
+/** What the form offers: the current version of every setup, and an earlier one only while a request that has it is shown. */
+export const offeredSetups = (setups: Setup[], chosen: string) => setups.filter(s => s.current || s.id === chosen);
 /** The entry timeframe of a new setup timeframe: the same one, or the longest the catalogue allows with it. */
 export function entryFor(setup: Setup, zone: ZoneTimeframe, entry: EntryTimeframe): EntryTimeframe {
   const allowed = entriesOf(setup.parameters[0], zone);

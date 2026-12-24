@@ -238,6 +238,9 @@ def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -
         if result["event_count"] != sum(row["event_count"] for row in rows):
             return False
         for state, count in result["summary"]["terminal"].items():
+            if state == "censored":
+                # A case that waited into the next chosen year is counted in that one only.
+                count += result.get("handed_over", 0)
             if count != sum(row["summary"]["terminal"][state] for row in rows):
                 return False
         parts += rows

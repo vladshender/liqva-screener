@@ -61,6 +61,9 @@ EDGE_TOLERANCE_MINUTES = 30
 # Import skips a server's stray quotes in a holiday closure; more than this in one closure
 # looks like a wrong server time zone, so the file is refused.
 MAX_CLOSURE_ROWS = 120
+# A setup with a long life looks through missing quotes this long; a longer gap is unusable.
+SHORT_GAP_MINUTES = 5
+QUOTED_BARS = "fx-quoted-bars-v1"
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS series(series_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL)",
@@ -747,6 +750,20 @@ class Reader:
             study=study,
         )
 
+    def quoted(self, revision: Revision, interval: TimeRange, timeframe_s: int) -> list[FxBar]:
+        return quoted_bids(
+            revision.profile,
+            interval,
+            timeframe_s,
+            *minute_statuses(
+                revision.profile,
+                interval,
+                self.loaded(revision),
+                lambda bounds: self.minutes(revision, bounds),
+                stable_release=True,
+            ),
+        )
+
 
 def minute_statuses(
     profile: Profile,
@@ -926,6 +943,97 @@ def completed_bids(
                 len(inside),
                 missing,
                 max([bucket.end_us, *(final.get(m, 0) for m in minutes)]),
+            )
+        )
+    return result
+
+
+def _missing_runs(
+    present: dict[int, M1Bar], status: dict[int, str], final: dict[int, int]
+) -> dict[int, tuple[int, bool]]:
+    """Per missing minute: when what it does to its bar is known, and whether its gap is long.
+
+    A run of missing minutes is measured whole and ends with its session. Up to the short
+    limit it does not matter whether it is quiet or a gap, so its end is enough to know;
+    a longer one waits for the class given by GAP_RULE.
+    """
+    found: dict[int, tuple[int, bool]] = {}
+    for start in final:
+        if start in found:
+            continue
+        end = start + MINUTE_US
+        while end in final:
+            end += MINUTE_US
+        known, long_gap = final[start], False
+        if end - start > SHORT_GAP_MINUTES * MINUTE_US:
+            long_gap = status[start] == "gap"
+        elif end in present:
+            known = end + MINUTE_US
+        elif end not in status:
+            known = end
+        found.update(dict.fromkeys(range(start, end, MINUTE_US), (known, long_gap)))
+    return found
+
+
+def quoted_bids(
+    profile: Profile,
+    interval: TimeRange,
+    timeframe_s: int,
+    present: dict[int, M1Bar],
+    status: dict[int, str],
+    final: dict[int, int],
+) -> list[FxBar]:
+    """Bid bars of whatever was quoted, for setups that wait through silence.
+
+    complete: at least one quote and no minute of a long gap;
+    excluded: closed, or no quote at all, only quiet minutes and short gaps;
+    unknown: a minute of a long gap or of data that is not loaded.
+    Here missing_minutes are the minutes that made the bar unknown. A bar is available when
+    its kind can no longer change, whatever comes next.
+    """
+    runs = _missing_runs(present, status, final)
+    result = []
+    for bucket in buckets(interval, timeframe_s):
+        minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
+        inside = [present[m] for m in minutes if m in present]
+        missing = [runs[m] for m in minutes if m in runs]
+        absent = len(minutes) - len(inside) - len(missing)
+        gaps = [known for known, long_gap in missing if long_gap]
+        price: tuple[int, int, int, int] | None = None
+        known = bucket.end_us
+        if not minutes:
+            coverage, reasons = Coverage.EXCLUDED, "declared_closed"
+        elif absent:
+            coverage, reasons = Coverage.UNKNOWN, "not_loaded"
+        elif gaps:
+            coverage, reasons, known = Coverage.UNKNOWN, "gap", min(gaps)
+        else:
+            known = max((known for known, _ in missing), default=known)
+            coverage, reasons = Coverage.EXCLUDED, "no_quotes"
+            if inside:
+                coverage, reasons = Coverage.COMPLETE, ""
+                price = (
+                    inside[0].open,
+                    max(b.high for b in inside),
+                    min(b.low for b in inside),
+                    inside[-1].close,
+                )
+        bar = Bar(
+            bucket.start_us,
+            bucket.end_us,
+            coverage,
+            reasons,
+            *((_price(v, profile.digits) for v in price) if price else (None,) * 4),
+        )
+        result.append(
+            FxBar(
+                bar,
+                sum(b.tick_count for b in inside) if price else None,
+                min(b.spread for b in inside) if price else None,
+                len(minutes),
+                len(inside),
+                absent or len(gaps),
+                max(bucket.end_us, known),
             )
         )
     return result

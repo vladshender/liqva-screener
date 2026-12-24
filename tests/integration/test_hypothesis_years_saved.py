@@ -236,7 +236,7 @@ real, seen = hypothesis_years.calculate, []
 def calculate(*args):
     seen.append(args)
     if len(seen) == 2:
-        args[-1]("evaluating", 300, 1)
+        args[4]("evaluating", 300, 1)
         (pathlib.Path(sys.argv[1]).parents[1] / "second-year").touch()
         {action}
     return real(*args)

@@ -4,9 +4,10 @@ import catalog from '../../api/fixtures/fx-study/catalog.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import final from '../../api/fixtures/hypothesis/final.json';
 import several from '../../api/fixtures/hypothesis/years.json';
+import longLife from '../../api/fixtures/hypothesis/long-life.json';
 import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
 import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, openYears, yearBase, yearSource, yearSources, yearsPeriod,
+  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, newFields, offeredSetups, openYears, yearBase, yearSource, yearSources, yearsPeriod,
   timeframeLabel, yearsProblem, type HypothesisFields } from './hypothesisForm';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
@@ -278,5 +279,19 @@ describe('years to choose from', () => {
     expect(fieldsFrom(body, setups)).toEqual(fields);
     const {years: _, ...single} = {...body, start_us: String(us('2021-01-01'))};
     expect(fieldsFrom(single, setups)).toMatchObject({by: 'period', years: null, start: '2021-01-01T00:00', end: '2021-12-31T22:00'});
+  });
+});
+
+describe('versions of a setup', () => {
+  const both = parseSetups(longLife.setups), [old,, fvg2] = both;
+  it('a new form offers the current ones only', () => {
+    expect(newFields(both).setup).toBe(fvg2.id);
+    expect(offeredSetups(both, fvg2.id).map(s => s.id)).toEqual(both.slice(2).map(s => s.id));
+  });
+  it('a form filled from an earlier run keeps its version', () => {
+    const {parameters: _, setup: __, ...body} = longLife.detail.data.request;
+    const fields = fieldsFrom(hypothesisBody({...body, parameters: {}}), both);
+    expect(fields.setup).toBe(FIRST_SETUP);
+    expect(offeredSetups(both, fields.setup).map(s => s.id)).toEqual([old.id, ...both.slice(2).map(s => s.id)]);
   });
 });

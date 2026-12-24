@@ -8,6 +8,7 @@ import gbpusd from './fixtures/hypothesis/summary-gbpusd.json';
 import several from './fixtures/hypothesis/years.json';
 import hundred from './fixtures/hypothesis/hundred.json';
 import timeframes from './fixtures/hypothesis/timeframes.json';
+import longLife from './fixtures/hypothesis/long-life.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -526,5 +527,44 @@ describe('a run on several years', () => {
   });
   it('knows that a refusal over missing years created nothing', () => {
     expect(api.launchFailure(new ApiError('years_not_loaded', 409))).toBe('rejected');
+  });
+});
+
+describe('setups with a long life', () => {
+  const both = api.parseSetups(longLife.setups), {detail, years} = longLife, long = both[3];
+  it('are the current versions of the catalogue and wait in their own candles', () => {
+    expect(both.map(s => s.current)).toEqual([false, false, true, true]);
+    expect(both.map(api.longLife)).toEqual([false, false, true, true]);
+    expect(long.parameters.filter(p => p.unit === 'setup').map(p => p.name)).toEqual(['sweep_bars']);
+    expect(() => api.parseSetups(changed(saved.setups, ['data.setups.0.current', false], ['data.setups.1.current', false]))).toThrow('invalid_response');
+  });
+  it('tell who came waiting, who met a long gap and where the history begins', () => {
+    const value = api.parseHypothesisDetail(detail, both);
+    expect(value.summary.long).toEqual({carried_in: 2, long_gaps: {cases: 14, entries: 4}});
+    expect(value.historyFrom).toBe(detail.data.history.known_from_us);
+    expect(value.spec.parameters.sweep_bars).toBe(24);
+    expect(api.parseHypothesisDetail(saved.sweep, both)).toMatchObject({historyFrom: null, summary: {long: null}, setup: {current: false}});
+  });
+  it.each<[string, [string, unknown][]]>([
+    ['no carried cases', [['summary.carried_in', undefined]]], ['more carried cases than there are', [['summary.carried_in', 52]]],
+    ['more entries over a gap than cases', [['summary.long_gaps.entries', 15]]], ['no history', [['history', undefined]]],
+    ['a history known after the start', [['history.known_from_us', '1734656400000000']]], ['a history before the needed one', [['history.known_from_us', '1734300000000000']]],
+    ['the rules of the earlier version', [['spec.window_rule', 'whole-bar-release-half-open-v1']]], ['bars of the earlier version', [['source.grids.0.bar_rule', undefined]]],
+  ])('show no numbers for %s', (_name, changes) => {
+    expect(() => api.parseHypothesisDetail(changed(detail, ...changes.map(([path, next]): [string, unknown] => ['data.' + path, next])), both)).toThrow('invalid_response');
+  });
+  it('never belong to an earlier version', () => {
+    for (const [path, value] of [['summary.carried_in', 0], ['history', detail.data.history], ['spec.quality_rule', 'skip-silence-mark-long-gaps-v2']] as const) {
+      expect(() => api.parseHypothesisDetail(changed(saved.sweep, ['data.' + path, value]), both)).toThrow('invalid_response');
+    }
+  });
+  it('count a case that crossed the New Year once', () => {
+    const value = api.parseHypothesisDetail(years, both), {data} = years, rows = value.years!;
+    expect(data.handed_over).toBe(1);
+    expect(rows[0].summary.candidates + rows[1].summary.candidates).toBe(value.summary.candidates + 1);
+    expect(rows.map(row => row.summary.long?.carried_in)).toEqual([0, 1]);
+    for (const [path, next] of [['handed_over', 0], ['handed_over', undefined], ['summary.carried_in', 1], ['summary.long_gaps.entries', 12]] as const) {
+      expect(() => api.parseHypothesisDetail(changed(years, ['data.' + path, next]), both)).toThrow('invalid_response');
+    }
   });
 });

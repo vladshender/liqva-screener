@@ -1,7 +1,7 @@
 """FVG, a return to it, a rejection candle, then the nearest fresh Swing as the target."""
 
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from decimal import Context
 from typing import ClassVar, Literal
 
@@ -19,6 +19,7 @@ from liqva.domain.setups.base import (
     Step,
     setup_candles,
 )
+from liqva.domain.setups.long_life import MAX_SETUP_WAIT, Candle, LongLife, SetupWait, Wake
 
 MATH = Context(prec=100)
 
@@ -34,7 +35,7 @@ class HypothesisSpec(SetupSpec):
     return_inclusive: bool = True
     require_zone_contact: bool = True
     strict_rejection_close: bool = True
-    version: Literal["fvg-retest-rejection-swing-v1"] = "fvg-retest-rejection-swing-v1"
+    version: str = "fvg-retest-rejection-swing-v1"
     fvg_rule: Literal["strict-three-candle-fvg-v1"] = FVG_ALGORITHM
 
     phases: ClassVar = {"await_return": "return_bars", "await_rejection": "rejection_bars"}
@@ -94,7 +95,36 @@ class HypothesisSpec(SetupSpec):
         return None, ""
 
 
+@dataclass(frozen=True)
+class LongFvgSpec(LongLife, HypothesisSpec):
+    """The same zone, return and rejection; the zone waits through closures and silence."""
+
+    return_bars: int = SetupWait(setup_candles(48, 24).seconds)
+    version: str = "fvg-retest-rejection-swing-v2"
+
+    waits_through_close: ClassVar = frozenset({"await_return", "await_rejection"})
+    setup_candle_steps: ClassVar = frozenset({"await_return"})
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return 3, 1
+
+    def found(self, window: Sequence[Candle]) -> FvgZone | None:
+        first, last = window[0].prices, window[-1].prices
+        assert first is not None and last is not None
+        long = self.direction == "long"
+        lower, upper = (first.high, last.low) if long else (last.high, first.low)
+        return FvgZone(lower, upper) if lower < upper else None
+
+    def wakes_at(self, candidate: Candidate) -> Wake | None:
+        if candidate.phase != "await_return":
+            return None
+        zone = candidate.origin
+        return Wake(below=zone.upper) if self.direction == "long" else Wake(above=zone.lower)
+
+
 SETUP = Setup(
+    current=False,
     spec=HypothesisSpec,
     name="FVG → повернення → відбиття → Swing",
     description=(
@@ -123,4 +153,14 @@ SETUP = Setup(
         Parameter("wick_numerator", "Тінь: чисельник", 1000, "Частка тіні у свічці відбиття", 0),
         Parameter("wick_denominator", "Тінь: знаменник", 1000, "Частка тіні у свічці відбиття"),
     ),
+)
+RETURN = Parameter(
+    "return_bars",
+    "Чекати повернення",
+    MAX_SETUP_WAIT,
+    "Скільки свічок {setup} зона чекає на повернення ціни",
+    unit="setup",
+)
+LONG_SETUP = replace(
+    SETUP, spec=LongFvgSpec, parameters=(RETURN, *SETUP.parameters[1:]), current=True
 )

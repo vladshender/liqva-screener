@@ -8,6 +8,7 @@ import finals from '../src/api/fixtures/hypothesis/final.json' with {type:'json'
 import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json'};
 import hundred from '../src/api/fixtures/hypothesis/hundred.json' with {type:'json'};
 import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {type:'json'};
+import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -1061,6 +1062,73 @@ test('a setup of 4 hours with an entry of 15 minutes: form, run, result and hist
   await expect(list(page).getByRole('listitem').first()).toContainText('Зняття ліквідностіEURUSD · Long · 4 год → 15 хв');
   await expect(list(page).getByRole('listitem').nth(1)).toContainText('GBPUSD · Short · 5 хв01.01');
   await expect(list(page).getByRole('listitem').first()).not.toContainText('Змінено');
+});
+
+test('zones that live through closures: form, result with carried cases and an earlier run @smoke', async ({page}) => {
+  const api = await shell(page), {detail, years} = longLife, {request} = detail.data, OLD = other(1), YEARS = other(2);
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:year}];
+  api.setups = () => ({status:200, json:longLife.setups});
+  const [saved2] = longLife.history.data.runs, rows = [{...saved2, id:JOB}, {...saved2, id:YEARS, start_us:years.data.request.start_us, end_us:years.data.request.end_us,
+    direction:'long', observation_tf_s:3600, years:[2023, 2024], candidates:years.data.summary.candidates, reached:years.data.summary.terminal.reached, created_us:String(BigInt(saved2.created_us) - 1n)},
+  row(OLD, '2025-12-22T14:12:40')];
+  api.history = () => history(rows);
+  api.trials = () => ok(longLife.trials.data);
+  api.detail = id => ({status:200, json:id === OLD ? saved.sweep : id === YEARS ? years : detail});
+  api.job = () => ({...jobAnswer('job_succeeded')});
+  await page.goto('/?view=research&tab=hypothesis');
+
+  // Only the current versions are offered, under the names the user knows.
+  await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття → Swing', 'Зняття ліквідності']);
+  await setupTf(page).selectOption('1 год');
+  await expect(entryTf(page)).toHaveAccessibleDescription('До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.');
+  await section(page, 'Додаткові параметри').click();
+  await expect(tab(page).getByLabel('Чекати повернення')).toHaveAccessibleDescription('24 свічки · 24 год торгів. Скільки свічок 1 год зона чекає на повернення ціни');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `form-${width}`);
+  }
+  await start(page);
+  await expect.poll(() => api.made('/jobs').length).toBe(1);
+  expect(api.made('/jobs')[0].body).toMatchObject({setup:'fvg-retest-rejection-swing-v2', zone_tf_s:3600});
+  expect(api.made('/jobs')[0].body.parameters).not.toHaveProperty('return_bars');
+
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await expect(result(page)).toContainText('Перейшло з минулого періоду: 2');
+  await expect(result(page)).toContainText('З пропуском котирувань понад 5 хв: 14');
+  await expect(result(page)).toContainText('Дані до періоду є лише з 18.12.2024');
+  await expect(result(page)).not.toContainText('попередні правила');
+  await section(page, 'Чим завершилися випадки').click();
+  await expect(result(page)).toContainText('Ринок закрився, коли вхід був відкритий');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `result-${width}`);
+  }
+  await byName(page, '← До історії').click();
+  const items = list(page).getByRole('listitem');
+  await expect(items.nth(0)).not.toContainText('попередні правила');
+  await expect(items.nth(2)).toContainText('попередні правила');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `history-${width}`);
+  }
+
+  await items.nth(1).getByRole('link').click();
+  await section(page, 'Переходи між роками та пропуски').click();
+  await expect(result(page)).toContainText('2023З пропуском котирувань понад 5 хв: 30Даних до початку періоду немає');
+  await expect(result(page)).toContainText('2024Перейшло з минулого періоду: 1');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `years at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `years-${width}`);
+  }
+  await byName(page, '← До історії').click();
+  await items.nth(2).getByRole('link').click();
+  await expect(result(page).locator('.research-hero')).toContainText('попередні правила');
+  await expect(result(page)).not.toContainText('Перейшло з минулого періоду');
+  await screenshot(page, 'earlier-800');
 });
 
 test('9 fits the page at every supported width', async ({page}) => {
