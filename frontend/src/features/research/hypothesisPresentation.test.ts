@@ -213,6 +213,13 @@ describe('a long life', () => {
     expect([text(86400, 20), text(604800, 12), text(2592000, 6)]).toEqual(['20 свічок · 20 торгових днів', '12 свічок · 12 тижнів', '6 свічок · 6 місяців']);
     expect([text(86400, 1), text(604800, 3), text(2592000, 1)]).toEqual(['1 свічка · 1 торговий день', '3 свічки · 3 тижні', '1 свічка · 1 місяць']);
   });
+  it('says what a wait counts in natural words, and in the earlier ones up to 8 hours', () => {
+    const hint = (setup: typeof fvg2, zone_tf_s: Timeframes['zone_tf_s']) => view.parameterHint(parameterFields(setup)[0], '20', {zone_tf_s, observation_tf_s: 900}).split('. ')[1];
+    expect(([28800, 86400, 604800, 2592000] as const).map(tf => hint(fvg2, tf))).toEqual(['8 год', 'денних', 'тижневих', 'місячних'].map((name, i) =>
+      `Скільки ${i ? `${name} свічок` : `свічок ${name}`} зона чекає на повернення ціни`));
+    expect(([28800, 86400, 604800, 2592000] as const).map(tf => hint(sweep2, tf))).toEqual(['8 год', 'денних', 'тижневих', 'місячних'].map((name, i) =>
+      `Скільки ${i ? `${name} свічок` : `свічок ${name}`} рівень чекає на ціну`));
+  });
   it('names an earlier version and only it', () => {
     expect(both.map(view.versionName).map(name => name.endsWith('попередні правила'))).toEqual([true, true, false, false]);
   });

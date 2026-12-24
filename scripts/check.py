@@ -114,8 +114,10 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
             if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
                 # CI01 measured 218s for this partition after isolating transport; main
                 # ran it in 215s (19.12.2026) and E3-pre's tests pushed it past 240s.
-                # CI for PR #71 (23.12.2026) was stopped at 360s; the estimated need is ~460s.
-                return 540
+                # CI for PR #71 (23.12.2026) was stopped at 360s. E3-ZONES-01 took 407s of 540s
+                # (24.12.2026) and E3-ZONES-02 adds ~106s locally, so ~510s are expected. The
+                # other Linux steps took ~80s: even 720s stay inside the 15-minute workflow limit.
+                return 720
     return 180
 
 
