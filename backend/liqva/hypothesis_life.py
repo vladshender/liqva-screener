@@ -244,6 +244,10 @@ class Known:
         self.known: list[Candle] = []
         self.counts = reading.counts
 
+    def rewind(self) -> None:
+        """Forget what was given out: other decisions are asked about from the start."""
+        self.known = []
+
     def at(self, decision_us: int) -> Sequence[Candle]:
         """Decisions never go back, so what is known only grows."""
         place = len(self.known)

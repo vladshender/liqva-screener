@@ -42,8 +42,11 @@ def step_seconds(req: HypothesisRequest) -> float:
     return LONG_SECONDS if long else CHILD_SECONDS
 
 
-def _plan(req: HypothesisRequest) -> dict[str, Any] | None:
-    return None if req.plan is None else req.plan.model_dump()
+def _checked(req: HypothesisRequest) -> tuple[Any, ...]:
+    """What a final check must share with the saved run it checks."""
+    told = req.model_dump()
+    rules = (told.get(name) for name in ("context", "plan", "hours", "context_required"))
+    return req.series_family, req.series_id, req.spec(), *rules
 
 
 class FinalExists(StorageError):
@@ -143,13 +146,7 @@ class HypothesisJobs:
             raise StorageError("final_origin_unavailable") from None
         if origin.final_of is not None:
             raise StorageError("final_origin_unavailable")
-        if (req.series_family, req.series_id, req.spec(), req.context, _plan(req)) != (
-            origin.series_family,
-            origin.series_id,
-            origin.spec(),
-            origin.context,
-            _plan(origin),
-        ):
+        if _checked(req) != _checked(origin):
             raise StorageError("final_mismatch")
         shown = trials.Attempt.of(value)
         existing = self.attempts.final_run(shown)

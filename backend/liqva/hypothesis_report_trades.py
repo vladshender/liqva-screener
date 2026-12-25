@@ -7,7 +7,7 @@ from typing import Any
 from liqva import hypothesis_trades, hypothesis_trials, hypothesis_history as history
 from liqva.domain.study_statistics import MIN_EVIDENCE
 from liqva.domain.trade_statistics import difference, place
-from liqva.hypothesis_context import divisions
+from liqva.hypothesis_context import CONDITION, OUTSIDE_HOURS, divisions
 from liqva.hypothesis_report_text import FEW, code, exact, share, table, text
 
 ENDS = {
@@ -41,6 +41,16 @@ LIMITS = (
     "2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.",
 )
 GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
+CITIES = {"london": "Лондон", "new_york": "Нью-Йорк"}
+SUMMER = "Час місцевий, перехід на літній і зимовий враховано."
+
+
+def hours_text(hours: dict[str, Any]) -> str:
+    """The window of a request: «Лондон, 08:00–11:00»."""
+    over = " наступного дня" if "00:00" != hours["end"] < hours["start"] else ""
+    return (
+        f"{CITIES.get(hours['city'], code(hours['city']))}, {hours['start']}–{hours['end']}{over}"
+    )
 
 
 def in_r(value: str | None) -> str:
@@ -112,6 +122,7 @@ class Plan:
 
     def reason(self, name: str) -> str:
         known = {} if self.known is None else self.known["reasons"]
+        known = {**known, **OUTSIDE_HOURS, **CONDITION}
         return text(known[name]) if name in known else code(name)
 
 
@@ -214,7 +225,54 @@ def _reserve(trades: dict[str, Any]) -> list[str]:
     ]
 
 
-def main(trades: dict[str, Any], plan: Plan) -> list[str]:
+def _way(trades: dict[str, Any]) -> list[str]:
+    """What the hours and the required larger timeframe left of the entries, step by step."""
+    count, asked = trades["no_trade"], {**OUTSIDE_HOURS, **CONDITION}
+    if not any(name in count for name in asked):
+        return []
+    steps = [f"входів {trades['entries']}"]
+    if "outside_hours" in count:
+        steps += [f"поза годинами {count['outside_hours']}"]
+    if "condition_not_met" in count:
+        steps += [
+            f"умову не виконано {count['condition_not_met']}",
+            f"умова невідома {count['condition_unknown']}",
+        ]
+    rest = sum(number for name, number in count.items() if name not in asked)
+    steps += [f"немає угоди за планом {rest}", f"угод {trades['trades']}"]
+    lines = [f"- Шлях: {' → '.join(steps)}"]
+    refused = sum(count.get(name, 0) for name in asked)
+    if trades["trades"] == 0 and refused:
+        one = "Години входу" if "outside_hours" in count else "Умова старшого таймфрейму"
+        both = len(count.keys() & asked.keys()) == len(asked)
+        who = "Години входу й умова старшого таймфрейму" if both else one
+        passed = "не пропустили" if "outside_hours" in count else "не пропустила"
+        lines += [
+            f"- {who} {passed} жодного входу."
+            if refused == trades["entries"]
+            else "- Решта входів не стали угодами за планом."
+        ]
+    return lines
+
+
+def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
+    """The hour of random entries, and what else they obey."""
+    hours = None if request is None else request.get("hours")
+    hour = "години UTC"
+    if hours is not None:
+        hour = f"місцевої години ({CITIES.get(hours['city'], code(hours['city']))})"
+    more = [
+        *(["момент входу в тих самих годинах"] if hours is not None else []),
+        *(
+            ["та сама умова старшого таймфрейму"]
+            if request and "context_required" in request
+            else []
+        ),
+    ]
+    return hour, "".join(f", {what}" for what in more)
+
+
+def main(trades: dict[str, Any], plan: Plan, request: dict[str, Any] | None = None) -> list[str]:
     net, (unit, _) = trades["net"], _unit(trades)
     lines = [f"- **{line}**" for line in _verdicts(trades)]
     lines += [f"- Входів: {trades['entries']}, із них угод: {trades['trades']}"]
@@ -223,12 +281,13 @@ def main(trades: dict[str, Any], plan: Plan) -> list[str]:
         for name, count in trades["no_trade"].items()
         if count
     ]
+    lines += _way(trades)
     if trades["trades"] == 0:
         return lines
     lines += _table(trades)
     lines += _reserve(trades)
     if net is not None:
-        against = net["against_random"]
+        against, (hour, more) = net["against_random"], _same_hour(request)
         lines += [
             f"- 95% інтервал середнього R після спреду: {between(net, 'mean')}; "
             f"{unit} — {net[trades['interval_unit']]}",
@@ -238,8 +297,9 @@ def main(trades: dict[str, Any], plan: Plan) -> list[str]:
             f"порівняно угод — {against['pairs']}",
             f"- Менше {trades['random_per_trade']} можливих випадкових входів тієї самої години, "
             f"не порівняно: {trades['few_random_candles']}",
-            f"- Випадковий вхід — інша свічка тієї самої години UTC, той самий бік, план і відстані "
-            f"до стопа й цілі, спред її власної хвилини; їх {trades['random_per_trade']} на угоду.",
+            f"- Випадковий вхід — інша свічка тієї самої {hour}, той самий бік, план і відстані "
+            f"до стопа й цілі, спред її власної хвилини{more}; їх {trades['random_per_trade']} на "
+            "угоду.",
         ]
     nights = trades["nights"]
     return lines + [

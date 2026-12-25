@@ -187,7 +187,8 @@ OVERVIEW = (
     "reached",
     "comparison",
 )
-OPTIONAL = ("setup", "final_of", "years", "context", "plan")
+# Of a request: absent from its bytes unless it is asked for.
+OPTIONAL = ("setup", "final_of", "years", "context", "plan", "hours", "context_required")
 TRADES = ("difference_r", "difference_ci_low_r", "difference_ci_high_r")
 COUNTED = ("comparison", "trades")
 COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")

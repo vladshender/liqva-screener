@@ -1,5 +1,6 @@
 """The reserved year, the only way into it, and what the saved runs have already tried."""
 
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, fields
 from datetime import datetime, timezone
@@ -85,7 +86,7 @@ class Attempt:
     setup: str
     final_of: str | None
     # The instrument and the setup with its side, timeframe and resolved parameters, then the
-    # plan with its own, if there is one.
+    # plan with its own and the hours of entries, if there are any.
     # Layers of context follow them: the setup where they are met is a variant of its own.
     # The source, its revision and the period do not make another variant.
     variant: tuple[str, ...]
@@ -100,15 +101,24 @@ class Attempt:
     def of(cls, value: dict[str, Any]) -> tuple["Attempt", ...]:
         """The setup alone comes first: an ordinary run on the same period is the same attempt."""
         request, context = value["request"], value.get("context")
+
+        def names(layers: Iterable[dict[str, Any]]) -> list[str]:
+            return [f"{x['timeframe_s']}|{x['condition']}|{x['bars']}" for x in layers]
+
         alone: tuple[str, ...] = history.instrument_symbol(value), value["spec_id"]
         if "plan" in request:
             numbers = json.dumps(request["plan"]["parameters"], sort_keys=True)
             alone = (*alone, f"plan|{request['plan']['id']}|{numbers}")
+        if "hours" in request:
+            hours = request["hours"]
+            alone = (*alone, f"hours|{hours['city']}|{hours['start']}|{hours['end']}")
+        if "context_required" in request:
+            # The entries of the group that meets the same layers in a run that divides them.
+            alone = (*alone, *names(request["context"]))
         counted = value.get("trades") or value.get("comparison")
         shown = [(alone, "no_interval" if counted is None else main_interval(counted))]
         for layers, groups in divisions(context) if context else ():
-            names = [f"{x['timeframe_s']}|{x['condition']}|{x['bars']}" for x in layers]
-            shown.append(((*alone, *names), main_interval(groups["match"])))
+            shown.append(((*alone, *names(layers)), main_interval(groups["match"])))
         return tuple(
             cls(
                 request.get("setup", DEFAULT),
