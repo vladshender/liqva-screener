@@ -1,9 +1,10 @@
 import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
 import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
-  type Condition, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
+  type City, type Condition, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
-import { samePlan, type ChosenPlan, type Plan, type PlanParameter } from '../../api/hypothesisTrades';
-import { layerFields, requestLayers, sameLayers, type LayerField } from './hypothesisLayers';
+import type { ChosenPlan, Plan, PlanParameter } from '../../api/hypothesisTrades';
+import { hoursField, hoursProblem, requestHours, sameTrades } from './hypothesisEntry';
+import { layerFields, requestLayers, type LayerField } from './hypothesisLayers';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
 
@@ -28,15 +29,20 @@ export function parameterFields(setup: Setup): ParameterField[] {
 }
 export const isWindow = ({whole}: ParameterField) => whole.name.endsWith('_bars');
 
+/** The times stay while a city is chosen again; without a city the whole day counts. */
+export type HoursField = {city: City | null; start: string; end: string};
+export const usualHours: HoursField = {city: null, start: '08:00', end: '17:00'};
 /** `parameters` holds text as typed, and only for the fields the user has changed; `years: null` stands for every year there is. */
 export type HypothesisFields = {
   setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction;
   parameters: Record<string, string>; layers: LayerField[];
   /** `null` only for a setup without plans, or for a request made before there were any. */
   plan: string | null; planParameters: Record<string, string>;
+  /** Both count only with a plan; `required` only with a layer. */
+  hours: HoursField; required: boolean;
 } & Timeframes;
 export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
-  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: [], plan: null, planParameters: {}};
+  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: [], plan: null, planParameters: {}, hours: usualHours, required: false};
 export function newFields(setups: Setup[]): HypothesisFields {
   const setup = setups.find(s => s.current)!;
   return {...emptyFields, setup: setup.id, plan: setup.plans[0]?.id ?? null};
@@ -104,7 +110,7 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
   return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters,
-    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters};
+    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters, hours: hoursField(body.hours), required: !!body.context_required};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -246,14 +252,15 @@ export const resolvedParameters = (setup: Setup, body: Pick<HypothesisBody, 'par
 export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<HypothesisDetail, 'setup' | 'request' | 'spec'>): boolean {
   const values = resolvedParameters(setup, body);
   return (body.setup ?? FIRST_SETUP) === setup.id && Object.keys(body.parameters).every(name => name in values) &&
-    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) && sameLayers(body.context, request.context) && samePlan(body.plan, request.plan) &&
+    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) && sameTrades(body, request) &&
     (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
 export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
   const parameters = parameterNumbers(fields, setup), layers = requestLayers(fields.layers, conditions);
   const plan = chosenPlanOf(fields, setup);
-  if (!parameters || !layers || fields.plan !== null && !plan) return null;
+  if (!parameters || !layers || fields.plan !== null && !plan || plan && hoursProblem(fields.hours, fields.observation_tf_s)) return null;
+  const hours = plan && requestHours(fields.hours);
   // The server chooses a value that depends on the timeframe until the user does.
   for (const {key, whole, denominator} of parameterFields(setup)) {
     if (fields.parameters[key] === undefined) for (const p of [whole, denominator]) if (p && byTimeframe(p)) delete parameters[p.name];
@@ -264,5 +271,6 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
     direction: fields.direction, zone_tf_s: fields.zone_tf_s, observation_tf_s: fields.observation_tf_s, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
     ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}), ...(layers.length ? {context: layers} : {}), ...(plan ? {plan} : {}),
+    ...(hours ? {hours} : {}), ...(plan && layers.length && fields.required ? {context_required: true} : {}),
   });
 }

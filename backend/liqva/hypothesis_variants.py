@@ -65,7 +65,7 @@ def refusal(one: Attempt, two: Attempt) -> str | None:
         "other_direction": one.direction != two.direction,
         "other_period": _span(one.period) != _span(two.period),
         "other_data": one.data != two.data,
-        # Layers of a larger timeframe follow the variant and change no trade.
+        # Layers that only divide the entries follow the variant and change no trade.
         "same_variant": one.variant == two.variant,
     }
     return next((reason for reason, true in different.items() if true), None)
@@ -215,7 +215,8 @@ def _read(root: Path, identifier: str, value: dict[str, Any]) -> Variant:
 
 
 def changes(was: dict[str, Any], became: dict[str, Any]) -> list[dict[str, Any]]:
-    """What differs between two results: the setup, timeframes, numbers and the plan.
+    """What differs between two results: the setup, timeframes, numbers, the plan and what else an
+    entry needs. Null hours are the whole day, a null context is no required larger timeframe.
 
     The numbers are the resolved ones: a usual value may depend on the timeframes. A number that
     only one of the setups or plans has is null in the other.
@@ -230,6 +231,8 @@ def changes(was: dict[str, Any], became: dict[str, Any]) -> list[dict[str, Any]]
             **{("parameter", name): spec[name] for name in request["parameters"]},
             ("plan", None): request["plan"]["id"],
             **{("plan_parameter", k): v for k, v in request["plan"]["parameters"].items()},
+            ("hours", None): request.get("hours"),
+            ("context", None): request["context"] if "context_required" in request else None,
         }
 
     before, after = told(was), told(became)

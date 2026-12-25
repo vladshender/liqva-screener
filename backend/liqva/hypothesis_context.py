@@ -1,11 +1,12 @@
 """Larger timeframes as the context of entries: what each layer saw when an entry was decided.
 
 Nothing here changes a case. Every entry is asked what was known on the larger timeframe at its
-decision, and the entries are divided by the answer. The conditions themselves are declared in
-`liqva.domain.conditions`; this mechanism knows neither their names nor those of the setups.
+decision, and the entries are divided by the answer, or only those with the condition met become
+trades. The conditions themselves are declared in `liqva.domain.conditions`; this mechanism knows
+neither their names nor those of the setups.
 """
 
-from collections.abc import Callable, Container, Iterator, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 import gzip
@@ -15,6 +16,7 @@ from typing import Any, Literal, Protocol, get_args
 
 from liqva.domain.conditions import CONDITIONS
 from liqva.domain.conditions.base import EARLIER, State, Verdict, View
+from liqva.domain.entry_hours import EntryHours
 from liqva.domain.hypothesis_comparison import Sample, adds_up, contrast, describe
 from liqva.domain.hypothesis_types import HypothesisResult, _wire
 from liqva.domain.v2 import TimeRange
@@ -26,6 +28,12 @@ STATES: tuple[State, ...] = get_args(State)
 Groups = dict[State, Any]
 Counts = dict[str, int]
 CANDLES = ("usable", "silent", "gap", "not_loaded")
+# Why a run does not trade an entry before its plan is asked, in the order of the reasons.
+OUTSIDE_HOURS = {"outside_hours": "Поза годинами входу"}
+CONDITION = {
+    "condition_not_met": "Умову старшого таймфрейму не виконано",
+    "condition_unknown": "Умова старшого таймфрейму невідома: замало даних",
+}
 
 
 class Layer(Protocol):
@@ -61,6 +69,22 @@ SHARE = TargetShare()
 Read = Callable[[int, int], Reading]  # A timeframe and the first moment to read it from.
 
 
+def refusal(hours: EntryHours | None, decision_us: int, states: Iterable[State]) -> str | None:
+    """Why an entry is not allowed, the first reason in order; None if it is.
+
+    The only rule, for an entry of a setup and for a random candle. `states` are those of the
+    required layers and are asked only when their answer still matters.
+    """
+    if hours is not None and not hours.allows(decision_us):
+        return "outside_hours"
+    unknown = False
+    for state in states:
+        if state == "other":
+            return "condition_not_met"
+        unknown = unknown or state == "unknown"
+    return "condition_unknown" if unknown else None
+
+
 class _Seen:
     """The candles of one layer and the question asked about them."""
 
@@ -70,6 +94,7 @@ class _Seen:
         self.candles = Known(layer.timeframe_s, read, place, period)
         # Usually enough even with some unusable candles; an answer may ask for more.
         self.candles.load(layer.bars + layer.bars // 8 + 8)
+        self.whole = False  # Whether everything loaded before the period is already read.
 
     @property
     def counts(self) -> Counts:
@@ -90,12 +115,11 @@ class _Seen:
                     self.hours,
                 )
             )
-            if verdict is not EARLIER:
+            if verdict is not EARLIER or self.whole:
                 return verdict
             before = self.candles.first
             self.candles.load(2 * self.candles.count)
-            if self.candles.first >= before:
-                return verdict
+            self.whole = self.candles.first >= before
 
 
 def _empty(measure: Measure) -> Groups:
@@ -121,15 +145,22 @@ class Context:
     groups: dict[str, list[Any]] = field(default_factory=dict)
     lines: list[bytes] = field(default_factory=list)
     measure: Measure = SHARE
+    # Whether an entry needs every layer; then there is nothing to divide.
+    required: bool = False
+    states: dict[str, list[State]] = field(default_factory=dict)
+    seen: Sequence[_Seen] = ()
 
     @classmethod
-    def empty(cls, layers: Sequence[Layer], measure: Measure = SHARE) -> "Context":
+    def empty(
+        cls, layers: Sequence[Layer], measure: Measure = SHARE, required: bool = False
+    ) -> "Context":
         return cls(
             layers,
             [dict.fromkeys(CANDLES, 0) for _ in layers],
-            [_empty(measure) for _ in layers],
-            _empty(measure) if len(layers) > 1 else None,
+            [] if required else [_empty(measure) for _ in layers],
+            _empty(measure) if len(layers) > 1 and not required else None,
             measure=measure,
+            required=required,
         )
 
     def _parts(self) -> list[Groups]:
@@ -170,7 +201,9 @@ class Context:
                     "candles": candles,
                     **numbers,
                 }
-                for layer, candles, numbers in zip(self.layers, self.candles, told)
+                for layer, candles, numbers in zip(
+                    self.layers, self.candles, told or [{} for _ in self.layers]
+                )
             ],
             **({} if self.both is None else {"both": told[-1]}),
         }
@@ -203,10 +236,12 @@ def look(
     period: TimeRange,
     entered: Container[str] = ("tracking",),
     measure: Measure = SHARE,
+    required: bool = False,
 ) -> Context:
     """Ask every layer about every entry, in the order of decisions."""
     seen = [_Seen(layer, read, place, period) for layer in layers]
-    context = Context.empty(layers, measure)
+    context = Context.empty(layers, measure, required)
+    context.seen = seen
     for entry in result.events:
         if entry.state not in entered:
             continue
@@ -216,7 +251,10 @@ def look(
             part.answer(entry.decision_us, prices.close, result.spec.direction) for part in seen
         ]
         states = [verdict.state for verdict in verdicts]
-        samples = [groups[state] for groups, state in zip(context.alone, states, strict=True)]
+        context.states[entry.candidate] = states
+        samples = []
+        if not required:
+            samples = [groups[state] for groups, state in zip(context.alone, states, strict=True)]
         if context.both is not None:
             samples.append(context.both[together(states)])
         context.groups[entry.candidate] = samples
@@ -266,8 +304,12 @@ Division = tuple[list[dict[str, Any]], dict[str, Any]]
 
 
 def divisions(context: dict[str, Any]) -> Iterator[Division]:
-    """Every division of a saved run with its layers and groups: each alone, then both."""
+    """Every division of a saved run with its layers and groups: each alone, then both.
+
+    A run that requires its layers divides nothing.
+    """
     for layer in context["layers"]:
-        yield [layer], layer["groups"]
+        if "groups" in layer:
+            yield [layer], layer["groups"]
     if "both" in context:
         yield context["layers"], context["both"]["groups"]

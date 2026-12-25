@@ -175,6 +175,7 @@ class LongLifeMarket:
         self.series, self.window, self.hours = result.series[0], spec.target_bars, hours
         long = spec.direction == "long"
         self.bars: list[tuple[int, int, int, Kind, int, int]] = []
+        self.candles: list[Candle] = []  # The same ones as they are.
         for row in rows:
             if row.start_us < period.start_us:
                 continue
@@ -185,6 +186,7 @@ class LongLifeMarket:
                 high = units(row.prices.high) if long else -units(row.prices.low)
                 close = units(row.prices.close) if long else -units(row.prices.close)
             self.bars.append((row.start_us, row.end_us, row.available_at_us, row.kind, high, close))
+            self.candles.append(row)
 
     def outcome(self, index: int, reward: int, risk: int) -> str:
         """Follow one entry made at the last quoted close of a release."""
@@ -297,24 +299,31 @@ def years_identity(instrument_id: str, timeframe_s: int, years: Sequence[int]) -
 
 
 def random_order(
-    identity: str, bar_us: int, pool: Mapping[int, int], period: TimeRange, step: int
+    identity: str,
+    bar_us: int,
+    pool: Mapping[int, int],
+    period: TimeRange,
+    step: int,
+    utc_hours: Sequence[int] | None = None,
 ) -> Iterator[int]:
     """Different candles of the entry's hour, every one of the pool but the entry's own at last.
 
     Places are drawn from the calendar, every UTC day of the period by every candle of the hour,
     and a place without a usable candle is drawn again. So a candle that appears or disappears
-    changes only the entries that met it.
+    changes only the entries that met it. A local hour is several `utc_hours` over a period.
     """
+    hours = (bar_us // HOUR % 24,) if utc_hours is None else utc_hours
     first, slots = period.start_us // DAY, HOUR // step
     days = (period.end_us - 1) // DAY - first + 1
-    opening = first * DAY + bar_us // HOUR % 24 * HOUR
     left = len(pool) - (bar_us in pool)
     if not left:
         return
     chosen: set[int] = set()
-    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), days * slots):
-        day, slot = divmod(place, slots)
-        start = opening + day * DAY + slot * step
+    places = days * len(hours) * slots
+    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), places):
+        hour, slot = divmod(place, slots)
+        day, which = divmod(hour, len(hours))
+        start = (first + day) * DAY + hours[which] * HOUR + slot * step
         if start != bar_us and start in pool and start not in chosen:
             chosen.add(start)
             yield pool[start]

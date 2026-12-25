@@ -9,6 +9,9 @@ import { changedParameters, changedPlan, choiceKey, chosenPlanOf, chosenYears, d
   parameterFields, parameterNumbers, parameterProblem, parameterValue, planOf, planProblem, planValue, quoted, reservedYear, ticksWithGaps, timeframeLabel, yearBase, yearSource, yearSources, yearsPeriod,
   yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
+import { Choice } from './HypothesisChoice';
+import { hoursProblem } from './hypothesisEntry';
+import { hoursInput, HoursField } from './HypothesisHoursField';
 import { Conditions, droppedText, keptLayers, layerProblem } from './hypothesisLayers';
 import { layerInput, LayersField } from './HypothesisLayerFields';
 import { conflictingLaunch, damagedRequest, directionLabel, EARLIER, gappedTicks, parameterHint, rejectedFinal, rejectedLaunch, stepsOf, unknownLaunch, unknownSetup, versionName, yearsCount,
@@ -41,7 +44,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const [chosenSymbol, setSymbol] = useState(''), [mode, setMode] = useState('auto');
   const [missingSource, setMissingSource] = useState(false), [lowered, setLowered] = useState(false), [dropped, setDropped] = useState('');
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null), larger = useRef<HTMLDetailsElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null), larger = useRef<HTMLDetailsElement>(null), window = useRef<HTMLDetailsElement>(null);
   const conditions = useContext(Conditions);
   const inputs = useRef<Record<string, HTMLElement | null>>({});
   useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current[byYears ? 'years' : 'start'] : heading.current)?.focus(); }, [focus]);
@@ -82,7 +85,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const layersFor = (next: Setup | undefined, tf: ZoneTimeframe) => {
     const {kept, dropped: lost} = keptLayers(fields.layers, tf);
     setDropped(droppedText(lost, tf));
-    return {layers: next && longLife(next) ? kept : []};
+    const layers = next && longLife(next) ? kept : [];
+    return {layers, required: fields.required && layers.length > 0};
   };
   const chooseSetup = (chosen: string) => edit(() => {
     const [id, planned = null] = chosen.split('|');
@@ -155,12 +159,13 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field), fields));
   const wrongPlan = (plan?.parameters ?? []).filter(p => planProblem(p, planValue(fields, p))).map(p => ({key: `plan-${p.name}`, label: p.label}));
   const wrongLayers = fields.layers.flatMap((layer, i) => layerProblem(layer, conditions) ? [{key: layerInput(i), label: 'Старший таймфрейм'}] : []).slice(0, 1);
+  const wrongTime = plan && hoursProblem(fields.hours, entry), wrongHours = wrongTime ? [{key: hoursInput(wrongTime.field), label: 'Години входу'}] : [];
   const wrongPeriod = ([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label}));
-  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongLayers, ...wrongParameters, ...wrongPlan];
+  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongHours, ...wrongLayers, ...wrongParameters, ...wrongPlan];
   const wrongRules = [...wrongParameters, ...wrongPlan];
   const goToProblem = () => {
     const [{key}] = wrongFields;
-    const block = wrongLayers.some(l => l.key === key) ? larger.current : key !== 'years' && key !== 'start' && key !== 'end' ? advanced.current : null;
+    const block = wrongHours.some(h => h.key === key) ? window.current : wrongLayers.some(l => l.key === key) ? larger.current : key !== 'years' && key !== 'start' && key !== 'end' ? advanced.current : null;
     if (block) block.open = true;
     inputs.current[key]?.focus();
   };
@@ -232,8 +237,10 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
             Дані {symbol}: {fxDate(bounds.start)} – {fxDate(bounds.end - 1n)} (UTC), період до одного року</p>}
           <p id="hypothesis-reserved-hint" className="hypothesis-hint study-period-note">{reservedYear}</p>
         </div>}
+        {plan && <HoursField hours={fields.hours} entry={entry} block={window} inputs={inputs} choose={hours => change({hours})} />}
         {setup && longLife(setup) && conditions.length > 0 && <LayersField layers={fields.layers} zone={zone} dropped={dropped} block={larger} inputs={inputs}
-          choose={layers => edit(() => { setDropped(''); setFields(f => ({...f, layers})); })} />}
+          required={plan ? fields.required : null} require={required => change({required})}
+          choose={layers => edit(() => { setDropped(''); setFields(f => ({...f, layers, required: f.required && layers.length > 0})); })} />}
         {setup && <details ref={advanced} className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
           {wrongRules.length > 0 ? <span className="study-field-error">Виправте {wrongRules.length > 1 ? 'поля' : 'поле'} {quoted(wrongRules.map(f => f.label))}</span> :
             <span>{[numbers && changedParameters(setup, fields, numbers), changedPlan(setup, planNumbers)].filter(Boolean).join(' · ') || 'Типові'}</span>}</summary>
@@ -284,12 +291,4 @@ function choiceName(setup: Setup, id: string | null, chosen: ChosenPlan | null):
   if (id === null) return versionName(setup) + (setup.plans.length ? ' · без плану' : '');
   const usual = Object.fromEntries((planOf(setup, id)?.parameters ?? []).map(p => [p.name, p.default]));
   return versionName(setup, chosen ?? {id, parameters: usual});
-}
-
-function Choice<T extends string | number>({label, value, values, name, choose}: {
-  label: string; value: T; values: readonly T[]; name: (value: T) => string; choose: (value: T) => void;
-}) {
-  return <div className="hypothesis-field"><span aria-hidden="true">{label}</span><div className="observation-filters" role="group" aria-label={label}>
-    {values.map(item => <button type="button" key={item} aria-pressed={value === item} onClick={() => { if (item !== value) choose(item); }}>{name(item)}</button>)}
-  </div></div>;
 }

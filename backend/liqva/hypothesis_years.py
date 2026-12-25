@@ -10,7 +10,7 @@ from liqva import fx_study
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
 from liqva.domain.trade_statistics import TradeSample
-from liqva.hypothesis_context import Context, Journal
+from liqva.hypothesis_context import SHARE, Context, Journal
 from liqva.hypothesis_life import Place, SetupCoverageError, Tally
 from liqva.hypothesis_history import (
     TRADES_FILE,
@@ -96,12 +96,13 @@ def compute_years(
     entries, source_id = Sample(), ""
     trades, without_spread = TradeSample(), []
     place = place_of(root, req)
-    measure = None
-    if req.plan is not None and place is not None:
-        measure = req.plan.chosen.measure(req.spec(), place.hours.profile)
+    measure, chosen = None, req.chosen
+    if chosen is not None and place is not None:
+        measure = chosen.measure(req.spec(), place.hours.profile)
     context = None
     if req.context is not None:
-        context = Context.empty(req.context, *(() if measure is None else (measure,)))
+        required = chosen is not None and chosen.required
+        context = Context.empty(req.context, measure or SHARE, required)
     joined = neighbours(req, place)
     with pinned(root, req) as (ref, read), ExitStack() as files:
         seen_file = trade_file = None

@@ -1,6 +1,7 @@
 import type { Setup } from '../../api/hypotheses';
 import type { ChosenPlan, TradeDivision, TradeEnd, Trades, TradesOverview } from '../../api/hypothesisTrades';
 import { pointUnits } from '../../api/wire';
+import { gateText, noTradesText } from './hypothesisEntry';
 import { planOf } from './hypothesisForm';
 import { casesGenitive, exact } from './hypothesisPresentation';
 import { count, plural } from './presentation';
@@ -31,7 +32,7 @@ export type Answer = {question: string; answer: string; text: string};
 /** Two different questions: whether anything is left after the spread, and whether it is more than by chance. */
 export function answers(trades: Trades): Answer[] | string {
   const {net, yearsWithoutSpread: years} = trades;
-  if (trades.trades === 0) return 'Угод немає, тому результату немає.';
+  if (trades.trades === 0) return noTradesText(trades) ?? 'Угод немає, тому результату немає.';
   if (!net) return `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат і порівняння з випадковими входами порахувати не можна.`;
   if (net.known === 0) return 'Завершення жодної угоди не відоме, тому результату немає.';
   const {against} = net, few = (n: number) => `Для висновку замало ${unitsOf(trades)}: ${count(n)}, потрібно щонайменше ${NEEDED}.`;
@@ -58,7 +59,7 @@ export const endNames: Record<TradeEnd, {name: string; note: string}> = {
   market_closed: {name: 'Ринок закрився', note: 'Вихід за останньою ціною перед закриттям'},
   unknown: {name: 'Невідомо', note: 'Немає даних понад 5 хв, або дані чи період закінчилися'},
 };
-export const reasonText = (setup: Setup, plan: ChosenPlan, reason: string) => planOf(setup, plan.id)?.reasons[reason] ?? reason;
+export const reasonText = (setup: Setup, plan: ChosenPlan, reason: string) => gateText(reason) ?? planOf(setup, plan.id)?.reasons[reason] ?? reason;
 export const extraLabel = (pips: string) => `Ще +${exact(pips)} ${Number(pips) === 1 ? 'піпс' : 'піпса'}`;
 export function tradesHeadline(candidates: number, {entries, trades}: Trades): string {
   return `З ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;

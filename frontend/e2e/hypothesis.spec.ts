@@ -11,6 +11,7 @@ import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {ty
 import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:'json'};
 import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'json'};
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
+import ruled from '../src/api/fixtures/hypothesis/conditions.json' with {type:'json'};
 import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
 import traded from '../src/api/fixtures/hypothesis/trades.json' with {type:'json'};
 import variants from '../src/api/fixtures/hypothesis/variants.json' with {type:'json'};
@@ -1724,4 +1725,92 @@ test('two saved runs with a plan: result, choice, comparison and reload @smoke',
   await expect(screen.getByRole('alert')).toContainText('не збігаються з його збереженим результатом');
   await screen.getByRole('button', {name:'← До запуску'}).click();
   await expect(result(page)).toBeVisible();
+});
+
+test('hours of a city and a required larger timeframe: form, run, result and comparison with a run without them @smoke', async ({page}) => {
+  const api = await shell(page), {request} = ruled.ruled.data, [none, own, free] = ruled.history.data.runs, starting = gate();
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2024-01-01'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.history = () => history([none, {...own, id:JOB}, free]);
+  api.detail = id => ({status:200, json:id === none.id ? ruled.none : ruled.ruled});
+  api.job = async () => { await starting.opened; return jobAnswer('job_succeeded'); };
+  await page.goto('/?view=research&tab=hypothesis');
+  const hours = tab(page).locator('.hypothesis-hours'), layers = tab(page).locator('.hypothesis-layers'), from = hours.getByLabel('Входити з'), to = hours.getByLabel('Входити до');
+  const choice = layers.getByRole('group', {name:'Що робити з умовою'}), both = async (name: string) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      await screenshot(page, `${name}-${width}`);
+    }
+  };
+
+  // The whole day and no condition are the usual choice, and nothing more is asked about them.
+  await setupTf(page).selectOption('1 год');
+  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
+  await expect(hours).not.toHaveAttribute('open');
+  await expect(hours.locator('summary')).toContainText('Весь день');
+  await hours.locator('summary').click();
+  await expect(from).toHaveCount(0);
+  await byName(page, 'Лондон').click();
+  await expect(from).toHaveValue('08:00');
+  await expect(to).toHaveValue('17:00');
+  await expect(hours).toContainText('Це місцевий час Лондона: літній час ураховується сам.');
+  await to.fill('08:04');
+  await expect(to).toHaveAccessibleDescription('Вікно не може бути коротшим за свічку входу, 5 хв.');
+  await expect(launch(page)).toBeDisabled();
+  await hours.locator('summary').click();
+  await byName(page, 'Перейти до поля').click();
+  await expect(to).toBeFocused();
+  await to.fill('06:00');
+  await expect(hours.locator('summary')).toContainText('Лондон, 08:00–06:00 наступного дня');
+  await to.fill('17:00');
+
+  await layers.locator('summary').click();
+  await expect(choice).toHaveCount(0);
+  await byName(page, 'Додати старший таймфрейм').click();
+  await expect(choice.getByRole('button', {name:'Порівняти входи'})).toHaveAttribute('aria-pressed', 'true');
+  await layers.getByRole('combobox', {name:'Умова'}).selectOption('trend');
+  await layers.getByRole('combobox', {name:'Таймфрейм'}).selectOption('4 год');
+  await choice.getByRole('button', {name:'Входити лише за умови'}).click();
+  await expect(layers.locator('summary')).toContainText('Умова входу: 4 год: рух у бік входу');
+  await both('form');
+  await launch(page).click();
+  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{hours:request.hours, context:request.context, context_required:true}]);
+  await expect(tab(page).locator('.hypothesis-about')).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
+  starting.release();
+
+  // The way from the entries to the trades is told, and there is nothing to divide.
+  const main = result(page).getByRole('region', {name:'Результат угод'});
+  await expect(result(page).locator('.research-hero')).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
+  await expect(main).toContainText('Входів 414 → поза годинами 262 → умову не виконано 72 → умова невідома 0 → немає угоди за планом 13 → угод 67');
+  await expect(result(page).locator('details.hypothesis-more > summary')).toHaveText(['Переходи між роками та пропуски', 'Шлях випадків', 'Параметри запуску', 'Технічні деталі']);
+  await expect(result(page).getByText(/Чи допомагає старший таймфрейм/)).toHaveCount(0);
+  await both('result');
+  await section(page, 'Шлях випадків').click();
+  await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень Swing', 'Рівень знято', 'Повернення', 'Вхід', 'Вхід у вибрані години', 'Умову старшого таймфрейму виконано', 'Угода']);
+  await section(page, 'Параметри запуску').click();
+  await expect(result(page)).toContainText('обов’язкова умова входу');
+  await both('result-open');
+
+  // Next to the run without them, the comparison names both.
+  const screen = tab(page).getByRole('region', {name:'Порівняння запусків', exact:true});
+  api.comparable = () => ok({reason:null, runs:ruled.listed.data.runs.filter(run => run.id === free.id)});
+  api.comparison = () => ({status:200, json:JSON.parse(JSON.stringify(ruled.comparison).replaceAll(own.id, JOB))});
+  await byName(page, 'Порівняти з іншим запуском').click();
+  await result(page).getByRole('link', {name:/^Порівняти з/}).click();
+  await expect(screen.getByRole('table', {name:'Що змінилося'}).locator('tbody tr')).toHaveText(['Години входуВесь деньЛондон, 08:00–17:00',
+    'Старший таймфрейм як умова входуне обов’язковий4 год: рух у бік входу, 20 св.']);
+  await expect(screen.getByRole('region', {name:'Які угоди змінилися'}).locator('tbody tr')).toHaveText([/^Спільні67/, /^Прибрані297/, 'Додані0——']);
+  await both('comparison');
+
+  // The history names the rules; a run they left without trades says why.
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('listitem').nth(1)).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
+  await expect(list(page).getByRole('listitem').nth(2)).not.toContainText('Години входу');
+  await both('history');
+  await list(page).getByRole('listitem').nth(0).getByRole('link').click();
+  await expect(main.locator('.hypothesis-verdict')).toHaveText('Угод немає: частину входів не пропустили умови, решта не стали угодами за планом.');
+  await expect(main.locator('table')).toHaveCount(0);
+  await expect(result(page).getByRole('region', {name:'За роками'})).toHaveCount(0);
+  await both('no-trades');
 });

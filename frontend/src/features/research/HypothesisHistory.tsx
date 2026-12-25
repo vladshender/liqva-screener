@@ -4,7 +4,8 @@ import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters, changedPlan } from './hypothesisForm';
 import { tradesSummary } from './hypothesisTradesText';
-import { Conditions, layersText } from './hypothesisLayers';
+import { rulesText } from './hypothesisEntry';
+import { Conditions } from './hypothesisLayers';
 import { EARLIER, historyProblem, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
@@ -58,11 +59,11 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
 export function Row({row: {id, created_us, overview, unknown}, open, compared}: {row: HypothesisRow; open: (id: string) => void; compared?: string}) {
   const name = overview ? ruleName(overview.setup, overview.plan) : unknown ?? 'Результат пошкоджено';
   const changed = overview && [changedParameters(overview.setup, overview, overview.parameters), changedPlan(overview.setup, overview.plan)].filter(Boolean).join(' · ');
-  const layers = layersText(overview?.context, useContext(Conditions));
+  const rules = rulesText(overview ?? {}, useContext(Conditions));
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
-    {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{layers && <p>{layers}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
+    {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{rules && <p>{rules}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
     {overview && <p className="hypothesis-saved-summary">{overview.trades ? tradesSummary(overview.trades) : savedSummary(overview)}</p>}
@@ -73,7 +74,7 @@ export function Row({row: {id, created_us, overview, unknown}, open, compared}: 
         {overview?.years && yearsText(overview.years) !== yearsShort(overview.years) && <p>Роки: {yearsText(overview.years)}</p>}
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={compared ? hypothesisHref(compared, id) : hypothesisHref(id)}
-        aria-label={`${compared ? 'Порівняти з' : 'Відкрити результат'}: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), layers, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
+        aria-label={`${compared ? 'Порівняти з' : 'Відкрити результат'}: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), rules, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>{compared ? 'Порівняти →' : 'Відкрити →'}</a>}
     </div></li>;
 }

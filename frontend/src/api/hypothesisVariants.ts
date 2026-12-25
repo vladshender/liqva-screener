@@ -1,5 +1,5 @@
 import { object, request } from './client';
-import { parseRow, unwrap, UnknownSetup, type Setup } from './hypotheses';
+import { entryHours, parseRow, requiredLayers, unwrap, UnknownSetup, type Setup } from './hypotheses';
 import { checkDifference, differenceFields, inR, parseTrades, type Trades } from './hypothesisTrades';
 import { array, one, pattern, shape, uuid } from './native';
 import { between, count, fail, nullable, pointUnits, unique } from './wire';
@@ -32,11 +32,17 @@ const parseVariant = (setups: Setup[]) => (value: unknown) => {
 export type Variant = ReturnType<ReturnType<typeof parseVariant>>;
 
 // ---- what differs between them
-const fields = ['setup', 'zone_tf_s', 'observation_tf_s', 'parameter', 'plan', 'plan_parameter'] as const;
+const fields = ['setup', 'zone_tf_s', 'observation_tf_s', 'parameter', 'plan', 'plan_parameter', 'hours', 'context'] as const;
 const parseChange = (value: unknown) => {
   const {field, name: of, was, became} = shape({field: one(...fields), name: nullable(name), was: (v: unknown) => v, became: (v: unknown) => v})(value);
   if ((of !== null) !== (field === 'parameter' || field === 'plan_parameter')) fail();
   // A number that only one of the two setups or plans has is null in the other.
+  if (field === 'hours' || field === 'context') {
+    // Without them: the whole day, or no larger timeframe an entry needs.
+    if (JSON.stringify(was) === JSON.stringify(became)) fail();
+    if (field === 'hours') return {field, name: null, was: nullable(entryHours)(was), became: nullable(entryHours)(became)};
+    return {field, name: null, was: nullable(requiredLayers)(was), became: nullable(requiredLayers)(became)};
+  }
   const read = field === 'setup' || field === 'plan' ? versioned : of === null ? between(60, 2_592_000) : nullable(whole);
   const change = {field, name: of, was: read(was), became: read(became)};
   return change.was === change.became ? fail() : change;

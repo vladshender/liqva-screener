@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import traded from '../../api/fixtures/hypothesis/trades.json';
 import recorded from '../../api/fixtures/hypothesis/variants.json';
-import { parseSetups, UnknownSetup } from '../../api/hypotheses';
+import { parseCatalogue, UnknownSetup } from '../../api/hypotheses';
 import { parseVariants, type VariantComparison } from '../../api/hypothesisVariants';
 import { changeText, intervalText, ownAnswer, refusalText, tableRows, variantsProblem, verdictText, yearsBetter } from './hypothesisVariantsText';
 
-const setups = parseSetups(traded.catalogue), id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+const {setups, conditions} = parseCatalogue(traded.catalogue), id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
 const years = parseVariants(recorded.years, setups, [id(2), id(4)]).comparison!, two = parseVariants(recorded.setups, setups, [id(6), id(7)]).comparison!;
 const bare = parseVariants(recorded.bare, setups, [id(2), id(3)]).comparison!;
-const changes = (value: VariantComparison) => value.changes.map(change => changeText(change, setups, value.was, value.became));
+const changes = (value: VariantComparison) => value.changes.map(change => changeText(change, setups, value.was, value.became, conditions));
 
 describe('the comparison in words', () => {
   it('names only what was changed', () => {

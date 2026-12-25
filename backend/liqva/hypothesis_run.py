@@ -40,6 +40,7 @@ from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_
 from liqva.domain import long_life
 from liqva.domain.conditions import CONDITIONS
 from liqva.domain.conditions.base import CONTEXT_TIMEFRAMES
+from liqva.domain.entry_hours import EntryHours
 from liqva.domain.hypothesis import evaluate
 from liqva.domain.hypothesis_comparison import (
     LongLifeMarket,
@@ -65,7 +66,7 @@ from liqva.domain.v2 import CALENDAR_TIMEFRAMES, TimeRange, digest
 from liqva.fx_hours import TradingHours
 from liqva.hypothesis_context import Context, Journal
 from liqva.hypothesis_life import Owned, Place, Quotes, ReadBars, Tally
-from liqva.hypothesis_history import TRADES_FILE, TRADES_LIMIT
+from liqva.hypothesis_history import OPTIONAL, TRADES_FILE, TRADES_LIMIT
 from liqva.hypothesis_trades import Chosen, Trades
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
@@ -281,6 +282,23 @@ class PlanChoice(BaseModel):
         return Chosen(PLANS[self.id], self.parameters.model_dump())
 
 
+LocalTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+class HoursChoice(BaseModel):
+    """The hours of a city when a trade may be entered: from `start`, before `end`."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    city: Literal["london", "new_york"]
+    start: LocalTime
+    end: LocalTime
+
+    @property
+    def window(self) -> EntryHours:
+        start, end = (int(at[:2]) * 60 + int(at[3:]) for at in (self.start, self.end))
+        return EntryHours(self.city, start, end)
+
+
 def _fault(where: tuple[int | str, ...], value: object, reason: str) -> ValidationError:
     detail = InitErrorDetails(
         type=PydanticCustomError("value_error", "{reason}", {"reason": reason}),
@@ -322,6 +340,10 @@ class HypothesisRequest(BaseModel):
 
     # Where a trade is stopped and takes its profit; absent for a run that only counts targets.
     plan: PlanChoice | None = None
+    # When a trade may be entered; absent for the whole day.
+    hours: HoursChoice | None = None
+    # Whether an entry needs every layer of context; absent when the layers only divide entries.
+    context_required: bool | None = None
 
     @field_validator("observation_tf_s")
     @classmethod
@@ -338,6 +360,11 @@ class HypothesisRequest(BaseModel):
             raise ValueError("unknown_hypothesis_setup")
         return None if value == DEFAULT else value
 
+    @field_validator("context_required")
+    @classmethod
+    def only_when_required(cls, value: bool | None) -> bool | None:
+        return value or None
+
     @field_validator("parameters", mode="plain")
     @classmethod
     def setup_parameters(cls, value: object, info: ValidationInfo) -> BaseModel:
@@ -351,7 +378,7 @@ class HypothesisRequest(BaseModel):
     @model_serializer(mode="wrap")
     def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         value: dict[str, Any] = handler(self)
-        for key in ("setup", "final_of", "years", "context", "plan"):
+        for key in OPTIONAL:
             if value[key] is None:
                 del value[key]
         return value
@@ -376,6 +403,14 @@ class HypothesisRequest(BaseModel):
     @property
     def grids(self) -> list[int]:
         return sorted({self.observation_tf_s, self.zone_tf_s})
+
+    @property
+    def chosen(self) -> Chosen | None:
+        """The plan with everything else that an entry needs to become a trade."""
+        if self.plan is None:
+            return None
+        hours = None if self.hours is None else self.hours.window
+        return replace(self.plan.chosen, hours=hours, required=self.context_required is True)
 
     def of_year(self, year: int) -> "HypothesisRequest":
         """The ordinary request for the same rules on one of the years."""
@@ -409,6 +444,23 @@ class HypothesisRequest(BaseModel):
             if layer.timeframe_s <= tf:
                 where = ("context", place, "timeframe_s")
                 raise _fault(where, layer.timeframe_s, "invalid_hypothesis_context")
+        return self
+
+    @model_validator(mode="after")
+    def conditions_of_entry(self) -> Self:
+        """They decide which entries are traded, so there must be a plan to trade them."""
+        if self.hours is not None:
+            if self.plan is None:
+                raise _fault(("hours",), self.hours.model_dump(), "hours_need_plan")
+            if self.hours.start == self.hours.end:
+                raise _fault(("hours", "end"), self.hours.end, "hours_are_equal")
+            if self.hours.window.minutes * 60 < self.observation_tf_s:
+                raise _fault(("hours", "end"), self.hours.end, "hours_shorter_than_entry")
+        if self.context_required:
+            if self.context is None:
+                raise _fault(("context_required",), True, "required_context_missing")
+            if self.plan is None:
+                raise _fault(("context_required",), True, "required_context_needs_plan")
         return self
 
     @model_validator(mode="after")
@@ -848,17 +900,18 @@ def calculate_long_life(
         return hypothesis_life.Reading(read, ref, tf, first, period, chunk_us)
 
     entries, trades = Sample(), None
-    if req.plan is None:
+    chosen = req.chosen
+    if chosen is None:
         market = LongLifeMarket(mine.result, kept, place.hours, period)
         context = _look(mine.result, req, ask, place, period)
         entries = paired(mine.result, market, period, None if context is None else context.groups)
         if context is not None:
             context.check(entries)
     else:
-        followed = Trades(mine.result, req.plan.chosen, read, ask, place, period, kept, chunk_us)
+        followed = Trades(mine.result, chosen, read, ask, place, period, kept, chunk_us)
         states, measure = hypothesis_trades.CONFIRMED, followed.measure
-        context = _look(mine.result, req, ask, place, period, states, measure)
-        found = followed.follow(None if context is None else context.groups)
+        context = _look(mine.result, req, ask, place, period, states, measure, chosen.required)
+        found = followed.follow(context)
         trades = TradesOutcome(found, measure, followed.lines)
         if context is not None:
             context.check(found)

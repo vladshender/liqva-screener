@@ -149,6 +149,7 @@ def _what(
             final += ". Цей період уже бачили, тому довіри до результату менше"
     known = {row["id"]: row for row in conditions()}
     layers = [_layer_name(layer, known) for layer in request.get("context", ())]
+    use = "як умова входу" if "context_required" in request else "як контекст"
     return [
         f"- Номер запуску: {code(identifier)}",
         f"- Збережено, UTC: {moment(saved_us)}",
@@ -159,7 +160,8 @@ def _what(
         f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
         *([f"- План угоди: {traded.Plan(request['plan']).short}"] if "plan" in request else []),
-        *([f"- Старший таймфрейм як контекст: {'; '.join(layers)}"] if layers else []),
+        *([f"- Години входу: {traded.hours_text(request['hours'])}"] if "hours" in request else []),
+        *([f"- Старший таймфрейм {use}: {'; '.join(layers)}"] if layers else []),
         *period,
         f"- Фінальна перевірка на відкладеному періоді: {final}",
     ]
@@ -218,6 +220,17 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
         )
     plan = value["request"].get("plan")
     lines += [TRADE] if plan is None else traded.Plan(plan).rules()
+    if "hours" in value["request"]:
+        lines += [
+            f"- Години входу: {traded.hours_text(value['request']['hours'])}. {traded.SUMMER} Угода "
+            "можлива, якщо момент рішення не раніше за початок і раніше за кінець. Формація й інші "
+            "кроки можуть статися будь-коли, а відкрита угода після кінця годин триває за планом."
+        ]
+    if "context_required" in value["request"]:
+        lines += [
+            "- Старший таймфрейм — умова входу: угода можлива, лише коли на момент рішення виконано "
+            "всі його шари. Якщо відповідь невідома, угоди немає."
+        ]
     lines += ["", "Версії правил:", ""]
     versions = [key for key in spec if key == "version" or key.endswith("_rule")]
     return lines + [f"- {code(key)}: {code(spec[key])}" for key in versions]
@@ -382,11 +395,14 @@ def _helps(between: dict[str, Any]) -> str:
     }[interval(between)]
 
 
-def _layers(context: dict[str, Any]) -> list[str]:
+def _layers(context: dict[str, Any], required: bool = False) -> list[str]:
     """The rules of the layers and what their candles are."""
     known = {row["id"]: row for row in conditions()}
     lines = [
-        "Старший таймфрейм нічого не відсіює: випадки, входи й числа розділу 4 ті самі, що без "
+        "Старший таймфрейм — обов’язкова умова: угодою стає лише вхід, для якого в момент рішення "
+        "виконано всі шари. Випадки й входи сетапу ті самі, що без нього; груп для порівняння немає."
+        if required
+        else "Старший таймфрейм нічого не відсіює: випадки, входи й числа розділу 4 ті самі, що без "
         "нього. Кожен вхід питають, що було відомо на старшому таймфреймі саме в момент рішення, і "
         "за відповіддю входи поділено на групи.",
         "",
@@ -410,7 +426,12 @@ def _layers(context: dict[str, Any]) -> list[str]:
         ]
     lines += [
         "- «Невідомо» — даних замало для відповіді: потрібну свічку не завантажено або історія "
-        "починається пізніше. Такі входи не входять ні до виконаних, ні до невиконаних.",
+        "починається пізніше. "
+        + (
+            "Такі входи не стають угодами й пораховані окремо."
+            if required
+            else "Такі входи не входять ні до виконаних, ні до невиконаних."
+        ),
         "",
         "Свічки старшого таймфрейму за цей час. Порогу придатних для них немає:",
     ]
@@ -430,6 +451,13 @@ def _layers(context: dict[str, Any]) -> list[str]:
 def _context(value: dict[str, Any], prices: Prices) -> list[str]:
     """The rules of the layers and the same comparison for every group of entries."""
     context, known = value["context"], {row["id"]: row for row in conditions()}
+    if "context_required" in value["request"]:
+        return [
+            *_layers(context, required=True),
+            "Випадкові входи виконують ту саму умову на свій момент і для своєї ціни.",
+            "",
+            _context_file(context),
+        ]
     lines, whole = _layers(context), value.get("comparison")
     if whole is None:
         lines += traded.context(value, lambda layer: _layer_name(layer, known))
@@ -507,9 +535,15 @@ def _context_end(context: dict[str, Any]) -> list[str]:
         "Випадкові входи підібрано за годиною, а не за старшим таймфреймом. Різниця може йти від "
         "самого ринку, а не від сетапу.",
         "",
-        f"Стан кожного входу з його свічками, часом, коли вони стали відомі, і рівнями — у файлі "
-        f"{code(history.CONTEXT_FILE)} запуску, рядків: {context['entries']}.",
+        _context_file(context),
     ]
+
+
+def _context_file(context: dict[str, Any]) -> str:
+    return (
+        "Стан кожного входу з його свічками, часом, коли вони стали відомі, і рівнями — у файлі "
+        f"{code(history.CONTEXT_FILE)} запуску, рядків: {context['entries']}."
+    )
 
 
 def _divided(context: dict[str, Any], number: int) -> dict[str, Any]:
@@ -753,7 +787,9 @@ def _slices(value: dict[str, Any], cut: Slices, prices: Prices) -> list[str]:
     )
 
 
-def _trials(name: str, counted: dict[str, Any], layered: bool, planned: bool) -> list[str]:
+def _trials(name: str, counted: dict[str, Any], request: dict[str, Any]) -> list[str]:
+    planned, required = "plan" in request, "context_required" in request
+    layered = "context" in request and not required
     [mine] = [row for row in counted["setups"] if row["setup"] == name]
     total = counted["total"]
     lines = table(
@@ -787,6 +823,12 @@ def _trials(name: str, counted: dict[str, Any], layered: bool, planned: bool) ->
             "",
             "Кожен шар старшого таймфрейму й обидва разом рахуються як окремі варіанти: запуск "
             "показує їхні інтервали поруч із загальним.",
+        ]
+    if required or "hours" in request:
+        lines += [
+            "",
+            "Інші години входу або інша обов’язкова умова старшого таймфрейму — інший варіант. Той "
+            "самий набір шарів — один варіант, хоч запуск ділив за ним входи, хоч вимагав його.",
         ]
     if total["unreadable"]:
         lines += [f"Пошкоджених запусків, яких не враховано: {total['unreadable']}."]
@@ -843,7 +885,7 @@ def _numbers(
     return {
         "Головне": [
             f"- Випадків: {cases}",
-            *traded.main(trades, traded.Plan(value["request"]["plan"])),
+            *traded.main(trades, traded.Plan(value["request"]["plan"]), value["request"]),
         ],
         **context,
         "За роками": traded.years(value),
@@ -886,7 +928,7 @@ def render(
         "Правила": _rules(value, setup),
         "Дані": _data(value, identity),
         **_numbers(value, setup, found, prices),
-        "Скільки вже перевіряли": _trials(name, counted, "context" in value, planned),
+        "Скільки вже перевіряли": _trials(name, counted, value["request"]),
         "Обмеження": [f"- {limit}" for limit in (traded.LIMITS if planned else LIMITS)],
         "Для відтворення": _again(value, hashes),
     }

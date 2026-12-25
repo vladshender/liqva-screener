@@ -1,12 +1,16 @@
 import { useContext, type RefObject } from 'react';
 import { MAX_LAYERS, type LayerTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
+import { Choice } from './HypothesisChoice';
+import { rulesText } from './hypothesisEntry';
 import { timeframeLabel } from './hypothesisForm';
-import { Conditions, layerBars, layerHint, layerProblem, layersText, nextLayer, offeredLayers, type LayerField } from './hypothesisLayers';
+import { Conditions, layerBars, layerHint, layerProblem, nextLayer, offeredLayers, type LayerField } from './hypothesisLayers';
 
 export const layerInput = (place: number) => `layer-${place}`;
 /** The collapsed block of the form: up to two larger timeframes that every entry is asked about. */
-export function LayersField({layers, zone, dropped, choose, block, inputs}: {
+export function LayersField({layers, zone, dropped, choose, required, require, block, inputs}: {
   layers: LayerField[]; zone: ZoneTimeframe; dropped: string; choose: (layers: LayerField[]) => void;
+  /** Whether an entry needs the layers; null for a setup without a plan, which has no trades to refuse. */
+  required: boolean | null; require: (required: boolean) => void;
   block: RefObject<HTMLDetailsElement | null>; inputs: RefObject<Record<string, HTMLElement | null>>;
 }) {
   const conditions = useContext(Conditions), next = nextLayer(conditions, zone, layers);
@@ -14,8 +18,11 @@ export function LayersField({layers, zone, dropped, choose, block, inputs}: {
   const change = (place: number, value: Partial<LayerField>) => choose(layers.map((layer, i) => i === place ? {...layer, ...value} : layer));
   return <>
     <details ref={block} className="study-advanced hypothesis-section hypothesis-parameters hypothesis-layers"><summary><strong>Старший таймфрейм</strong>
-      {wrong ? <span className="study-field-error">Виправте кількість свічок</span> : <span>{layersText(layers, conditions) ?? 'Не використовувати'}</span>}</summary>
-      <p className="hypothesis-hint">Входи сетапу лишаються ті самі. Для кожного дивимося, що було відомо на старшому таймфреймі в момент входу, і порівнюємо входи, де умову виконано, з рештою.</p>
+      {wrong ? <span className="study-field-error">Виправте кількість свічок</span> : <span>{layers.length ? rulesText({context: layers.map(layer => ({...layer, bars: 0})), ...(required ? {context_required: true} : {})}, conditions) : 'Не використовувати'}</span>}</summary>
+      {layers.length > 0 && required !== null && <Choice label="Що робити з умовою" value={required ? 'require' : 'compare'} values={['compare', 'require']}
+        name={value => value === 'require' ? 'Входити лише за умови' : 'Порівняти входи'} choose={value => require(value === 'require')} />}
+      <p className="hypothesis-hint">{layers.length > 0 && required ? `Угода буде лише там, де в момент входу ${layers.length > 1 ? 'обидві умови виконано' : 'умову виконано'}. Невідомо — входу немає. Випадкові входи виконують те саме.` :
+        'Входи сетапу лишаються ті самі. Для кожного дивимося, що було відомо на старшому таймфреймі в момент входу, і порівнюємо входи, де умову виконано, з рештою.'}</p>
       {layers.map((layer, place) => {
         const others = layers.filter(other => other !== layer), known = conditions.find(c => c.id === layer.condition), problem = layerProblem(layer, conditions);
         const name = layers.length > 1 ? `Шар ${place + 1}` : 'Шар', note = `hypothesis-${layerInput(place)}-note`;

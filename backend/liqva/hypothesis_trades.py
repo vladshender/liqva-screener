@@ -1,7 +1,9 @@
 """Trades of a hypothesis: every confirmed entry followed by its plan, next to random entries.
 
-Nothing here changes a case: the same cases enter whatever the plan is. The plans are declared in
-`liqva.domain.plans`; this mechanism knows neither their names nor those of the setups.
+Nothing here changes a case: the same cases enter whatever the plan is. A run may allow entries only
+in some hours or with a larger timeframe that agrees; random entries then obey the same. The plans
+are declared in `liqva.domain.plans`; this mechanism knows neither their names nor those of the
+setups.
 """
 
 from bisect import bisect_left, bisect_right
@@ -13,6 +15,8 @@ from typing import Any, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from liqva import fx_m1
+from liqva.domain.conditions.base import State
+from liqva.domain.entry_hours import EntryHours
 from liqva.domain.hypothesis_comparison import (
     HOUR,
     PER_ENTRY,
@@ -29,6 +33,7 @@ from liqva.domain.setups.long_life import Candle
 from liqva.domain.trade import ENDS, REASONS, RULES, Break, Limit, Minutes, Result, Tips
 from liqva.domain.trade_statistics import InR, Random, Row, Side, TradeSample
 from liqva.domain.v2 import TimeRange
+from liqva.hypothesis_context import CONDITION, OUTSIDE_HOURS, Context, refusal
 from liqva.hypothesis_life import Known, Place, Quotes, Reading
 from liqva.study_worker import encoded
 
@@ -82,13 +87,25 @@ class Chosen:
 
     plan: Plan
     numbers: Mapping[str, int]
+    # What an entry needs besides its setup.
+    hours: EntryHours | None = None
+    required: bool = False
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        """Why an entry of this run may not be a trade, in their order."""
+        return (
+            *(OUTSIDE_HOURS if self.hours is not None else ()),
+            *(CONDITION if self.required else ()),
+            *reasons(self.plan),
+        )
 
     def measure(self, spec: SetupSpec, profile: fx_m1.Profile) -> InR:
         long = spec.target_bars * spec.observation_tf_s > DAY_S
         return InR(
             profile.pip_points,
             long or self.plan.through_close,
-            reasons=tuple(reasons(self.plan)),
+            reasons=self.reasons,
         )
 
 
@@ -136,7 +153,8 @@ class _Past:
 class _Pool(NamedTuple):
     """Random candles of one hour: where each would enter, and how many could stand a spread."""
 
-    candles: Mapping[int, int]
+    candles: Mapping[int, int]  # Only those that an entry of this run is allowed on.
+    utc_hours: Sequence[int]  # Which the hour falls on.
     places: Mapping[int, int]  # From a candle to its first minute; without a quote it is absent.
     spreads: Sequence[int]  # In order.
 
@@ -173,8 +191,9 @@ class Trades:
         self.sign = self.minutes.sign
         self.past = _Past(read, quotes, place, period, self.sign)
         self.market = LongLifeMarket(result, candles, place.hours, period)
-        self.pools = self.market.pools(period)
+        self.pools = self._by_hour(self.market.pools(period))
         self.hours: dict[int, _Pool] = {}
+        self.context: Context | None = None  # Only of a run that requires its layers.
         self.limits: dict[int, Limit] = {}
         self.evenings = fx_m1.day_starts(period.start_us, period.end_us)
         self.identity = period_identity(result, period)
@@ -189,9 +208,12 @@ class Trades:
             raise ValueError("plan_price_between_points")
         return int(points)
 
-    def follow(self, groups: Mapping[str, Sequence[TradeSample]] | None = None) -> TradeSample:
+    def follow(self, context: Context | None = None) -> TradeSample:
         """Every entry in the order of decisions; it is also counted in every group of its own."""
         value = TradeSample()
+        if self.chosen.required:
+            assert context is not None
+            self.context = context
         zones: dict[str, Transition] = {}
         for event in self.result.events:
             if event.zone is not None:
@@ -199,7 +221,7 @@ class Trades:
             if event.state not in CONFIRMED:
                 continue
             row, line = self._entry(event, self._stop(event, zones))
-            for part in (value, *(groups[event.candidate] if groups is not None else ())):
+            for part in (value, *(() if context is None else context.groups[event.candidate])):
                 part.entries += 1
                 if isinstance(row, Row):
                     part.rows.append(row)
@@ -219,6 +241,10 @@ class Trades:
 
     def _entry(self, event: Transition, stop: int) -> tuple[Row | str, dict[str, Any]]:
         """A trade, or the reason why there is none, with its line of evidence."""
+        states = () if self.context is None else self.context.states[event.candidate]
+        refused = refusal(self.chosen.hours, event.decision_us, states)
+        if refused is not None:
+            return refused, {"reason": refused}
         minutes, sign = self.minutes, self.sign
         at = minutes.entry(event.decision_us)
         if at is None:
@@ -287,27 +313,66 @@ class Trades:
             **({} if result.cause is None else {"cause": result.cause}),
         }
 
+    def _hour(self, bar_us: int) -> int:
+        """The hour of a candle: that of the city whose hours a run has, otherwise of UTC."""
+        hours = self.chosen.hours
+        return bar_us // HOUR % 24 if hours is None else hours.hour(bar_us)
+
+    def _by_hour(self, pools: dict[int, dict[int, int]]) -> dict[int, dict[int, int]]:
+        if self.chosen.hours is None:
+            return pools
+        found: dict[int, dict[int, int]] = {}
+        for pool in pools.values():
+            for start, index in pool.items():
+                found.setdefault(self._hour(start), {})[start] = index
+        return found
+
+    def _states(self, index: int) -> Iterator[State]:
+        """What the required layers say about a random candle, one after another."""
+        candle, seen = self.market.candles[index], () if self.context is None else self.context.seen
+        for layer in seen:
+            assert candle.prices is not None
+            yield layer.answer(
+                candle.available_at_us, candle.prices.close, self.spec.direction
+            ).state
+
+    def _allowed(self, candles: Mapping[int, int]) -> Mapping[int, int]:
+        """Those that an entry of the setup would be allowed on, by the same rule."""
+        if self.chosen.hours is None and self.context is None:
+            return candles
+        for layer in () if self.context is None else self.context.seen:
+            layer.candles.rewind()
+        # The larger timeframe is known only forward in time.
+        return {
+            start: index
+            for start, index in sorted(candles.items())
+            if refusal(self.chosen.hours, self.market.bars[index][2], self._states(index)) is None
+        }
+
     def _pool(self, hour: int) -> _Pool:
         if hour not in self.hours:
-            candles, places = self.pools.get(hour, {}), {}
+            candles, places = self._allowed(self.pools.get(hour, {})), {}
             for index in candles.values():
                 at = self.minutes.entry(self.market.bars[index][2])
                 if at is not None:
                     places[index] = at
             spreads = sorted(self.minutes.spreads[at] for at in places.values())
-            self.hours[hour] = _Pool(candles, places, spreads)
+            hours = self.chosen.hours
+            falls_on = (hour,) if hours is None else hours.utc_hours(hour, self.period)
+            self.hours[hour] = _Pool(candles, falls_on, places, spreads)
         return self.hours[hour]
 
     def _random(self, bar_us: int, risk: int, reward: int) -> Random | None:
         """The first possible trades of the same candles in the same order as without a plan."""
-        pool, minutes = self._pool(bar_us // HOUR % 24), self.minutes
+        pool, minutes = self._pool(self._hour(bar_us)), self.minutes
         possible = bisect_left(pool.spreads, risk)
         own = pool.places.get(pool.candles.get(bar_us, -1))
         if possible - (own is not None and minutes.spreads[own] < risk) < PER_ENTRY:
             return None  # Known without drawing them all.
         ends, points, left = dict.fromkeys(ENDS, 0), 0, PER_ENTRY
         step = self.spec.observation_tf_s * 1_000_000
-        for index in random_order(self.identity, bar_us, pool.candles, self.period, step):
+        order = random_order(self.identity, bar_us, pool.candles, self.period, step, pool.utc_hours)
+        for index in order:
             at = pool.places.get(index)
             if at is None or minutes.spreads[at] >= risk:
                 continue
