@@ -68,6 +68,8 @@ describe('hypothesis numbers', () => {
     const grid = {profile: 'fx-study-bar-admission-v1', release_policy: 'fx-monotone-bar-release-v1', calendar: 'fx-market-calendar-v1',
       gap_rule: 'fx-gap-rule-v1', warmup_start_us: '0', timeframe_s: 300} as const;
     expect(view.coveredPercent({...grid, session_bars: 10000, usable_bars: 9999})).toBe('99,9%');
+    expect(view.gridText({...grid, session_bars: 1000, usable_bars: 999}).replace(/\s/g, ' ')).toBe('свічки 5 хв: повних 999 з 1 000 (99,9%)');
+    expect(view.gridText({...grid, timeframe_s: 604800, session_bars: 52, usable_bars: 48})).toBe('свічки тиждень: придатних 48 з 52');
   });
   it('describes the period and the waits', () => {
     expect(view.periodLabel('1735689600000000', '1767225600000000')).toBe('01.01–31.12.2025');
@@ -79,8 +81,8 @@ describe('hypothesis numbers', () => {
   it('names the entry only when it could have been another one', () => {
     const name = (zone_tf_s: Timeframes['zone_tf_s'], observation_tf_s: Timeframes['observation_tf_s']) => view.timeframesLabel({zone_tf_s, observation_tf_s});
     expect([name(300, 300), name(3600, 300)]).toEqual(['5 хв', '1 год']);
-    expect([name(14400, 900), name(900, 300), name(60, 60), name(3600, 900), name(28800, 3600)]).toEqual(
-      ['4 год → 15 хв', '15 хв → 5 хв', '1 хв → 1 хв', '1 год → 15 хв', '8 год → 1 год']);
+    expect([name(14400, 900), name(900, 300), name(60, 60), name(3600, 900), name(28800, 3600), name(86400, 300), name(2592000, 3600)]).toEqual(
+      ['4 год → 15 хв', '15 хв → 5 хв', '1 хв → 1 хв', '1 год → 15 хв', '8 год → 1 год', 'день → 5 хв', 'місяць → 1 год']);
   });
 });
 
@@ -142,9 +144,9 @@ describe('hypothesis problems', () => {
     ['cancelled', 'Запуск скасовано', 'Результат не збережено.'],
   ])('explains an ended run: %s', (code, title, text) => expect(view.endedRun(code, null, false)).toMatchObject({title, text}));
   it('names the longer limit of minute entries and a calculation that grew too large', () => {
-    expect(view.endedRun('study_timeout', null, false, false, 60).text).toContain('понад 5 хвилин');
-    expect(view.endedRun('study_timeout', null, false, true, 60).text).toContain('понад 5 хвилин');
-    expect(view.endedFinal('study_timeout', null, 60).text).toContain('понад 5 хвилин');
+    expect(view.endedRun('study_timeout', null, false, false, {zone_tf_s: 3600, observation_tf_s: 60}).text).toContain('понад 5 хвилин');
+    expect(view.endedRun('study_timeout', null, false, true, {zone_tf_s: 86400, observation_tf_s: 3600}).text).toContain('понад 5 хвилин');
+    expect(view.endedFinal('study_timeout', null, {zone_tf_s: 60, observation_tf_s: 60}).text).toContain('понад 5 хвилин');
     for (const code of ['hypothesis_active_limit', 'hypothesis_artifact_limit'])
       expect(view.endedRun(code, 'Забагато випадків', false)).toMatchObject({title: 'Розрахунок завеликий', text: 'Забагато випадків. Результат не збережено.', actions: ['form']});
   });
@@ -205,6 +207,18 @@ describe('a long life', () => {
     expect(view.parameterHint(wait, '24', pair)).toBe('24 свічки · 24 год торгів. Скільки свічок 1 год зона чекає на повернення ціни');
     expect(view.parameterHint(next, '12', pair)).toMatch(/^= 1 год · /);
     expect(view.parameterText(parameterFields(sweep2)[0], {sweep_bars: 288}, {zone_tf_s: 300, observation_tf_s: 60})).toBe('288 свічок · 24 год торгів');
+  });
+  it('shows a wait of days, weeks and months by the calendar', () => {
+    const [wait] = parameterFields(fvg2), text = (zone_tf_s: Timeframes['zone_tf_s'], bars: number) => view.parameterText(wait, {return_bars: bars}, {zone_tf_s, observation_tf_s: 900});
+    expect([text(86400, 20), text(604800, 12), text(2592000, 6)]).toEqual(['20 свічок · 20 торгових днів', '12 свічок · 12 тижнів', '6 свічок · 6 місяців']);
+    expect([text(86400, 1), text(604800, 3), text(2592000, 1)]).toEqual(['1 свічка · 1 торговий день', '3 свічки · 3 тижні', '1 свічка · 1 місяць']);
+  });
+  it('says what a wait counts in natural words, and in the earlier ones up to 8 hours', () => {
+    const hint = (setup: typeof fvg2, zone_tf_s: Timeframes['zone_tf_s']) => view.parameterHint(parameterFields(setup)[0], '20', {zone_tf_s, observation_tf_s: 900}).split('. ')[1];
+    expect(([28800, 86400, 604800, 2592000] as const).map(tf => hint(fvg2, tf))).toEqual(['8 год', 'денних', 'тижневих', 'місячних'].map((name, i) =>
+      `Скільки ${i ? `${name} свічок` : `свічок ${name}`} зона чекає на повернення ціни`));
+    expect(([28800, 86400, 604800, 2592000] as const).map(tf => hint(sweep2, tf))).toEqual(['8 год', 'денних', 'тижневих', 'місячних'].map((name, i) =>
+      `Скільки ${i ? `${name} свічок` : `свічок ${name}`} рівень чекає на ціну`));
   });
   it('names an earlier version and only it', () => {
     expect(both.map(view.versionName).map(name => name.endsWith('попередні правила'))).toEqual([true, true, false, false]);

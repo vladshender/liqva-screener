@@ -58,11 +58,13 @@ function finalOrigin(value: unknown, {start_us, end_us}: {start_us: string; end_
 
 export const direction = one('long', 'short');
 /** Candles the setup is found on, and candles of the entry and everything after it; the second are never longer. */
-const zoneTimeframe = choice(60, 300, 900, 3600, 14400, 28800), entryTimeframe = choice(60, 300, 900, 3600);
+const zoneTimeframe = choice(60, 300, 900, 3600, 14400, 28800, 86400, 604800, 2592000), entryTimeframe = choice(60, 300, 900, 3600);
 export type Direction = ReturnType<typeof direction>;
 export type ZoneTimeframe = ReturnType<typeof zoneTimeframe>;
 export type EntryTimeframe = ReturnType<typeof entryTimeframe>;
 export type Timeframes = {zone_tf_s: ZoneTimeframe; observation_tf_s: EntryTimeframe};
+/** Days, weeks and months follow the calendar: the number of a month is only its name, never a length of time. */
+export const byCalendar = (zone: ZoneTimeframe) => zone >= 86400;
 
 // ---- what the server can run: names, steps and parameters of every setup come from here
 /** Requests, results and history rows without a `setup` belong to this one, whatever version is current. */
@@ -74,9 +76,12 @@ const whole = between(0, 1_000_000_000);
 const byKey = <K extends number, T>(tf: Parser<K>, parse: Parser<T>) => (v: unknown) =>
   Object.fromEntries(Object.entries(object(v)).map(([name, item]) => [tf(Number(name)), parse(item)])) as Partial<Record<K, T>>;
 /** The usual value of every pair the server accepts: setup timeframe, then entry timeframe. */
-const parseParameter = shape({
+const parameterFields = shape({
   name: key, label, note: label, unit: one('entry', 'setup'), type: one('integer'), minimum: whole, maximum: whole, default: byKey(zoneTimeframe, byKey(entryTimeframe, whole)),
+  maximum_by_setup: byKey(zoneTimeframe, whole),
 });
+/** Some setup timeframes have a smaller limit of their own. */
+const parseParameter = (value: unknown) => parameterFields({maximum_by_setup: {}, ...object(value)});
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const parseSetup = shape({
   id: setupId, name: label, description: label, current: one(true, false), steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
@@ -93,7 +98,8 @@ export function parseSetups(value: unknown): Setup[] {
       !unique(parameters.map(p => p.name))) fail();
     const pairs = parameters.map(p => zonesOf(p).flatMap(zone => entriesOf(p, zone).map(entry => `${zone}:${entry}`)).join());
     if (!pairs.length || new Set(pairs).size > 1 || parameters.some(p => zonesOf(p).some(zone => !entriesOf(p, zone).length ||
-      Object.values(p.default[zone]!).some(v => v < p.minimum || v > p.maximum)))) fail();
+      Object.values(p.default[zone]!).some(v => v < p.minimum || v > maximumOf(p, zone))) ||
+      Object.entries(p.maximum_by_setup).some(([zone, most]) => !(zone in p.default) || most > p.maximum))) fail();
     for (const p of parameters) firstPairs.forEach(pair => usualValue(p, pair));
   }
   return setups;
@@ -105,6 +111,8 @@ const phasesOf = (setup: Setup) => setup.steps.slice(0, -3).map(s => s.state);
 /** What the catalogue allows: every parameter of a setup has the same pairs. */
 export const zonesOf = (p: SetupParameter) => Object.keys(p.default).map(Number) as ZoneTimeframe[];
 export const entriesOf = (p: SetupParameter, zone: ZoneTimeframe) => Object.keys(p.default[zone] ?? {}).map(Number) as EntryTimeframe[];
+export const maximumOf = (p: SetupParameter, zone: ZoneTimeframe) => p.maximum_by_setup[zone] ?? p.maximum;
+const hasPair = (setup: Setup, {zone_tf_s, observation_tf_s}: Timeframes) => entriesOf(setup.parameters[0], zone_tf_s).includes(observation_tf_s);
 export const usualValue = (p: SetupParameter, {zone_tf_s, observation_tf_s}: Timeframes): number => p.default[zone_tf_s]?.[observation_tf_s] ?? fail();
 /** The pairs there were first. A value that differs between them is saved as null, for every pair, when the server chose it. */
 const firstPairs = [{zone_tf_s: 300, observation_tf_s: 300}, {zone_tf_s: 3600, observation_tf_s: 300}] as const;
@@ -116,9 +124,9 @@ export const denominatorOf = (setup: Setup, {name}: SetupParameter) => !name.end
 
 type Saved = Record<string, number | null>;
 /** Every parameter of the setup within its limits; null stands for a usual value that depends on the timeframe. */
-function savedRules(setup: Setup): Parser<Saved> {
+function savedRules(setup: Setup, zone: ZoneTimeframe): Parser<Saved> {
   const fields = shape(Object.fromEntries(setup.parameters.map(p => {
-    const value = between(p.minimum, p.maximum);
+    const value = between(p.minimum, maximumOf(p, zone));
     return [p.name, byTimeframe(p) ? nullable(value) : value];
   })) as Record<string, Parser<number | null>>);
   return v => {
@@ -172,7 +180,7 @@ const gridFields = {
   calendar: one('fx-market-calendar-v1'), gap_rule: one('fx-gap-rule-v1'),
 };
 const firstGrid = shape({...gridFields, warmup_start_us: time});
-const longGrid = shape({...gridFields, silent_bars: count, gap_bars: count, not_loaded_bars: count, bar_rule: one('fx-quoted-bars-v1')});
+const longGrid = shape({...gridFields, silent_bars: count, gap_bars: count, not_loaded_bars: count, bar_rule: one('fx-quoted-bars-v1', 'fx-calendar-bars-v1')});
 export type HypothesisGrid = Pick<ReturnType<typeof firstGrid>, keyof typeof gridFields>;
 type PinnedRequest = Pick<HypothesisBody, keyof typeof sourceFields | keyof Timeframes>;
 function parseDataset(value: unknown, body: PinnedRequest) {
@@ -182,10 +190,12 @@ function parseDataset(value: unknown, body: PinnedRequest) {
   return {dataset, profile: parseFxProfile(JSON.parse(dataset.identity_json), body.series_family)};
 }
 function parseGrids(value: unknown, setup: Setup, body: PinnedRequest): HypothesisGrid[] {
-  const grids: HypothesisGrid[] = longLife(setup) ? array(longGrid, 2)(value) : array(firstGrid, 2)(value);
+  const long = longLife(setup) ? array(longGrid, 2)(value) : null, grids: HypothesisGrid[] = long ?? array(firstGrid, 2)(value);
+  if (long?.some(g => (g.bar_rule === 'fx-calendar-bars-v1') !== byCalendar(g.timeframe_s) || g.usable_bars + g.silent_bars + g.gap_bars + g.not_loaded_bars > g.session_bars)) fail();
   if (grids.map(g => g.timeframe_s).join() !== [...new Set([body.observation_tf_s, body.zone_tf_s])].join()) fail();
-  for (const {session_bars, usable_bars} of grids) {
-    if (!session_bars || usable_bars > session_bars || usable_bars * 100 < 90 * session_bars) fail();
+  for (const {timeframe_s, session_bars, usable_bars} of grids) {
+    // Days, weeks and months need no share of their own: one usable candle is enough to begin.
+    if (!usable_bars || usable_bars > session_bars || !byCalendar(timeframe_s) && usable_bars * 100 < 90 * session_bars) fail();
   }
   return grids;
 }
@@ -313,16 +323,17 @@ export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
 const sharedSpec = {
   direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe, target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
   strict_invalidation_close: one(true), strict_target_selection: one(true), target_hit_inclusive: one(true),
-  swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1', 'trading-bar-release-half-open-v2'),
+  swing_rule: one('strict-window-swing-v1'), window_rule: one('whole-bar-release-half-open-v1', 'trading-bar-release-half-open-v2', 'trading-calendar-release-half-open-v3'),
   priority_rule: one('invalidation-first-ambiguous-target-v1'), target_rule: one('nearest-latest-pivot-freeze-v1'),
-  quality_rule: one('unknown-on-gap-reset-swings-v1', 'skip-silence-mark-long-gaps-v2'), order_rule: one('release-close-swing-bar-zone-v1'),
+  quality_rule: one('unknown-on-gap-reset-swings-v1', 'skip-silence-mark-long-gaps-v2', 'join-closures-tolerate-gaps-v3'), order_rule: one('release-close-swing-bar-zone-v1'),
 };
 function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}) {
   const spec = object(value), rest = {...spec};
+  const rules = !longLife(setup) ? '-v1' : byCalendar(body.zone_tf_s) ? '-v3' : '-v2';
   const shared = shape(sharedSpec)(Object.fromEntries(Object.keys(sharedSpec).map(name => { delete rest[name]; return [name, spec[name]]; })));
   if (shared.direction !== body.direction || shared.zone_tf_s !== body.zone_tf_s ||
     shared.observation_tf_s !== body.observation_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
-    rest.version !== setup.id || [shared.window_rule, shared.quality_rule].some(rule => rule.endsWith('-v2') !== longLife(setup))) fail();
+    rest.version !== setup.id || [shared.window_rule, shared.quality_rule].some(rule => !rule.endsWith(rules))) fail();
   delete rest.version;
   const parameters: Record<string, number> = {};
   for (const p of setup.parameters) {
@@ -387,7 +398,8 @@ export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   const {final_rank, request: asked, source, spec, spec_id, source_id, format, years: rows, ...saved} = object(unwrap(value));
   const {setup: _, final_of, years, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups);
   if (!setup) throw new UnknownSetup(id);
-  const request = checkRequest(shape({...requestFields, parameters: savedRules(setup)})(fields), years);
+  const request = checkRequest(shape({...requestFields, parameters: savedRules(setup, zoneTimeframe(fields.zone_tf_s))})(fields), years);
+  if (!hasPair(setup, request)) fail();
   const common = {setup, request, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
     source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/)(source_id)};
   if (request.years) {
@@ -419,8 +431,8 @@ const overviewFields = {
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
 function parseOverview({final_of, years: chosen, ...value}: Record<string, unknown>, setup: Setup) {
-  const overview = shape({...overviewFields, parameters: savedRules(setup)})(value), {comparison} = overview;
-  if (overview.reached > overview.candidates || overview.observation_tf_s > overview.zone_tf_s || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
+  const overview = shape({...overviewFields, parameters: savedRules(setup, zoneTimeframe(value.zone_tf_s))})(value), {comparison} = overview;
+  if (overview.reached > overview.candidates || !hasPair(setup, overview) || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
   const years = yearsOf(chosen, overview), final = finalOrigin(final_of, overview) !== null;
   if (years && final) fail();

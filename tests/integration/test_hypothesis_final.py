@@ -459,3 +459,42 @@ def test_tick_revisions_know_their_order_and_their_minutes(tmp_path):
     for change in ({"revision_id": str(uuid4())}, {"series_id": "s2_" + "3" * 64}):
         with pytest.raises(ValueError, match="mismatch"):
             loaded_data(root, req.model_copy(update=change))
+
+
+def test_a_setup_of_a_day_is_checked_once_counted_and_restored(scene, tmp_path):
+    """The whole life of a saved run: its final check, the counter, a repeat and a backup."""
+    store, jobs, body, _ = scene
+    sunday = walk(us(2025, 4, 27, 21), FINAL.start_us, 9)
+    fx_m1.ingest(store.root / "fx-m1", write(tmp_path, "c.csv", sunday), EURUSD)
+    [entry] = fx_study.list_series(store.root / "fx-m1")
+    newest = {key: entry[key] for key in ("revision_id", "manifest_sha256")}
+    rules = {"setup": "fvg-retest-rejection-swing-v2", "parameters": {"return_bars": 30}}
+    day = {**body, **newest, **rules, "zone_tf_s": 86_400, "observation_tf_s": 3600}
+    # Seven weeks of days are too few entries for an interval, so the first run is written.
+    origin = save(store, saved_value(interval("0.1", "2.0"), **day), 10)
+    before = trials.Attempts(store).summary()["total"]
+    req = final_of(jobs, origin)
+    job = finished(jobs, "day-final", req)
+    assert job["state"] == "succeeded", job
+    value = jobs.read(job["run_id"])
+    assert value["spec"]["window_rule"] == "trading-calendar-release-half-open-v3"
+    # The week has five days, and its cases began in the weeks before the reserved one.
+    assert value["source"]["grids"][1]["session_bars"] == 5
+    assert value["summary"]["carried_in"] > 0
+    assert jobs.start("day-final", req) == job
+    assert jobs.final_check(origin)["reason"] == "final_exists"
+    after = trials.Attempts(store).summary()["total"]
+    assert (after["finals"], after["variants"]) == (before["finals"] + 1, before["variants"])
+    jobs.close()
+    store.close()
+    _, market, _, _ = seed(tmp_path / "seed")
+    snap = make(store.root, market, tmp_path / "repo")
+    backup.restore(tmp_path / "repo", snap["snapshot_id"], tmp_path / "restored")
+    other = Store(tmp_path / "restored" / "owner")
+    service = HypothesisJobs(other)
+    try:
+        assert service.read(job["run_id"]) == value
+        assert service.start("day-final", req)["run_id"] == job["run_id"]
+    finally:
+        service.close()
+        other.close()

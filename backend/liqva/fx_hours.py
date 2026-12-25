@@ -8,20 +8,23 @@ from liqva.domain.v2 import MAX_TIME_US, TimeRange
 WEEK = 7 * 86_400_000_000
 SATURDAY = 60 * fx_m1.HOUR_US  # 1970-01-03 12:00: every week the market is closed then.
 REACH = 52 * WEEK
+FIRST_MONTH = 31 * 86_400_000_000  # The month of the first Saturday began before the epoch.
 
 
 class TradingHours:
-    """Candles of an entry grid that have at least one trading minute, quoted or not."""
+    """Candles of a grid that have at least one trading minute, quoted or not."""
 
     def __init__(self, profile: fx_m1.Profile, around_us: int) -> None:
         self.profile = profile
         self.low = self.high = max(SATURDAY, SATURDAY + (around_us - SATURDAY) // WEEK * WEEK)
         self.starts: list[int] = []
         self.ends: list[int] = []
+        self.calendar: dict[int, tuple[list[int], list[int]]] = {}
         self._later()
 
     def _spans(self, start_us: int, end_us: int) -> tuple[list[int], list[int]]:
         found = fx_m1.sessions(self.profile, TimeRange(start_us, end_us))
+        self.calendar.clear()
         return [s.start_us for s in found], [s.end_us for s in found]
 
     def _later(self) -> None:
@@ -72,6 +75,43 @@ class TradingHours:
             if count <= candles:
                 return high - count * step
             count -= candles
+
+    def _candles(self, timeframe_s: int) -> tuple[list[int], list[int]]:
+        """Trading days, weeks or months of the known sessions, each with its own calendar edges."""
+        if timeframe_s not in self.calendar:
+            starts: list[int] = []
+            ends: list[int] = []
+            for at, close in zip(self.starts, self.ends):
+                at = max(at, ends[-1] if ends else FIRST_MONTH)
+                while at < close:
+                    start, at = fx_m1.calendar_edges(at, at, timeframe_s)
+                    starts.append(start)
+                    ends.append(at)
+            self.calendar[timeframe_s] = starts, ends
+        return self.calendar[timeframe_s]
+
+    def candle_end(self, after_us: int, count: int, timeframe_s: int) -> int:
+        """The end of the count-th trading day, week or month that starts at or after a moment."""
+        while after_us < self.low and self._earlier():
+            pass
+        while True:
+            starts, ends = self._candles(timeframe_s)
+            index = bisect_left(starts, after_us) + count - 1
+            if index < len(ends):
+                return ends[index]
+            self._later()
+
+    def candle_back(self, moment_us: int, count: int, timeframe_s: int) -> tuple[int, int]:
+        """The trading day, week or month `count` places before the first one that ends later."""
+        while True:
+            starts, ends = self._candles(timeframe_s)
+            index = bisect_right(ends, moment_us)
+            if index == len(ends):
+                self._later()
+            elif index > count:  # One more before it proves that nothing earlier is left out.
+                return starts[index - count], ends[index - count]
+            elif not self._earlier():
+                return starts[0], ends[0]
 
     def session_start(self, value_us: int) -> int:
         """The start of the session that trades at a moment, or of the next one."""

@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client';
 import { entriesOf, hypothesisYears, longLife, RESERVED_START, zonesOf, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel } from './fxPresentation';
-import { changedParameters, chosenYears, defaultHypothesisPeriod, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, minuteYears, newFields, offeredSetups,
+import { changedParameters, chosenYears, defaultHypothesisPeriod, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, minuteYears, newFields, offeredSetups, pairFor,
   parameterFields, parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, timeframeLabel, yearBase, yearSource, yearSources, yearsPeriod,
   yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
@@ -73,6 +73,10 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const change = (next: Partial<HypothesisFields>) => edit(() => setFields(f => ({...f, ...next})));
   // Any setup of the catalogue names the pairs; without the chosen one nothing can be started anyway.
   const {zone_tf_s: zone, observation_tf_s: entry} = fields, [pairs] = (setup ?? setups[0]).parameters;
+  const chooseSetup = (id: string) => {
+    const next = setups.find(s => s.id === id);
+    change({setup: id, parameters: {}, ...(next ? pairFor(next, fields) : {})});
+  };
   const chooseZone = (next: ZoneTimeframe) => edit(() => {
     const allowed = entryFor(setup ?? setups[0], next, entry);
     setLowered(allowed !== entry); setFields(f => ({...f, zone_tf_s: next, observation_tf_s: allowed}));
@@ -132,7 +136,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
       final ? rejectedFinal(attempt.error) : rejectedLaunch(attempt.error, !!m1);
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
-  const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field)));
+  const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field), fields));
   const wrongPeriod = ([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label}));
   const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongParameters];
   const goToProblem = () => {
@@ -148,7 +152,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress || !!final}>
       <h3 ref={heading} tabIndex={-1}>Нова гіпотеза</h3>
       <fieldset disabled={frozen}><legend className="sr-only">Сетап, дані й період</legend>
-        <label>Сетап <select value={fields.setup} aria-describedby="hypothesis-setup-note" onChange={e => change({setup: e.target.value, parameters: {}})}>
+        <label>Сетап <select value={fields.setup} aria-describedby="hypothesis-setup-note" onChange={e => chooseSetup(e.target.value)}>
           {!setup && <option value={fields.setup}>{fields.setup}</option>}
           {offeredSetups(setups, fields.setup).map(item => <option key={item.id} value={item.id}>{versionName(item)}</option>)}</select></label>
         <p id="hypothesis-setup-note" className={setup ? undefined : 'study-field-error'}>{setup ? setup.description : unknownSetup + '.'}</p>
@@ -175,6 +179,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           <p role="status" className="hypothesis-lowered">{lowered && `Таймфрейм входу зменшено до ${timeframeLabel(entry)}: він не може бути більшим за таймфрейм сетапу.`}</p>
           {setup && longLife(setup) ? <p className="hypothesis-hint">До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.</p> :
             zone > 3600 && <p className="hypothesis-hint">Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.</p>}
+          {zone >= 604800 && <p className="hypothesis-hint">За рік буде небагато випадків. Дивіться кілька років разом.</p>}
           {entry === 3600 && <p className="hypothesis-hint">Для порівняння з випадковими входами потрібно понад 100 торгових днів: свічка 1 год тієї самої години буває лише раз на день.</p>}
         </div>
         {!!symbols.length && <Choice label="Період" value={fields.by} values={['years', 'period']} name={by => by === 'years' ? 'Роки' : 'Свій період'} choose={chooseBy} />}
@@ -209,7 +214,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :
             <span>{numbers && changedParameters(setup, fields, numbers) || 'Типові'}</span>}</summary>
           <div className="hypothesis-parameter-grid">{parameters.map(field => {
-            const {key, label} = field, value = parameterValue(fields, field), wrong = parameterProblem(field, value);
+            const {key, label} = field, value = parameterValue(fields, field), wrong = parameterProblem(field, value, fields);
             return <div key={key}><label>{label}<input ref={node => { inputs.current[key] = node; }} inputMode={field.denominator ? 'text' : 'numeric'} value={value}
               aria-invalid={!!wrong} aria-describedby={`hypothesis-${key}-note`} onChange={e => change({parameters: {...fields.parameters, [key]: e.target.value}})} /></label>
               <p id={`hypothesis-${key}-note`} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>

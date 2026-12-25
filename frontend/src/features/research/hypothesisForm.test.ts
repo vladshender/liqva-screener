@@ -5,9 +5,10 @@ import saved from '../../api/fixtures/hypothesis/setups.json';
 import final from '../../api/fixtures/hypothesis/final.json';
 import several from '../../api/fixtures/hypothesis/years.json';
 import longLife from '../../api/fixtures/hypothesis/long-life.json';
-import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
+import calendar from '../../api/fixtures/hypothesis/calendar.json';
+import { FIRST_SETUP, hypothesisBody, parseFinalCheck, parseHypothesisDetail, parseSetups, zonesOf, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
 import { changedParameters, chosenYears, defaultHypothesisPeriod, emptyFields, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, isWindow, parameterFields,
-  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, newFields, offeredSetups, openYears, yearBase, yearSource, yearSources, yearsPeriod,
+  parameterProblem, parameterValue, quoted, resolvedParameters, sameRules, ticksWithGaps, minuteYears, newFields, offeredSetups, openYears, pairFor, yearBase, yearSource, yearSources, yearsPeriod,
   timeframeLabel, yearsProblem, type HypothesisFields } from './hypothesisForm';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
@@ -136,8 +137,8 @@ describe('parameters', () => {
     [sweep, 'sweep_bars', '1', '20000', '0', '20001'], [sweep, 'reclaim_bars', '1', '20000', '0', '20001']] as const)(
     '%# accepts its limits only: %s', (setup, key, low, high, below, above) => {
       const field = fieldOf(setup, key);
-      expect([low, high].map(value => parameterProblem(field, value))).toEqual([null, null]);
-      for (const value of [below, above]) expect(plain(parameterProblem(field, value)!))
+      expect([low, high].map(value => parameterProblem(field, value, on(300)))).toEqual([null, null]);
+      for (const value of [below, above]) expect(plain(parameterProblem(field, value, on(300))!))
         .toMatch(/^Введіть (ціле число від 1 до (20 000|32)\.|частку від 0\/1 до 1\/1, наприклад 1\/2\.)$/);
     });
   it('have the usual values of each pair from the catalogue', () => {
@@ -154,7 +155,7 @@ describe('parameters', () => {
     expect(([60, 300, 900, 3600, 14400, 28800] as const).map(timeframeLabel)).toEqual(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год']);
   });
   it('names wrong fields in one line', () => expect(quoted(['Від', 'Чекати цілі', 'Тінь'])).toBe('«Від», «Чекати цілі», «Тінь»'));
-  it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem(fieldOf(fvg, 'wick_numerator'), value)).not.toBeNull());
+  it.each(['1', '1/0', '1/2/3', '/2', '0,5'])('rejects the shadow share %s', value => expect(parameterProblem(fieldOf(fvg, 'wick_numerator'), value, on(300))).not.toBeNull());
   const usual = {return_bars: null, rejection_bars: 12, target_bars: 96, swing_left: 2, swing_right: 2, wick_numerator: 1, wick_denominator: 2};
   it.each<[string, 300 | 3600, Partial<Record<keyof typeof usual, number | null>>, string | null]>([
     ['nothing', 300, {}, null], ['the usual return of 5 minutes', 300, {return_bars: 48}, null], ['the usual return of an hour', 3600, {return_bars: 288}, null],
@@ -293,5 +294,25 @@ describe('versions of a setup', () => {
     const fields = fieldsFrom(hypothesisBody({...body, parameters: {}}), both);
     expect(fields.setup).toBe(FIRST_SETUP);
     expect(offeredSetups(both, fields.setup).map(s => s.id)).toEqual([old.id, ...both.slice(2).map(s => s.id)]);
+  });
+});
+
+describe('setups of days, weeks and months', () => {
+  const setups = parseSetups(calendar.setups), [old,, now] = setups, wait = parameterFields(now)[0];
+  it('are offered by the current versions only, under one name each', () => {
+    expect(zonesOf(now.parameters[0]).slice(-3).map(timeframeLabel)).toEqual(['день', 'тиждень', 'місяць']);
+    expect(zonesOf(old.parameters[0]).at(-1)).toBe(28800);
+  });
+  it('keep an entry that fits and lower one that does not', () => {
+    expect([86400, 604800, 2592000].map(zone => entryFor(now, zone as ZoneTimeframe, 3600))).toEqual([3600, 3600, 3600]);
+    expect(entryFor(now, 300, 3600)).toBe(300);
+    expect(pairFor(now, on(604800, 900))).toEqual(on(604800, 900));
+    expect(pairFor(old, on(604800, 900))).toEqual(on(28800, 900));
+  });
+  it('have a smaller limit where a candle is longer', () => {
+    const problem = (zone: ZoneTimeframe, value: string) => parameterProblem(wait, value, on(zone, 900));
+    expect([problem(86400, '500'), problem(604800, '104'), problem(2592000, '24')]).toEqual([null, null, null]);
+    expect([problem(86400, '501'), problem(604800, '105'), problem(2592000, '25')]).toEqual([500, 104, 24].map(most => `Введіть ціле число від 1 до ${most}.`));
+    expect(([86400, 604800, 2592000] as const).map(zone => parameterValue({...on(zone, 900), parameters: {}}, wait))).toEqual(['20', '12', '6']);
   });
 });

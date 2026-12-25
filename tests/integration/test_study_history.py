@@ -736,9 +736,12 @@ def test_history_reads_during_writes_report_no_damage(owned, evidence):
 
     writer = threading.Thread(target=write)
     writer.start()
-    reads, deadline = 0, time.monotonic() + 4
+    # At least 4s, and on a slow disk until both have done enough, but never over a minute.
+    reads, started = 0, time.monotonic()
     try:
-        while time.monotonic() < deadline:
+        while not failures and (elapsed := time.monotonic() - started) < 60:
+            if elapsed >= 4 and reads > 20 and len(writes) > 20:
+                break
             assert [row["id"] for row in history.list()] == [saved]
             reads += 1
     finally:
