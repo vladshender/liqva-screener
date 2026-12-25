@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import recorded from '../src/api/fixtures/hypothesis/recorded.json' with {type:'json'};
 import compared from '../src/api/fixtures/hypothesis/comparison.json' with {type:'json'};
@@ -9,6 +9,7 @@ import several from '../src/api/fixtures/hypothesis/years.json' with {type:'json
 import hundred from '../src/api/fixtures/hypothesis/hundred.json' with {type:'json'};
 import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {type:'json'};
 import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:'json'};
+import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'json'};
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
@@ -87,6 +88,7 @@ async function shell(page: Page) {
     job: (): Answer | Promise<Answer> => jobAnswer('evaluating'), cancel: (): Answer => jobAnswer('cancelRequested'),
     history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
     trials: () => ok({setups:[], total:{...nothing, unreadable:0}}), final: (_id: string): Answer => refusedFinal('final_data_incomplete'),
+    report: (): Answer | Promise<Answer> => ({status:200, json:reported.report}),
   };
   const send = (route: Route, answer: Answer) => route.fulfill({status:answer.status, json:answer.json});
   await page.route('**/api/**', async route => {
@@ -100,6 +102,7 @@ async function shell(page: Page) {
       if (path.endsWith('/cancel')) return send(route, api.cancel());
       if (path.startsWith('/jobs/')) return send(route, await api.job());
       if (path === '/trials') return send(route, api.trials());
+      if (path.endsWith('/report')) return send(route, await api.report());
       if (path.endsWith('/final')) return send(route, api.final(path.split('/')[2]));
       return send(route, path === '/history' ? api.history(url.searchParams.get('after')) : api.detail(path.slice('/history/'.length)));
     }
@@ -1391,4 +1394,53 @@ test('years: twenty of them fit the form and the result', async ({page}) => {
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
     if (width === 800) await screenshot(page, 'years-result-800');
   }
+});
+
+test('the report of a run is saved as a file with the numbers of the screen @smoke', async ({page}) => {
+  const api = await shell(page), opened = gate(), id = '00000001-0000-4000-8000-000000000000', answer = api.report;
+  const button = result(page).getByRole('button', {name:/звіт/i}), reports = () => api.made(`/history/${id}/report`).length;
+  api.setups = () => ({status:200, json:longLife.setups});
+  api.detail = () => ({status:200, json:reported.detail});
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    await page.goto('/?view=research&tab=hypothesis&hypothesis_run='+id);
+    await expect(button).toHaveText('Зберегти звіт');
+    await expect(button).toHaveAccessibleDescription('Файл Markdown для аналізу агентом');
+    expect(await fits(page), `button at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `report-button-${width}`);
+  }
+  // A refusal says why and leads to the same request; no file appears.
+  api.report = () => ({status:409, json:{error:{code:'hypothesis_report_mismatch'}}});
+  await button.click();
+  await expect(result(page).getByRole('alert')).toHaveText('Звіт не збереженоЧисла журналу подій і підсумку цього запуску не сходяться, тому звіту немає.');
+  expect(await fits(page), 'refusal at 800').toBeLessThanOrEqual(0);
+  await screenshot(page, 'report-refused-800');
+
+  api.report = async () => { await opened.opened; return answer(); };
+  const saving = page.waitForEvent('download');
+  await byName(page, 'Повторити запит').click();
+  await expect(button).toHaveText('Готуємо звіт…');
+  await expect(button).toBeDisabled();
+  await expect(result(page).getByRole('alert')).toBeHidden();
+  await screenshot(page, 'report-preparing-800');
+  await button.dispatchEvent('click');
+  opened.release();
+  const file = await saving;
+  expect(file.suggestedFilename()).toBe(reported.report.data.file_name);
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toBe(reported.report.data.markdown);
+  await expect(button).toHaveText('Зберегти звіт');
+  await expect(button).toBeEnabled();
+  expect(reports()).toBe(2);
+
+  // The same run tells the same numbers in both places.
+  const block = result(page).getByRole('region', {name:'Сетап і випадкові входи'});
+  const [setup, random] = await block.locator('.hypothesis-shares dd:not([aria-hidden])').allTextContents();
+  expect(text).toContain(`- Частка цілі в сетапу: ${setup} (`);
+  expect(text).toContain(`- Частка цілі у випадкових входів: ${random} (`);
+  const compared = /від (\d+) порівнян/.exec(await block.innerText())![1];
+  expect(text).toContain(`- Входів порівняно з випадковими: ${compared}\n`);
+  await result(page).getByText('Чим завершилися випадки').click();
+  const total = (await result(page).locator('.hypothesis-outcomes tfoot td').first().innerText()).trim();
+  expect(text).toContain(`- Випадків: ${total}\n`);
 });

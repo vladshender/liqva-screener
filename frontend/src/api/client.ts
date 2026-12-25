@@ -141,9 +141,9 @@ export class ApiError extends Error {
     /** The saved run a refusal points to. */ public runId: string | null = null) { super(code); }
 }
 let csrf = '';
-export async function request(path: string, signal?: AbortSignal, body?: object, key?: string, version: 'v1' | 'v2' = 'v1'): Promise<unknown> {
+export async function request(path: string, signal?: AbortSignal, body?: object, key?: string, version: 'v1' | 'v2' = 'v1', timeout = 35000): Promise<unknown> {
   const response = await fetch('/api/' + version + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(35000)]) : AbortSignal.timeout(35000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...(key ? { 'Idempotency-Key': key } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body) });
   const value: unknown = await response.json();

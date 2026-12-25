@@ -104,8 +104,8 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
     if command[1:3] == ["-m", "pytest"]:
         if platform_name == "win32":
             if command[-len(WINDOWS_PR_TESTS) :] == list(WINDOWS_PR_TESTS):
-                # 372s in CI on 19.12.2026, 573s on 25.12.2026 (PR #81): machines differ by
-                # up to 1.7 times, so the limit leaves room for a slow one.
+                # 372s in CI on 19.12.2026, 573s on 23.12.2026 (PR E3-EDGE-01), 496s for PR #81:
+                # machines differ by up to 1.7 times, so the limit leaves room for a slow one.
                 return 900
             if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
                 return 870

@@ -1,0 +1,308 @@
+{
+ "detail": {
+  "data": {
+   "censored": [
+    {
+     "candidate": "hypothesis-zone_842d2f45a67f02feb914887d4b67902f4d02bf2725fbfe293c07069b347714d8",
+     "deadline_us": "1737677100000000",
+     "phase": "await_return",
+     "reason": "end_of_input"
+    },
+    {
+     "candidate": "hypothesis-zone_69a55e5e3403b2835ca98f8427742b80b03bc471a16cf11acce859e54037807c",
+     "deadline_us": "1737680700000000",
+     "phase": "await_return",
+     "reason": "end_of_input"
+    }
+   ],
+   "comparison": {
+    "compared": 27,
+    "days": 18,
+    "difference_ci_high_pp": null,
+    "difference_ci_low_pp": null,
+    "difference_ci_reason": "insufficient_days",
+    "difference_pp": "9.444444444444",
+    "entries": 27,
+    "excluded": {
+     "few_random_candles": 0,
+     "no_stop_distance": 0
+    },
+    "limits": "Порівняння описове: не враховує спред, комісії та виконання. Випадкові входи підібрано за годиною, а не за волатильністю.",
+    "median_stop_distance": "0.000330000",
+    "median_target_distance": "0.000410000",
+    "median_target_to_stop": "1.1132",
+    "profile": "same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2",
+    "random": {
+     "reached_share": {
+      "denominator": 2700,
+      "numerator": 1345
+     },
+     "terminal": {
+      "ambiguous": 1,
+      "censored": 3,
+      "expired": 8,
+      "invalidated": 1252,
+      "market_closed": 27,
+      "reached": 1345,
+      "unknown": 64
+     }
+    },
+    "random_per_entry": 100,
+    "setup": {
+     "reached_share": {
+      "denominator": 27,
+      "numerator": 16
+     },
+     "terminal": {
+      "ambiguous": 0,
+      "censored": 0,
+      "expired": 1,
+      "invalidated": 10,
+      "market_closed": 0,
+      "reached": 16,
+      "unknown": 0
+     }
+    }
+   },
+   "event_count": 196,
+   "events_sha256": "8595a375bf63aebf46b3576d8fd79f6f49b062bd2c99972eaf2034965dc172f5",
+   "format": "fx-hypothesis-v1",
+   "history": {
+    "known_from_us": "1734502800000000",
+    "start_us": "1733695200000000"
+   },
+   "request": {
+    "direction": "long",
+    "end_us": "1737151200000000",
+    "manifest_sha256": "5391fa77dfe4925d53781c8e7f74d7cf41dc3f2681f476386b6fb0ea1abc44c8",
+    "observation_tf_s": 300,
+    "parameters": {
+     "rejection_bars": 60,
+     "return_bars": 100,
+     "swing_left": 1,
+     "swing_right": 1,
+     "target_bars": 96,
+     "wick_denominator": 10,
+     "wick_numerator": 1
+    },
+    "revision_id": "082f6a8c-5d68-442f-8112-55de4b7901c2",
+    "series_family": "fx-m1-bid-v1",
+    "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c",
+    "setup": "fvg-retest-rejection-swing-v2",
+    "start_us": "1734566400000000",
+    "zone_tf_s": 3600
+   },
+   "source": {
+    "dataset": {
+     "identity_json": "{\"basis\":\"bid\",\"digits\":5,\"family\":\"fx-m1-bid-v1\",\"instrument\":{\"asset_class\":\"forex\",\"base_currency\":\"EUR\",\"identity_version\":\"instrument-v2\",\"market\":\"forex\",\"provider\":\"mt5\",\"quote_currency\":\"USD\",\"settlement_currency\":null,\"symbol\":\"EURUSD\",\"venue\":\"otc\"},\"server\":\"MetaQuotes-Demo\",\"server_profile\":{\"tick_counts\":true,\"verified\":\"documents/07-Implementation/FX-M1-01A.md\",\"week_open\":\"server_midnight\",\"zone\":\"Europe/Athens\"},\"symbol\":\"EURUSD\",\"version\":\"mt5-m1-bars-csv-v1\"}",
+     "instrument_id": "i2_796945bd0c1ba1a31974b30539e5b807797c496e53c6f15bdb84489a4243eddd",
+     "manifest_sha256": "5391fa77dfe4925d53781c8e7f74d7cf41dc3f2681f476386b6fb0ea1abc44c8",
+     "pin_id": null,
+     "provenance_json": "{}",
+     "revision_id": "082f6a8c-5d68-442f-8112-55de4b7901c2",
+     "series_id": "s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c"
+    },
+    "grids": [
+     {
+      "bar_rule": "fx-quoted-bars-v1",
+      "calendar": "fx-market-calendar-v1",
+      "gap_bars": 100,
+      "gap_rule": "fx-gap-rule-v1",
+      "not_loaded_bars": 0,
+      "profile": "fx-study-bar-admission-v1",
+      "release_policy": "fx-monotone-bar-release-v1",
+      "session_bars": 5736,
+      "silent_bars": 57,
+      "timeframe_s": 300,
+      "usable_bars": 5579
+     },
+     {
+      "bar_rule": "fx-quoted-bars-v1",
+      "calendar": "fx-market-calendar-v1",
+      "gap_bars": 19,
+      "gap_rule": "fx-gap-rule-v1",
+      "not_loaded_bars": 0,
+      "profile": "fx-study-bar-admission-v1",
+      "release_policy": "fx-monotone-bar-release-v1",
+      "session_bars": 478,
+      "silent_bars": 0,
+      "timeframe_s": 3600,
+      "usable_bars": 459
+     }
+    ]
+   },
+   "source_id": "hypothesis-source_7e95297e05769b7e567943de3ea5bc8fb1914c0496f53eff7826351b8764411e",
+   "spec": {
+    "active_limit": 4096,
+    "direction": "long",
+    "fvg_rule": "strict-three-candle-fvg-v1",
+    "observation_tf_s": 300,
+    "order_rule": "release-close-swing-bar-zone-v1",
+    "priority_rule": "invalidation-first-ambiguous-target-v1",
+    "quality_rule": "skip-silence-mark-long-gaps-v2",
+    "rejection_bars": 60,
+    "require_zone_contact": true,
+    "return_bars": 100,
+    "return_inclusive": true,
+    "strict_invalidation_close": true,
+    "strict_rejection_close": true,
+    "strict_target_selection": true,
+    "swing_left": 1,
+    "swing_right": 1,
+    "swing_rule": "strict-window-swing-v1",
+    "target_bars": 96,
+    "target_hit_inclusive": true,
+    "target_max_age_us": 86400000000,
+    "target_rule": "nearest-latest-pivot-freeze-v1",
+    "version": "fvg-retest-rejection-swing-v2",
+    "wick_denominator": 10,
+    "wick_numerator": 1,
+    "window_rule": "trading-bar-release-half-open-v2",
+    "zone_tf_s": 3600
+   },
+   "spec_id": "hypothesis-spec_6fb1cd7b9c53129d000fb0cdd2c2384094bd2b1c1b81e88351605575df894ddb",
+   "summary": {
+    "bars_to_target": {
+     "median": "7",
+     "observations": 16,
+     "p25": "4.25",
+     "p75": "11.25"
+    },
+    "candidates": 52,
+    "carried_in": 0,
+    "censored_phase": {
+     "await_rejection": 0,
+     "await_return": 2,
+     "tracking": 0
+    },
+    "interpretation": "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється.",
+    "long_gaps": {
+     "cases": 10,
+     "entries": 3
+    },
+    "reached_share": {
+     "ambiguous": {
+      "denominator": 52,
+      "numerator": 0
+     },
+     "await_rejection": {
+      "denominator": 52,
+      "numerator": 39
+     },
+     "await_return": {
+      "denominator": 52,
+      "numerator": 52
+     },
+     "censored": {
+      "denominator": 52,
+      "numerator": 2
+     },
+     "confirmed": {
+      "denominator": 52,
+      "numerator": 28
+     },
+     "expired": {
+      "denominator": 52,
+      "numerator": 11
+     },
+     "invalidated": {
+      "denominator": 52,
+      "numerator": 22
+     },
+     "market_closed": {
+      "denominator": 52,
+      "numerator": 0
+     },
+     "no_target": {
+      "denominator": 52,
+      "numerator": 1
+     },
+     "reached": {
+      "denominator": 52,
+      "numerator": 16
+     },
+     "tracking": {
+      "denominator": 52,
+      "numerator": 27
+     },
+     "unknown": {
+      "denominator": 52,
+      "numerator": 0
+     }
+    },
+    "reached_state": {
+     "ambiguous": 0,
+     "await_rejection": 39,
+     "await_return": 52,
+     "censored": 2,
+     "confirmed": 28,
+     "expired": 11,
+     "invalidated": 22,
+     "market_closed": 0,
+     "no_target": 1,
+     "reached": 16,
+     "tracking": 27,
+     "unknown": 0
+    },
+    "terminal": {
+     "ambiguous": 0,
+     "censored": 2,
+     "expired": 11,
+     "invalidated": 22,
+     "market_closed": 0,
+     "no_target": 1,
+     "reached": 16,
+     "unknown": 0
+    },
+    "terminal_share": {
+     "ambiguous": {
+      "denominator": 52,
+      "numerator": 0
+     },
+     "censored": {
+      "denominator": 52,
+      "numerator": 2
+     },
+     "expired": {
+      "denominator": 52,
+      "numerator": 11
+     },
+     "invalidated": {
+      "denominator": 52,
+      "numerator": 22
+     },
+     "market_closed": {
+      "denominator": 52,
+      "numerator": 0
+     },
+     "no_target": {
+      "denominator": 52,
+      "numerator": 1
+     },
+     "reached": {
+      "denominator": 52,
+      "numerator": 16
+     },
+     "unknown": {
+      "denominator": 52,
+      "numerator": 0
+     }
+    }
+   }
+  },
+  "meta": {
+   "request_id": "c36a98d5-4df1-46ce-ad66-c96de6f8f5e6",
+   "truncated": false
+  }
+ },
+ "report": {
+  "data": {
+   "file_name": "liqva-EURUSD-1h-5m-long-20241219-20250117-00000001.md",
+   "markdown": "# Звіт запуску гіпотези\n\nЗвіт створено, UTC: 2026-12-24 21:35:19\n\nЗастосунок Liqva перевіряє торгові сетапи на історичних даних. Випадок — одна знайдена формація. Вхід — випадок, що виконав усі умови й отримав ціль і стоп. Головне питання: чи доходить сетап до цілі частіше, ніж випадкові входи з такими самими відстанями. Час — UTC, дробова частина — після коми. Чого в запуску немає, про те сказано словами: «не записано».\n\n## 1. Що це\n\n- Номер запуску: `00000001-0000-4000-8000-000000000000`\n- Збережено, UTC: 2026-12-24 10:00\n- Інструмент: EURUSD\n- Сетап: FVG → повернення → відбиття → Swing, версія `fvg-retest-rejection-swing-v2`\n- Правила сетапу: чинні\n- Бік: Long (вгору)\n- Таймфрейм сетапу: 1 год\n- Таймфрейм входу, стопа й цілі: 5 хв\n- Період, UTC: 2024-12-19 00:00 — 2025-01-17 22:00\n- Фінальна перевірка на відкладеному періоді: ні\n\n## 2. Правила\n\nЦіна залишає розрив між трьома свічками (FVG), повертається до нього й відбивається свічкою з довгою тінню. Ціль — найближчий свіжий Swing. Скасування — закриття за дальньою межею зони.\n\nКроки випадку:\n\n1. Зона FVG (`await_return`) — Утворився розрив між першою і третьою свічкою\n2. Повернення до зони (`await_rejection`) — Ціна торкнулася ближньої межі зони\n3. Відбиття (`confirmed`) — Свічка з довгою тінню закрилася за ближньою межею\n4. Ціль визначено (`tracking`) — Вибрано найближчий свіжий Swing, якого ціна ще не пробила\n5. Ціль досягнуто (`reached`) — Ціна дійшла до вибраного Swing\n\n| Параметр | Назва в даних | Значення | Одиниця | Що означає |\n| --- | --- | --- | --- | --- |\n| Чекати повернення | `return_bars` | 100 | свічки 1 год | Скільки свічок 1 год зона чекає на повернення ціни |\n| Чекати відбиття | `rejection_bars` | 60 | свічки 5 хв | Скільки свічок 5 хв після повернення чекати на свічку відбиття |\n| Тінь: чисельник | `wick_numerator` | 1 | без одиниці | Частка тіні у свічці відбиття |\n| Тінь: знаменник | `wick_denominator` | 10 | без одиниці | Частка тіні у свічці відбиття |\n| Чекати цілі | `target_bars` | 96 | свічки 5 хв | Скільки свічок 5 хв після входу чекати цілі |\n| Swing: свічок до | `swing_left` | 1 | свічки | Скільки свічок перед вершиною чи дном порівнюємо |\n| Swing: свічок після | `swing_right` | 1 | свічки | Скільки свічок після вершини чи дна порівнюємо |\n\nЦіна входу — останнє відоме закриття на момент рішення. Ціль досягнуто, коли ціна її торкнулася. Стоп спрацьовує, коли свічка закрилася за ним, тому справжній вихід може бути далі за відстань до стопа. Ціль і стоп в одній свічці — «неоднозначно».\n\nВерсії правил:\n\n- `fvg_rule`: `strict-three-candle-fvg-v1`\n- `order_rule`: `release-close-swing-bar-zone-v1`\n- `priority_rule`: `invalidation-first-ambiguous-target-v1`\n- `quality_rule`: `skip-silence-mark-long-gaps-v2`\n- `swing_rule`: `strict-window-swing-v1`\n- `target_rule`: `nearest-latest-pivot-freeze-v1`\n- `version`: `fvg-retest-rejection-swing-v2`\n- `window_rule`: `trading-bar-release-half-open-v2`\n\n## 3. Дані\n\n- Джерело: хвилинні бари MT5, ціни Bid\n- Сервер: MetaQuotes-Demo\n\n| Період | Таймфрейм | Свічок у сесії | Придатні | Частка придатних | Тихі | З пропусками | Не завантажені |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| увесь період | 5 хв | 5736 | 5579 | 97,2% | 57 | 100 | 0 |\n| увесь період | 1 год | 478 | 459 | 96,0% | 0 | 19 | 0 |\n\nТиха свічка — без котирувань. Свічка з пропусками — з пропуском котирувань понад 5 хв.\n\n- увесь період: історія до початку неповна, дані є лише з 2024-12-18 06:20 UTC. Випадки, що почалися раніше, сюди не ввійшли.\n\n## 4. Головне\n\n- Випадків: 52\n- Входів: 27\n- Входів порівняно з випадковими: 27\n- Частка цілі в сетапу: 59,3% (16 з 27)\n- Частка цілі у випадкових входів: 49,8% (1345 з 2700)\n- Різниця: 9,4 в. п.\n- 95% інтервал різниці, в. п.: немає\n- Днів із порівняними входами: 18\n- **Інтервалу немає: замало днів із входами (18, потрібно щонайменше 30).**\n- Медіана стопа: 0,00033 (3,3 піпса)\n- Медіана цілі: 0,00041 (4,1 піпса)\n- Медіана відношення цілі до стопа: 1,1132\n- Не порівняно: 0. Немає додатної відстані до стопа — 0; менше 100 інших свічок цієї години — 0\n- Випадковий вхід — інша свічка тієї самої години UTC з такою самою відстанню до цілі й стопа та тими самими правилами виходу; їх 100 на кожен вхід.\n- Профіль порівняння: `same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2`\n\n## 5. За роками\n\nЗапуск на одному періоді, поділу за роками немає.\n\n## 6. Шлях випадків\n\nУсі частки в перших двох таблицях — від усіх випадків (52).\n\n| Крок | Дійшло | Частка | Далі не пішли |\n| --- | --- | --- | --- |\n| Зона FVG (`await_return`) | 52 | 100% | 13 |\n| Повернення до зони (`await_rejection`) | 39 | 75,0% | 11 |\n| Відбиття (`confirmed`) | 28 | 53,8% | 1 |\n| Ціль визначено (`tracking`) | 27 | 51,9% | 11 |\n| Ціль досягнуто (`reached`) | 16 | 30,8% | — |\n\nЧим завершилися всі випадки:\n\n| Стан | Що сталося | Випадків | Частка |\n| --- | --- | --- | --- |\n| Ціль досягнуто (`reached`) | ціна дійшла до вибраного Swing | 16 | 30,8% |\n| Скасовано (`invalidated`) | спрацювала умова скасування сетапу; після входу це спрацював стоп | 22 | 42,3% |\n| Час вийшов (`expired`) | наступний крок не стався за відведені свічки | 11 | 21,2% |\n| Без цілі (`no_target`) | умови входу виконано, але придатного Swing немає | 1 | 1,9% |\n| Ринок закрився (`market_closed`) | випадок завершило закриття ринку | 0 | 0% |\n| Неоднозначно (`ambiguous`) | порядок руху всередині свічки невідомий | 0 | 0% |\n| Невідомо (`unknown`) | бракує даних для висновку | 0 | 0% |\n| Обірвано (`censored`) | період закінчився раніше за випадок | 2 | 3,8% |\n\nВипадки можуть перетинатися в часі, тож це не окремі незалежні події.\nПерейшло з попереднього періоду: 0. З пропуском котирувань понад 5 хв до входу: 10, з них увійшли 3.\n\nЧим завершилися порівняні входи сетапу поруч із випадковими:\n\n| Стан | Сетап | Частка | Випадкові | Частка |\n| --- | --- | --- | --- | --- |\n| Ціль досягнуто (`reached`) | 16 | 59,3% | 1345 | 49,8% |\n| Скасовано (`invalidated`) | 10 | 37,0% | 1252 | 46,4% |\n| Неоднозначно (`ambiguous`) | 0 | 0% | 1 | < 0,1% |\n| Час вийшов (`expired`) | 1 | 3,7% | 8 | 0,3% |\n| Ринок закрився (`market_closed`) | 0 | 0% | 27 | 1,0% |\n| Невідомо (`unknown`) | 0 | 0% | 64 | 2,4% |\n| Обірвано (`censored`) | 0 | 0% | 3 | 0,1% |\n\nСвічок 5 хв від входу до цілі, для 16 випадків, що дійшли: 25% — 4,25, медіана — 7, 75% — 11,25.\n\n## 7. Розрізи входів\n\nТут усі входи цього запуску, зокрема ті, яких не порівняно з випадковими. Тому числа можуть трохи відрізнятися від розділу 4.\n\n- Вхід потрапляє в групу за початком своєї свічки, UTC.\n- «Інше» — неоднозначно, час вийшов, ринок закрився, невідомо або обірвано.\n- «мало» — у групі менш ніж 30 входів.\n- Відстані рахуються від закриття свічки входу.\n- Усі входи мають додатний стоп.\n- 1 піпс = 0,0001.\n\n### Усі входи\n\n| Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| 27 | 16 | 59,3% | 10 | 1 | 0,00033 | 3,3 | 1,1132 | мало |\n\n### За годиною UTC\n\n| Година | Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| 02 | 1 | 1 | 100% | 0 | 0 | 0,00022 | 2,2 | 5,5909 | мало |\n| 03 | 1 | 1 | 100% | 0 | 0 | 0,00025 | 2,5 | 2,48 | мало |\n| 05 | 1 | 0 | 0% | 0 | 1 | 0,0004 | 4 | 2,475 | мало |\n| 06 | 2 | 2 | 100% | 0 | 0 | 0,0005 | 5 | 0,3794 | мало |\n| 08 | 1 | 0 | 0% | 1 | 0 | 0,00033 | 3,3 | 0,9697 | мало |\n| 09 | 3 | 1 | 33,3% | 2 | 0 | 0,0003 | 3 | 4,3667 | мало |\n| 10 | 1 | 1 | 100% | 0 | 0 | 0,00033 | 3,3 | 1 | мало |\n| 11 | 1 | 0 | 0% | 1 | 0 | 0,00053 | 5,3 | 1,1132 | мало |\n| 12 | 1 | 0 | 0% | 1 | 0 | 0,00028 | 2,8 | 1,6786 | мало |\n| 15 | 1 | 1 | 100% | 0 | 0 | 0,0004 | 4 | 0,775 | мало |\n| 16 | 1 | 0 | 0% | 1 | 0 | 0,00014 | 1,4 | 3,2857 | мало |\n| 17 | 2 | 1 | 50,0% | 1 | 0 | 0,00047 | 4,7 | 0,7046 | мало |\n| 18 | 3 | 3 | 100% | 0 | 0 | 0,00065 | 6,5 | 0,971 | мало |\n| 20 | 2 | 1 | 50,0% | 1 | 0 | 0,00032 | 3,2 | 1,4795 | мало |\n| 21 | 1 | 0 | 0% | 1 | 0 | 0,00011 | 1,1 | 6,3636 | мало |\n| 22 | 2 | 1 | 50,0% | 1 | 0 | 0,00035 | 3,5 | 1,2422 | мало |\n| 23 | 3 | 3 | 100% | 0 | 0 | 0,00032 | 3,2 | 0,2812 | мало |\n\n### За днем тижня UTC\n\n| День | Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| понеділок | 5 | 3 | 60,0% | 2 | 0 | 0,0004 | 4 | 1,1132 | мало |\n| вівторок | 5 | 4 | 80,0% | 1 | 0 | 0,00034 | 3,4 | 0,971 | мало |\n| середа | 1 | 0 | 0% | 1 | 0 | 0,00028 | 2,8 | 1,6786 | мало |\n| четвер | 9 | 6 | 66,7% | 2 | 1 | 0,00033 | 3,3 | 1,15 | мало |\n| п’ятниця | 6 | 3 | 50,0% | 3 | 0 | 0,000315 | 3,15 | 1,7248 | мало |\n| неділя | 1 | 0 | 0% | 1 | 0 | 0,00045 | 4,5 | 0,8444 | мало |\n\n### За місяцем календаря\n\n| Місяць | Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | 18 | 10 | 55,6% | 7 | 1 | 0,00031 | 3,1 | 1,6593 | мало |\n| 12 | 9 | 6 | 66,7% | 3 | 0 | 0,00044 | 4,4 | 0,5538 | мало |\n\n### За відношенням цілі до стопа\n\n| Відношення | Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| менше 1 | 12 | 9 | 75,0% | 3 | 0 | 0,000445 | 4,45 | 0,5064 | мало |\n| від 1 до 2 | 5 | 3 | 60,0% | 2 | 0 | 0,00033 | 3,3 | 1,15 | мало |\n| від 2 до 3 | 4 | 2 | 50,0% | 1 | 1 | 0,000225 | 2,25 | 2,4775 | мало |\n| від 3 до 5 | 4 | 1 | 25,0% | 3 | 0 | 0,000165 | 1,65 | 3,8262 | мало |\n| 5 і більше | 2 | 1 | 50,0% | 1 | 0 | 0,000165 | 1,65 | 5,9773 | мало |\n\nНижня межа входить у групу, верхня — ні.\n\n### За розміром стопа, чверті\n\n| Чверть | Входів | Дійшло до цілі | Частка | Спрацював стоп | Інше | Медіана стопа, ціна | Медіана стопа, піпси | Медіана ціль / стоп | Позначка |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| 1: 0,00011–0,00022 (1,1–2,2 піпса) | 7 | 3 | 42,9% | 4 | 0 | 0,00016 | 1,6 | 3,2857 | мало |\n| 2: 0,00025–0,00033 (2,5–3,3 піпса) | 7 | 4 | 57,1% | 3 | 0 | 0,0003 | 3 | 1,64 | мало |\n| 3: 0,00034–0,00044 (3,4–4,4 піпса) | 6 | 5 | 83,3% | 0 | 1 | 0,0004 | 4 | 0,6439 | мало |\n| 4: 0,00045–0,00069 (4,5–6,9 піпса) | 7 | 4 | 57,1% | 3 | 0 | 0,00054 | 5,4 | 0,5538 | мало |\n\nЧверті розділяють 25, 50 і 75% з розподілу нижче; значення, рівне межі, належить нижчій чверті. Однакові стопи завжди в одній чверті, тому чверті можуть бути нерівні або порожні.\n\n### Розподіл стопа й цілі\n\n| Не більше ніж у | Стоп, ціна | Стоп, піпси | Ціль, ціна | Ціль, піпси |\n| --- | --- | --- | --- | --- |\n| 10% входів | 0,000152 | 1,52 | 0,000132 | 1,32 |\n| 25% входів | 0,000235 | 2,35 | 0,000255 | 2,55 |\n| 50% входів | 0,00033 | 3,3 | 0,00041 | 4,1 |\n| 75% входів | 0,000445 | 4,45 | 0,000595 | 5,95 |\n| 90% входів | 0,000568 | 5,68 | 0,000816 | 8,16 |\n\n## 8. Скільки вже перевіряли\n\n| Що враховано | Варіантів | Перевірок | Інтервал вище нуля | Нижче нуля | Містить нуль | Без інтервалу | Фінальних |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Цей сетап, `fvg-retest-rejection-swing-v2` | 1 | 1 | 0 | 0 | 0 | 1 | 0 |\n| Усі сетапи | 1 | 1 | 0 | 0 | 0 | 1 | 0 |\n\nСтан на час створення звіту. Варіант — сетап, інструмент, бік, таймфрейми й параметри. Перевірка — варіант на своєму періоді; повтор її не додає. Що більше перевірок, то ймовірніше, що якийсь інтервал не містить нуля випадково. Перевірок поза застосунком тут немає.\n\n## 9. Обмеження\n\n- Це описовий результат на історії, не прогноз і не порада.\n- Спред, комісію та виконання угод не враховано.\n- Випадкові входи підібрано за годиною, не за волатильністю.\n- Розрізи входів не мають порівняння з випадковими. Частка цілі залежить від відстаней до цілі й стопа, тому вища частка в годині чи групі сама по собі не є перевагою.\n- Груп багато, і якась виглядатиме вдалою випадково. Ідею з розрізу перевіряють новим запуском, а не цим самим.\n- 2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.\n\n## 10. Для відтворення\n\n- `spec_id`: `hypothesis-spec_6fb1cd7b9c53129d000fb0cdd2c2384094bd2b1c1b81e88351605575df894ddb`\n- `source_id`: `hypothesis-source_7e95297e05769b7e567943de3ea5bc8fb1914c0496f53eff7826351b8764411e`\n- `series_id`: `s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c`\n- Ревізія даних, `revision_id`: `082f6a8c-5d68-442f-8112-55de4b7901c2`\n- Дані, `manifest_sha256`: `5391fa77dfe4925d53781c8e7f74d7cf41dc3f2681f476386b6fb0ea1abc44c8`\n- Формат запуску: `fx-hypothesis-v1`\n- Журнал, увесь період: подій 196, `events_sha256` `8595a375bf63aebf46b3576d8fd79f6f49b062bd2c99972eaf2034965dc172f5`\n- Файл `events.jsonl`, SHA-256: `8595a375bf63aebf46b3576d8fd79f6f49b062bd2c99972eaf2034965dc172f5`\n- Файл `request.json`, SHA-256: `868aa2fa687d25d909948e8f71a61fa9013ac70979ec0ecce06c9df32286460c`\n- Файл `result.json`, SHA-256: `ee1dc2b75ebb848475b06628f9e74087539e164facb7310ef083c8974c051cb1`\n- Файл `source.json`, SHA-256: `44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`\n\n`request`:\n\n```json\n{\n  \"direction\": \"long\",\n  \"end_us\": \"1737151200000000\",\n  \"manifest_sha256\": \"5391fa77dfe4925d53781c8e7f74d7cf41dc3f2681f476386b6fb0ea1abc44c8\",\n  \"observation_tf_s\": 300,\n  \"parameters\": {\n    \"rejection_bars\": 60,\n    \"return_bars\": 100,\n    \"swing_left\": 1,\n    \"swing_right\": 1,\n    \"target_bars\": 96,\n    \"wick_denominator\": 10,\n    \"wick_numerator\": 1\n  },\n  \"revision_id\": \"082f6a8c-5d68-442f-8112-55de4b7901c2\",\n  \"series_family\": \"fx-m1-bid-v1\",\n  \"series_id\": \"s2_3aa3aec18767b658feb1dca1591224ec502a1bf17e8c263e45b23b27d328500c\",\n  \"setup\": \"fvg-retest-rejection-swing-v2\",\n  \"start_us\": \"1734566400000000\",\n  \"zone_tf_s\": 3600\n}\n```\n\n`spec`:\n\n```json\n{\n  \"active_limit\": 4096,\n  \"direction\": \"long\",\n  \"fvg_rule\": \"strict-three-candle-fvg-v1\",\n  \"observation_tf_s\": 300,\n  \"order_rule\": \"release-close-swing-bar-zone-v1\",\n  \"priority_rule\": \"invalidation-first-ambiguous-target-v1\",\n  \"quality_rule\": \"skip-silence-mark-long-gaps-v2\",\n  \"rejection_bars\": 60,\n  \"require_zone_contact\": true,\n  \"return_bars\": 100,\n  \"return_inclusive\": true,\n  \"strict_invalidation_close\": true,\n  \"strict_rejection_close\": true,\n  \"strict_target_selection\": true,\n  \"swing_left\": 1,\n  \"swing_right\": 1,\n  \"swing_rule\": \"strict-window-swing-v1\",\n  \"target_bars\": 96,\n  \"target_hit_inclusive\": true,\n  \"target_max_age_us\": 86400000000,\n  \"target_rule\": \"nearest-latest-pivot-freeze-v1\",\n  \"version\": \"fvg-retest-rejection-swing-v2\",\n  \"wick_denominator\": 10,\n  \"wick_numerator\": 1,\n  \"window_rule\": \"trading-bar-release-half-open-v2\",\n  \"zone_tf_s\": 3600\n}\n```\n"
+  },
+  "meta": {
+   "request_id": "ccd316d8-6c55-4f3a-8962-bf5caa758a01",
+   "truncated": false
+  }
+ }
+}
