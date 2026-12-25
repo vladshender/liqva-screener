@@ -89,19 +89,19 @@ def test_timeout_retains_partial_receipt_and_stops(tmp_path, monkeypatch, stdout
 def test_platform_pytest_budgets():
     pytest_command = [sys.executable, "-m", "pytest", "-q"]
     other = [sys.executable, "-m", "mypy", "backend"]
-    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "win32") == 210
+    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "win32") == 300
     assert (
         check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "win32")
         == 870
     )
     assert check.timeout_seconds(pytest_command, "linux") == 180
     assert check.timeout_seconds(other, "win32") == 180
-    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 600
+    assert check.timeout_seconds([*pytest_command, *check.WINDOWS_PR_TESTS], "win32") == 900
     assert check.timeout_seconds(other, "linux") == 180
-    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 150
+    assert check.timeout_seconds([*pytest_command, check.STREAM_TRANSPORT_TEST], "linux") == 240
     assert (
         check.timeout_seconds([*pytest_command, "--ignore", check.STREAM_TRANSPORT_TEST], "linux")
-        == 720
+        == 1200
     )
 
 
@@ -122,9 +122,12 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
             ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
         ]
     )
+    main = pytest
+    if platform == "linux":
+        main = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=120"]
     portable_tests = [
         ([*pytest, check.STREAM_TRANSPORT_TEST], check.ROOT),
-        ([*pytest, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
+        ([*main, "--ignore", check.STREAM_TRANSPORT_TEST], check.ROOT),
     ]
     prefix = full[:4]
     build, frontend_tests, browser = full[-3:]
@@ -134,6 +137,8 @@ def test_portable_pytest_partition_preserves_suite_and_other_checks(monkeypatch,
     assert browser[0][1:] == ["scripts/smoke.py", "--browser"]
     assert full == [*prefix, *full_tests, build, frontend_tests, browser]
     assert portable == [*prefix, *portable_tests, build, frontend_tests]
+    limits = [check.timeout_seconds(command, platform) for command, _ in portable_tests]
+    assert limits == ([300, 870] if platform == "win32" else [240, 1200])
 
 
 def test_windows_pr_keeps_transport_build_and_browser_with_selected_integrations(monkeypatch):
@@ -157,7 +162,7 @@ def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
     noise = b"x" * 7000
 
     def stopped(command, *, cwd, stdout, stderr, timeout):
-        assert timeout == 210
+        assert timeout == 300
         stdout.write(noise + b"\n" + progress)
         stderr.write(noise + b"\nTimeout (0:00:45)!\n  current frame")
         raise subprocess.TimeoutExpired(command, timeout)
@@ -172,3 +177,32 @@ def test_windows_timeout_prints_bounded_diagnostics_and_retains_receipt(
     console = capsys.readouterr().out
     assert "Last pytest progress: " + progress.decode() in console
     assert "current frame" in console and noise.decode() not in console
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_linux_failure_and_timeout_print_the_end_of_the_output(
+    tmp_path, monkeypatch, capsys, stopped
+):
+    monkeypatch.setattr(check.sys, "platform", "linux")
+    noise = b"x" * 7000
+    progress = b"tests/test_example.py::test_last"
+
+    def run(command, *, cwd, stdout, stderr, timeout):
+        assert timeout == 1200
+        stdout.write(noise + b"\n" + progress)
+        stderr.write(noise + b"\nTimeout (0:02:00)!\n  current frame")
+        if stopped:
+            raise subprocess.TimeoutExpired(command, timeout)
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(check.subprocess, "run", run)
+    out = tmp_path / "receipt.json"
+    command = check.command_list(True)[5][0]
+    assert not check.run_checks([(command, check.ROOT)], out)
+    item = read_receipt(out)["results"][0]
+    assert item["timed_out"] is stopped and item["exit_code"] == 1
+    assert item["stdout"].encode() == noise + b"\n" + progress
+    console = capsys.readouterr().out
+    assert "Last pytest progress: " + progress.decode() in console
+    assert "Pytest stdout tail:" in console and "current frame" in console
+    assert noise.decode() not in console
