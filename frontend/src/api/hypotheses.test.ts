@@ -10,6 +10,7 @@ import hundred from './fixtures/hypothesis/hundred.json';
 import timeframes from './fixtures/hypothesis/timeframes.json';
 import longLife from './fixtures/hypothesis/long-life.json';
 import calendar from './fixtures/hypothesis/calendar.json';
+import topdown from './fixtures/hypothesis/topdown.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -599,5 +600,62 @@ describe('setups of days, weeks and months', () => {
     const page = api.parseHypothesisHistory(calendar.history, setups, null);
     expect(page.runs.map(run => run.overview?.zone_tf_s)).toEqual([86400, 604800]);
     expect(() => api.parseHypothesisHistory(changed(calendar.history, ['data.runs.0.setup', undefined]), setups, null)).toThrow('invalid_response');
+  });
+});
+
+describe('larger timeframes as a context', () => {
+  const {setups, conditions} = api.parseCatalogue(topdown.catalogue), {one, two} = topdown, layers = two.data.request.context;
+  it('the catalogue says what may be asked of them', () => {
+    expect(conditions.map(c => c.id)).toEqual(['fvg_zone', 'trend']);
+    expect(api.layerTimeframes(conditions[0])).toEqual([300, 900, 3600, 14400, 28800, 86400, 604800, 2592000]);
+    expect(api.parseCatalogue(saved.setups).conditions).toEqual([]);
+    for (const [path, value] of [['0.id', 'trend'], ['0.short', ' '], ['0.color', 'red'], ['0.bars.default.60', 5], ['0.bars.default.86400', 501], ['0.bars.default.86400', 0],
+      ['0.bars.maximum.86400', undefined]] as const) {
+      expect(() => api.parseCatalogue(changed(topdown.catalogue, ['data.conditions.' + path, value])), path).toThrow('invalid_response');
+    }
+  });
+  it('are read with the groups of each layer and of both', () => {
+    const value = api.parseHypothesisDetail(two, setups), {context, comparison} = value;
+    expect(value.request.context).toEqual(layers);
+    expect(context!.layers.map(l => api.contextStates.map(state => l.groups[state].entries))).toEqual([[83, 50, 6], [17, 119, 3]]);
+    expect(context!.both!.groups.match.entries).toBe(two.data.context.both!.groups.match.entries);
+    expect(comparison!.entries).toBe(139);
+    expect(api.parseHypothesisDetail(one, setups).context!.both).toBeNull();
+    expect(api.parseHypothesisDetail(longLife.detail, setups).context).toBeNull();
+  });
+  it.each<[string, [string, unknown][]]>([
+    ['groups that do not add up', [['context.layers.0.groups.unknown.entries', 7]]], ['another layer in the answer', [['context.layers.0.bars', 6]]],
+    ['no numbers for its layers', [['context', undefined]]], ['numbers for no layers', [['request.context', undefined]]], ['no numbers for both', [['context.both', undefined]]],
+    ['less evidence than entries', [['context.entries', 138]]], ['an interval without a difference', [['context.layers.0.match_minus_other.difference_pp', null]]],
+    ['no reason for a missing interval', [['context.layers.1.match_minus_other.difference_ci_reason', null]]],
+    ['layers from the smallest', [['request.context', [...layers].reverse()], ['context.layers', [...two.data.context.layers].reverse()]]],
+    ['a layer that is not larger', [['request.context.1.timeframe_s', 3600], ['context.layers.1.timeframe_s', 3600]]],
+  ])('show no numbers for %s', (_name, changes) => {
+    expect(() => api.parseHypothesisDetail(changed(two, ...changes.map(([path, next]): [string, unknown] => ['data.' + path, next])), setups)).toThrow('invalid_response');
+  });
+  it('are in every year of a run on several years', () => {
+    // Every entry is unknown: the group is the whole, and the two others have nothing.
+    const {years} = longLife, none = copy(topdown.one.data.context.layers[0].groups.unknown);
+    const part = (whole: unknown) => ({layers: [{timeframe_s: 86400, condition: 'trend', bars: 20, candles: {usable: 1, silent: 0, gap: 0, not_loaded: 0},
+      groups: {match: none, other: none, unknown: whole}, match_minus_other: {difference_pp: null, difference_ci_low_pp: null, difference_ci_high_pp: null, difference_ci_reason: 'insufficient_days'}}]});
+    const all = years.data.comparison, asked = [{timeframe_s: 86400, condition: 'trend', bars: 20}];
+    const value = changed(years, ['data.request.context', asked], ['data.context', {...part(all), entries: all.entries, evidence_sha256: 'a'.repeat(64)}],
+      ...years.data.years.map((row, i): [string, unknown] => [`data.years.${i}.context`, part(row.comparison)]));
+    expect(none.entries).toBe(0);
+    expect(api.parseHypothesisDetail(value, setups).context!.layers[0].groups.unknown.entries).toBe(all.entries);
+    expect(() => api.parseHypothesisDetail(changed(value, ['data.years.1.context', undefined]), setups)).toThrow('invalid_response');
+    expect(() => api.parseHypothesisDetail(changed(value, ['data.years.1.context', part(years.data.years[0].comparison)]), setups)).toThrow('invalid_response');
+  });
+  it('are named in the history, and never for an earlier version', () => {
+    const [run] = longLife.history.data.runs, page = (row: unknown) => api.parseHypothesisHistory(wire({runs: [row], next_after: null}), setups, null);
+    const asked = [{timeframe_s: 86400, condition: 'trend', bars: 20}];
+    expect(page({...run, context: asked}).runs[0].overview).toMatchObject({context: asked});
+    expect(page(run).runs[0].overview).not.toHaveProperty('context');
+    expect(() => page({...run, setup: undefined, context: asked})).toThrow('invalid_response');
+    expect(() => page({...run, context: []})).toThrow('invalid_response');
+  });
+  it('are the last field of a request, so requests without them keep their text', () => {
+    expect(Object.keys(api.hypothesisBody({...body, context: [{timeframe_s: 86400, condition: 'trend', bars: 20}]})).at(-1)).toBe('context');
+    expect(JSON.stringify(api.hypothesisBody(body))).not.toContain('context');
   });
 });

@@ -18,7 +18,7 @@ from liqva.api.research import result
 from liqva.domain.setups import DEFAULT
 from liqva.hypothesis_history import artifact_dir, overview, year_events, year_file
 from liqva.hypothesis_report import run_report
-from liqva.hypothesis_run import HypothesisRequest, catalogue
+from liqva.hypothesis_run import HypothesisRequest, catalogue, conditions
 from liqva.hypothesis_years import compute_any
 from liqva.ingest import contained_open
 from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs, YearsRefused
@@ -36,7 +36,7 @@ def service(request: Request) -> HypothesisJobs:
 @router.get("/setups")
 def setups(request: Request) -> dict[str, object]:
     query_fields(request, set())
-    return result(request, {"setups": catalogue()})
+    return result(request, {"setups": catalogue(), "conditions": conditions()})
 
 
 @router.get("/years")

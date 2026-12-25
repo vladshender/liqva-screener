@@ -11,6 +11,7 @@ import timeframes from '../src/api/fixtures/hypothesis/timeframes.json' with {ty
 import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:'json'};
 import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'json'};
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
+import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -1443,4 +1444,84 @@ test('the report of a run is saved as a file with the numbers of the screen @smo
   await result(page).getByText('Чим завершилися випадки').click();
   const total = (await result(page).locator('.hypothesis-outcomes tfoot td').first().innerText()).trim();
   expect(text).toContain(`- Випадків: ${total}\n`);
+});
+test('larger timeframes as a context: form, run, result and history @smoke', async ({page}) => {
+  const api = await shell(page), {two} = topdown, {request} = two.data, starting = gate(), PLAIN = other(1);
+  const [saved2] = longLife.history.data.runs, run = {...saved2, ...request, setup:request.setup, id:JOB, candidates:two.data.summary.candidates,
+    reached:two.data.summary.terminal.reached, comparison:points(two.data.comparison), parameters:two.data.request.parameters};
+  for (const key of ['series_id', 'revision_id', 'manifest_sha256']) delete (run as Record<string, unknown>)[key];
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:year}];
+  api.setups = () => ({status:200, json:topdown.catalogue});
+  api.history = () => history([run, {...run, id:PLAIN, context:undefined, created_us:String(BigInt(saved2.created_us) - 1n)}]);
+  api.detail = () => ({status:200, json:two});
+  api.job = async () => { await starting.opened; return jobAnswer('job_succeeded'); };
+  await page.goto('/?view=research&tab=hypothesis');
+  const block = tab(page).locator('details', {has:page.getByText('Старший таймфрейм', {exact:true})}).first(), head = block.locator('summary');
+  const layer = (n: number) => block.getByRole('group').nth(n), tf = (n: number) => layer(n).getByLabel('Таймфрейм'), asked = (n: number) => layer(n).getByLabel('Умова');
+
+  await setupTf(page).selectOption('1 год');
+  await expect(head).toContainText('Не використовувати');
+  await head.click();
+  await byName(page, 'Додати старший таймфрейм').click();
+  await expect(tf(0).getByRole('option')).toHaveText(['4 год', '8 год', 'день', 'тиждень', 'місяць']);
+  await expect(asked(0).getByRole('option')).toHaveText(topdown.catalogue.data.conditions.map(c => c.name));
+  await byName(page, 'Додати другий шар').click();
+  await expect(tf(1).getByRole('option')).toHaveText(['8 год', 'день', 'тиждень', 'місяць']);
+  await tf(1).selectOption('день');
+  await asked(1).selectOption('trend');
+  await expect(byName(page, 'Додати другий шар')).toHaveCount(0);
+
+  // A layer has to stay larger than the setup.
+  await setupTf(page).selectOption('4 год');
+  await expect(tab(page).getByText('Прибрано 4 год: старший таймфрейм має бути більшим за таймфрейм сетапу, 4 год.')).toBeVisible();
+  await expect(head).toContainText('+ день: рух у бік входу');
+  await setupTf(page).selectOption('1 год');
+  await byName(page, 'Додати другий шар').click();
+  const candles = layer(0).getByRole('textbox');
+  await expect(candles).toHaveValue('20');
+  await candles.fill('0');
+  await expect(candles).toHaveAccessibleDescription('Введіть ціле число від 1 до 500.');
+  await head.click();
+  await expect(head).toContainText('Виправте кількість свічок');
+  await launch(page).click({force:true});
+  expect(api.made('/jobs')).toHaveLength(0);
+  await head.click();
+  await candles.fill('5');
+  await expect(head).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `form-${width}`);
+  }
+  await start(page);
+  await expect.poll(() => api.made('/jobs').length).toBe(1);
+  expect((api.made('/jobs')[0].body as unknown as {context: unknown}).context).toEqual([{timeframe_s:86400, condition:'trend', bars:5}, {timeframe_s:14400, condition:'fvg_zone', bars:24}]);
+  await expect(tab(page).locator('.hypothesis-about')).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
+  starting.release();
+
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await expect(result(page).locator('.research-hero')).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
+  const context = result(page).getByRole('region', {name:'Чи допомагає старший таймфрейм'});
+  await expect(context.getByRole('heading', {level:4})).toHaveText(['день: рух у бік входу', '4 год: у зоні FVG', 'Обидва разом']);
+  await expect(context.locator('.hypothesis-verdict')).toHaveText(['Різниці не видно.', /^Замало днів для висновку: із виконаною умовою 12, без неї 78/, /^Замало днів для висновку/]);
+  const table = context.getByRole('table', {name:'день: рух у бік входу'});
+  await expect(table.getByRole('rowheader')).toHaveText(['Усі входи', 'Умову виконано', 'Не виконано', 'Невідомо']);
+  await expect(table.locator('tbody tr td:nth-child(2)')).toHaveText(['139', '83', '50', '6']);
+  await expect(context).toContainText('Випадкові входи підібрано за годиною, а не за старшим таймфреймом. Різниця може йти від самого ринку, а не від сетапу.');
+  await section(page, 'Параметри запуску').click();
+  await expect(result(page)).toContainText('Старший таймфрейм: день');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `result-${width}`);
+  }
+  await byName(page, '← До історії').click();
+  const items = list(page).getByRole('listitem');
+  await expect(items.nth(0)).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
+  await expect(items.nth(1)).not.toContainText('рух у бік входу');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `history-${width}`);
+  }
 });

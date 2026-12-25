@@ -39,23 +39,31 @@ FORMAT = "fx-hypothesis-v1"
 YEARS_FORMAT = "fx-hypothesis-years-v1"
 YEAR_FILE = re.compile(r"events-([0-9]{4})\.jsonl\.gz", re.ASCII)
 YEAR_LIMIT = 32 * 1024**2
+# What every entry saw on larger timeframes, only in runs with layers of context: one file for
+# all years, because the manifest has no room for another one of each.
+CONTEXT_FILE = "context.jsonl.gz"
+CONTEXT_LIMIT = 128 * 1024**2
+LINE_LIMIT = 1024**2
 
 
 def year_file(year: int) -> str:
     return f"events-{year}.jsonl.gz"
 
 
-def files_of(years: list[int] | None) -> dict[str, int]:
+def files_of(years: list[int] | None, context: bool = False) -> dict[str, int]:
     """Every file of a run except its manifest, with the size limit of each."""
+    seen = {CONTEXT_FILE: CONTEXT_LIMIT} if context else {}
     if years is None:
-        return FILES
+        return {**FILES, **seen}
     shared = {name: limit for name, limit in FILES.items() if name != "events.jsonl"}
-    return {**shared, **{year_file(year): YEAR_LIMIT for year in years}}
+    return {**shared, **seen, **{year_file(year): YEAR_LIMIT for year in years}}
 
 
 def file_limit(name: str) -> int:
     if name == MANIFEST:
         return MANIFEST_LIMIT
+    if name == CONTEXT_FILE:
+        return CONTEXT_LIMIT
     if name not in FILES and YEAR_FILE.fullmatch(name) is None:
         raise ValueError("invalid_hypothesis_artifact")
     return FILES.get(name, YEAR_LIMIT)
@@ -119,7 +127,7 @@ def manifest_hashes(root: Path, identifier: str, manifest_sha: str) -> dict[str,
     years = sorted(int(match[1]) for match in found if match)
     if (manifest["format"], bool(years)) not in ((FORMAT, False), (YEARS_FORMAT, True)) or set(
         manifest["files"]
-    ) != set(files_of(years or None)):
+    ) != set(files_of(years or None, CONTEXT_FILE in manifest["files"])):
         raise ValueError("invalid_hypothesis_artifact")
     hashes: dict[str, str] = manifest["files"]
     return hashes
@@ -165,6 +173,7 @@ OVERVIEW = (
     "reached",
     "comparison",
 )
+OPTIONAL = ("setup", "final_of", "years", "context")
 COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")
 
 
@@ -199,7 +208,7 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
             "reached": summary["terminal"]["reached"],
             "comparison": None if compared is None else {k: compared[k] for k in COMPARISON},
             # Rows of the first setup, saved before there was a choice, do not name it.
-            **{key: request[key] for key in ("setup", "final_of", "years") if key in request},
+            **{key: request[key] for key in OPTIONAL if key in request},
         }
     except (KeyError, OSError, TypeError, ValueError):
         return dict.fromkeys(OVERVIEW)
@@ -222,9 +231,27 @@ def _events_sha256(root: Path, path: str, limit: int) -> str:
     return h.hexdigest()
 
 
+def _context_complete(directory: Path, result: dict[str, Any]) -> bool:
+    """One line of evidence for every entry, and the very lines the result names."""
+    checksum, entries = hashlib.sha256(), 0
+    with year_events(directory, CONTEXT_FILE) as lines:
+        while line := lines.readline(LINE_LIMIT):
+            checksum.update(line)
+            entries += line.endswith(b"\n")
+    context = result["context"]
+    return bool(
+        checksum.hexdigest() == context["evidence_sha256"]
+        and entries == context["entries"] == result["comparison"]["entries"]
+    )
+
+
 def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -> bool:
     """Whether the numbers belong to the files next to them."""
     if hashlib.sha256(encoded(result["request"])).hexdigest() != hashes["request.json"]:
+        return False
+    if ("context" in result) != ("context" in result["request"]) or (
+        "context" in result and not _context_complete(directory, result)
+    ):
         return False
     parts = [result]
     if result["format"] == YEARS_FORMAT:
@@ -257,7 +284,10 @@ def publish(directory: Path, identifier: str) -> str:
         result = json.load(f)
     if result["format"] not in (FORMAT, YEARS_FORMAT):
         raise ValueError("invalid_hypothesis_artifact")
-    files = files_of(result["request"]["years"] if result["format"] == YEARS_FORMAT else None)
+    files = files_of(
+        result["request"]["years"] if result["format"] == YEARS_FORMAT else None,
+        "context" in result["request"],
+    )
     hashes = {f: checksum(directory, f, cap, sync=True) for f, cap in files.items()}
     if not _complete(directory, result, hashes):
         raise ValueError("invalid_hypothesis_artifact")

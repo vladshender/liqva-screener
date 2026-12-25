@@ -4,7 +4,7 @@ import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { isWindow, timeframeLabel, type ParameterField } from './hypothesisForm';
+import { calendarCandles, isWindow, timeframeLabel, type ParameterField } from './hypothesisForm';
 import { count, horizon, plural, readableUtc } from './presentation';
 
 /** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
@@ -123,7 +123,6 @@ const calendarUnits: Partial<Record<ZoneTimeframe, [string, string, string]>> = 
 const waitText = ({whole: {unit}}: ParameterField, bars: number, {zone_tf_s, observation_tf_s}: Timeframes) =>
   unit === 'setup' && calendarUnits[zone_tf_s] ? `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')} · ${count(bars)} ${plural(bars, ...calendarUnits[zone_tf_s])}` :
     unit === 'setup' ? `${windowText(bars, zone_tf_s)} торгів` : windowText(bars, observation_tf_s);
-const calendarCandles: Partial<Record<ZoneTimeframe, string>> = {86400: 'денних', 604800: 'тижневих', 2592000: 'місячних'};
 /** Under a field of the form: what its number means, and the note of the catalogue. */
 export const parameterHint = (field: ParameterField, value: string, pair: Timeframes) => {
   const candles = calendarCandles[pair.zone_tf_s];

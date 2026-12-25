@@ -1,12 +1,15 @@
 """Read-time statistics over eligible outcomes from a verified artifact."""
 
+from array import array
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from fractions import Fraction
+from functools import lru_cache
 from hashlib import sha256
 from itertools import count, islice
 from struct import Struct
+import sys
 from typing import Any
 
 from liqva.domain.event_study import Cohort
@@ -18,6 +21,8 @@ MIN_EVIDENCE = 30
 SCALE = 10**12
 WORD_LIMIT = 1 << 64
 WORDS = Struct(">4Q")
+BLOCK = 4096  # Digests that are read at once.
+COUNTS = 1 << 40  # A sum and a number of rows in one integer: far above any number of rows.
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,33 @@ def _indices(words: Iterator[int], size: int) -> Iterator[int]:
             yield word % size
 
 
+@lru_cache(maxsize=1280)
+def _block(seed: bytes, number: int) -> "array[int]":
+    """A part of the words of a seed. Intervals of one seed read the same ones, whatever
+    their sizes are; the limit is 160 MB, enough for one seed and thirty years of days."""
+    first = number * BLOCK
+    digests = (
+        sha256(seed + counter.to_bytes(8, "big")).digest()
+        for counter in range(first, first + BLOCK)
+    )
+    words = array("Q", b"".join(digests))
+    if sys.byteorder == "little":
+        words.byteswap()
+    return words
+
+
+def _draws(seed: bytes, size: int) -> Iterator[list[int]]:
+    """The indices of `_indices(_words(seed), size)`, by `size` of them."""
+    limit = WORD_LIMIT - WORD_LIMIT % size
+    left: list[int] = []
+    for number in count():
+        left += [word % size for word in _block(seed, number) if word < limit]
+        whole = len(left) // size * size
+        for start in range(0, whole, size):
+            yield left[start : start + size]
+        del left[:whole]
+
+
 def _interval(replicas: list[Fraction]) -> tuple[str, str]:
     replicas.sort()
     bounds = []
@@ -89,15 +121,12 @@ def _mean_interval(clusters: list[Cluster], seed: bytes) -> tuple[str, str] | tu
     size = len(clusters)
     if size < 2:
         return None, None
-    totals = [(c.event_sum + c.control_sum, c.event_count + c.control_count) for c in clusters]
-    draw = _indices(_words(seed), size)
+    totals = [
+        (c.event_sum + c.control_sum) * COUNTS + c.event_count + c.control_count for c in clusters
+    ]
     replicas = []
-    for _ in range(REPLICATES):
-        total = rows = 0
-        for i in islice(draw, size):
-            subtotal, count_rows = totals[i]
-            total += subtotal
-            rows += count_rows
+    for draw in islice(_draws(seed, size), REPLICATES):
+        total, rows = divmod(sum(map(totals.__getitem__, draw)), COUNTS)
         replicas.append(Fraction(total, rows))
     return _interval(replicas)
 
@@ -108,16 +137,12 @@ def _difference_interval(
     size = len(clusters)
     if size < 2:
         return None, None, "insufficient_clusters"
-    draw = _indices(_words(seed), size)
+    events = [cluster.event_sum * COUNTS + cluster.event_count for cluster in clusters]
+    controls = [cluster.control_sum * COUNTS + cluster.control_count for cluster in clusters]
     replicas = []
-    for _ in range(REPLICATES):
-        event_sum = event_rows = control_sum = control_rows = 0
-        for i in islice(draw, size):
-            cluster = clusters[i]
-            event_sum += cluster.event_sum
-            event_rows += cluster.event_count
-            control_sum += cluster.control_sum
-            control_rows += cluster.control_count
+    for draw in islice(_draws(seed, size), REPLICATES):
+        event_sum, event_rows = divmod(sum(map(events.__getitem__, draw)), COUNTS)
+        control_sum, control_rows = divmod(sum(map(controls.__getitem__, draw)), COUNTS)
         if not event_rows or not control_rows:
             return None, None, "resample_missing_cohort"
         replicas.append(Fraction(event_sum, event_rows) - Fraction(control_sum, control_rows))

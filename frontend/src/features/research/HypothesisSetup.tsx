@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import { entriesOf, hypothesisYears, longLife, RESERVED_START, zonesOf, type EntryTimeframe, type SeriesYears, type Setup, type ZoneTimeframe } from '../../api/hypotheses';
@@ -8,6 +8,8 @@ import { changedParameters, chosenYears, defaultHypothesisPeriod, entryFor, fiel
   parameterFields, parameterNumbers, parameterProblem, parameterValue, quoted, reservedYear, ticksWithGaps, timeframeLabel, yearBase, yearSource, yearSources, yearsPeriod,
   yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
+import { Conditions, droppedText, keptLayers, layerProblem } from './hypothesisLayers';
+import { layerInput, LayersField } from './HypothesisLayerFields';
 import { conflictingLaunch, damagedRequest, directionLabel, EARLIER, gappedTicks, parameterHint, rejectedFinal, rejectedLaunch, unknownLaunch, unknownSetup, versionName, yearsCount,
   type HypothesisAction } from './hypothesisPresentation';
 import { FinalLaunch } from './HypothesisFinal';
@@ -36,9 +38,10 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const catalog = useRead(readData, String(catalogVersion), sessionLost);
   const [fields, setFields] = useState<HypothesisFields>(() => newFields(setups));
   const [chosenSymbol, setSymbol] = useState(''), [mode, setMode] = useState('auto');
-  const [missingSource, setMissingSource] = useState(false), [lowered, setLowered] = useState(false);
+  const [missingSource, setMissingSource] = useState(false), [lowered, setLowered] = useState(false), [dropped, setDropped] = useState('');
   const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null), larger = useRef<HTMLDetailsElement>(null);
+  const conditions = useContext(Conditions);
   const inputs = useRef<Record<string, HTMLElement | null>>({});
   useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current[byYears ? 'years' : 'start'] : heading.current)?.focus(); }, [focus]);
 
@@ -61,8 +64,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const issues = !byYears && period && bounds ? hypothesisPeriodProblems(period, fields, bounds, symbol) : [];
   const uncovered = !!(!byYears && period && bounds && !issues.length && !source);
   const gapped = uncovered && !manual ? ticksWithGaps(options, period!) : null, gap = uncovered && !gapped;
-  const body = !setup || !source ? null : byYears ? wrongYears ? null : hypothesisRequest(fields, setup, source, yearsPeriod(years), years) :
-    period && !issues.length ? hypothesisRequest(fields, setup, source, period) : null;
+  const body = !setup || !source ? null : byYears ? wrongYears ? null : hypothesisRequest(fields, setup, source, yearsPeriod(years), years, conditions) :
+    period && !issues.length ? hypothesisRequest(fields, setup, source, period, undefined, conditions) : null;
   const m1 = source?.series_family !== TICKS ? null : byYears ? minuteYears(yearSources(options, listed ?? []), years) : auto?.m1 ?? null;
 
   // Only the server's own refusal opens the form again, and the first change lets the refused request go.
@@ -73,13 +76,21 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const change = (next: Partial<HypothesisFields>) => edit(() => setFields(f => ({...f, ...next})));
   // Any setup of the catalogue names the pairs; without the chosen one nothing can be started anyway.
   const {zone_tf_s: zone, observation_tf_s: entry} = fields, [pairs] = (setup ?? setups[0]).parameters;
-  const chooseSetup = (id: string) => {
-    const next = setups.find(s => s.id === id);
-    change({setup: id, parameters: {}, ...(next ? pairFor(next, fields) : {})});
+  /** A layer has to stay larger than the setup, and only the setups with a long life have layers. */
+  const layersFor = (next: Setup | undefined, tf: ZoneTimeframe) => {
+    const {kept, dropped: lost} = keptLayers(fields.layers, tf);
+    setDropped(droppedText(lost, tf));
+    return {layers: next && longLife(next) ? kept : []};
   };
+  const chooseSetup = (id: string) => edit(() => {
+    const next = setups.find(s => s.id === id), pair = next ? pairFor(next, fields) : fields;
+    const {zone_tf_s, observation_tf_s} = pair, layers = layersFor(next, zone_tf_s);
+    setFields(f => ({...f, setup: id, parameters: {}, zone_tf_s, observation_tf_s, ...layers}));
+  });
   const chooseZone = (next: ZoneTimeframe) => edit(() => {
     const allowed = entryFor(setup ?? setups[0], next, entry);
-    setLowered(allowed !== entry); setFields(f => ({...f, zone_tf_s: next, observation_tf_s: allowed}));
+    const layers = layersFor(setup, next);
+    setLowered(allowed !== entry); setFields(f => ({...f, zone_tf_s: next, observation_tf_s: allowed, ...layers}));
   });
   const chooseEntry = (next: EntryTimeframe) => edit(() => { setLowered(false); setFields(f => ({...f, observation_tf_s: next})); });
   const chooseSymbol = (next: string) => edit(() => {
@@ -102,7 +113,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const final = launch.intent?.body.final_of ? launch.intent : null, request = final ? null : launch.intent;
   useEffect(() => {
     if (!request || body && JSON.stringify(body) === JSON.stringify(request.body)) return;
-    setFields(fieldsFrom(request.body, setups)); setLowered(false); setSymbol(request.symbol); setMode(request.body.series_id);
+    setFields(fieldsFrom(request.body, setups)); setLowered(false); setDropped(''); setSymbol(request.symbol); setMode(request.body.series_id);
   }, [request?.key]);
   // These corrections follow the data, not the user, so they never touch a stored request.
   useEffect(() => {
@@ -137,11 +148,13 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const issueOf = (field: 'start' | 'end') => issues.find(issue => issue.field === field);
   const problemId = (field: 'start' | 'end') => issueOf(field) || !fields[field] ? `hypothesis-${field}-problem` : gap ? 'hypothesis-gap-problem' : null;
   const wrongParameters = parameters.filter(field => parameterProblem(field, parameterValue(fields, field), fields));
+  const wrongLayers = fields.layers.flatMap((layer, i) => layerProblem(layer, conditions) ? [{key: layerInput(i), label: 'Старший таймфрейм'}] : []).slice(0, 1);
   const wrongPeriod = ([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label}));
-  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongParameters];
+  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongLayers, ...wrongParameters];
   const goToProblem = () => {
     const [{key}] = wrongFields;
-    if (key !== 'years' && key !== 'start' && key !== 'end' && advanced.current) advanced.current.open = true;
+    const block = wrongLayers.some(l => l.key === key) ? larger.current : key !== 'years' && key !== 'start' && key !== 'end' ? advanced.current : null;
+    if (block) block.open = true;
     inputs.current[key]?.focus();
   };
   const numbers = setup && parameterNumbers(fields, setup);
@@ -210,6 +223,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
             Дані {symbol}: {fxDate(bounds.start)} – {fxDate(bounds.end - 1n)} (UTC), період до одного року</p>}
           <p id="hypothesis-reserved-hint" className="hypothesis-hint study-period-note">{reservedYear}</p>
         </div>}
+        {setup && longLife(setup) && conditions.length > 0 && <LayersField layers={fields.layers} zone={zone} dropped={dropped} block={larger} inputs={inputs}
+          choose={layers => edit(() => { setDropped(''); setFields(f => ({...f, layers})); })} />}
         {setup && <details ref={advanced} className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Додаткові параметри</strong>
           {wrongParameters.length > 0 ? <span className="study-field-error">Виправте {wrongParameters.length > 1 ? 'поля' : 'поле'} {quoted(wrongParameters.map(f => f.label))}</span> :
             <span>{numbers && changedParameters(setup, fields, numbers) || 'Типові'}</span>}</summary>

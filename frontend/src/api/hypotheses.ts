@@ -89,8 +89,22 @@ const parseSetup = shape({
 export type Setup = ReturnType<typeof parseSetup>;
 const lastSteps = ['confirmed', 'tracking', 'reached'];
 const unique = (values: string[]) => new Set(values).size === values.length;
-export function parseSetups(value: unknown): Setup[] {
-  const {setups} = shape({setups: array(parseSetup, 200)})(unwrap(value));
+/** What a layer of context asks of a larger timeframe: its short name follows the timeframe, «4 год: у зоні FVG». */
+const layerTimeframe = choice(300, 900, 3600, 14400, 28800, 86400, 604800, 2592000);
+export type LayerTimeframe = ReturnType<typeof layerTimeframe>;
+const parseCondition = shape({id: key, name: label, short: label, description: label,
+  bars: shape({label, note: label, minimum: whole, maximum: byKey(layerTimeframe, whole), default: byKey(layerTimeframe, whole)})});
+export type Condition = ReturnType<typeof parseCondition>;
+export const layerTimeframes = ({bars}: Condition) => Object.keys(bars.default).map(Number) as LayerTimeframe[];
+export type Catalogue = {setups: Setup[]; conditions: Condition[]};
+export function parseCatalogue(value: unknown): Catalogue {
+  const {setups: rows, conditions: asked = []} = object(unwrap(value)), conditions = array(parseCondition, 200)(asked);
+  if (!unique(conditions.map(c => c.id)) || conditions.some(({bars}) => !Object.keys(bars.default).length || Object.keys(bars.default).join() !== Object.keys(bars.maximum).join() ||
+    Object.entries(bars.default).some(([tf, usual]) => usual < bars.minimum || usual > bars.maximum[Number(tf) as LayerTimeframe]!))) fail();
+  return {setups: checkSetups(array(parseSetup, 200)(rows)), conditions};
+}
+export const parseSetups = (value: unknown): Setup[] => parseCatalogue(value).setups;
+function checkSetups(setups: Setup[]): Setup[] {
   if (!setups.some(s => s.current) || !unique(setups.map(s => s.id))) fail();
   for (const {steps, parameters} of setups) {
     const states = steps.map(s => s.state);
@@ -139,6 +153,17 @@ function savedRules(setup: Setup, zone: ZoneTimeframe): Parser<Saved> {
   };
 }
 
+// ---- layers of context: what every entry is asked about larger timeframes
+const parseLayer = shape({timeframe_s: layerTimeframe, condition: key, bars: between(1, 500)});
+export type Layer = ReturnType<typeof parseLayer>;
+export const MAX_LAYERS = 2;
+/** From the largest, and the last one is still larger than the setup; a request without layers has no such field. */
+function layersOf(value: unknown, zone: ZoneTimeframe): Layer[] | null {
+  if (value === undefined) return null;
+  const layers = array(parseLayer, MAX_LAYERS)(value);
+  return layers.length && layers.every(({timeframe_s}, i) => timeframe_s > (layers[i + 1]?.timeframe_s ?? zone)) ? layers : fail();
+}
+
 const sourceFields = {series_family: fxFamily, ...fxSeriesRef};
 const requestFields = {
   ...sourceFields, start_us: time, end_us: time, direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe,
@@ -160,12 +185,14 @@ const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
  * Keys are written in one order, so equal requests are equal strings.
  */
 export function hypothesisBody(value: unknown) {
-  const {setup, final_of, years, ...rest} = object(value);
+  const {setup, final_of, years, context, ...rest} = object(value);
   const {years: chosen, ...body} = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
     Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest), years);
   const origin = finalOrigin(final_of, body);
   if (origin !== null && chosen) fail();
-  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin}), ...(chosen ? {years: chosen} : {})};
+  const layers = layersOf(context, body.zone_tf_s);
+  return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin}), ...(chosen ? {years: chosen} : {}),
+    ...(layers ? {context: layers} : {})};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
@@ -319,6 +346,45 @@ export function hypothesisComparison(value: unknown) {
 }
 export type HypothesisComparison = ReturnType<typeof hypothesisComparison>;
 
+// ---- the same comparison for the entries divided by what a larger timeframe was
+export const contextStates = ['match', 'other', 'unknown'] as const;
+const division = shape({
+  groups: tally(contextStates, hypothesisComparison),
+  match_minus_other: shape({difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points),
+    difference_ci_reason: nullable(one('insufficient_days', 'resample_missing_cohort'))}),
+});
+export type Division = ReturnType<typeof division>;
+/** Every entry is in one group of each division, so the groups always add up to the whole. */
+function checkDivision(value: unknown, whole: HypothesisComparison): Division {
+  const part = division(value), {match, other} = part.groups, {difference_ci_reason: why, ...between} = part.match_minus_other;
+  checkDifference({compared: Math.min(match.compared, other.compared), ...between});
+  if ((between.difference_ci_low_pp === null) !== (why !== null)) fail();
+  const groups = contextStates.map(state => part.groups[state]);
+  const parts: ((c: HypothesisComparison) => number)[] = [c => c.entries, c => c.compared, c => c.excluded.no_stop_distance,
+    ...entryStates.flatMap(state => [(c: HypothesisComparison) => c.setup.terminal[state], (c: HypothesisComparison) => c.random.terminal[state]])];
+  if (groups.some(group => group.profile !== whole.profile) || parts.some(of => groups.reduce((sum, group) => sum + of(group), 0) !== of(whole))) fail();
+  return part;
+}
+const layerCandles = shape({usable: count, silent: count, gap: count, not_loaded: count});
+function parseDivisions(value: unknown, layers: Layer[], whole: HypothesisComparison) {
+  const {layers: rows, both} = object(value);
+  const each = array(v => {
+    const {timeframe_s, condition, bars, candles, ...rest} = object(v);
+    return {...parseLayer({timeframe_s, condition, bars}), candles: layerCandles(candles), ...checkDivision(rest, whole)};
+  }, MAX_LAYERS)(rows);
+  if (each.map(layerKey).join() !== layers.map(layerKey).join() || (both === undefined) !== (layers.length < 2)) fail();
+  return {layers: each, both: both === undefined ? null : checkDivision(both, whole)};
+}
+export const layerKey = ({timeframe_s, condition, bars}: Layer) => `${timeframe_s}|${condition}|${bars}`;
+/** The numbers of the layers a request has, or nothing at all when it has none. */
+function parseContext(value: unknown, layers: Layer[] | null, whole: HypothesisComparison | null) {
+  if (!layers || !whole) return value === undefined && !layers ? null : fail();
+  const {entries, evidence_sha256, ...rest} = object(value);
+  if (count(entries) !== whole.entries) fail();
+  return {...parseDivisions(rest, layers, whole), evidence_sha256: hash(evidence_sha256)};
+}
+export type HypothesisContext = NonNullable<ReturnType<typeof parseContext>>;
+
 // ---- rules every setup shares; its own settings are declared by the catalogue or are plain words and switches
 const sharedSpec = {
   direction, zone_tf_s: zoneTimeframe, observation_tf_s: entryTimeframe, target_max_age_us: choice(86_400_000_000), active_limit: between(1, 1_000_000),
@@ -370,11 +436,12 @@ function parsePeriod(value: unknown, setup: Setup, start_us: string) {
 }
 type YearBody = PinnedRequest & {years?: number[]};
 /** One row for each year of the request, in its order; the total has to be the sum of the rows. */
-function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {summary: HypothesisSummary; comparison: HypothesisComparison; event_count: number},
+function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Layer[] | null, total: {summary: HypothesisSummary; comparison: HypothesisComparison; event_count: number},
   handed: number) {
   const rows = array(v => {
-    const {year, start_us, end_us, grids, ...rest} = object(v), range = yearRange(calendarYear(year)), {comparison, ...period} = parsePeriod(rest, setup, String(range.start));
-    if (!comparison || start_us !== String(range.start) || end_us !== String(range.end)) return fail();
+    const {year, start_us, end_us, grids, context, ...rest} = object(v), range = yearRange(calendarYear(year)), {comparison, ...period} = parsePeriod(rest, setup, String(range.start));
+    if (!comparison || start_us !== String(range.start) || end_us !== String(range.end) || (context === undefined) !== !layers) return fail();
+    if (layers) parseDivisions(context, layers, comparison);
     return {...period, comparison, year: calendarYear(year), grids: parseGrids(grids, setup, body)};
   }, MAX_YEARS)(value);
   if (rows.map(row => row.year).join() !== body.years?.join() || rows.some(row => row.comparison.profile !== total.comparison.profile)) fail();
@@ -396,30 +463,32 @@ function parseYearRows(value: unknown, setup: Setup, body: YearBody, total: {sum
 }
 export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   const {final_rank, request: asked, source, spec, spec_id, source_id, format, years: rows, ...saved} = object(unwrap(value));
-  const {setup: _, final_of, years, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups);
+  const {setup: _, final_of, years, context: layered, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups), {context, ...numbers} = saved;
   if (!setup) throw new UnknownSetup(id);
   const request = checkRequest(shape({...requestFields, parameters: savedRules(setup, zoneTimeframe(fields.zone_tf_s))})(fields), years);
-  if (!hasPair(setup, request)) fail();
-  const common = {setup, request, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
+  const layers = layersOf(layered, request.zone_tf_s);
+  if (!hasPair(setup, request) || layers && !longLife(setup)) fail();
+  const common = {setup, request: {...request, ...(layers ? {context: layers} : {})}, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
     source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/)(source_id)};
   if (request.years) {
     one('fx-hypothesis-years-v1')(format);
     const {dataset} = shape({dataset: (v: unknown) => v})(source);
-    const total = shape({summary: (v: unknown) => hypothesisSummary(v, setup), comparison: hypothesisComparison, event_count: count, ...(longLife(setup) ? {handed_over: count} : {})})(saved);
+    const total = shape({summary: (v: unknown) => hypothesisSummary(v, setup), comparison: hypothesisComparison, event_count: count, ...(longLife(setup) ? {handed_over: count} : {})})(numbers);
     if (total.comparison.entries !== total.summary.reached_state.tracking || final_of !== undefined || final_rank !== undefined) fail();
-    const each = parseYearRows(rows, setup, request, total, 'handed_over' in total ? total.handed_over as number : 0);
+    const each = parseYearRows(rows, setup, request, layers, total, 'handed_over' in total ? total.handed_over as number : 0);
     // The journal and the bars belong to each year, so the total has none of its own.
     return {...common, summary: total.summary, comparison: total.comparison, event_count: total.event_count, historyFrom: null, censored: each.flatMap(row => row.censored), events_sha256: null, final: null,
-      source: {...parseDataset(dataset, request), grids: []}, years: each};
+      context: parseContext(context, layers, total.comparison), source: {...parseDataset(dataset, request), grids: []}, years: each};
   }
   one('fx-hypothesis-v1')(format);
   if (rows !== undefined) fail();
-  const {dataset, grids} = shape({dataset: (v: unknown) => v, grids: (v: unknown) => v})(source), period = parsePeriod(saved, setup, request.start_us);
+  const {dataset, grids} = shape({dataset: (v: unknown) => v, grids: (v: unknown) => v})(source), period = parsePeriod(numbers, setup, request.start_us);
   const origin = finalOrigin(final_of, request);
   if ((origin === null) !== (final_rank === undefined)) fail();
   /** Set for a final check only: the run it came from and its place among the final checks of this setup. */
   const final = origin === null ? null : {origin, rank: between(1, 1000)(final_rank)};
-  return {...common, ...period, final, source: {...parseDataset(dataset, request), grids: parseGrids(grids, setup, request)}, years: null};
+  return {...common, ...period, final, context: parseContext(context, layers, period.comparison),
+    source: {...parseDataset(dataset, request), grids: parseGrids(grids, setup, request)}, years: null};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
 export type HypothesisYear = NonNullable<HypothesisDetail['years']>[number];
@@ -430,13 +499,14 @@ const overviewFields = {
   start_us: time, end_us: time, candidates: count, reached: count,
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-function parseOverview({final_of, years: chosen, ...value}: Record<string, unknown>, setup: Setup) {
+function parseOverview({final_of, years: chosen, context, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup, zoneTimeframe(value.zone_tf_s))})(value), {comparison} = overview;
   if (overview.reached > overview.candidates || !hasPair(setup, overview) || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
   const years = yearsOf(chosen, overview), final = finalOrigin(final_of, overview) !== null;
-  if (years && final) fail();
-  return {...overview, setup, final, ...(years ? {years} : {})};
+  const layers = layersOf(context, overview.zone_tf_s);
+  if (years && final || layers && !longLife(setup)) fail();
+  return {...overview, setup, final, ...(years ? {years} : {}), ...(layers ? {context: layers} : {})};
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */
@@ -503,7 +573,7 @@ export type SeriesYears = ReturnType<typeof parseYears>[number];
 const base = '/research/hypotheses';
 const get = (path: string, signal: AbortSignal) => request(base + path, signal, undefined, undefined, 'v2');
 export async function hypothesisSetups(signal: AbortSignal) {
-  return parseSetups(await get('/setups', signal));
+  return parseCatalogue(await get('/setups', signal));
 }
 export async function hypothesisYears(signal: AbortSignal) {
   return parseYears(await get('/years', signal));
