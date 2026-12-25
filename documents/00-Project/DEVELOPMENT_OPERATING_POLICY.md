@@ -14,7 +14,7 @@ push, один PR і відповідний required Windows/Ubuntu CI. Діют
 
 **Approved; застосовується відразу до нових launch/review і має пріоритет над старими receipt/prompts із дубльованими вимогами.** Нуль багів не обіцяємо; зберігаємо critical data/security/causality gates, скорочуємо повторення однакових доказів.
 
-1. **Один required CI run на тестовому merge commit PR.** Windows PR-профіль CI-OPT-01 і повний pytest, статичні та frontend-перевірки на Ubuntu. Workflow запускається на `pull_request` і за ручним `workflow_dispatch`. Назви required jobs і security permissions зберігаються. Відомий failed run тих самих змін потребує розбору причини. Перед merge застосовується процедура CI-OPT-02 нижче.
+1. **Один required CI run на тестовому merge commit PR.** Windows PR-профіль CI-OPT-01 і повний pytest, статичні та frontend-перевірки на Ubuntu. Workflow запускається на `pull_request` і за ручним `workflow_dispatch`. Перевірки йдуть частинами на окремих машинах, підсумковий job — `checks` ([CI-T04](../07-Implementation/CI-T04.md)). Security permissions зберігаються. Відомий failed run тих самих змін потребує розбору причини. Перед merge застосовується процедура CI-OPT-02 нижче.
 2. **Без активного CI очікування.** Після push/створення PR отримати status одним викликом. Якщо pending — короткий resumable checkpoint і handoff `CI pending`, завершити turn. Не запускати watch/poll loops, не читати кожні12–30секунд jobs/steps, не оновлювати PR description на кожний progress event. Наступна перевірка на resume/запит PO; final PASS лише після необхідних green checks. Немає автоматичного rerun заради green.
 3. **Artifacts не завантажувати/хешувати за замовчуванням.** Достатньо GitHub run/source identity і required job conclusions. Logs/ZIP/checks.json діставати тільки для failure, суперечності або конкретного питання; SHA256 лише якщо є питання provenance/integrity чи відповідний release/restore gate. Не зберігати full API JSON/HTML для звичайного green receipt.
 4. **Tests:** targeted regressions під час розробки; один final required CI. Локальний full runner додатково до ідентичного CI — тільки за конкретної потреби (наприклад, Windows runtime investigation), не ритуал. Docs-only delta не запускає новий pipeline вручну; чесно вказати перевірений code/source SHA, якщо CI був на попередньому docs-identical source. Workflow docs filtering — лише якщо без missing-required-check deadlock, не ускладнювати CI-T02 заради цього.
@@ -27,7 +27,7 @@ CI-T02 переніс цю approved policy до canonical app docs та workflow
 
 ##### Приймання merge candidate · CI-OPT-02
 
-`main` оновлюється через PR. Перед merge звірте актуальні SHA `main` і PR head з батьками тестового merge commit `refs/pull/<N>/merge`. `actions/checkout` у PR бере цей commit за замовчуванням. Зафіксуйте SHA і tree цього кандидата та відповідний CI run. Для merge потрібні `success` обох jobs `checks (ubuntu-latest)` і `checks (windows-latest)` саме для цього кандидата та завершений review за класом ризику. Після зміни head або base потрібні свіжі результати для нового кандидата. Pending, failure або вичерпана квота блокують merge.
+`main` оновлюється через PR. Перед merge звірте актуальні SHA `main` і PR head з батьками тестового merge commit `refs/pull/<N>/merge`. `actions/checkout` у PR бере цей commit за замовчуванням. Зафіксуйте SHA і tree цього кандидата та відповідний CI run. Для merge потрібен `success` job `checks` саме для цього кандидата: він зелений, лише коли всі частини Ubuntu й Windows мають `success`, та завершений review за класом ризику. Після зміни head або base потрібні свіжі результати для нового кандидата. Pending, failure або вичерпана квота блокують merge.
 
 Якщо GitHub protection або rulesets не забезпечують ці умови, PO вручну виконує перевірку перед merge. Використовуйте PR merge з очікуваним head SHA та стратегію, що відтворює перевірене дерево; повторно звірте `main` безпосередньо перед merge. Прямий push і bypass заборонені у штатному потоці. Після merge звірте tree фактичного `main` з tree кандидата read-only. Інший commit SHA допустимий за рівності tree. Розбіжність або прямий аварійний push вимагають явної кваліфікації фактичного `main` до продовження розробки.
 
@@ -36,7 +36,7 @@ CI-T02 переніс цю approved policy до canonical app docs та workflow
 ##### Повний Windows regression · CI-OPT-01
 
 В Actions відкрийте **Tiny offline qualification → Run workflow** і виберіть ref
-кандидата. Вручну запускається повний Windows-профіль із pytest, статичними
+кандидата. Вручну запускається повний Windows-профіль (частина `rest` і три частини pytest) із pytest, статичними
 перевірками, Vitest, повним offline Playwright і окремим real-sync сценарієм.
 Локальний еквівалент на Windows з установленими залежностями і Chromium:
 `.venv/Scripts/python scripts/check.py`. Для звичайного PR-профілю додайте
