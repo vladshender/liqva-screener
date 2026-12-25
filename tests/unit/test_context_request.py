@@ -12,7 +12,7 @@ from liqva.hypothesis_run import DAY, HypothesisRequest, conditions
 from liqva.study_worker import encoded
 from tests.unit.test_hypothesis_years_request import REF, asked
 
-_, SHORT_LIFE, FVG, SWEEP = SETUPS
+_, SHORT_LIFE, FVG, SWEEP, *_ = SETUPS
 WEEK_TF, MONTH_TF = 604_800, 2_592_000
 
 

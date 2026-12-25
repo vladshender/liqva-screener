@@ -34,7 +34,7 @@ pytest_plugins = [
 ]
 
 BASE = "/api/v2/research/hypotheses"
-_, _, FVG, SWEEP = SETUPS
+_, _, FVG, SWEEP, *_ = SETUPS
 H4, DAY = 14_400, 86_400
 ABOVE, BELOW, AROUND = interval("0.1", "2.0"), interval("-2.0", "-0.1"), interval("-1.0", "1.0")
 NONE = interval(None, None)

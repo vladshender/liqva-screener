@@ -16,7 +16,8 @@ from liqva.domain.features import (
     SwingSpec,
 )
 from liqva.domain.fvg import FvgResult, FvgZone
-from liqva.domain.v2 import CALENDAR_TIMEFRAMES, MAX_TIME_US, digest
+from liqva.domain.level_hours import LevelHours
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, MAX_TIME_US, TimeRange, digest
 
 OriginFact = FvgResult | FeatureResult
 
@@ -95,7 +96,8 @@ class SetupSpec(ABC):
     order_rule: Literal["release-close-swing-bar-zone-v1"] = "release-close-swing-bar-zone-v1"
 
     pairs: ClassVar[tuple[tuple[int, int], ...]] = PAIRS
-    # Steps before the entry, in order: state name -> the field with its number of bars.
+    # Steps before the entry, in order: state name -> the field with its number of bars. It is
+    # empty for a step that lasts as long as the source of the candidate says.
     phases: ClassVar[Mapping[str, str]]
     origin_kind: ClassVar[str]
     formed_reason: ClassVar[str]
@@ -133,6 +135,11 @@ class SetupSpec(ABC):
         if self.active_limit < 1 or not 0 <= self.target_max_age_us <= MAX_TIME_US:
             raise ValueError("invalid_hypothesis_bounds")
         self.swing_spec()
+
+    @property
+    def formation_tf_s(self) -> int:
+        """The timeframe of the candles that create the candidates."""
+        return self.zone_tf_s
 
     def policy(self, name: str, default: object) -> object:
         """The only allowed name of a rule; a setup may have another one for some timeframes."""
@@ -235,6 +242,12 @@ class Setup:
     def all_parameters(self) -> tuple[Parameter, ...]:
         return self.parameters + TARGET_PARAMETERS
 
+    @property
+    def level_hours(self) -> LevelHours | None:
+        """The usual hours of a setup that takes its level from hours."""
+        found = getattr(self.spec, "level_hours", None)
+        return found if isinstance(found, LevelHours) else None
+
     def usual(self, name: str, zone_tf_s: int, observation_tf_s: int) -> int:
         value = getattr(self.spec(zone_tf_s=zone_tf_s, observation_tf_s=observation_tf_s), name)
         assert type(value) is int
@@ -324,11 +337,12 @@ class Transition:
     stop: Decimal | None = None
     merged_into: str | None = None
     gap_minutes: int | None = None  # Of long gaps before the entry, in the event of the entry.
+    window: TimeRange | None = None  # The hours that a level is from, in its first event.
 
     def payload(self) -> dict[str, Any]:
         """Fields of later setups are absent, not null: a saved FVG event keeps its bytes."""
         value = asdict(self)
-        for key in ("level", "stop", "merged_into", "gap_minutes"):
+        for key in ("level", "stop", "merged_into", "gap_minutes", "window"):
             if value[key] is None:
                 del value[key]
         return value

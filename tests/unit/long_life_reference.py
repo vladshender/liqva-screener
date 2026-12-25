@@ -375,8 +375,9 @@ class Fvg(Reference):
 class Sweep(Reference):
     stop_reason = "close_beyond_sweep"
 
-    def paths(self):
-        spec, together = self.spec, {}
+    def levels(self):
+        """Name, level, since when it is known, the end of its last candle, its window, reason."""
+        spec = self.spec
         lows = [
             w
             for w in self.formations(spec.swing_left + spec.swing_right + 1)
@@ -384,14 +385,18 @@ class Sweep(Reference):
         ]
         for w in lows:
             pivot, last = w[spec.swing_left], w[-1]
-            name, level, at = pivot.start, pivot.low, last.release
-            first, deadline = self.life(at, last.end, spec.sweep_bars)
-            self.add(name, None, "await_sweep", "swing_confirmed", name, at, deadline)
+            life = self.life(last.release, last.end, spec.sweep_bars)
+            yield pivot.start, pivot.low, last.release, last.end, life, "swing_confirmed"
+
+    def paths(self):
+        spec, together = self.spec, {}
+        for name, level, at, formed, (first, deadline), why in self.levels():
+            self.add(name, None, "await_sweep", why, name, at, deadline)
             row, when = self.wait(
                 name,
                 "await_sweep",
                 at,
-                last.end,
+                formed,
                 first,
                 deadline,
                 "not_swept",
@@ -399,7 +404,7 @@ class Sweep(Reference):
                 lambda b: ("invalidated", "taken_before_known") if b.low < level else None,
             )
             if when is None:
-                self.met[name] = self.gaps(last.end, row.end if row else self.rows[-1].end)
+                self.met[name] = self.gaps(formed, row.end if row else self.rows[-1].end)
                 continue
             self.add(name, "await_sweep", "await_reclaim", "level_swept", row.start, when, deadline)
             first, deadline = self.clock.window(row.end, spec.reclaim_bars)
@@ -419,13 +424,13 @@ class Sweep(Reference):
                     lambda b: "next" if b.close > level else None,
                 )
                 if at is None:
-                    self.met[name] = self.gaps(last.end, back.end if back else self.rows[-1].end)
+                    self.met[name] = self.gaps(formed, back.end if back else self.rows[-1].end)
                     continue
                 span = [b.low for b in self.rows if swept.start <= b.start <= back.start and b.low]
                 lowest = min(span)
             why = "confirmed", "closed_back", back.start, at, deadline, None, lowest
             self.add(name, "await_reclaim", *why)
-            together.setdefault(at, []).append((name, level, back, lowest, last.end))
+            together.setdefault(at, []).append((name, level, back, lowest, formed))
         for at, cases in together.items():
             level = min(c[1] for c in cases)
             leader = max(c for c in cases if c[1] == level)

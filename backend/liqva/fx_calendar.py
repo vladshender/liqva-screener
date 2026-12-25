@@ -16,7 +16,7 @@ EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 # Europe/Athens: EET with EU summer-time rules, the MT5 MetaQuotes-Demo server clock
 # (verified 21.12.2026 against US release spikes in March and April 2025).
-ZONES = ("Europe/London", "America/New_York", "Europe/Athens")
+ZONES = ("Europe/London", "America/New_York", "Europe/Athens", "Asia/Tokyo")
 
 
 @lru_cache(maxsize=len(ZONES))

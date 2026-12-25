@@ -17,7 +17,7 @@ from tests.integration.short_years import pin
 from tests.unit import long_life_reference
 from tests.unit.test_fx_m1 import EURUSD, MIN, us, write
 
-_, _, FVG, SWEEP = SETUPS
+_, _, FVG, SWEEP, *_ = SETUPS
 START, END = us(2024, 12, 8, 22), us(2025, 1, 17, 22)
 HOUR = 60 * MIN
 # Not loaded: from Tuesday night to Wednesday morning.
@@ -129,7 +129,9 @@ def evaluated(root, req, first, spec=None):
     spec = spec or req.spec()
     hours = TradingHours(EURUSD, first)
     grids = candles(root, req, first)
-    (series, rows), (zone_series, zones) = grids[req.observation_tf_s], grids[req.zone_tf_s]
+    (series, rows), (zone_series, zones) = (
+        grids[tf] for tf in (req.observation_tf_s, spec.formation_tf_s)
+    )
     split = series is not zone_series
 
     def at(moment):

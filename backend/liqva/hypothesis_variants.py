@@ -14,7 +14,8 @@ from typing import Any
 
 from liqva import hypothesis_history as history
 from liqva.domain.hypothesis_comparison import candles_identity, years_identity
-from liqva.domain.setups import DEFAULT
+from liqva.domain.setups import DEFAULT, SETUPS
+from liqva.domain.setups.long_life import BY_SOURCE
 from liqva.domain.trade import ENDS
 from liqva.domain.trade_statistics import PROFILE, InR, Random, Row, Side, TradeSample, place
 from liqva.domain.trade_variants import Key, Variant, compare
@@ -214,9 +215,19 @@ def _read(root: Path, identifier: str, value: dict[str, Any]) -> Variant:
 # ---- the comparison
 
 
+def _lengths_by_source(mine: str, other: str) -> list[str]:
+    """Numbers of another setup for steps that this one has too, but without a number: they say
+    nothing about what differs, because the source of the level ends the step."""
+    if mine not in SETUPS or other not in SETUPS:
+        return []
+    steps, theirs = SETUPS[mine].spec.phases, SETUPS[other].spec.phases
+    return [theirs[step] for step, name in steps.items() if name == BY_SOURCE and step in theirs]
+
+
 def changes(was: dict[str, Any], became: dict[str, Any]) -> list[dict[str, Any]]:
     """What differs between two results: the setup, timeframes, numbers, the plan and what else an
-    entry needs. Null hours are the whole day, a null context is no required larger timeframe.
+    entry needs. Null hours are the whole day, a null context is no required larger timeframe, null
+    hours of a level are a level that does not come from hours.
 
     The numbers are the resolved ones: a usual value may depend on the timeframes. A number that
     only one of the setups or plans has is null in the other.
@@ -233,9 +244,13 @@ def changes(was: dict[str, Any], became: dict[str, Any]) -> list[dict[str, Any]]
             **{("plan_parameter", k): v for k, v in request["plan"]["parameters"].items()},
             ("hours", None): request.get("hours"),
             ("context", None): request["context"] if "context_required" in request else None,
+            ("level_hours", None): request.get("level_hours"),
         }
 
     before, after = told(was), told(became)
+    for mine, other in ((before, after), (after, before)):
+        for name in _lengths_by_source(mine["setup", None], other["setup", None]):
+            other.pop(("parameter", name), None)
     return [
         {"field": key[0], "name": key[1], "was": before.get(key), "became": after.get(key)}
         for key in dict.fromkeys([*before, *after])

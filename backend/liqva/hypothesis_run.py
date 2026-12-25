@@ -40,6 +40,7 @@ from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_
 from liqva.domain import long_life
 from liqva.domain.conditions import CONDITIONS
 from liqva.domain.conditions.base import CONTEXT_TIMEFRAMES
+from liqva.domain.city_hours import CityHours
 from liqva.domain.entry_hours import EntryHours
 from liqva.domain.hypothesis import evaluate
 from liqva.domain.hypothesis_comparison import (
@@ -57,6 +58,7 @@ from liqva.domain.hypothesis_types import (
     Transition,
     _wire,
 )
+from liqva.domain.level_hours import LevelHours
 from liqva.domain.plans import PLANS
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.setups.base import ALL_PAIRS, Setup
@@ -90,6 +92,10 @@ LIMITS = {
     ),
     "hypothesis_years_mismatch": (
         "Випадки, що перейшли між сусідніми роками, не збіглися, тому підсумок не збережено. "
+        "Це помилка розрахунку, а не ваших даних"
+    ),
+    "hypothesis_windows_mismatch": (
+        "Кількість годин рівня не зійшлася з кількістю рівнів, тому запуск не збережено. "
         "Це помилка розрахунку, а не ваших даних"
     ),
     "hypothesis_context_mismatch": (
@@ -156,6 +162,12 @@ PARAMETERS = _all_parameters()
 Rules = PARAMETERS[DEFAULT, 300, 300]
 
 
+def told_hours(hours: CityHours) -> dict[str, str]:
+    """Hours as a request holds them."""
+    start, end = (f"{at // 60:02}:{at % 60:02}" for at in (hours.start, hours.end))
+    return {"city": hours.city, "start": start, "end": end}
+
+
 def catalogue() -> list[dict[str, Any]]:
     return [
         {
@@ -191,6 +203,8 @@ def catalogue() -> list[dict[str, Any]]:
             # What a trade may be, the usual one first; the first versions have none.
             "plans": list(setup.plans),
             "formation": None if setup.formation is None else asdict(setup.formation),
+            # The usual hours of a setup whose level is their high or low; a request names its own.
+            "level_hours": None if setup.level_hours is None else told_hours(setup.level_hours),
         }
         for key, setup in SETUPS.items()
     ]
@@ -285,6 +299,11 @@ class PlanChoice(BaseModel):
 LocalTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
 
+def _minute(at: str) -> int:
+    """Of the local day."""
+    return int(at[:2]) * 60 + int(at[3:])
+
+
 class HoursChoice(BaseModel):
     """The hours of a city when a trade may be entered: from `start`, before `end`."""
 
@@ -295,8 +314,20 @@ class HoursChoice(BaseModel):
 
     @property
     def window(self) -> EntryHours:
-        start, end = (int(at[:2]) * 60 + int(at[3:]) for at in (self.start, self.end))
-        return EntryHours(self.city, start, end)
+        return EntryHours(self.city, _minute(self.start), _minute(self.end))
+
+
+class LevelHoursChoice(BaseModel):
+    """The hours whose high or low is the level of a setup: from `start`, before `end`."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    city: Literal["london", "new_york", "tokyo"]
+    start: LocalTime
+    end: LocalTime
+
+    @property
+    def window(self) -> LevelHours:
+        return LevelHours(self.city, _minute(self.start), _minute(self.end))
 
 
 def _fault(where: tuple[int | str, ...], value: object, reason: str) -> ValidationError:
@@ -344,6 +375,8 @@ class HypothesisRequest(BaseModel):
     hours: HoursChoice | None = None
     # Whether an entry needs every layer of context; absent when the layers only divide entries.
     context_required: bool | None = None
+    # Which hours give the level; only for a setup that takes its level from hours.
+    level_hours: LevelHoursChoice | None = None
 
     @field_validator("observation_tf_s")
     @classmethod
@@ -384,11 +417,15 @@ class HypothesisRequest(BaseModel):
         return value
 
     def spec(self) -> SetupSpec:
+        hours: dict[str, Any] = {}
+        if self.level_hours is not None:
+            hours["level_hours"] = self.level_hours.window
         return SETUPS[self.setup or DEFAULT].spec(
             direction=self.direction,
             zone_tf_s=self.zone_tf_s,
             observation_tf_s=self.observation_tf_s,
             **self.parameters.model_dump(exclude_none=True),
+            **hours,
         )
 
     @property
@@ -402,7 +439,8 @@ class HypothesisRequest(BaseModel):
 
     @property
     def grids(self) -> list[int]:
-        return sorted({self.observation_tf_s, self.zone_tf_s})
+        """The timeframes whose candles the setup itself is made of."""
+        return sorted({self.observation_tf_s, self.spec().formation_tf_s})
 
     @property
     def chosen(self) -> Chosen | None:
@@ -424,6 +462,25 @@ class HypothesisRequest(BaseModel):
         pair = self.zone_tf_s, self.observation_tf_s
         if pair not in SETUPS[self.setup or DEFAULT].spec.pairs:
             raise _fault(("zone_tf_s",), self.zone_tf_s, "invalid_hypothesis_series")
+        return self
+
+    @model_validator(mode="after")
+    def level_hours_of_setup(self) -> Self:
+        """Named when the setup takes its level from hours, and only then."""
+        hours, asked = self.level_hours, SETUPS[self.setup or DEFAULT].level_hours is not None
+        if hours is None:
+            if asked:
+                raise _fault(("level_hours",), None, "level_hours_required")
+            return self
+        if not asked:
+            raise _fault(("level_hours",), hours.model_dump(), "level_hours_not_used")
+        if hours.start == hours.end:
+            raise _fault(("level_hours", "end"), hours.end, "hours_are_equal")
+        if hours.window.minutes * 60 < self.observation_tf_s:
+            raise _fault(("level_hours", "end"), hours.end, "hours_shorter_than_entry")
+        for name, at in (("start", hours.start), ("end", hours.end)):
+            if _minute(at) * 60 % self.observation_tf_s:
+                raise _fault(("level_hours", name), at, "hours_split_a_candle")
         return self
 
     @model_validator(mode="after")
@@ -863,7 +920,7 @@ def calculate_long_life(
             read, ref, tf, first_us, period, chunk_us, lambda at: progress(stage, tf, at)
         )
 
-    entry_tf, zone_tf = spec.observation_tf_s, spec.zone_tf_s
+    entry_tf, zone_tf = spec.observation_tf_s, spec.formation_tf_s
     setup, setup_candles = None, None
     kept: list[Candle] = []  # Entry candles of the period: random entries need them again.
     if spec.calendar:
