@@ -42,6 +42,10 @@ def step_seconds(req: HypothesisRequest) -> float:
     return LONG_SECONDS if long else CHILD_SECONDS
 
 
+def _plan(req: HypothesisRequest) -> dict[str, Any] | None:
+    return None if req.plan is None else req.plan.model_dump()
+
+
 class FinalExists(StorageError):
     def __init__(self, run_id: str) -> None:
         super().__init__("final_exists")
@@ -139,18 +143,19 @@ class HypothesisJobs:
             raise StorageError("final_origin_unavailable") from None
         if origin.final_of is not None:
             raise StorageError("final_origin_unavailable")
-        if (req.series_family, req.series_id, req.spec(), req.context) != (
+        if (req.series_family, req.series_id, req.spec(), req.context, _plan(req)) != (
             origin.series_family,
             origin.series_id,
             origin.spec(),
             origin.context,
+            _plan(origin),
         ):
             raise StorageError("final_mismatch")
-        existing = self.attempts.final_run(trials.Attempt.of(value))
+        shown = trials.Attempt.of(value)
+        existing = self.attempts.final_run(shown)
         if existing is not None:
             raise FinalExists(existing)
-        comparison = value.get("comparison")
-        if comparison is None or comparison["difference_ci_low_pp"] is None:
+        if shown[0].interval == "no_interval":
             raise StorageError("final_no_interval")
         root = self.store.root / "fx-m1"
         try:
@@ -260,7 +265,7 @@ class HypothesisJobs:
                 raise StorageError("job_busy")
             identifier = str(uuid4())
             try:
-                self.store.admit(sum(history.files_of(req.years, req.context is not None).values()))
+                self.store.admit(sum(history.files_of(req.years, req.model_dump().keys()).values()))
                 # Reading many years takes minutes, so there the worker does it before the rest.
                 if req.years is None:
                     try:

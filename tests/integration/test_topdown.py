@@ -302,8 +302,8 @@ def test_groups_that_do_not_make_up_the_whole_are_never_saved(market, tmp_path, 
     monkeypatch.setattr(fx_study, "MIN_COVERAGE", 50)
     make, real, divided = hypothesis_context._empty, Sample.record, []
 
-    def noted():
-        groups = make()
+    def noted(measure):
+        groups = make(measure)
         divided.extend(groups.values())
         return groups
 

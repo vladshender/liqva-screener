@@ -210,6 +210,8 @@ class Setup:
     steps: tuple[Step, ...]
     parameters: tuple[Parameter, ...]
     current: bool = True  # False once a later version has replaced its rules.
+    # The plans of a trade it may be run with, the usual one first; none for the first versions.
+    plans: tuple[str, ...] = ()
 
     @property
     def id(self) -> str:

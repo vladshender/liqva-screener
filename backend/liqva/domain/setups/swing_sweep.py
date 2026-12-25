@@ -155,5 +155,9 @@ SWEEP = Parameter(
     maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
-    SETUP, spec=LongSweepSpec, parameters=(SWEEP, *SETUP.parameters[1:]), current=True
+    SETUP,
+    spec=LongSweepSpec,
+    parameters=(SWEEP, *SETUP.parameters[1:]),
+    current=True,
+    plans=("nearest-swing-v1", "risk-multiple-v1", "setup-swing-v1"),
 )

@@ -170,5 +170,9 @@ RETURN = Parameter(
     maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
-    SETUP, spec=LongFvgSpec, parameters=(RETURN, *SETUP.parameters[1:]), current=True
+    SETUP,
+    spec=LongFvgSpec,
+    parameters=(RETURN, *SETUP.parameters[1:]),
+    current=True,
+    plans=("nearest-swing-v1", "risk-multiple-v1", "setup-swing-v1"),
 )

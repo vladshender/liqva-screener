@@ -5,7 +5,7 @@ decision, and the entries are divided by the answer. The conditions themselves a
 `liqva.domain.conditions`; this mechanism knows neither their names nor those of the setups.
 """
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 import gzip
@@ -15,17 +15,15 @@ from typing import Any, Literal, Protocol, get_args
 
 from liqva.domain.conditions import CONDITIONS
 from liqva.domain.conditions.base import EARLIER, State, Verdict, View
-from liqva.domain.features import FX_STUDY_LAG_US
 from liqva.domain.hypothesis_comparison import Sample, adds_up, contrast, describe
 from liqva.domain.hypothesis_types import HypothesisResult, _wire
-from liqva.domain.setups.long_life import Candle
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_history import CONTEXT_FILE, CONTEXT_LIMIT
-from liqva.hypothesis_life import Place, Reading
+from liqva.hypothesis_life import Known, Place, Reading
 from liqva.study_worker import encoded
 
 STATES: tuple[State, ...] = get_args(State)
-Groups = dict[State, Sample]
+Groups = dict[State, Any]
 Counts = dict[str, int]
 CANDLES = ("usable", "silent", "gap", "not_loaded")
 
@@ -41,43 +39,41 @@ class Layer(Protocol):
     def bars(self) -> int: ...
 
 
+class Measure(Protocol):
+    """What is counted about the entries of a group: samples that are added, and their numbers."""
+
+    def empty(self) -> Any: ...
+    def group(self, value: Any, identity: str) -> dict[str, Any]: ...
+    def contrast(self, match: Any, other: Any, identity: str) -> dict[str, Any]: ...
+    def adds_up(self, whole: Any, parts: Sequence[Any]) -> bool: ...
+
+
+class TargetShare:
+    """The share of targets, by the rules of a setup without a plan."""
+
+    empty = Sample
+    group = staticmethod(describe)
+    contrast = staticmethod(contrast)
+    adds_up = staticmethod(adds_up)
+
+
+SHARE = TargetShare()
 Read = Callable[[int, int], Reading]  # A timeframe and the first moment to read it from.
 
 
 class _Seen:
-    """The candles of one layer, given out in time order as they become known."""
+    """The candles of one layer and the question asked about them."""
 
     def __init__(self, layer: Layer, read: Read, place: Place, period: TimeRange) -> None:
-        self.layer, self.read, self.place, self.period = layer, read, place, period
+        self.layer, self.hours = layer, place.hours
         self.condition = CONDITIONS[layer.condition]
-        self.counts: Counts = {}
+        self.candles = Known(layer.timeframe_s, read, place, period)
         # Usually enough even with some unusable candles; an answer may ask for more.
-        self._load(layer.bars + layer.bars // 8 + 8)
+        self.candles.load(layer.bars + layer.bars // 8 + 8)
 
-    def _load(self, count: int) -> None:
-        """Read from `count` trading candles before the period, but not long before any data."""
-        tf, hours = self.layer.timeframe_s, self.place.hours
-        # The release of the first candles may owe something to those before them: they are left.
-        spare = FX_STUDY_LAG_US // (tf * 1_000_000) + 2
-        first = hours.reach(self.period.start_us, count + spare, tf)
-        if self.place.loaded:
-            data = min(self.place.loaded[0].start_us, self.period.start_us)
-            first = max(first, hours.reach(data, 1 + spare, tf))
-        self.count, self.first = count, first
-        reading = self.read(tf, first)
-        rows = list(reading)
-        edge = rows[0].end_us + FX_STUDY_LAG_US if rows else 0
-        self.rows = [row for row in rows if row.end_us > edge]
-        self.known: list[Candle] = []
-        self.counts = {name: reading.counts[name] for name in CANDLES}
-
-    def at(self, decision_us: int) -> Sequence[Candle]:
-        """Decisions never go back, so what is known only grows."""
-        place = len(self.known)
-        while place < len(self.rows) and self.rows[place].available_at_us <= decision_us:
-            self.known.append(self.rows[place])
-            place += 1
-        return self.known
+    @property
+    def counts(self) -> Counts:
+        return {name: self.candles.counts[name] for name in CANDLES}
 
     def answer(
         self, decision_us: int, price: Decimal, direction: Literal["long", "short"]
@@ -85,25 +81,25 @@ class _Seen:
         while True:
             verdict = self.condition.state(
                 View(
-                    self.at(decision_us),
+                    self.candles.at(decision_us),
                     price,
                     direction,
                     self.layer.timeframe_s,
                     self.layer.bars,
                     decision_us,
-                    self.place.hours,
+                    self.hours,
                 )
             )
             if verdict is not EARLIER:
                 return verdict
-            before = self.first
-            self._load(2 * self.count)
-            if self.first >= before:
+            before = self.candles.first
+            self.candles.load(2 * self.candles.count)
+            if self.candles.first >= before:
                 return verdict
 
 
-def _empty() -> Groups:
-    return {state: Sample() for state in STATES}
+def _empty(measure: Measure) -> Groups:
+    return {state: measure.empty() for state in STATES}
 
 
 def together(states: Sequence[State]) -> State:
@@ -122,16 +118,18 @@ class Context:
     alone: list[Groups]
     both: Groups | None
     # Of this period only: the samples of every entry and the lines of evidence.
-    groups: dict[str, list[Sample]] = field(default_factory=dict)
+    groups: dict[str, list[Any]] = field(default_factory=dict)
     lines: list[bytes] = field(default_factory=list)
+    measure: Measure = SHARE
 
     @classmethod
-    def empty(cls, layers: Sequence[Layer]) -> "Context":
+    def empty(cls, layers: Sequence[Layer], measure: Measure = SHARE) -> "Context":
         return cls(
             layers,
             [dict.fromkeys(CANDLES, 0) for _ in layers],
-            [_empty() for _ in layers],
-            _empty() if len(layers) > 1 else None,
+            [_empty(measure) for _ in layers],
+            _empty(measure) if len(layers) > 1 else None,
+            measure=measure,
         )
 
     def _parts(self) -> list[Groups]:
@@ -145,19 +143,20 @@ class Context:
             for state in STATES:
                 groups[state].add(more[state])
 
-    def check(self, whole: Sample) -> None:
+    def check(self, whole: Any) -> None:
         """Every entry is in one group of each division, so the groups must make up the whole."""
-        if not all(adds_up(whole, list(groups.values())) for groups in self._parts()):
+        if not all(self.measure.adds_up(whole, list(g.values())) for g in self._parts()):
             raise ValueError("hypothesis_context_mismatch")
 
     def fields(self, identity: str) -> dict[str, Any]:
         """The numbers of the groups. The seed is that of the whole run, whatever the layers are,
         so a layer has the same interval alone and next to another one."""
         # One kind of interval after another: those of one kind share their random words.
-        contrasts = [contrast(p["match"], p["other"], identity) for p in self._parts()]
+        measure = self.measure
+        contrasts = [measure.contrast(p["match"], p["other"], identity) for p in self._parts()]
         told = [
             {
-                "groups": {state: describe(groups[state], identity) for state in STATES},
+                "groups": {state: measure.group(groups[state], identity) for state in STATES},
                 "match_minus_other": difference,
             }
             for groups, difference in zip(self._parts(), contrasts, strict=True)
@@ -202,12 +201,14 @@ def look(
     read: Read,
     place: Place,
     period: TimeRange,
+    entered: Container[str] = ("tracking",),
+    measure: Measure = SHARE,
 ) -> Context:
     """Ask every layer about every entry, in the order of decisions."""
     seen = [_Seen(layer, read, place, period) for layer in layers]
-    context = Context.empty(layers)
+    context = Context.empty(layers, measure)
     for entry in result.events:
-        if entry.state != "tracking":
+        if entry.state not in entered:
             continue
         prices = entry.inputs[0].prices
         assert prices is not None
@@ -233,8 +234,10 @@ def look(
 class Journal:
     """The evidence of every entry of a run in one compressed file, whatever its years are."""
 
-    def __init__(self, directory: Path) -> None:
-        self.path = directory / CONTEXT_FILE
+    def __init__(
+        self, directory: Path, name: str = CONTEXT_FILE, limit: int = CONTEXT_LIMIT
+    ) -> None:
+        self.path, self.limit = directory / name, limit
         self.raw = self.path.open("xb")
         # Neither a name nor a time: the same evidence is the same bytes.
         self.out = gzip.GzipFile("", "wb", 6, self.raw, mtime=0)
@@ -252,7 +255,7 @@ class Journal:
             self.checksum.update(line)
             self.out.write(line)
             self.entries += 1
-        if self.raw.tell() > CONTEXT_LIMIT:
+        if self.raw.tell() > self.limit:
             raise ValueError("hypothesis_artifact_limit")
 
     def fields(self) -> dict[str, Any]:

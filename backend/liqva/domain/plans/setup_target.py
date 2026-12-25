@@ -1,0 +1,22 @@
+"""The target the setup itself has chosen when it entered."""
+
+from collections.abc import Mapping
+
+from liqva.domain.plans.base import NO_TARGET, Levels, Opening, Plan
+
+
+def levels(opening: Opening, _: Mapping[str, int]) -> Levels | str:
+    return NO_TARGET if opening.target is None else Levels(opening.stop, opening.target)
+
+
+PLAN = Plan(
+    id="nearest-swing-v1",
+    name="Найближчий Swing",
+    short="ціль — найближчий Swing",
+    description=(
+        "Ціль — найближчий свіжий Swing таймфрейму входу, який вибрав сетап. "
+        "Стоп — рівень сетапу. Перед закриттям ринку угоду закриваємо."
+    ),
+    levels=levels,
+    reasons={NO_TARGET: "Немає свіжого Swing для цілі"},
+)

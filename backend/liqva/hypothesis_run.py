@@ -26,7 +26,14 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
-from liqva import fx_m1, fx_study, fx_ticks, hypothesis_context, hypothesis_life
+from liqva import (
+    fx_m1,
+    fx_study,
+    fx_ticks,
+    hypothesis_context,
+    hypothesis_life,
+    hypothesis_trades,
+)
 from liqva.domain.completed_bars import CompletedBar, OrderedQuality
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
@@ -49,13 +56,17 @@ from liqva.domain.hypothesis_types import (
     Transition,
     _wire,
 )
+from liqva.domain.plans import PLANS
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.setups.base import ALL_PAIRS, Setup
 from liqva.domain.setups.long_life import Candle, LongLife
+from liqva.domain.trade_statistics import InR, TradeSample
 from liqva.domain.v2 import CALENDAR_TIMEFRAMES, TimeRange, digest
 from liqva.fx_hours import TradingHours
 from liqva.hypothesis_context import Context, Journal
-from liqva.hypothesis_life import Owned, Place, Tally
+from liqva.hypothesis_life import Owned, Place, Quotes, ReadBars, Tally
+from liqva.hypothesis_history import TRADES_FILE, TRADES_LIMIT
+from liqva.hypothesis_trades import Chosen, Trades
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
 from liqva.study_worker import encoded
@@ -88,6 +99,10 @@ LIMITS = {
 MAX_LAYERS = 2
 INTERPRETATION = (
     "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється."
+)
+TRADES_INTERPRETATION = (
+    "Описовий результат: кожна угода рахується окремо, у R. Комісію, прослизання й своп не враховано, "
+    "а спред — найменший за хвилину з файлу. Це не рахунок і не прогноз."
 )
 Stamp = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 
@@ -172,6 +187,8 @@ def catalogue() -> list[dict[str, Any]]:
                 }
                 for item in setup.all_parameters
             ],
+            # What a trade may be, the usual one first; the first versions have none.
+            "plans": list(setup.plans),
         }
         for key, setup in SETUPS.items()
     ]
@@ -229,6 +246,40 @@ class ContextLayer(BaseModel):
         return value
 
 
+class Unknown(BaseModel):
+    """The numbers of a plan that does not exist."""
+
+
+class PlanChoice(BaseModel):
+    """A plan of the trade and its numbers, kept apart from the setup that enters."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: str
+    # Every number is written into the request, also one that is not named.
+    parameters: SerializeAsAny[BaseModel] = Field(default={}, validate_default=True)
+
+    @field_validator("id")
+    @classmethod
+    def known_plan(cls, value: str) -> str:
+        if value not in PLANS:
+            raise ValueError("unknown_hypothesis_plan")
+        return value
+
+    @field_validator("parameters", mode="plain")
+    @classmethod
+    def plan_parameters(cls, value: object, info: ValidationInfo) -> BaseModel:
+        known = info.data.get("id")
+        if known is None:
+            return Unknown()  # A wrong plan is reported by its own name.
+        return hypothesis_trades.parameters(PLANS[known]).model_validate(
+            value.model_dump() if isinstance(value, BaseModel) else value
+        )
+
+    @property
+    def chosen(self) -> Chosen:
+        return Chosen(PLANS[self.id], self.parameters.model_dump())
+
+
 def _fault(where: tuple[int | str, ...], value: object, reason: str) -> ValidationError:
     detail = InitErrorDetails(
         type=PydanticCustomError("value_error", "{reason}", {"reason": reason}),
@@ -268,6 +319,9 @@ class HypothesisRequest(BaseModel):
     # What larger timeframes are asked about every entry, from the largest; absent without them.
     context: Annotated[list[ContextLayer], Field(min_length=1, max_length=MAX_LAYERS)] | None = None
 
+    # Where a trade is stopped and takes its profit; absent for a run that only counts targets.
+    plan: PlanChoice | None = None
+
     @field_validator("observation_tf_s")
     @classmethod
     def known_pair(cls, value: int, info: ValidationInfo) -> int:
@@ -296,7 +350,7 @@ class HypothesisRequest(BaseModel):
     @model_serializer(mode="wrap")
     def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         value: dict[str, Any] = handler(self)
-        for key in ("setup", "final_of", "years", "context"):
+        for key in ("setup", "final_of", "years", "context", "plan"):
             if value[key] is None:
                 del value[key]
         return value
@@ -334,6 +388,12 @@ class HypothesisRequest(BaseModel):
         pair = self.zone_tf_s, self.observation_tf_s
         if pair not in SETUPS[self.setup or DEFAULT].spec.pairs:
             raise _fault(("zone_tf_s",), self.zone_tf_s, "invalid_hypothesis_series")
+        return self
+
+    @model_validator(mode="after")
+    def setup_offers_plan(self) -> Self:
+        if self.plan is not None and self.plan.id not in SETUPS[self.setup or DEFAULT].plans:
+            raise _fault(("plan", "id"), self.plan.id, "plan_not_offered")
         return self
 
     @model_validator(mode="after")
@@ -423,11 +483,8 @@ def loaded_data(root: Path, req: SeriesPin) -> tuple[fx_m1.Profile, int, list[Ti
     return profile, order, loaded
 
 
-ReadBars = Callable[[TimeRange, int], list[fx_m1.FxBar]]
-
-
 @contextmanager
-def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, ReadBars]]:
+def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Quotes]]:
     if req.series_family == fx_m1.FAMILY:
         with fx_m1.reader(root) as reader:
             rev = reader.revision(req.series_id, req.revision_id)
@@ -444,9 +501,13 @@ def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Rea
                     canonical(profile.payload()),
                     "{}",
                 ),
-                (lambda bounds, tf: reader.quoted(rev, bounds, tf))
-                if req.long_life
-                else (lambda bounds, tf: reader.completed(rev, bounds, tf, study=True)),
+                Quotes(
+                    (lambda bounds, tf: reader.quoted(rev, bounds, tf))
+                    if req.long_life
+                    else (lambda bounds, tf: reader.completed(rev, bounds, tf, study=True)),
+                    lambda bounds: reader.minutes(rev, bounds),
+                    lambda bounds: reader.followed(rev, bounds),
+                ),
             )
     else:
         if req.revision_id != fx_ticks.study_revision_id(req.manifest_sha256):
@@ -464,9 +525,13 @@ def pinned(root: Path, req: HypothesisRequest) -> Iterator[tuple[DatasetRef, Rea
                     canonical(fx_ticks.study_profile(profile)),
                     "{}",
                 ),
-                ticks.quoted
-                if req.long_life
-                else (lambda bounds, tf: ticks.completed(bounds, tf, study=True)),
+                Quotes(
+                    ticks.quoted
+                    if req.long_life
+                    else (lambda bounds, tf: ticks.completed(bounds, tf, study=True)),
+                    ticks.minutes,
+                    ticks.followed,
+                ),
             )
 
 
@@ -616,6 +681,18 @@ def described(counts: HypothesisSummary, elapsed: list[int]) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
+class TradesOutcome:
+    """The trades of a period: their sample, how it is told and a line of evidence for each."""
+
+    sample: TradeSample
+    measure: InR
+    lines: list[bytes]
+
+    def fields(self, identity: str) -> dict[str, Any]:
+        return hypothesis_trades.described(self.sample, self.measure, identity)
+
+
+@dataclass(frozen=True)
 class Outcome:
     """One period calculated: its events, its counts and its entries against random ones."""
 
@@ -624,11 +701,12 @@ class Outcome:
     counts: HypothesisSummary
     elapsed: list[int]
     sample: Sample
-    comparison: dict[str, Any]
+    comparison: dict[str, Any] | None  # None with a plan: its stop is another one.
     owned: Owned | None = None  # Of a setup with a long life, with the history it had.
     history: dict[str, str | None] | None = None
     context: Context | None = None  # Only of a request with layers.
     identity: str = ""  # What the intervals of this period depend on.
+    trades: TradesOutcome | None = None  # Only of a request with a plan.
 
     def total(self, handed_over: bool) -> tuple[HypothesisSummary, Tally]:
         """What a sum of periods takes from this one.
@@ -646,11 +724,12 @@ class Outcome:
             # `report` keeps its first wording: the golden digests bind those bytes.
             "summary": {
                 **described(self.counts, self.elapsed),
-                "interpretation": INTERPRETATION,
+                "interpretation": INTERPRETATION if self.trades is None else TRADES_INTERPRETATION,
                 **({} if self.owned is None else self.owned.tally().fields()),
             },
             **({} if self.history is None else {"history": self.history}),
-            "comparison": self.comparison,
+            **({} if self.comparison is None else {"comparison": self.comparison}),
+            **({} if self.trades is None else {"trades": self.trades.fields(self.identity)}),
             **({} if self.context is None else {"context": self.context.fields(self.identity)}),
             "censored": _wire([asdict(c) for c in self.result.censored]),
             "events_sha256": events_sha256,
@@ -663,7 +742,7 @@ Progress = Callable[[str, int, int], None]
 
 
 def calculate(
-    read: ReadBars,
+    read: Quotes,
     ref: DatasetRef,
     req: HypothesisRequest,
     chunk_us: int,
@@ -714,7 +793,7 @@ def _keeping(rows: Iterable[Candle], start_us: int, kept: list[Candle]) -> Itera
 
 
 def calculate_long_life(
-    read: ReadBars,
+    read: Quotes,
     ref: DatasetRef,
     req: HypothesisRequest,
     chunk_us: int,
@@ -762,20 +841,26 @@ def calculate_long_life(
     )
     deque(rows, maxlen=0)  # Candles known after the end of the period are counted too.
     mine = hypothesis_life.owned(result, period.start_us)
-    market = LongLifeMarket(mine.result, kept, place.hours, period)
-    context = None
-    if req.context is not None:
-        # Asked only after every case is known, so it can change none of them.
-        context = hypothesis_context.look(
-            mine.result,
-            req.context,
-            lambda tf, first: hypothesis_life.Reading(read, ref, tf, first, period, chunk_us),
-            place,
-            period,
-        )
-    entries = paired(mine.result, market, period, None if context is None else context.groups)
-    if context is not None:
-        context.check(entries)
+    # Asked only after every case is known, so neither a layer nor a plan can change one of them.
+
+    def ask(tf: int, first: int) -> hypothesis_life.Reading:
+        return hypothesis_life.Reading(read, ref, tf, first, period, chunk_us)
+
+    entries, trades = Sample(), None
+    if req.plan is None:
+        market = LongLifeMarket(mine.result, kept, place.hours, period)
+        context = _look(mine.result, req, ask, place, period)
+        entries = paired(mine.result, market, period, None if context is None else context.groups)
+        if context is not None:
+            context.check(entries)
+    else:
+        followed = Trades(mine.result, req.plan.chosen, read, ask, place, period, kept, chunk_us)
+        states, measure = hypothesis_trades.CONFIRMED, followed.measure
+        context = _look(mine.result, req, ask, place, period, states, measure)
+        found = followed.follow(None if context is None else context.groups)
+        trades = TradesOutcome(found, measure, followed.lines)
+        if context is not None:
+            context.check(found)
     identity = period_identity(mine.result, period)
     return Outcome(
         mine.result,
@@ -783,12 +868,26 @@ def calculate_long_life(
         mine.result.summary(),
         bars_to_target(mine.result),
         entries,
-        describe(entries, identity),
+        describe(entries, identity) if trades is None else None,
         mine,
         {"start_us": str(history.start_us), "known_from_us": None if known is None else str(known)},
         context,
         identity,
+        trades,
     )
+
+
+def _look(
+    result: HypothesisResult,
+    req: HypothesisRequest,
+    ask: hypothesis_context.Read,
+    place: Place,
+    period: TimeRange,
+    *how: Any,
+) -> Context | None:
+    if req.context is None:
+        return None
+    return hypothesis_context.look(result, req.context, ask, place, period, *how)
 
 
 class Sink(Protocol):
@@ -831,6 +930,10 @@ def compute(
         with Journal(directory) as journal:
             journal.write(done.context.lines)
         fields["context"] |= journal.fields()
+    if done.trades is not None:
+        with Journal(directory, TRADES_FILE, TRADES_LIMIT) as journal:
+            journal.write(done.trades.lines)
+        fields["trades"] |= journal.fields()
     detail = {
         "format": "fx-hypothesis-v1",
         "request": req.model_dump(),
