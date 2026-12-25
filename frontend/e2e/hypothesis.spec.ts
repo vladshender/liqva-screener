@@ -12,6 +12,7 @@ import longLife from '../src/api/fixtures/hypothesis/long-life.json' with {type:
 import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'json'};
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
+import traded from '../src/api/fixtures/hypothesis/trades.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -1524,4 +1525,103 @@ test('larger timeframes as a context: form, run, result and history @smoke', asy
     expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `history-${width}`);
   }
+});
+
+test('a setup with a plan of its trade: form, run, result in R and history @smoke', async ({page}) => {
+  const api = await shell(page), {one, years, old} = traded, {request} = one.data, starting = gate();
+  const [ofYears, ofOne, ofOld] = traded.history.data.runs, runs = [ofYears, {...ofOne, id:JOB}, ofOld];
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:year}];
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.trials = () => ok(traded.trials.data);
+  api.history = () => history(runs);
+  api.detail = id => ({status:200, json:id === ofYears.id ? years : id === ofOld.id ? old : one});
+  api.job = async () => { await starting.opened; return jobAnswer('job_succeeded'); };
+  await page.goto('/?view=research&tab=hypothesis');
+  const target = tab(page).getByLabel('Ціль у ризиках, R');
+
+  // The list has ready pairs; the numbers of the plan stand next to those of the setup.
+  await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття', 'Зняття ліквідності'].flatMap(name =>
+    ['ціль — найближчий Swing', 'ціль 2R', 'ціль — Swing таймфрейму сетапу'].map(plan => `${name} · ${plan}`)));
+  await setupTf(page).selectOption('1 год');
+  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
+  await expect(tab(page).getByText('Стоп — найдальша ціна зняття.')).toBeVisible();
+  await section(page, 'Додаткові параметри').click();
+  await expect(target).toHaveValue('2');
+  await target.fill('11');
+  await expect(target).toHaveAccessibleDescription('Введіть ціле число від 1 до 10.');
+  await expect(tab(page).locator('.hypothesis-start').getByRole('status')).toHaveText('Спершу виправте: «Ціль у ризиках, R»');
+  await expect(launch(page)).toBeDisabled();
+  await target.fill('3');
+  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності · ціль 3R');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `form-${width}`);
+  }
+  await start(page);
+  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, plan:{id:'risk-multiple-v1', parameters:{multiple:3}}}]);
+  await expect(tab(page).locator('.hypothesis-about')).toContainText('Зняття ліквідності · ціль 3R');
+  starting.release();
+
+  await expect(result(page).getByRole('heading', {level:2})).toHaveText('Зняття ліквідності · ціль 3R');
+  await expect(result(page).locator('.hypothesis-headline')).toHaveText('З 131 випадку до входу дійшли 77, угод — 66');
+  const main = result(page).getByRole('region', {name:'Результат угод'}), costs = main.getByRole('table');
+  await expect(main.locator('.hypothesis-answers dd')).toHaveText(['Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.',
+    'Не видно: різниця +менше 0,01R на угоду, але 95% інтервал містить нуль.']);
+  await expect(costs.getByRole('rowheader')).toHaveText(['До витрат', 'Після спреду', 'Ще +0,5 піпса', 'Ще +1 піпс', 'Ще +1,5 піпса']);
+  await expect(costs.locator('tbody tr td:nth-child(2)')).toHaveText(['+0,03R', '−0,43R', '−0,78R', '−1,13R', '−1,48R']);
+  await expect(main).toContainText('тому справжні витрати більші');
+  await expect(main).toContainText('Своп не враховано.');
+  await expect(result(page).getByRole('region', {name:'Чим завершилися угоди'}).getByRole('row', {name:/^Стоп/})).toContainText('49 · 74,2%56 · 84,8%');
+  await expect(result(page).getByRole('region', {name:'За розміром стопа'}).locator('tbody tr')).toHaveCount(4);
+  // The target the setup has without a plan is nowhere, and the rest is folded.
+  await expect(result(page).getByText(/Ціль досягнуто|Ціль визначено|в\. п\./)).toHaveCount(0);
+  const folded = result(page).locator('details.hypothesis-more');
+  await expect(folded.locator('> summary')).toHaveText(['Старший таймфрейм', 'Шлях випадків', 'Параметри запуску', 'Технічні деталі']);
+  for (const part of await folded.all()) await expect(part).not.toHaveAttribute('open');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `result-${width}`);
+  }
+  for (const part of await folded.all()) await part.locator('> summary').click();
+  await expect(result(page).getByRole('heading', {level:4})).toHaveText(['8 год: у зоні FVG', '4 год: рух у бік входу', 'Обидва разом']);
+  await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень Swing', 'Рівень знято', 'Повернення', 'Вхід', 'Угода']);
+  await expect(result(page)).toContainText('План угоди: ціль 3R.');
+  expect(await fits(page), 'open parts at 800').toBeLessThanOrEqual(0);
+  await screenshot(page, 'result-open-800');
+
+  await byName(page, '← До історії').click();
+  const items = list(page).getByRole('listitem');
+  await expect(items.nth(0)).toContainText('FVG → повернення → відбиття · ціль — Swing таймфрейму сетапу');
+  await expect(items.nth(1)).toContainText('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +менше 0,01R (від −0,30R до +0,33R)');
+  await expect(items.nth(2)).toContainText('Входів 76 · різниця з випадковими −5,9 в. п.');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `history-${width}`);
+  }
+  await items.nth(0).getByRole('link').click();
+  await expect(result(page).getByRole('region', {name:'За роками'}).getByRole('rowheader')).toHaveText(['2023', '2024']);
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `years at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `years-${width}`);
+  }
+  // A final check stands next to the run it repeats, both in R.
+  const FINAL = other(7), checked = {...one.data, final_rank:1, request:{...request, final_of:JOB, start_us:us('2026-01-01'), end_us:String(BigInt(us('2027-01-01')) - 7_200_000_000n)}};
+  api.detail = id => ({status:200, json:id === FINAL ? ok(checked).json : id === ofOld.id ? old : one});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + FINAL);
+  await expect(result(page).locator('.hypothesis-pair h3')).toHaveText(['Підбір · 01.04–31.05.2024', 'Фінальна перевірка · 2026']);
+  await expect(result(page).locator('.hypothesis-pair .hypothesis-answers')).toHaveCount(2);
+  await expect(result(page).getByRole('region', {name:'Чим завершилися угоди'})).toBeVisible();
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `final at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `final-${width}`);
+  }
+  // A run saved without a plan is as it was.
+  await byName(page, '← До історії').click();
+  await items.nth(2).getByRole('link').click();
+  await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
 });

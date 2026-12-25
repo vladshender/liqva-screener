@@ -1,5 +1,5 @@
 import { Fragment, type Ref } from 'react';
-import { yearRange, type HypothesisDetail, type LoadedYear } from '../../api/hypotheses';
+import { yearRange, type HypothesisComparison, type HypothesisDetail, type LoadedYear } from '../../api/hypotheses';
 import { lifeFacts, points, share, shortHistory, yearsVerdict } from './hypothesisPresentation';
 import { count } from './presentation';
 
@@ -24,7 +24,8 @@ export function YearsField({years, chosen, problem, choose, first}: {
 }
 
 /** Below the total: the same comparison for every year. */
-export function YearsTable({rows}: {rows: NonNullable<HypothesisDetail['years']>}) {
+export function YearsTable({rows: years}: {rows: NonNullable<HypothesisDetail['years']>}) {
+  const rows = years.filter((row): row is typeof row & {comparison: HypothesisComparison} => row.comparison !== null);
   return <section className="research-panel" aria-labelledby="hypothesis-by-years"><h3 id="hypothesis-by-years">За роками</h3>
     <p className="hypothesis-years-verdict">{yearsVerdict(rows)}</p>
     <table className="hypothesis-table hypothesis-by-years"><thead><tr><th scope="col">Рік</th><th scope="col">Входів</th><th scope="col">Сетап</th>

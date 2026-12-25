@@ -201,6 +201,14 @@ class Parameter:
 
 
 @dataclass(frozen=True)
+class Formation:
+    """The name and the description of a setup up to its entry, with the stop it gives."""
+
+    name: str
+    description: str
+
+
+@dataclass(frozen=True)
 class Setup:
     """Everything the launch, the storage and the API need to know about one setup."""
 
@@ -212,6 +220,8 @@ class Setup:
     current: bool = True  # False once a later version has replaced its rules.
     # The plans of a trade it may be run with, the usual one first; none for the first versions.
     plans: tuple[str, ...] = ()
+    # What enters, when a plan and not the setup decides on the target.
+    formation: Formation | None = None
 
     @property
     def id(self) -> str:

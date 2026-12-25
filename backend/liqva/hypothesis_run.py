@@ -189,6 +189,7 @@ def catalogue() -> list[dict[str, Any]]:
             ],
             # What a trade may be, the usual one first; the first versions have none.
             "plans": list(setup.plans),
+            "formation": None if setup.formation is None else asdict(setup.formation),
         }
         for key, setup in SETUPS.items()
     ]

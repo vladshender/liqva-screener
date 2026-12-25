@@ -32,6 +32,7 @@ from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_life import Known, Place, Quotes, Reading
 from liqva.study_worker import encoded
 
+OWN_TARGET = ("tracking", "reached")  # Steps of a setup that has a target of its own.
 CONFIRMED = ("tracking", "no_target")  # Whoever entered, with a Swing for a target or without.
 DAY_S = 86_400
 

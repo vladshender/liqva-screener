@@ -4,46 +4,42 @@ Everything comes from the verified files of the run, the catalogue of setups and
 attempts. What the run does not hold is said in words, never written as a zero.
 """
 
-from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime, timezone
+from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
 import json
 import re
 from typing import Any
 
-from liqva import fx_m1, fx_ticks, hypothesis_history as history
+from liqva import fx_m1, fx_ticks, hypothesis_history as history, hypothesis_report_trades as traded
 from liqva.domain.hypothesis_comparison import OUTCOMES, UNIT
 from liqva.domain.setups import DEFAULT
 from liqva.domain.study_statistics import MIN_EVIDENCE
 from liqva.hypothesis_context import divisions
 from liqva.hypothesis_entries import Entries, Group, Slices, journal, slices
+from liqva.hypothesis_report_text import (
+    ABSENT,
+    CALENDAR,
+    FEW,
+    TIMEFRAMES,
+    Prices,
+    code,
+    decimal,
+    exact,
+    moment,
+    points,
+    share,
+    table,
+    text,
+    timeframe,
+)
 from liqva.hypothesis_run import catalogue, conditions
+from liqva.hypothesis_trades import OWN_TARGET
 from liqva.hypothesis_trials import interval
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from liqva.services.study_jobs import now
 from liqva.storage import StorageError
 
-ABSENT = "не записано"
-FEW = 30  # A group with fewer entries is marked.
-# Every timeframe the application may ever name; any other code is shown as it is.
-TIMEFRAMES = {
-    60: ("1 хв", "1m"),
-    300: ("5 хв", "5m"),
-    900: ("15 хв", "15m"),
-    3_600: ("1 год", "1h"),
-    14_400: ("4 год", "4h"),
-    28_800: ("8 год", "8h"),
-    86_400: ("1 день", "1d"),
-    604_800: ("1 тиждень", "1w"),
-    2_592_000: ("1 місяць", "1mo"),
-}
-# Candles of the calendar: «денна», «денні», «денних».
-CALENDAR = {
-    86_400: ("денна", "денні", "денних"),
-    604_800: ("тижнева", "тижневі", "тижневих"),
-    2_592_000: ("місячна", "місячні", "місячних"),
-}
 SOURCES = {fx_m1.FAMILY: "хвилинні бари MT5, ціни Bid", fx_ticks.FAMILY: "тіки MT5, ціни Bid"}
 SIDES = {"long": "Long (вгору)", "short": "Short (вниз)"}
 STATES = {
@@ -62,8 +58,6 @@ STATES = {
 }
 WEEKDAYS = ("понеділок", "вівторок", "середа", "четвер", "п’ятниця", "субота", "неділя")
 RATIOS = ("менше 1", "від 1 до 2", "від 2 до 3", "від 3 до 5", "5 і більше")
-# Ten smallest price steps, in units, by the digits of the price.
-PIPS = {5: UNIT // 10**4, 3: UNIT // 10**2}
 # The shared rules of an open entry, the same for every setup and every random entry.
 TRADE = (
     "Ціна входу — останнє відоме закриття на момент рішення. Ціль досягнуто, коли ціна її "
@@ -81,96 +75,9 @@ LIMITS = (
     "2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.",
 )
 
-# ---- numbers and texts, rounded only here
-
-
-def text(value: object) -> str:
-    """Words from the data: they stay in one line and cannot become markup."""
-    line = " ".join(re.sub(r"[\x00-\x1f\x7f\u0085\u2028\u2029]", " ", str(value)).split())
-    return re.sub(r"([\\`*_|<>\[\]~])", r"\\\1", line)
-
-
-def code(value: object) -> str:
-    """An identifier as it is; anything unusual is shown as words."""
-    plain = str(value)
-    return f"`{plain}`" if re.fullmatch(r"[A-Za-z0-9_.:-]+", plain) else text(plain)
-
-
-def table(head: Sequence[str], rows: Iterable[Sequence[object]]) -> list[str]:
-    lines = [head, ["---"] * len(head), *rows]
-    return ["", *("| " + " | ".join(map(str, line)) + " |" for line in lines), ""]
-
-
-def share(part: int, whole: int) -> str:
-    """The share as the screen shows it: one decimal, half-up, 0% and 100% only when exact."""
-    if whole == 0:
-        return "—"
-    if part in (0, whole):
-        return "0%" if part == 0 else "100%"
-    tenths = (2000 * part + whole) // (2 * whole)
-    if tenths == 0:
-        return "< 0,1%"
-    return "> 99,9%" if tenths >= 1000 else f"{tenths // 10},{tenths % 10}%"
-
-
-def points(value: str) -> str:
-    """Percentage points as the screen shows them; a value that rounds to zero keeps its sign."""
-    exact_value = Decimal(value)
-    if exact_value == 0:
-        return "0"
-    sign = "−" if exact_value < 0 else ""
-    tenths = int(abs(exact_value) * 10 + Decimal("0.5"))
-    return f"{sign}{tenths // 10},{tenths % 10}" if tenths else f"{sign or '+'}менше 0,1"
-
-
-def exact(value: str | None) -> str:
-    if value is None:
-        return "—"
-    short = value.rstrip("0").rstrip(".") if "." in value else value
-    return short.replace(".", ",") or "0"
-
-
-def decimal(value: Fraction, digits: int) -> str:
-    return exact(format(Decimal(round(value * 10**digits)).scaleb(-digits), "f"))
-
-
-def moment(us: int | str) -> str:
-    stamp = datetime.fromtimestamp(int(us) // 1_000_000, timezone.utc)
-    return f"{stamp:%Y-%m-%d %H:%M}" + (f":{stamp:%S}" if stamp.second else "")
-
-
-def timeframe(seconds: object) -> str:
-    known = TIMEFRAMES.get(seconds) if isinstance(seconds, int) else None
-    return known[0] if known else text(seconds)
-
 
 def state_name(state: str) -> str:
     return f"{STATES[state][0]} ({code(state)})" if state in STATES else code(state)
-
-
-class Prices:
-    """Distances in price and, when the instrument says how it is quoted, in pips."""
-
-    def __init__(self, digits: object) -> None:
-        self.pip = PIPS.get(digits) if type(digits) is int else None
-
-    def head(self, name: str) -> list[str]:
-        return [f"{name}, ціна", *([f"{name}, піпси"] if self.pip else [])]
-
-    def cells(self, units: Fraction | None) -> list[str]:
-        if units is None:
-            return ["—"] * (2 if self.pip else 1)
-        return [
-            decimal(units / UNIT, 9),
-            *([decimal(units / self.pip, 2)] if self.pip else []),
-        ]
-
-    def saved(self, value: str | None) -> list[str]:
-        return self.cells(None if value is None else Fraction(value) * UNIT)
-
-    def phrase(self, value: str | None) -> str:
-        price, *pips = self.saved(value)
-        return price + (f" ({pips[0]} піпса)" if pips and value is not None else "")
 
 
 # ---- the sections
@@ -251,6 +158,7 @@ def _what(
         f"- Бік: {SIDES.get(request['direction'], text(request['direction']))}",
         f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
+        *([f"- План угоди: {traded.Plan(request['plan']).short}"] if "plan" in request else []),
         *([f"- Старший таймфрейм як контекст: {'; '.join(layers)}"] if layers else []),
         *period,
         f"- Фінальна перевірка на відкладеному періоді: {final}",
@@ -308,7 +216,9 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
                 for item in setup["parameters"]
             ],
         )
-    lines += [TRADE, "", "Версії правил:", ""]
+    plan = value["request"].get("plan")
+    lines += [TRADE] if plan is None else traded.Plan(plan).rules()
+    lines += ["", "Версії правил:", ""]
     versions = [key for key in spec if key == "version" or key.endswith("_rule")]
     return lines + [f"- {code(key)}: {code(spec[key])}" for key in versions]
 
@@ -472,9 +382,9 @@ def _helps(between: dict[str, Any]) -> str:
     }[interval(between)]
 
 
-def _context(value: dict[str, Any], prices: Prices) -> list[str]:
-    """The rules of the layers and the same comparison for every group of entries."""
-    context, known = value["context"], {row["id"]: row for row in conditions()}
+def _layers(context: dict[str, Any]) -> list[str]:
+    """The rules of the layers and what their candles are."""
+    known = {row["id"]: row for row in conditions()}
     lines = [
         "Старший таймфрейм нічого не відсіює: випадки, входи й числа розділу 4 ті самі, що без "
         "нього. Кожен вхід питають, що було відомо на старшому таймфреймі саме в момент рішення, і "
@@ -514,7 +424,16 @@ def _context(value: dict[str, Any], prices: Prices) -> list[str]:
             for layer in context["layers"]
         ],
     )
-    whole = value["comparison"]
+    return lines
+
+
+def _context(value: dict[str, Any], prices: Prices) -> list[str]:
+    """The rules of the layers and the same comparison for every group of entries."""
+    context, known = value["context"], {row["id"]: row for row in conditions()}
+    lines, whole = _layers(context), value.get("comparison")
+    if whole is None:
+        lines += traded.context(value, lambda layer: _layer_name(layer, known))
+        return lines + _context_end(context)
     head = ["Група", "Входів", "Порівняно", "Ціль: сетап", "Ціль: випадкові", "Різниця, в. п."]
     head += ["95% інтервал, в. п.", "Днів", *prices.head("Медіана стопа")]
     head += [*prices.head("Медіана цілі"), "Медіана ціль / стоп"]
@@ -580,7 +499,11 @@ def _context(value: dict[str, Any], prices: Prices) -> list[str]:
                     for year, part in ((y, _divided(found, number)) for y, found in parts)
                 ],
             )
-    return lines + [
+    return lines + _context_end(context)
+
+
+def _context_end(context: dict[str, Any]) -> list[str]:
+    return [
         "Випадкові входи підібрано за годиною, а не за старшим таймфреймом. Різниця може йти від "
         "самого ринку, а не від сетапу.",
         "",
@@ -635,10 +558,9 @@ def _years(value: dict[str, Any], prices: Prices) -> list[str]:
     ]
 
 
-def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -> list[str]:
-    summary, comparison = value["summary"], value.get("comparison")
+def _steps(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
+    summary, lines = value["summary"], []
     cases, states, ends = summary["candidates"], summary["reached_state"], summary["terminal"]
-    lines = [f"Усі частки в перших двох таблицях — від усіх випадків ({cases})."]
     if setup is None:
         steps = [(code(state), states[state]) for state in states if state not in ends]
         lines += ["Порядок кроків цього сетапу невідомий, тому відпалих не показано."]
@@ -648,6 +570,9 @@ def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -
             (f"{text(s['name'])} ({code(s['state'])})", states.get(s["state"]))
             for s in setup["steps"]
         ]
+        if "trades" in value:
+            trades = value["trades"]
+            steps += [("Вхід", trades["entries"]), ("Угода", trades["trades"])]
         following = [count for _, count in steps[1:]] + [None]
         rows = []
         for (name, count), after in zip(steps, following, strict=True):
@@ -658,23 +583,19 @@ def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -
                     [name, count, share(count, cases), "—" if after is None else count - after]
                 )
         lines += table(["Крок", "Дійшло", "Частка", "Далі не пішли"], rows)
-    order = [state for state in STATES if state in ends]
-    order += [state for state in ends if state not in STATES]
-    lines += ["Чим завершилися всі випадки:"]
-    lines += table(
-        ["Стан", "Що сталося", "Випадків", "Частка"],
-        [
-            [state_name(s), STATES.get(s, ("", "—"))[1], ends[s], share(ends[s], cases)]
-            for s in order
-        ],
-    )
-    lines += ["Випадки можуть перетинатися в часі, тож це не окремі незалежні події."]
+    return lines
+
+
+def _waits(value: dict[str, Any]) -> list[str]:
+    """What came from another period and what met a long gap."""
+    summary, lines = value["summary"], []
     if "carried_in" in summary:
         gaps = summary["long_gaps"]
         lines += [
             f"Перейшло з попереднього періоду: {summary['carried_in']}. "
-            f"З пропуском котирувань понад 5 хв до входу: {gaps['cases']}, з них увійшли "
-            f"{gaps['entries']}."
+            f"З пропуском котирувань понад 5 хв до входу: {gaps['cases']}"
+            # Counted by the target of the setup, which a plan does not need.
+            + ("." if "trades" in value else f", з них увійшли {gaps['entries']}.")
         ]
     if "handed_over" in value:
         crossed = "Чекали через межу між вибраними роками", ""
@@ -687,6 +608,26 @@ def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -
             f"{crossed[0]}: {value['handed_over']}. {crossed[1]}У загальних числах "
             "кожен такий випадок є один раз, у році, де закінчився."
         ]
+    return lines
+
+
+def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -> list[str]:
+    summary, comparison = value["summary"], value.get("comparison")
+    cases, ends = summary["candidates"], summary["terminal"]
+    lines = [f"Усі частки в перших двох таблицях — від усіх випадків ({cases})."]
+    lines += _steps(value, setup)
+    order = [state for state in STATES if state in ends]
+    order += [state for state in ends if state not in STATES]
+    lines += ["Чим завершилися всі випадки:"]
+    lines += table(
+        ["Стан", "Що сталося", "Випадків", "Частка"],
+        [
+            [state_name(s), STATES.get(s, ("", "—"))[1], ends[s], share(ends[s], cases)]
+            for s in order
+        ],
+    )
+    lines += ["Випадки можуть перетинатися в часі, тож це не окремі незалежні події."]
+    lines += _waits(value)
     lines += [""]
     if comparison is not None and comparison["compared"]:
         mine, random = comparison["setup"]["terminal"], comparison["random"]["terminal"]
@@ -812,7 +753,7 @@ def _slices(value: dict[str, Any], cut: Slices, prices: Prices) -> list[str]:
     )
 
 
-def _trials(name: str, counted: dict[str, Any], layered: bool) -> list[str]:
+def _trials(name: str, counted: dict[str, Any], layered: bool, planned: bool) -> list[str]:
     [mine] = [row for row in counted["setups"] if row["setup"] == name]
     total = counted["total"]
     lines = table(
@@ -835,7 +776,8 @@ def _trials(name: str, counted: dict[str, Any], layered: bool) -> list[str]:
         ],
     )
     lines += [
-        "Стан на час створення звіту. Варіант — сетап, інструмент, бік, таймфрейми й параметри. "
+        "Стан на час створення звіту. Варіант — сетап, інструмент, бік, таймфрейми й параметри"
+        f"{', а також план угоди з його числами' if planned else ''}. "
         "Перевірка — варіант на своєму періоді; повтор її не додає. Що більше перевірок, то "
         "ймовірніше, що якийсь інтервал не містить нуля випадково. Перевірок поза застосунком тут "
         "немає."
@@ -873,10 +815,56 @@ def _again(value: dict[str, Any], hashes: dict[str, str]) -> list[str]:
     return lines
 
 
+TARGETS = (
+    "Вхід — випадок, що виконав усі умови й отримав ціль і стоп. Головне питання: чи "
+    "доходить сетап до цілі частіше, ніж випадкові входи з такими самими відстанями."
+)
+TRADES = (
+    "Вхід — випадок, що виконав усі умови сетапу. План угоди дає йому ціль, стоп і вихід. Головних "
+    "питань два: чи лишається прибуток після спреду і чи більший він, ніж у випадкових входів із "
+    "таким самим планом."
+)
+
+
+def _numbers(
+    value: dict[str, Any], setup: dict[str, Any] | None, found: Entries | None, prices: Prices
+) -> dict[str, list[str]]:
+    """The sections that count: shares of targets, or trades in R if the run has a plan."""
+    context = {"Старший таймфрейм": _context(value, prices)} if "context" in value else {}
+    if found is not None:
+        return {
+            "Головне": _main(value, prices),
+            **context,
+            "За роками": _years(value, prices),
+            "Шлях випадків": _path(value, setup, found),
+            "Розрізи входів": _slices(value, slices(found), prices),
+        }
+    trades, cases = value["trades"], value["summary"]["candidates"]
+    return {
+        "Головне": [
+            f"- Випадків: {cases}",
+            *traded.main(trades, traded.Plan(value["request"]["plan"])),
+        ],
+        **context,
+        "За роками": traded.years(value),
+        "Шлях випадків": [
+            f"Усі частки кроків — від усіх випадків ({cases}).",
+            *_steps(value, setup),
+            "Випадки можуть перетинатися в часі, тож це не окремі незалежні події.",
+            *_waits(value),
+            "",
+            *traded.ends(trades),
+            "",
+            traded.evidence(trades),
+        ],
+        "За розміром стопа": traded.quarters(trades),
+    }
+
+
 def render(
     identifier: str,
     value: dict[str, Any],
-    found: Entries,
+    found: Entries | None,
     hashes: dict[str, str],
     counted: dict[str, Any],
     *,
@@ -888,17 +876,18 @@ def render(
     setup = next((row for row in catalogue() if row["id"] == name), None)
     identity = json.loads(value["source"]["dataset"]["identity_json"])
     symbol, prices = history.instrument_symbol(value), Prices(identity.get("digits"))
+    planned = "plan" in value["request"]
+    if planned and setup is not None and setup["formation"] is not None:
+        # The target of the setup itself has nothing to do with these trades.
+        steps = [step for step in setup["steps"] if step["state"] not in OWN_TARGET]
+        setup = {**setup, **setup["formation"], "steps": steps}
     sections = {
         "Що це": _what(identifier, value, setup, symbol, saved_us, rank),
         "Правила": _rules(value, setup),
         "Дані": _data(value, identity),
-        "Головне": _main(value, prices),
-        **({"Старший таймфрейм": _context(value, prices)} if "context" in value else {}),
-        "За роками": _years(value, prices),
-        "Шлях випадків": _path(value, setup, found),
-        "Розрізи входів": _slices(value, slices(found), prices),
-        "Скільки вже перевіряли": _trials(name, counted, "context" in value),
-        "Обмеження": [f"- {limit}" for limit in LIMITS],
+        **_numbers(value, setup, found, prices),
+        "Скільки вже перевіряли": _trials(name, counted, "context" in value, planned),
+        "Обмеження": [f"- {limit}" for limit in (traded.LIMITS if planned else LIMITS)],
         "Для відтворення": _again(value, hashes),
     }
     lines = [
@@ -907,8 +896,7 @@ def render(
         f"Звіт створено, UTC: {moment(created_us)}",
         "",
         "Застосунок Liqva перевіряє торгові сетапи на історичних даних. Випадок — одна знайдена "
-        "формація. Вхід — випадок, що виконав усі умови й отримав ціль і стоп. Головне питання: чи "
-        "доходить сетап до цілі частіше, ніж випадкові входи з такими самими відстанями. Час — UTC, "
+        f"формація. {TRADES if planned else TARGETS} Час — UTC, "
         f"дробова частина — після коми. Чого в запуску немає, про те сказано словами: «{ABSENT}».",
     ]
     for number, (title, body) in enumerate(sections.items(), 1):
@@ -934,7 +922,8 @@ def run_report(jobs: HypothesisJobs, identifier: str) -> dict[str, str]:
     markdown = render(
         identifier,
         value,
-        journal(root, identifier, value),
+        # Of a run with a plan the journal says how the first target ended, not the trade.
+        None if "plan" in request else journal(root, identifier, value),
         history.manifest_hashes(root, identifier, row["manifest_sha256"]),
         jobs.attempts.summary(),
         saved_us=row["created_us"],

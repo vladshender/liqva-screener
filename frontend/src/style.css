@@ -309,6 +309,18 @@
 .hypothesis-trials dt { color: var(--text); font-weight: 600; }
 .hypothesis-trials dd { margin: 0; color: var(--muted); font-family: var(--font-body); font-size: var(--type-12); }
 .hypothesis-trials details > p { margin-top: 6px; font-size: var(--type-12); }
+.hypothesis-answers { margin: 10px 0 6px; }
+.hypothesis-answers > div { padding: 6px 0; }
+.hypothesis-answers dt { color: var(--muted); }
+.hypothesis-answers dd { margin: 2px 0 0; font: var(--type-16)/1.4 var(--font-body); }
+.hypothesis-answers dd strong { font-weight: 650; }
+.hypothesis-costs tr > :nth-child(n+2) { text-align: right; }
+.hypothesis-costs tbody td { font-family: var(--font-mono); }
+.hypothesis-costs tbody tr:nth-child(2) > * { background: var(--active); font-weight: 650; }
+.hypothesis .hypothesis-costs ~ p { margin-top: 10px; }
+.hypothesis-limits { margin: 8px 0; padding-left: 20px; color: var(--muted); font-size: var(--type-12); }
+.hypothesis-limits li { padding: 2px 0; }
+.hypothesis-ends th small { display: block; color: var(--muted); font-size: var(--type-12); font-weight: 400; }
 .hypothesis-more { padding-block: 0; }
 .hypothesis .hypothesis-more > summary { height: auto; padding: 13px 0; border: 0; background: none; font-size: var(--type-16); font-weight: 650; }
 .hypothesis-more > div { padding-bottom: 16px; }

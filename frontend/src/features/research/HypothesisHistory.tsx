@@ -2,9 +2,10 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { changedParameters } from './hypothesisForm';
+import { changedParameters, changedPlan } from './hypothesisForm';
+import { tradesSummary } from './hypothesisTradesText';
 import { Conditions, layersText } from './hypothesisLayers';
-import { EARLIER, historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
+import { EARLIER, historyProblem, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
@@ -47,22 +48,23 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
   if (total.checks + total.finals + total.unreadable === 0) return null;
   return <div className="hypothesis-trials"><p>{trialsLine(total)}</p>
     <details className="hypothesis-details"><summary>За сетапами</summary>
-      <dl>{each.filter(tried => tried.checks + tried.finals > 0 || setups.find(s => s.id === tried.setup)?.current).map(tried => <div key={tried.setup}><dt>{setupName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
+      <dl>{each.filter(tried => tried.checks + tried.finals > 0 || setups.find(s => s.id === tried.setup)?.current).map(tried => <div key={tried.setup}><dt>{formationName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
       {total.unreadable > 0 && <p>Пошкоджені результати не враховано: {total.unreadable}</p>}
       <p>Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.</p>
       <p className="hypothesis-hint">Враховано лише запуски, збережені в цьому застосунку.</p></details></div>;
 }
 
 function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
-  const name = overview?.setup.name ?? unknown ?? 'Результат пошкоджено';
-  const changed = overview && changedParameters(overview.setup, overview, overview.parameters), layers = layersText(overview?.context, useContext(Conditions));
+  const name = overview ? ruleName(overview.setup, overview.plan) : unknown ?? 'Результат пошкоджено';
+  const changed = overview && [changedParameters(overview.setup, overview, overview.parameters), changedPlan(overview.setup, overview.plan)].filter(Boolean).join(' · ');
+  const layers = layersText(overview?.context, useContext(Conditions));
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
     {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{layers && <p>{layers}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
-    {overview && <p className="hypothesis-saved-summary">{savedSummary(overview)}</p>}
+    {overview && <p className="hypothesis-saved-summary">{overview.trades ? tradesSummary(overview.trades) : savedSummary(overview)}</p>}
     <div className="hypothesis-row-actions">
       <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>
       <details className="hypothesis-details"><summary>Точні дані</summary><div>

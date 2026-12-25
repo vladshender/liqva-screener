@@ -287,13 +287,13 @@ describe('versions of a setup', () => {
   const both = parseSetups(longLife.setups), [old,, fvg2] = both;
   it('a new form offers the current ones only', () => {
     expect(newFields(both).setup).toBe(fvg2.id);
-    expect(offeredSetups(both, fvg2.id).map(s => s.id)).toEqual(both.slice(2).map(s => s.id));
+    expect(offeredSetups(both, newFields(both)).map(s => s.setup.id)).toEqual(both.slice(2).map(s => s.id));
   });
   it('a form filled from an earlier run keeps its version', () => {
     const {parameters: _, setup: __, ...body} = longLife.detail.data.request;
     const fields = fieldsFrom(hypothesisBody({...body, parameters: {}}), both);
     expect(fields.setup).toBe(FIRST_SETUP);
-    expect(offeredSetups(both, fields.setup).map(s => s.id)).toEqual([old.id, ...both.slice(2).map(s => s.id)]);
+    expect(offeredSetups(both, fields).map(s => s.setup.id)).toEqual([old.id, ...both.slice(2).map(s => s.id)]);
   });
 });
 

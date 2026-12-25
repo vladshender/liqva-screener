@@ -221,7 +221,7 @@ describe('a long life', () => {
       `Скільки ${i ? `${name} свічок` : `свічок ${name}`} рівень чекає на ціну`));
   });
   it('names an earlier version and only it', () => {
-    expect(both.map(view.versionName).map(name => name.endsWith('попередні правила'))).toEqual([true, true, false, false]);
+    expect(both.map(setup => view.versionName(setup)).map(name => name.endsWith('попередні правила'))).toEqual([true, true, false, false]);
   });
   it('says only what is not zero, and where the history begins', () => {
     const {summary, historyFrom, request} = parseHypothesisDetail(longLife.detail, both);

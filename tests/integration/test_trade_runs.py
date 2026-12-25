@@ -7,7 +7,7 @@ from fractions import Fraction
 from pydantic import ValidationError
 import pytest
 
-from liqva import fx_study, hypothesis_run, hypothesis_trades
+from liqva import fx_study, fx_ticks, hypothesis_run, hypothesis_trades
 from liqva.domain.plans import PLANS
 from liqva.domain.setups import SETUPS
 from liqva.domain.v2 import TimeRange
@@ -348,3 +348,39 @@ def test_every_offered_plan_is_known_and_no_plan_names_a_setup():
     offered = {plan for setup in SETUPS.values() for plan in setup.plans}
     assert offered == set(PLANS)
     assert {key for key, setup in SETUPS.items() if setup.plans} == {FVG, SWEEP}
+
+
+def test_ticks_and_minute_bars_of_one_market_give_the_same_trades(tmp_path):
+    """The spread of a minute is the smallest one of its ticks, as MT5 writes it."""
+    from tests.integration.test_fx_ticks import PROFILE, row, source
+
+    loaded = TimeRange(us(2025, 1, 5, 22), us(2025, 1, 17, 22))
+    data, ticks = with_spread(export(loaded, 5)), []
+    for minute in data.split(b"\r\n")[1:-1]:
+        day, clock, *prices, _, _, spread = minute.decode().split("\t")
+        opening, high, low, close = (int(price.replace(".", "")) for price in prices[:4])
+        for second, bid in enumerate((opening, high, low, close)):
+            # One tick has the spread of the minute, the others have more.
+            ask = bid + int(spread) + (0 if second == 2 else 7)
+            at = f"{clock[:5]}:{second * 15:02}.000"
+            texts = (f"{price // 100_000}.{price % 100_000:05}" for price in (bid, ask))
+            ticks.append(row(at, *texts, day=day))
+    bars = store(tmp_path / "bars", data)
+    root = tmp_path / "ticks" / "fx-m1"
+    (tmp_path / "ticks").mkdir()
+    fx_ticks.ingest(root, source(tmp_path / "ticks.csv", *ticks), PROFILE)
+    entry = next(iter(fx_ticks.active_study_series(root)))
+    period = us(2025, 1, 7), us(2025, 1, 16)
+    for setup, plan in ((FVG, READY[1]), (SWEEP, READY[2])):
+        names = ("series_family", "series_id", "revision_id", "manifest_sha256")
+        same = body(bars, setup, "short", plan, *period)
+        there = HypothesisRequest.model_validate(same | {name: entry[name] for name in names})
+        one, ours = trades(bars, tmp_path / f"b-{plan}", HypothesisRequest.model_validate(same))
+        two, theirs = trades(root, tmp_path / f"t-{plan}", there)
+        assert one["trades"]["trades"] >= 10
+        assert [without(line, "random") for line in ours] == [
+            without(line, "random") for line in theirs
+        ]
+        for side in ("gross", "net"):
+            assert one["trades"][side]["ends"] == two["trades"][side]["ends"]
+            assert one["trades"][side]["mean_r"] == two["trades"][side]["mean_r"]
