@@ -16,8 +16,9 @@ from liqva import fx_m1, fx_ticks, hypothesis_history as history
 from liqva.domain.hypothesis_comparison import OUTCOMES, UNIT
 from liqva.domain.setups import DEFAULT
 from liqva.domain.study_statistics import MIN_EVIDENCE
+from liqva.hypothesis_context import divisions
 from liqva.hypothesis_entries import Entries, Group, Slices, journal, slices
-from liqva.hypothesis_run import catalogue
+from liqva.hypothesis_run import catalogue, conditions
 from liqva.hypothesis_trials import interval
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from liqva.services.study_jobs import now
@@ -199,6 +200,12 @@ def file_name(identifier: str, request: dict[str, Any], symbol: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", name) + ".md"
 
 
+def _layer_name(layer: dict[str, Any], known: dict[str, dict[str, Any]]) -> str:
+    condition = known.get(layer["condition"])
+    said = text(condition["short"]) if condition else code(layer["condition"])
+    return f"{timeframe(layer['timeframe_s'])}: {said}"
+
+
 def _what(
     identifier: str,
     value: dict[str, Any],
@@ -233,6 +240,8 @@ def _what(
         )
         if rank != 1:
             final += ". Цей період уже бачили, тому довіри до результату менше"
+    known = {row["id"]: row for row in conditions()}
+    layers = [_layer_name(layer, known) for layer in request.get("context", ())]
     return [
         f"- Номер запуску: {code(identifier)}",
         f"- Збережено, UTC: {moment(saved_us)}",
@@ -242,6 +251,7 @@ def _what(
         f"- Бік: {SIDES.get(request['direction'], text(request['direction']))}",
         f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
+        *([f"- Старший таймфрейм як контекст: {'; '.join(layers)}"] if layers else []),
         *period,
         f"- Фінальна перевірка на відкладеному періоді: {final}",
     ]
@@ -444,6 +454,146 @@ def _main(value: dict[str, Any], prices: Prices) -> list[str]:
         f"й стопа та тими самими правилами виходу; їх {each} на кожен вхід.",
         f"- Профіль порівняння: {code(comparison['profile'])}",
     ]
+
+
+GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
+
+
+def _helps(between: dict[str, Any]) -> str:
+    """One conclusion from the interval of the difference between the two known groups."""
+    return {
+        "no_interval": "Замало днів для висновку: в обох групах, «Умову виконано» й «Не виконано», "
+        f"потрібно щонайменше по {MIN_EVIDENCE} днів із порівняними входами.",
+        "includes_zero": "Різниці не видно: інтервал містить нуль.",
+        "above_zero": "На цих даних старший таймфрейм допомагає: з виконаною умовою різниця з "
+        "випадковими входами більша, ніж без неї. Один збіг можливий випадково.",
+        "below_zero": "На цих даних старший таймфрейм заважає: з виконаною умовою різниця з "
+        "випадковими входами менша, ніж без неї.",
+    }[interval(between)]
+
+
+def _context(value: dict[str, Any], prices: Prices) -> list[str]:
+    """The rules of the layers and the same comparison for every group of entries."""
+    context, known = value["context"], {row["id"]: row for row in conditions()}
+    lines = [
+        "Старший таймфрейм нічого не відсіює: випадки, входи й числа розділу 4 ті самі, що без "
+        "нього. Кожен вхід питають, що було відомо на старшому таймфреймі саме в момент рішення, і "
+        "за відповіддю входи поділено на групи.",
+        "",
+    ]
+    for layer in context["layers"]:
+        condition, frame = known.get(layer["condition"]), layer["timeframe_s"]
+        if condition is None:
+            lines += [
+                f"- {timeframe(frame)}: умови {code(layer['condition'])} немає в каталозі "
+                f"застосунку, її опису немає. Свічок: {layer['bars']}."
+            ]
+            continue
+        note = condition["bars"]["note"]
+        if frame in CALENDAR:
+            note = note.replace("свічок {layer}", f"{CALENDAR[frame][2]} свічок")
+        lines += [
+            f"- {timeframe(frame)}: «{text(condition['name'])}», {code(layer['condition'])}. "
+            f"{text(condition['description'])}",
+            f"- {timeframe(frame)}, {text(condition['bars']['label'].lower())}: {layer['bars']}. "
+            f"{text(note.replace('{layer}', timeframe(frame)))}.",
+        ]
+    lines += [
+        "- «Невідомо» — даних замало для відповіді: потрібну свічку не завантажено або історія "
+        "починається пізніше. Такі входи не входять ні до виконаних, ні до невиконаних.",
+        "",
+        "Свічки старшого таймфрейму за цей час. Порогу придатних для них немає:",
+    ]
+    lines += table(
+        ["Таймфрейм", "Придатні", "Тихі", "З пропусками", "Не завантажені"],
+        [
+            [
+                timeframe(layer["timeframe_s"]),
+                *(layer["candles"][kind] for kind in ("usable", "silent", "gap", "not_loaded")),
+            ]
+            for layer in context["layers"]
+        ],
+    )
+    whole = value["comparison"]
+    head = ["Група", "Входів", "Порівняно", "Ціль: сетап", "Ціль: випадкові", "Різниця, в. п."]
+    head += ["95% інтервал, в. п.", "Днів", *prices.head("Медіана стопа")]
+    head += [*prices.head("Медіана цілі"), "Медіана ціль / стоп"]
+    parts = [(row["year"], row["context"]) for row in value.get("years", ())]
+
+    def cells(group: dict[str, Any]) -> list[object]:
+        return [
+            group["entries"],
+            group["compared"],
+            _group_share(group["setup"]),
+            _group_share(group["random"]),
+            points(group["difference_pp"]) if group["compared"] else "—",
+            _between(group),
+            group["days"],
+            *prices.saved(group["median_stop_distance"]),
+            *prices.saved(group["median_target_distance"]),
+            exact(group["median_target_to_stop"]),
+        ]
+
+    def difference(between: dict[str, Any]) -> str:
+        found = between["difference_pp"]
+        return "—" if found is None else points(found)
+
+    for number, (layers, groups) in enumerate(divisions(context)):
+        names = [_layer_name(layer, known) for layer in layers]
+        between = _divided(context, number)["match_minus_other"]
+        lines += [f"### {'; '.join(names)}" if len(names) == 1 else "### Обидва разом", ""]
+        if len(names) > 1:
+            lines += [
+                "«Умову виконано» — виконано обидві умови. «Не виконано» — обидві відповіді відомі, "
+                "але виконано не обидві.",
+            ]
+        rows = [["Усі входи", *cells(whole)]]
+        rows += [[GROUPS[state], *cells(group)] for state, group in groups.items()]
+        lines += table(head, rows)
+        lines += [
+            "- Різниця з випадковими у «Умову виконано» мінус та сама різниця у «Не виконано», "
+            f"в. п.: {difference(between)}",
+            f"- 95% інтервал цієї різниці, в. п.: {_between(between)}",
+            f"- **{_helps(between)}**",
+            "",
+        ]
+        if parts:
+            lines += table(
+                ["Рік", "Виконано: входів", "Виконано: різниця, в. п."]
+                + ["Не виконано: входів", "Не виконано: різниця, в. п.", "Невідомо: входів"]
+                + ["Різниця груп, в. п.", "95% інтервал, в. п."],
+                [
+                    [
+                        year,
+                        *(
+                            cell
+                            for state in ("match", "other")
+                            for cell in (
+                                part["groups"][state]["entries"],
+                                difference(part["groups"][state]),
+                            )
+                        ),
+                        part["groups"]["unknown"]["entries"],
+                        difference(part["match_minus_other"]),
+                        _between(part["match_minus_other"]),
+                    ]
+                    for year, part in ((y, _divided(found, number)) for y, found in parts)
+                ],
+            )
+    return lines + [
+        "Випадкові входи підібрано за годиною, а не за старшим таймфреймом. Різниця може йти від "
+        "самого ринку, а не від сетапу.",
+        "",
+        f"Стан кожного входу з його свічками, часом, коли вони стали відомі, і рівнями — у файлі "
+        f"{code(history.CONTEXT_FILE)} запуску, рядків: {context['entries']}.",
+    ]
+
+
+def _divided(context: dict[str, Any], number: int) -> dict[str, Any]:
+    """One division of the entries: each layer in its order, then both together."""
+    layers: list[dict[str, Any]] = context["layers"]
+    both: dict[str, Any] = context.get("both", {})
+    return layers[number] if number < len(layers) else both
 
 
 def _years(value: dict[str, Any], prices: Prices) -> list[str]:
@@ -662,7 +812,7 @@ def _slices(value: dict[str, Any], cut: Slices, prices: Prices) -> list[str]:
     )
 
 
-def _trials(name: str, counted: dict[str, Any]) -> list[str]:
+def _trials(name: str, counted: dict[str, Any], layered: bool) -> list[str]:
     [mine] = [row for row in counted["setups"] if row["setup"] == name]
     total = counted["total"]
     lines = table(
@@ -690,6 +840,12 @@ def _trials(name: str, counted: dict[str, Any]) -> list[str]:
         "ймовірніше, що якийсь інтервал не містить нуля випадково. Перевірок поза застосунком тут "
         "немає."
     ]
+    if layered:
+        lines += [
+            "",
+            "Кожен шар старшого таймфрейму й обидва разом рахуються як окремі варіанти: запуск "
+            "показує їхні інтервали поруч із загальним.",
+        ]
     if total["unreadable"]:
         lines += [f"Пошкоджених запусків, яких не враховано: {total['unreadable']}."]
     return lines
@@ -737,10 +893,11 @@ def render(
         "Правила": _rules(value, setup),
         "Дані": _data(value, identity),
         "Головне": _main(value, prices),
+        **({"Старший таймфрейм": _context(value, prices)} if "context" in value else {}),
         "За роками": _years(value, prices),
         "Шлях випадків": _path(value, setup, found),
         "Розрізи входів": _slices(value, slices(found), prices),
-        "Скільки вже перевіряли": _trials(name, counted),
+        "Скільки вже перевіряли": _trials(name, counted, "context" in value),
         "Обмеження": [f"- {limit}" for limit in LIMITS],
         "Для відтворення": _again(value, hashes),
     }

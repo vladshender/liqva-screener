@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import { finished, type HypothesisJob, type HypothesisStage, type Setup, type Timeframes, type YearPlace } from '../../api/hypotheses';
 import { timeframeLabel } from './hypothesisForm';
+import { Conditions, layersText } from './hypothesisLayers';
 import { HypothesisProblem } from './HypothesisProblem';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { endedFinal, endedRun, FINAL_MARK, runPeriod, runTitle, setupName, type HypothesisAction } from './hypothesisPresentation';
@@ -23,8 +25,8 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   setups: Setup[]; launch: HypothesisLaunch; m1: boolean; act: (action: HypothesisAction) => void; open: (id: string) => void;
 }) {
   const {id, job, intent, missing, pollError, cancelling} = launch;
-  const final = !!intent?.body.final_of;
-  const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), runPeriod(intent.body)].join(' · ');
+  const final = !!intent?.body.final_of, layers = layersText(intent?.body.context, useContext(Conditions));
+  const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), ...(layers ? [layers] : []), runPeriod(intent.body)].join(' · ');
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;

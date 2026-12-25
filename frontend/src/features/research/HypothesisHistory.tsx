@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
 import { changedParameters } from './hypothesisForm';
+import { Conditions, layersText } from './hypothesisLayers';
 import { EARLIER, historyProblem, runPeriod, runTitle, savedSummary, setupName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
@@ -54,11 +55,11 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
 
 function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
   const name = overview?.setup.name ?? unknown ?? 'Результат пошкоджено';
-  const changed = overview && changedParameters(overview.setup, overview, overview.parameters);
+  const changed = overview && changedParameters(overview.setup, overview, overview.parameters), layers = layersText(overview?.context, useContext(Conditions));
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
-    {overview ? <><p>{runTitle(overview.symbol, overview)}</p><p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
+    {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{layers && <p>{layers}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
     {changed && <p>Змінено: {changed}</p>}
     {overview && <p className="hypothesis-saved-summary">{savedSummary(overview)}</p>}
@@ -69,7 +70,7 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
         {overview?.years && yearsText(overview.years) !== yearsShort(overview.years) && <p>Роки: {yearsText(overview.years)}</p>}
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={hypothesisHref(id)}
-        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
+        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), layers, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
     </div></li>;
 }

@@ -242,8 +242,13 @@
 .hypothesis details.hypothesis-section > summary::after { content: none; }
 .hypothesis-section > summary > strong::after { content: ' ▸'; } .hypothesis-section[open] > summary > strong::after { content: ' ▾'; }
 .hypothesis-form .study-fields + .hypothesis-hint { margin-top: 2px; }
+.hypothesis-layer-field { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.hypothesis-layer-field p { margin: 4px 0; }
+.hypothesis-form .hypothesis-layers + .hypothesis-lowered { margin: 2px 0 6px; } .hypothesis-form .hypothesis-layers + .hypothesis-lowered:empty { margin: 0; }
+.hypothesis-layer { margin: 12px 0 16px; } .hypothesis-layer h4 { margin: 0 0 4px; }
 .hypothesis-parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
 .hypothesis-parameter-grid label { margin-bottom: 2px; }
+.hypothesis-layer-field .hypothesis-parameter-grid { grid-template-columns: minmax(96px,1fr) 2fr; } .hypothesis-layer-field .hypothesis-parameter-grid label:last-child { grid-column: 1 / -1; }
 .hypothesis-parameter-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; }
 .hypothesis-parameter-foot p { flex: 1 1 300px; }
 .hypothesis-start { margin-top: 14px; }

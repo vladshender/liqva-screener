@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useContext, useEffect, useRef } from 'react';
 import { hypothesisDetail, hypothesisJob, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
 import { Bar, HypothesisComparison } from './HypothesisComparison';
+import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin } from './HypothesisFinal';
 import { parameterFields, timeframeLabel } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
+import { Conditions, layerRule, layersText } from './hypothesisLayers';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
@@ -37,7 +39,8 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
 function Details({setups, value, id, title, savedAt, back, launch, open, toLaunch, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
-  const {setup, request, spec, summary, source, comparison, final, years} = value, {candidates, terminal} = summary;
+  const {setup, request, spec, summary, source, comparison, final, years, context} = value, {candidates, terminal} = summary;
+  const conditions = useContext(Conditions), layers = layersText(request.context, conditions);
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
@@ -45,6 +48,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{setup.name}</h2>
+      {layers && <p>{layers}</p>}
       {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
       {final && <FinalOrigin final={final} open={open} />}
       {candidates ? <p className="hypothesis-headline">{headline(summary)}</p> : <div className="hypothesis-problem">
@@ -58,6 +62,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> : <>
         {candidates > 0 && <HypothesisComparison value={comparison} />}
+        {candidates > 0 && context && comparison && <HypothesisContext value={context} whole={comparison} />}
         {candidates > 0 && years && <YearsTable rows={years} />}
         {years && <LongLives rows={years} />}
         <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
@@ -70,12 +75,14 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
         <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
       {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} entry={request.observation_tf_s} /></Section>}
       <Section title="Параметри запуску">
-        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}</dl></Section>
+        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
+          {request.context?.map(layer => <Fragment key={layer.timeframe_s}><dt>Старший таймфрейм: {timeframeLabel(layer.timeframe_s)}</dt><dd>{layerRule(layer, conditions)}</dd></Fragment>)}</dl></Section>
       <Section title="Технічні деталі">
         <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
         {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
         {(['spec_id', 'source_id'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
         {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
+        {context && <Copy label="evidence_sha256" value={context.evidence_sha256} />}
         <p>Подій у журналі: {count(value.event_count)}</p>
         {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
           {year === null ? gridText(grid).replace('с', 'С') : `${year}: ${gridText(grid)}`}</p>))}

@@ -1,7 +1,8 @@
 import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
 import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
-  type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
+  type Condition, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
+import { layerFields, requestLayers, sameLayers, type LayerField } from './hypothesisLayers';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
 
@@ -9,6 +10,8 @@ const HOUR_US = 3_600_000_000n;
 /** Only hypotheses know candles of eight hours, a week and a month, so the shared list, which the Study form offers whole, has none. */
 const ownLabels: Partial<Record<ZoneTimeframe, string>> = {28800: '8 год', 86400: 'день', 604800: 'тиждень', 2592000: 'місяць'};
 export const timeframeLabel = (tf: ZoneTimeframe) => ownLabels[tf] ?? timeframeLabels[tf];
+/** After «свічок»: «денних свічок». */
+export const calendarCandles: Partial<Record<ZoneTimeframe, string>> = {86400: 'денних', 604800: 'тижневих', 2592000: 'місячних'};
 const floor = (value: bigint, step: bigint) => value / step * step;
 const ceil = (value: bigint, step: bigint) => floor(value + step - 1n, step);
 
@@ -27,10 +30,10 @@ export const isWindow = ({whole}: ParameterField) => whole.name.endsWith('_bars'
 /** `parameters` holds text as typed, and only for the fields the user has changed; `years: null` stands for every year there is. */
 export type HypothesisFields = {
   setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction;
-  parameters: Record<string, string>;
+  parameters: Record<string, string>; layers: LayerField[];
 } & Timeframes;
 export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
-  zone_tf_s: 300, observation_tf_s: 300, parameters: {}};
+  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: []};
 export const newFields = (setups: Setup[]): HypothesisFields => ({...emptyFields, setup: setups.find(s => s.current)!.id});
 /** What the form offers: the current version of every setup, and an earlier one only while a request that has it is shown. */
 export const offeredSetups = (setups: Setup[], chosen: string) => setups.filter(s => s.current || s.id === chosen);
@@ -61,7 +64,8 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
   // Years need no dates of their own: the form offers its usual period when the user asks for one.
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
-  return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters};
+  return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters,
+    layers: layerFields(body.context)};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -203,13 +207,13 @@ export const resolvedParameters = (setup: Setup, body: Pick<HypothesisBody, 'par
 export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<HypothesisDetail, 'setup' | 'request' | 'spec'>): boolean {
   const values = resolvedParameters(setup, body);
   return (body.setup ?? FIRST_SETUP) === setup.id && Object.keys(body.parameters).every(name => name in values) &&
-    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) &&
+    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) && sameLayers(body.context, request.context) &&
     (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
-export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[]): HypothesisBody | null {
-  const parameters = parameterNumbers(fields, setup);
-  if (!parameters) return null;
+export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
+  const parameters = parameterNumbers(fields, setup), layers = requestLayers(fields.layers, conditions);
+  if (!parameters || !layers) return null;
   // The server chooses a value that depends on the timeframe until the user does.
   for (const {key, whole, denominator} of parameterFields(setup)) {
     if (fields.parameters[key] === undefined) for (const p of [whole, denominator]) if (p && byTimeframe(p)) delete parameters[p.name];
@@ -219,6 +223,6 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
     series_family, series_id, revision_id, manifest_sha256, start_us: String(period.start), end_us: String(period.end),
     direction: fields.direction, zone_tf_s: fields.zone_tf_s, observation_tf_s: fields.observation_tf_s, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
-    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}),
+    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}), ...(layers.length ? {context: layers} : {}),
   });
 }
