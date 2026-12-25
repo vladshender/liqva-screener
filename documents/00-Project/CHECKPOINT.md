@@ -1,5 +1,10 @@
 #### Pivot checkpoint — continuation without repeating completed work
 
+#### E3-ZONES-02 · сетап на днях, тижнях і місяцях · 24.12.2026
+
+`feat/e3-zones-02` від `origin/main=418cb28`, два локальні коміти (A, B), чекає R2.
+[Receipt](../07-Implementation/E3-ZONES-02.md).
+
 #### E3-ZONES-01 · довге життя формацій · 24.12.2026
 
 `feat/e3-zones-01` від `origin/main=c51c7f2`, два локальні коміти (A, B), чекає R2.

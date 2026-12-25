@@ -1,13 +1,14 @@
 import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
-import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, type Direction,
+import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
   type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
 
 const HOUR_US = 3_600_000_000n;
-/** Only hypotheses know candles of eight hours, so the shared list, which the Study form offers whole, has none. */
-export const timeframeLabel = (tf: ZoneTimeframe) => tf === 28800 ? '8 год' : timeframeLabels[tf];
+/** Only hypotheses know candles of eight hours, a week and a month, so the shared list, which the Study form offers whole, has none. */
+const ownLabels: Partial<Record<ZoneTimeframe, string>> = {28800: '8 год', 86400: 'день', 604800: 'тиждень', 2592000: 'місяць'};
+export const timeframeLabel = (tf: ZoneTimeframe) => ownLabels[tf] ?? timeframeLabels[tf];
 const floor = (value: bigint, step: bigint) => value / step * step;
 const ceil = (value: bigint, step: bigint) => floor(value + step - 1n, step);
 
@@ -37,6 +38,11 @@ export const offeredSetups = (setups: Setup[], chosen: string) => setups.filter(
 export function entryFor(setup: Setup, zone: ZoneTimeframe, entry: EntryTimeframe): EntryTimeframe {
   const allowed = entriesOf(setup.parameters[0], zone);
   return allowed.includes(entry) ? entry : allowed.at(-1)!;
+}
+/** The timeframes of the form that another setup can have: only the current versions know days, weeks and months. */
+export function pairFor(setup: Setup, {zone_tf_s: zone, observation_tf_s: entry}: Timeframes): Timeframes {
+  const zones = zonesOf(setup.parameters[0]), next = zones.includes(zone) ? zone : zones.at(-1)!;
+  return {zone_tf_s: next, observation_tf_s: entryFor(setup, next, entry)};
 }
 const usualText = ({whole, denominator}: ParameterField, pair: Timeframes) =>
   denominator ? `${usualValue(whole, pair)}/${usualValue(denominator, pair)}` : String(usualValue(whole, pair));
@@ -153,21 +159,21 @@ export function hypothesisPeriodProblems(period: FxPeriod, pair: Timeframes, bou
     fix: {label: 'Скоротити до року', end: limit}}];
 }
 
-const integerIn = (value: string, {minimum, maximum}: SetupParameter) => {
+const integerIn = (value: string, p: SetupParameter, {zone_tf_s}: Timeframes) => {
   const text = value.trim(), number = Number(text);
-  return /^\d{1,10}$/.test(text) && number >= minimum && number <= maximum ? number : null;
+  return /^\d{1,10}$/.test(text) && number >= p.minimum && number <= maximumOf(p, zone_tf_s) ? number : null;
 };
 /** The request values behind one field; null while the text is wrong. */
-function parsed({whole, denominator}: ParameterField, value: string): Record<string, number> | null {
+function parsed({whole, denominator}: ParameterField, value: string, pair: Timeframes): Record<string, number> | null {
   if (!denominator) {
-    const number = integerIn(value, whole);
+    const number = integerIn(value, whole, pair);
     return number === null ? null : {[whole.name]: number};
   }
-  const [above, below, extra] = value.split('/'), n = integerIn(above, whole), d = integerIn(below ?? '', denominator);
+  const [above, below, extra] = value.split('/'), n = integerIn(above, whole, pair), d = integerIn(below ?? '', denominator, pair);
   return n !== null && d !== null && extra === undefined && n <= d ? {[whole.name]: n, [denominator.name]: d} : null;
 }
-export const parameterProblem = (field: ParameterField, value: string): string | null => parsed(field, value) ? null : field.denominator
-  ? 'Введіть частку від 0/1 до 1/1, наприклад 1/2.' : `Введіть ціле число від ${count(field.whole.minimum)} до ${count(field.whole.maximum)}.`;
+export const parameterProblem = (field: ParameterField, value: string, pair: Timeframes): string | null => parsed(field, value, pair) ? null : field.denominator
+  ? 'Введіть частку від 0/1 до 1/1, наприклад 1/2.' : `Введіть ціле число від ${count(field.whole.minimum)} до ${count(maximumOf(field.whole, pair.zone_tf_s))}.`;
 export const quoted = (labels: string[]) => labels.map(label => `«${label}»`).join(', ');
 
 /** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. */
@@ -184,7 +190,7 @@ export function changedParameters(setup: Setup, pair: Timeframes, values: Record
 export function parameterNumbers(fields: HypothesisFields, setup: Setup): Record<string, number> | null {
   const all: Record<string, number> = {};
   for (const field of parameterFields(setup)) {
-    const values = parsed(field, parameterValue(fields, field));
+    const values = parsed(field, parameterValue(fields, field), fields);
     if (!values) return null;
     Object.assign(all, values);
   }

@@ -30,8 +30,8 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
   const place = job?.progress?.year ?? null, several = !!place || !!intent?.body.years;
   const ended = !missing && job && finished(job) && job.state !== 'succeeded' ?
-    final ? endedFinal(job.error_code, job.message, intent.body.observation_tf_s) :
-      endedRun(job.error_code, job.message, m1, several, intent?.body.observation_tf_s) : null;
+    final ? endedFinal(job.error_code, job.message, intent.body) :
+      endedRun(job.error_code, job.message, m1, several, intent?.body) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
     job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Гіпотеза рахується';
   return <section className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">

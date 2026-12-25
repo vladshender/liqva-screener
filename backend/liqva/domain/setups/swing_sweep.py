@@ -20,6 +20,7 @@ from liqva.domain.setups.base import (
     setup_candles,
 )
 from liqva.domain.setups.long_life import (
+    MAX_CALENDAR_WAIT,
     MAX_SETUP_WAIT,
     Candle,
     LongLife,
@@ -34,10 +35,13 @@ def sweep_seconds(zone_tf_s: int) -> int:
     return 288 * 60 if zone_tf_s == 60 else max(86_400, 24 * zone_tf_s)
 
 
+RECLAIM = setup_candles(3, 1)
+
+
 @dataclass(frozen=True)
 class SweepSpec(SetupSpec):
     sweep_bars: int = Wait(sweep_seconds)
-    reclaim_bars: int = setup_candles(3, 1)
+    reclaim_bars: int = RECLAIM
     active_limit: int = 1024  # A level waits a whole day whatever the price does above it.
     version: str = "swing-sweep-reclaim-v1"
 
@@ -91,6 +95,8 @@ class LongSweepSpec(LongLife, SweepSpec):
     """The same level, sweep and return; the level waits through closures and silence."""
 
     sweep_bars: int = SetupWait(sweep_seconds)
+    # As in the first version, but never more than a day.
+    reclaim_bars: int = Wait(lambda tf: min(86_400, RECLAIM.seconds(tf)))
     version: str = "swing-sweep-reclaim-v2"
 
     waits_through_close: ClassVar = frozenset({"await_sweep", "await_reclaim"})
@@ -146,6 +152,7 @@ SWEEP = Parameter(
     MAX_SETUP_WAIT,
     "Скільки свічок {setup} рівень чекає на ціну",
     unit="setup",
+    maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
     SETUP, spec=LongSweepSpec, parameters=(SWEEP, *SETUP.parameters[1:]), current=True

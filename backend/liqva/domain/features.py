@@ -8,7 +8,7 @@ from typing import Literal
 
 from liqva.domain.completed_bars import ALGORITHM, BarRequest, CompletedBar, QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
-from liqva.domain.v2 import NATIVE_TIMEFRAMES, digest, utc_us
+from liqva.domain.v2 import FX_MONTH, FX_WEEK, NATIVE_TIMEFRAMES, digest, utc_us
 
 SWING_ALGORITHM = "strict-window-swing-v1"
 FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
@@ -16,9 +16,10 @@ FX_STUDY_QUALITY = "fx-study-bar-admission-v1"
 FX_STUDY_LAG_US = 41 * 60_000_000
 FX_STUDY_RELEASE = "fx-monotone-bar-release-v1"
 MAX_SIDE = 128
-# Three candles of an FX trading day. Only series with the FX release schedule may have it.
+# Three candles of an FX trading day. Only series with the FX release schedule may have it,
+# or a week, or a month.
 EIGHT_HOURS = 28_800
-FEATURE_TIMEFRAMES = (*NATIVE_TIMEFRAMES, EIGHT_HOURS)
+FEATURE_TIMEFRAMES = (*NATIVE_TIMEFRAMES, EIGHT_HOURS, FX_WEEK, FX_MONTH)
 
 
 @dataclass(frozen=True)

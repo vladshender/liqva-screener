@@ -8,7 +8,7 @@ from typing import Any
 from liqva import fx_study
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
-from liqva.hypothesis_life import Place, Tally
+from liqva.hypothesis_life import Place, SetupCoverageError, Tally
 from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
 from liqva.hypothesis_run import (
     CHUNK,
@@ -86,7 +86,7 @@ def compute_years(
     place = place_of(root, req)
     joined = neighbours(req, place)
     with pinned(root, req) as (ref, read):
-        short = {}
+        short, empty = {}, []
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("checking", number)
             progress("reading", req.observation_tf_s, 0)
@@ -94,12 +94,16 @@ def compute_years(
                 grids = checked(
                     read, ref, part, chunk_us, lambda tf, at: progress("reading", tf, at)
                 )
+            except SetupCoverageError:
+                empty.append(year)
             except fx_study.CoverageError as exc:
                 short[year] = exc.percentage
             else:
                 years.append({"year": year, "grids": grids})
         if short:
             raise YearsCoverageError(short)
+        if empty:
+            raise SetupCoverageError(req.zone_tf_s, 0, empty)
         if directory is None:
             return {"dataset": asdict(ref), "years": years}
         for number, year in enumerate(req.years, 1):

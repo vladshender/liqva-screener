@@ -70,6 +70,11 @@ def command_list(portable: bool, *, windows_pr: bool = False) -> list[tuple[list
             ([*pytest, STREAM_TRANSPORT_TEST], ROOT),
             ([*pytest, "--ignore", STREAM_TRANSPORT_TEST], ROOT),
         ]
+    if portable and sys.platform == "linux":
+        # Names of tests and stacks of slow ones tell where a stopped run was. 120s is longer
+        # than any healthy test may take, also on a slow machine.
+        main = [*pytest[:3], "-vv", "--durations=15", "-o", "faulthandler_timeout=120"]
+        python_tests[1] = ([*main, "--ignore", STREAM_TRANSPORT_TEST], ROOT)
     npm = "npm.cmd" if sys.platform == "win32" else "npm"
     pip_check = ([sys.executable, "-m", "pip", "check"], ROOT)
     build = ([npm, "run", "build"], ROOT / "frontend")
@@ -99,23 +104,22 @@ def timeout_seconds(command: list[str], platform_name: str) -> int:
     if command[1:3] == ["-m", "pytest"]:
         if platform_name == "win32":
             if command[-len(WINDOWS_PR_TESTS) :] == list(WINDOWS_PR_TESTS):
-                # main ran this set in 372s (CI, 19.12.2026); E3-pre added ~10% locally
-                # (247s -> 272s) and one PR run did not finish in 480s. 600s keeps the
-                # whole Windows job inside its 15-minute workflow limit.
-                return 600
+                # 372s in CI on 19.12.2026, 573s on 25.12.2026 (PR #81): machines differ by
+                # up to 1.7 times, so the limit leaves room for a slow one.
+                return 900
             if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
                 return 870
             if command[-1:] == [STREAM_TRANSPORT_TEST]:
-                return 210
+                # 135s for PR #80, 109s for PR #81; a slow machine may need 1.7 times more.
+                return 300
         if platform_name == "linux":
-            if command[3:] == ["-q", STREAM_TRANSPORT_TEST]:
-                # 02B2 adds the real worker, paged reopen and mixed Backup A restore.
-                return 150
-            if command[3:] == ["-q", "--ignore", STREAM_TRANSPORT_TEST]:
-                # CI01 measured 218s for this partition after isolating transport; main
-                # ran it in 215s (19.12.2026) and E3-pre's tests pushed it past 240s.
-                # CI for PR #71 (23.12.2026) was stopped at 360s; the estimated need is ~460s.
-                return 540
+            if command[-2:] == ["--ignore", STREAM_TRANSPORT_TEST]:
+                # 407s for PR #80 (24.12.2026). PR #81 adds ~106s and was stopped at 720s on a
+                # machine 1.6-1.7 times slower, where the set needs ~900s.
+                return 1200
+            if command[-1:] == [STREAM_TRANSPORT_TEST]:
+                # 72s for PR #80, 116s for PR #81 on a slow machine.
+                return 240
     return 180
 
 
@@ -125,7 +129,7 @@ def output_text(value: str | bytes | None) -> str:
     return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
 
 
-def windows_pytest(command: list[str], cwd: Path, timeout: int) -> tuple[int, str, str, bool]:
+def run_pytest(command: list[str], cwd: Path, timeout: int) -> tuple[int, str, str, bool]:
     # Files retain partial output even if a surviving descendant inherited stdout/stderr.
     with TemporaryFile() as stdout, TemporaryFile() as stderr:
         try:
@@ -146,9 +150,9 @@ def run_checks(commands: list[tuple[list[str], Path]], out: Path) -> bool:
         timeout = timeout_seconds(command, sys.platform)
         print(f"Running {command} (timeout={timeout}s)", flush=True)
         started = time.monotonic()
-        diagnostic = sys.platform == "win32" and command[1:3] == ["-m", "pytest"]
+        diagnostic = command[1:3] == ["-m", "pytest"]
         if diagnostic:
-            exit_code, stdout, stderr, timed_out = windows_pytest(command, cwd, timeout)
+            exit_code, stdout, stderr, timed_out = run_pytest(command, cwd, timeout)
         else:
             try:
                 result = subprocess.run(

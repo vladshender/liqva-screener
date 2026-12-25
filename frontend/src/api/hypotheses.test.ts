@@ -9,6 +9,7 @@ import several from './fixtures/hypothesis/years.json';
 import hundred from './fixtures/hypothesis/hundred.json';
 import timeframes from './fixtures/hypothesis/timeframes.json';
 import longLife from './fixtures/hypothesis/long-life.json';
+import calendar from './fixtures/hypothesis/calendar.json';
 import * as api from './hypotheses';
 
 // Every answer below was recorded from the real API on synthetic data; tests change one thing at a time.
@@ -67,7 +68,7 @@ describe('hypothesis request', () => {
   });
   it.each<[string, unknown]>([
     ['parameters.return_bars', null], ['parameters.rejection_bars', '12'], ['parameters.target_bars', 1.5], ['parameters.Swing', 1], ['parameters', []],
-    ['setup', null], ['setup', 'Sweep'], ['setup', 'sweep'], ['extra', 1], ['observation_tf_s', 120], ['observation_tf_s', 14400], ['zone_tf_s', 86400], ['zone_tf_s', '3600'], ['direction', 'up'],
+    ['setup', null], ['setup', 'Sweep'], ['setup', 'sweep'], ['extra', 1], ['observation_tf_s', 120], ['observation_tf_s', 14400], ['zone_tf_s', 43200], ['zone_tf_s', '3600'], ['direction', 'up'],
     ['end_us', body.start_us], ['start_us', '1741579500000000'], ['series_family', 'binance'], ['manifest_sha256', 'x'],
   ])('rejects %s = %j', (path, value) => {
     expect(() => api.hypothesisBody(changed(body, [path, value]))).toThrow();
@@ -566,5 +567,37 @@ describe('setups with a long life', () => {
     for (const [path, next] of [['handed_over', 0], ['handed_over', undefined], ['summary.carried_in', 1], ['summary.long_gaps.entries', 12]] as const) {
       expect(() => api.parseHypothesisDetail(changed(years, ['data.' + path, next]), both)).toThrow('invalid_response');
     }
+  });
+});
+
+describe('setups of days, weeks and months', () => {
+  const setups = api.parseSetups(calendar.setups), {day, weeks} = calendar;
+  it('have limits of their own in the catalogue', () => {
+    const wait = setups[2].parameters[0];
+    expect([86400, 604800, 2592000].map(zone => api.maximumOf(wait, zone as api.ZoneTimeframe))).toEqual([500, 104, 24]);
+    const at = 'data.setups.2.parameters.0.', broken = (path: string, value: unknown) => () => api.parseSetups(changed(calendar.setups, [at + path, value]));
+    expect(broken('maximum_by_setup.604800', 11)).toThrow('invalid_response');  // Less than the usual twelve.
+    expect(broken('maximum_by_setup.604800', 501)).toThrow('invalid_response');
+    expect(broken('maximum_by_setup.7200', 5)).toThrow('invalid_response');
+  });
+  it('need one usable candle, not a share of them', () => {
+    const value = api.parseHypothesisDetail(day, setups), rows = api.parseHypothesisDetail(weeks, setups).years!;
+    expect(value.source.grids.map(g => g.timeframe_s)).toEqual([3600, 86400]);
+    expect(rows.every(row => row.grids[1].session_bars >= 52)).toBe(true);
+    const grid = (usable: number) => () => api.parseHypothesisDetail(changed(day, ['data.source.grids.1.usable_bars', usable]), setups);
+    expect(grid(1)).not.toThrow();
+    expect(grid(0)).toThrow('invalid_response');
+  });
+  it.each<[string, [string, unknown]]>([
+    ['the rules of shorter candles', ['spec.window_rule', 'trading-bar-release-half-open-v2']], ['one rule of shorter candles', ['spec.quality_rule', 'skip-silence-mark-long-gaps-v2']],
+    ['days built as short candles', ['source.grids.1.bar_rule', 'fx-quoted-bars-v1']], ['hours built as days', ['source.grids.0.bar_rule', 'fx-calendar-bars-v1']],
+    ['a life longer than allowed', ['request.parameters.return_bars', 501]], ['an earlier version', ['request.setup', undefined]],
+  ])('show no numbers for %s', (_name, [path, next]) => {
+    expect(() => api.parseHypothesisDetail(changed(day, ['data.' + path, next]), setups)).toThrow('invalid_response');
+  });
+  it('are read from the history, but never for an earlier version', () => {
+    const page = api.parseHypothesisHistory(calendar.history, setups, null);
+    expect(page.runs.map(run => run.overview?.zone_tf_s)).toEqual([86400, 604800]);
+    expect(() => api.parseHypothesisHistory(changed(calendar.history, ['data.runs.0.setup', undefined]), setups, null)).toThrow('invalid_response');
   });
 });

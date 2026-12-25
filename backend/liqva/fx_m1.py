@@ -5,7 +5,8 @@ volume/delta stay unavailable. Server time is converted to UTC through a pinned 
 verified per server; the broker session is checked against New York 17:00.
 """
 
-from collections.abc import Callable, Iterator, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from bisect import bisect_left
 from dataclasses import asdict, dataclass
@@ -23,7 +24,7 @@ import uuid
 
 from liqva.domain import Coverage
 from liqva.domain.indicators import Bar
-from liqva.domain.v2 import FX, Instrument, TimeRange
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, FX, FX_MONTH, FX_WEEK, Instrument, TimeRange
 from liqva.fx_calendar import local_us, zone_info
 from liqva.ownership import owner
 
@@ -42,8 +43,8 @@ MAX_ROWS = 600_000  # > one year of minutes
 MAX_OUTPUT_BARS = 20_480
 MAX_RANGE_US = 400 * 86_400_000_000
 UTC_TIMEFRAMES = (60, 300, 900, 3_600)
-# Anchored to the FX day, New York 17:00. Eight hours are offered to hypotheses only.
-SESSION_TIMEFRAMES = (14_400, 28_800, 86_400)
+# Parts of the FX day, from New York 17:00. Eight hours are offered to hypotheses only.
+SESSION_TIMEFRAMES = (14_400, 28_800)
 NO_VOLUME = "fx_quote_bars_no_executed_volume"
 # Market layer (any provider): daily rollover around 17:00 New York, when liquidity
 # providers pause and minutes without ticks are normal; full market closures, as the FX day
@@ -64,6 +65,11 @@ MAX_CLOSURE_ROWS = 120
 # A setup with a long life looks through missing quotes this long; a longer gap is unusable.
 SHORT_GAP_MINUTES = 5
 QUOTED_BARS = "fx-quoted-bars-v1"
+# A day, a week or a month of such a setup may lose this share of its trading minutes to
+# longer gaps, and this many minutes before its first quote and after its last one.
+CALENDAR_LOSS = 200
+CALENDAR_EDGE_MINUTES = 15
+CALENDAR_BARS = "fx-calendar-bars-v1"
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS series(series_id TEXT PRIMARY KEY, profile_json TEXT NOT NULL)",
@@ -366,6 +372,30 @@ def _fx_day_starts(start_us: int, end_us: int) -> list[int]:
     return result
 
 
+def _begins(day: date, timeframe_s: int) -> bool:
+    """Whether a candle of the calendar begins at 17:00 New York of this date."""
+    if timeframe_s == FX_WEEK:
+        return day.weekday() == 6
+    # A month has the FX days that close in it, so it begins on the last date before it.
+    return timeframe_s != FX_MONTH or (day + timedelta(days=1)).day == 1
+
+
+def calendar_edges(start_us: int, end_us: int, timeframe_s: int) -> list[int]:
+    """Edges of days, weeks or months: from the last one at or before start to the first after end.
+
+    They are New York 17:00 whatever the server, the season and the holidays are.
+    """
+    day = _utc(start_us).astimezone(zone_info("America/New_York")).date()
+    while not _begins(day, timeframe_s) or _ny(day) > start_us:
+        day -= timedelta(days=1)
+    edges = [_ny(day)]
+    while edges[-1] <= end_us:
+        day += timedelta(days=1)
+        if _begins(day, timeframe_s):
+            edges.append(_ny(day))
+    return edges
+
+
 def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
     """Exact bar grid; the request must start and end on grid boundaries."""
     if interval.end_us - interval.start_us > MAX_RANGE_US or interval.start_us >= interval.end_us:
@@ -377,12 +407,13 @@ def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
         if (interval.end_us - interval.start_us) // step > MAX_OUTPUT_BARS:
             raise ValueError("fx_bar_limit")
         edges = list(range(interval.start_us, interval.end_us + 1, step))
-    elif timeframe_s in SESSION_TIMEFRAMES:
-        days = _fx_day_starts(interval.start_us, interval.end_us)
-        edges = []
-        for begin, finish in zip(days, days[1:]):
-            edges.extend([begin] if timeframe_s == 86_400 else range(begin, finish, step))
-        edges.append(days[-1])
+    elif timeframe_s in SESSION_TIMEFRAMES or timeframe_s in CALENDAR_TIMEFRAMES:
+        if timeframe_s in CALENDAR_TIMEFRAMES:
+            edges = calendar_edges(interval.start_us, interval.end_us, timeframe_s)
+        else:
+            days = _fx_day_starts(interval.start_us, interval.end_us)
+            edges = [e for begin, end in zip(days, days[1:]) for e in range(begin, end, step)]
+            edges.append(days[-1])
         edges = [e for e in edges if interval.start_us <= e <= interval.end_us]
         if not edges or edges[0] != interval.start_us or edges[-1] != interval.end_us:
             raise ValueError("fx_bar_bounds")
@@ -399,10 +430,10 @@ def close_at_or_after(value: int, timeframe_s: int) -> int:
     step = timeframe_s * 1_000_000
     if timeframe_s in UTC_TIMEFRAMES:
         return (value + step - 1) // step * step
-    days = _fx_day_starts(value, value)
-    previous, following = days[-2:]
-    if timeframe_s == 86_400:
+    if timeframe_s in CALENDAR_TIMEFRAMES:
+        previous, following = calendar_edges(value, value, timeframe_s)
         return previous if value == previous else following
+    previous, following = _fx_day_starts(value, value)[-2:]
     return min(previous + (value - previous + step - 1) // step * step, following)
 
 
@@ -411,9 +442,9 @@ def close_at_or_before(value: int, timeframe_s: int) -> int:
     step = timeframe_s * 1_000_000
     if timeframe_s in UTC_TIMEFRAMES:
         return value // step * step
+    if timeframe_s in CALENDAR_TIMEFRAMES:
+        return calendar_edges(value, value, timeframe_s)[0]
     previous = _fx_day_starts(value, value)[-2]
-    if timeframe_s == 86_400:
-        return previous
     return previous + (value - previous) // step * step
 
 
@@ -975,6 +1006,42 @@ def _missing_runs(
     return found
 
 
+def _quoted_bar(
+    profile: Profile,
+    bucket: TimeRange,
+    minutes: Sequence[int],
+    inside: Sequence[M1Bar],
+    coverage: Coverage,
+    reasons: str,
+    missing: int,
+    known_us: int,
+) -> FxBar:
+    """A bar of the quotes there are; only a complete one has prices."""
+    price: tuple[int, int, int, int] | None = None
+    if coverage == Coverage.COMPLETE:
+        price = (
+            inside[0].open,
+            max(b.high for b in inside),
+            min(b.low for b in inside),
+            inside[-1].close,
+        )
+    return FxBar(
+        Bar(
+            bucket.start_us,
+            bucket.end_us,
+            coverage,
+            reasons,
+            *((_price(v, profile.digits) for v in price) if price else (None,) * 4),
+        ),
+        sum(b.tick_count for b in inside) if price else None,
+        min(b.spread for b in inside) if price else None,
+        len(minutes),
+        len(inside),
+        missing,
+        max(bucket.end_us, known_us),
+    )
+
+
 def quoted_bids(
     profile: Profile,
     interval: TimeRange,
@@ -990,16 +1057,19 @@ def quoted_bids(
     unknown: a minute of a long gap or of data that is not loaded.
     Here missing_minutes are the minutes that made the bar unknown. A bar is available when
     its kind can no longer change, whatever comes next.
+    Days, weeks and months have a rule of their own: see `_calendar_bar`.
     """
     runs = _missing_runs(present, status, final)
     result = []
     for bucket in buckets(interval, timeframe_s):
         minutes = [m for m in range(bucket.start_us, bucket.end_us, MINUTE_US) if m in status]
+        if timeframe_s in CALENDAR_TIMEFRAMES:
+            result.append(_calendar_bar(profile, bucket, minutes, present, runs))
+            continue
         inside = [present[m] for m in minutes if m in present]
         missing = [runs[m] for m in minutes if m in runs]
         absent = len(minutes) - len(inside) - len(missing)
         gaps = [known for known, long_gap in missing if long_gap]
-        price: tuple[int, int, int, int] | None = None
         known = bucket.end_us
         if not minutes:
             coverage, reasons = Coverage.EXCLUDED, "declared_closed"
@@ -1012,31 +1082,55 @@ def quoted_bids(
             coverage, reasons = Coverage.EXCLUDED, "no_quotes"
             if inside:
                 coverage, reasons = Coverage.COMPLETE, ""
-                price = (
-                    inside[0].open,
-                    max(b.high for b in inside),
-                    min(b.low for b in inside),
-                    inside[-1].close,
-                )
-        bar = Bar(
-            bucket.start_us,
-            bucket.end_us,
-            coverage,
-            reasons,
-            *((_price(v, profile.digits) for v in price) if price else (None,) * 4),
-        )
-        result.append(
-            FxBar(
-                bar,
-                sum(b.tick_count for b in inside) if price else None,
-                min(b.spread for b in inside) if price else None,
-                len(minutes),
-                len(inside),
-                absent or len(gaps),
-                max(bucket.end_us, known),
-            )
-        )
+        lost = absent or len(gaps)
+        result.append(_quoted_bar(profile, bucket, minutes, inside, coverage, reasons, lost, known))
     return result
+
+
+def _calendar_bar(
+    profile: Profile,
+    bucket: TimeRange,
+    minutes: Sequence[int],
+    present: Mapping[int, M1Bar],
+    runs: Mapping[int, tuple[int, bool]],
+) -> FxBar:
+    """A day, a week or a month: a few lost minutes do not spoil so long a candle.
+
+    complete: long gaps take no more than the allowed share of its trading minutes, and
+    trading began and ended with quotes, whatever the class of the minutes without them;
+    excluded: closed; unknown: a minute that is not loaded, or anything else.
+    """
+    quoted = [m for m in minutes if m in present]
+    inside = [present[m] for m in quoted]
+    missing = Counter(runs[m] for m in minutes if m in runs)
+    absent = len(minutes) - len(quoted) - missing.total()
+    coverage, reasons, lost, known = Coverage.UNKNOWN, "gap", 0, bucket.end_us
+    if not minutes:
+        coverage, reasons = Coverage.EXCLUDED, "declared_closed"
+    elif absent:
+        reasons, lost = "not_loaded", absent
+    elif (
+        quoted
+        and bisect_left(minutes, quoted[0]) <= CALENDAR_EDGE_MINUTES
+        and len(minutes) - 1 - bisect_left(minutes, quoted[-1]) <= CALENDAR_EDGE_MINUTES
+    ):
+        allowed = len(minutes) // CALENDAR_LOSS
+        lost, known = _settled(bucket.end_us, allowed, missing)
+        if lost <= allowed:
+            coverage, reasons = Coverage.COMPLETE, ""
+    return _quoted_bar(profile, bucket, minutes, inside, coverage, reasons, lost, known)
+
+
+def _settled(end_us: int, allowed: int, missing: Mapping[tuple[int, bool], int]) -> tuple[int, int]:
+    """Minutes of long gaps known by the moment when no later minute can change the verdict."""
+    at, certain, pending = end_us, 0, sum(missing.values())
+    for (known, long_gap), minutes in sorted(missing.items()):
+        if known > at and (certain > allowed or certain + pending <= allowed):
+            break
+        at = max(at, known)
+        pending -= minutes
+        certain += minutes * long_gap
+    return certain, at
 
 
 def _previous_close(
