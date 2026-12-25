@@ -1,6 +1,6 @@
 import { Fragment, type Ref } from 'react';
 import { yearRange, type HypothesisComparison, type HypothesisDetail, type LoadedYear } from '../../api/hypotheses';
-import { lifeFacts, points, share, shortHistory, yearsVerdict } from './hypothesisPresentation';
+import { lifeFacts, points, share, shortHistory, windowsText, yearsVerdict } from './hypothesisPresentation';
 import { count } from './presentation';
 
 /** The calendar years of one series: a press adds or removes a year. */
@@ -42,9 +42,10 @@ export function YearsTable({rows: years}: {rows: NonNullable<HypothesisDetail['y
 
 /** What each year took from the time before it; years with nothing to say are left out. */
 export function LongLives({rows}: {rows: NonNullable<HypothesisDetail['years']>}) {
-  const told = rows.filter(row => lifeFacts(row.summary).length || row.historyFrom !== null);
-  return !told.length ? null : <details className="research-panel hypothesis-more"><summary>Переходи між роками та пропуски</summary><div>
+  const told = rows.filter(row => lifeFacts(row.summary).length || row.historyFrom !== null || row.summary.windows);
+  return !told.length ? null : <details className="research-panel hypothesis-more"><summary>{told.some(row => row.summary.windows) ? 'Години рівня, переходи між роками та пропуски' : 'Переходи між роками та пропуски'}</summary><div>
     <dl className="hypothesis-facts">{told.map(row => <Fragment key={row.year}><dt>{row.year}</dt><dd>
+      {row.summary.windows && <p>{windowsText(row.summary.windows)}</p>}
       {lifeFacts(row.summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
       {row.historyFrom !== null && <p>{shortHistory(row.historyFrom, String(yearRange(row.year).start))}</p>}</dd></Fragment>)}</dl></div></details>;
 }

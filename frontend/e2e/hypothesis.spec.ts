@@ -13,6 +13,7 @@ import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'js
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import ruled from '../src/api/fixtures/hypothesis/conditions.json' with {type:'json'};
 import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
+import sessions from '../src/api/fixtures/hypothesis/sessions.json' with {type:'json'};
 import traded from '../src/api/fixtures/hypothesis/trades.json' with {type:'json'};
 import variants from '../src/api/fixtures/hypothesis/variants.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
@@ -1813,4 +1814,96 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   await expect(main.locator('table')).toHaveCount(0);
   await expect(result(page).getByRole('region', {name:'За роками'})).toHaveCount(0);
   await both('no-trades');
+});
+
+test('a level from hours of a city: form, run, result and comparison with other hours @smoke', async ({page}) => {
+  const api = await shell(page), {request} = sessions.london.data, runs = sessions.history.data.runs, starting = gate();
+  const id = (city: string, trades = true) => runs.find(run => run.level_hours?.city === city && !!run.years === trades)!.id;
+  const [own, other, empty] = [id('london'), id('tokyo'), runs.find(run => run.level_hours?.start === '21:00')!.id], as = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(own, JOB));
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2023-01-01'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.history = () => ({status:200, json:as(sessions.history)});
+  api.detail = run => ({status:200, json:run === other ? sessions.tokyo : run === empty ? sessions.nothing : sessions.london});
+  api.job = async () => { await starting.opened; return jobAnswer('job_succeeded'); };
+  await page.goto('/?view=research&tab=hypothesis');
+  const level = tab(page).getByRole('group', {name:'Години рівня', exact:true}), from = level.getByLabel('Рівень з'), to = level.getByLabel('Рівень до');
+  const hero = result(page).locator('.research-hero'), both = async (name: string) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      await screenshot(page, `session-${name}-${width}`);
+    }
+  };
+
+  // The hours belong to this setup alone; a day is given up for the longest timeframe it has.
+  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
+  await setupTf(page).selectOption('день');
+  await expect(level).toHaveCount(0);
+  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await expect(setupTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год']);
+  await expect(tab(page)).toContainText('День, тиждень і місяць для цього сетапу недоступні');
+  await setupTf(page).selectOption('1 год');
+  await entryTf(page).selectOption('5 хв');
+  await expect(level.getByRole('button', {name:'Лондон'})).toHaveAttribute('aria-pressed', 'true');
+  await expect(from).toHaveValue('00:00');
+  await expect(to).toHaveValue('08:00');
+  await expect(level).toContainText('Рівень — низ цих годин. Це місцевий час Лондона: літній час ураховується сам.');
+  await level.getByRole('button', {name:'Токіо'}).click();
+  await expect(level).toContainText('Це місцевий час Токіо: там годинник не переводять.');
+  await level.getByRole('button', {name:'Лондон'}).click();
+  await to.fill('08:02');
+  await expect(to).toHaveAccessibleDescription('Час має ділитися на свічку входу, 5 хв, наприклад 08:05.');
+  await expect(launch(page)).toBeDisabled();
+  await byName(page, 'Перейти до поля').click();
+  await expect(to).toBeFocused();
+  await to.fill('08:00');
+  // The hours of an entry are another block and keep two cities.
+  const entry = tab(page).locator('.hypothesis-hours');
+  await entry.locator('summary').click();
+  await expect(entry.getByRole('button')).toHaveText(['Весь день', 'Лондон', 'Нью-Йорк']);
+  await entry.locator('summary').click();
+  await section(page, 'Додаткові параметри').click();
+  await expect(tab(page).getByLabel('Чекати повернення')).toBeVisible();
+  await expect(tab(page).getByLabel('Чекати зняття')).toHaveCount(0);
+  await section(page, 'Додаткові параметри').click();
+  await both('form');
+  await launch(page).click();
+  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, level_hours:request.level_hours, years:[2023, 2024]}]);
+  expect(api.made('/jobs')[0].body).not.toHaveProperty('hours');
+  await expect(tab(page).locator('.hypothesis-about')).toContainText('Години рівня: Лондон, 00:00–08:00');
+  starting.release();
+
+  // Every window is told: those with a level and those without, and why.
+  await expect(hero).toContainText('Години рівня: Лондон, 00:00–08:00');
+  await expect(hero).toContainText('Вікон 519 — рівнів 516 — без рівня 3: пропуск котирувань понад 5 хв — 3');
+  await both('result');
+  await section(page, 'Шлях випадків').click();
+  await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень сесії', 'Рівень знято', 'Повернення', 'Вхід', 'Угода']);
+  await section(page, 'Години рівня, переходи між роками та пропуски').click();
+  await section(page, 'Параметри запуску').click();
+  await expect(result(page)).toContainText('Лондон, 00:00–08:00, місцевий час; рівень — низ цих годин');
+  await both('result-open');
+
+  // Next to other hours, and next to a Swing.
+  const screen = tab(page).getByRole('region', {name:'Порівняння запусків', exact:true}), changes = screen.getByRole('table', {name:'Що змінилося'}).locator('tbody tr');
+  api.comparable = () => ok({reason:null, runs:runs.filter(run => run.id === other)});
+  api.comparison = () => ({status:200, json:as(sessions.hours)});
+  await byName(page, 'Порівняти з іншим запуском').click();
+  await result(page).getByRole('link', {name:/^Порівняти з.*Години рівня: Токіо, 09:00–17:00/}).click();
+  await expect(changes).toHaveText(['Години рівняЛондон, 00:00–08:00Токіо, 09:00–17:00']);
+  await both('comparison');
+  const swing = sessions.swing.data.comparison;
+  api.comparison = () => ({status:200, json:sessions.swing});
+  await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${swing.was.id}&hypothesis_compare=${swing.became.id}`);
+  await expect(changes).toHaveText(['СетапЗняття ліквідностіЗняття рівня сесії', 'Години рівнянемаєТокіо, 09:00–17:00']);
+  await both('comparison-swing');
+
+  // The history names the hours; a run whose hours gave no level says so.
+  await page.goto('/?view=research&tab=hypothesis');
+  await expect(list(page).getByRole('listitem').filter({hasText:'Години рівня: Токіо, 09:00–17:00'})).toHaveCount(1);
+  await both('history');
+  await list(page).getByRole('link', {name:/Години рівня: Лондон, 21:00–23:00/}).click();
+  await expect(hero).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
+  await expect(hero).toContainText('Жодні з цих годин не дали рівня, тому нових випадків немає.');
+  await both('no-levels');
 });

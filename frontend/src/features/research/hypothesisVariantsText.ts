@@ -48,6 +48,7 @@ const NONE = 'немає';
 /** One line of the changes; the names and the units come from the catalogue. */
 export function changeText(change: Change, setups: Setup[], one: Variant, two: Variant, conditions: Condition[]): [string, string, string] {
   if (change.field === 'hours') { const text = (hours: typeof change.was) => hours ? hoursText(hours) : WHOLE_DAY; return ['Години входу', text(change.was), text(change.became)]; }
+  if (change.field === 'level_hours') { const text = (hours: typeof change.was) => hours ? hoursText(hours) : NONE; return ['Години рівня', text(change.was), text(change.became)]; }
   if (change.field === 'context') {
     const text = (layers: typeof change.was) => layers ? requiredText(layers, conditions) : 'не обов’язковий';
     return ['Старший таймфрейм як умова входу', text(change.was), text(change.became)];

@@ -1,48 +1,64 @@
-import type { City, Condition, EntryHours, EntryRules, HypothesisBody, Layer } from '../../api/hypotheses';
+import type { Condition, Direction, EntryHours, EntryRules, HypothesisBody, Layer, LevelCity, LevelHours } from '../../api/hypotheses';
+import { minuteOf } from '../../api/hypotheses';
 import { samePlan, type Trades } from '../../api/hypothesisTrades';
 import { timeframeLabel, usualHours, type HoursField } from './hypothesisForm';
 import { layerName, layerRule, layersText, sameLayers } from './hypothesisLayers';
 import { count } from './presentation';
 
 /** What an entry needs besides its setup, in the words of the form, the results and the comparison. */
-export const cityNames: Record<City, string> = {london: 'Лондон', new_york: 'Нью-Йорк'};
-const cityOf: Record<City, string> = {london: 'Лондона', new_york: 'Нью-Йорка'};
+export const cityNames: Record<LevelCity, string> = {london: 'Лондон', new_york: 'Нью-Йорк', tokyo: 'Токіо'};
+const cityOf: Record<LevelCity, string> = {london: 'Лондона', new_york: 'Нью-Йорка', tokyo: 'Токіо'};
 export const WHOLE_DAY = 'Весь день';
 const overMidnight = ({start, end}: Pick<EntryHours, 'start' | 'end'>) => end !== '00:00' && end < start;
 /** «Лондон, 08:00–17:00»; the report says the same. */
-export const hoursText = (hours: EntryHours) => `${cityNames[hours.city]}, ${hours.start}–${hours.end}${overMidnight(hours) ? ' наступного дня' : ''}`;
+export const hoursText = (hours: LevelHours) => `${cityNames[hours.city]}, ${hours.start}–${hours.end}${overMidnight(hours) ? ' наступного дня' : ''}`;
 
-type Rules = EntryRules & {context?: Layer[]};
+type Rules = EntryRules & {context?: Layer[]; level_hours?: LevelHours};
+/** Which price of the hours is the level. */
+const levelPrice = (direction: Direction) => direction === 'long' ? 'низ' : 'верх';
 /** One line after the name of a run; null when nothing but the setup decides. */
-export function rulesText({context, context_required, hours}: Rules, conditions: Condition[]): string | null {
+export function rulesText({context, context_required, hours, level_hours: level}: Rules, conditions: Condition[]): string | null {
   const layers = context_required ? `Умова входу: ${context!.map(layer => layerName(layer, conditions)).join(' + ')}` : layersText(context, conditions);
-  return [hours && `Години входу: ${hoursText(hours)}`, layers].filter(Boolean).join(' · ') || null;
+  return [level && `Години рівня: ${hoursText(level)}`, hours && `Години входу: ${hoursText(hours)}`, layers].filter(Boolean).join(' · ') || null;
 }
 /** The same as facts of a run: one for each rule. */
-export const rulesFacts = ({context = [], context_required, hours}: Rules, conditions: Condition[]): [string, string][] => [
+export const rulesFacts = ({context = [], context_required, hours, level_hours: level, direction}: Rules & {direction: Direction}, conditions: Condition[]): [string, string][] => [
+  ...(level ? [['Години рівня', `${hoursText(level)}, місцевий час; рівень — ${levelPrice(direction)} цих годин`] as [string, string]] : []),
   ...(hours ? [['Години входу', `${hoursText(hours)}, місцевий час`] as [string, string]] : []),
   ...context.map((layer): [string, string] => [`Старший таймфрейм: ${timeframeLabel(layer.timeframe_s)}`, layerRule(layer, conditions)]),
   ...(context_required ? [['Старший таймфрейм', 'обов’язкова умова входу'] as [string, string]] : [])];
 /** Names alone would hide another number of candles. */
 export const requiredText = (layers: Layer[], conditions: Condition[]) => layers.map(layer => `${layerName(layer, conditions)}, ${count(layer.bars)} св.`).join(' + ');
 type Asked = Pick<HypothesisBody, 'plan'> & Rules;
-/** Two runs trade the same entries of one setup by the same plan. */
+/** Two runs trade the same entries of one setup, from the same levels and by the same plan. */
 export const sameTrades = (a: Asked, b: Asked) => sameLayers(a.context, b.context) && samePlan(a.plan, b.plan) &&
-  a.context_required === b.context_required && JSON.stringify(a.hours) === JSON.stringify(b.hours);
+  a.context_required === b.context_required && JSON.stringify(a.hours) === JSON.stringify(b.hours) &&
+  JSON.stringify(a.level_hours) === JSON.stringify(b.level_hours);
 
 // ---- the form
 export const hoursField = (hours: EntryHours | undefined): HoursField => hours ?? usualHours;
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+type Wrong = {field: 'start' | 'end'; text: string};
+const times = ({start, end}: Pick<LevelHours, 'start' | 'end'>) => [['start', start], ['end', end]] as const;
+function clockProblem(hours: Pick<LevelHours, 'start' | 'end'>): Wrong | null {
+  for (const [field, time] of times(hours)) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return {field, text: 'Введіть час від 00:00 до 23:59, наприклад 08:00.'};
+  return hours.start === hours.end ? {field: 'end', text: 'Початок і кінець мають відрізнятися.'} : null;
+}
 /** The server has the same limits; the first wrong field is named. */
-export function hoursProblem({city, start, end}: HoursField, entry_s: number): {field: 'start' | 'end'; text: string} | null {
+export function hoursProblem({city, start, end}: HoursField, entry_s: number): Wrong | null {
   if (city === null) return null;
-  for (const [field, time] of [['start', start], ['end', end]] as const) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return {field, text: 'Введіть час від 00:00 до 23:59, наприклад 08:00.'};
-  if (start === end) return {field: 'end', text: 'Початок і кінець мають відрізнятися.'};
-  return ((minutes(end) - minutes(start) + 1440) % 1440) * 60 < entry_s ? {field: 'end', text: `Вікно не може бути коротшим за свічку входу, ${entry_s / 60} хв.`} : null;
+  return clockProblem({start, end}) ?? (((minuteOf(end) - minuteOf(start) + 1440) % 1440) * 60 < entry_s ? {field: 'end', text: `Вікно не може бути коротшим за свічку входу, ${entry_s / 60} хв.`} : null);
 }
 export const requestHours = ({city, start, end}: HoursField): EntryHours | null => city && {city, start, end};
 export const hoursHint = ({city, start, end}: HoursField) =>
   `Це місцевий час ${cityOf[city!]}: літній час ураховується сам.${start && end && overMidnight({start, end}) ? ' Вікно закінчується наступного дня.' : ''}`;
+/** Hours made of whole entry candles are never shorter than one of them. */
+export function levelProblem(hours: LevelHours, entry_s: number): Wrong | null {
+  const wrong = clockProblem(hours), split = wrong ? undefined : times(hours).find(([, time]) => minuteOf(time) * 60 % entry_s);
+  return split ? {field: split[0], text: entry_s === 3600 ? 'Для входу 1 год вкажіть цілу годину, наприклад 08:00.' :
+    `Час має ділитися на свічку входу, ${entry_s / 60} хв, наприклад 08:${String(entry_s / 60).padStart(2, '0')}.`} : wrong;
+}
+export const levelHint = ({city, start, end}: LevelHours, direction: Direction) => `Рівень — ${levelPrice(direction)} цих годин. Це місцевий час ${cityOf[city]}: ` +
+  `${city === 'tokyo' ? 'там годинник не переводять' : 'літній час ураховується сам'}.${start && end && overMidnight({start, end}) ? ' Години закінчуються наступного дня.' : ''}`;
 
 // ---- the result
 const gates: Record<string, string> = {
