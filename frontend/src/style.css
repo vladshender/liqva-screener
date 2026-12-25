@@ -289,6 +289,13 @@
 .hypothesis-result .research-hero > .hypothesis-saved { display: none; }
 .hypothesis-saved { color: var(--muted); }
 .hypothesis-report { margin-top: 12px; }
+.hypothesis-compare { margin-top: 8px; }
+.hypothesis-compare > section { margin-top: 10px; }
+.hypothesis .hypothesis-changes { max-width: 760px; margin-top: 4px; }
+.hypothesis-changes :is(thead th, td) { width: 32%; }
+.hypothesis-table.hypothesis-changes tfoot > tr + tr > * { border-top-color: var(--grid); }
+.hypothesis-table.hypothesis-changes td:not([aria-hidden]) { white-space: normal; }
+.hypothesis-variants .hypothesis-verdict + p { margin-bottom: 10px; }
 .hypothesis-result-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0; }
 .hypothesis .hypothesis-verdict { margin: 12px 0 8px; font-size: var(--type-16); font-weight: 650; }
 .hypothesis .hypothesis-verdict ~ p + p { margin-top: 4px; }

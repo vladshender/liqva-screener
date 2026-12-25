@@ -10,6 +10,7 @@ import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
 import { tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { Conditions, layerRule, layersText } from './hypothesisLayers';
+import { CompareWith } from './HypothesisCompareWith';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
@@ -18,7 +19,7 @@ import { barsToTarget, casesGenitive, directionLabel, EARLIER, FINAL_MARK, funne
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
-type Actions = {back: () => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void};
+type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void};
 export function HypothesisResult({setups, id, visible, ...actions}: {setups: Setup[]; id: string; visible: boolean} & Actions) {
   const {back, sessionLost} = actions;
   const result = useRead(signal => hypothesisDetail(setups, id, signal), id, sessionLost);
@@ -38,7 +39,7 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
   </section>;
 }
 
-function Details({setups, value, id, title, savedAt, back, launch, open, toLaunch, sessionLost}: {
+function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext} = value, plan = request.plan, {candidates, terminal} = summary;
@@ -60,6 +61,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
       {value.historyFrom !== null && <div className="hypothesis-note neutral"><p>{shortHistory(value.historyFrom, request.start_us)}</p></div>}
       {savedAt}
       <HypothesisReport key={id} id={id} sessionLost={sessionLost} />
+      {plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />}
     </header>
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> :
@@ -104,7 +106,7 @@ function Details({setups, value, id, title, savedAt, back, launch, open, toLaunc
   </>;
 }
 
-const Section = ({title, children}: {title: string; children: React.ReactNode}) =>
+export const Section = ({title, children}: {title: string; children: React.ReactNode}) =>
   <details className="research-panel hypothesis-more"><summary>{title}</summary><div>{children}</div></details>;
 
 function Funnel({summary, setup}: {summary: HypothesisSummary; setup: Setup}) {

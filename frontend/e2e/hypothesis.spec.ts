@@ -13,6 +13,7 @@ import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'js
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
 import traded from '../src/api/fixtures/hypothesis/trades.json' with {type:'json'};
+import variants from '../src/api/fixtures/hypothesis/variants.json' with {type:'json'};
 import tickSeries from '../src/api/fixtures/fx-study/catalog.json' with {type:'json'};
 import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
@@ -91,6 +92,7 @@ async function shell(page: Page) {
     history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
     trials: () => ok({setups:[], total:{...nothing, unreadable:0}}), final: (_id: string): Answer => refusedFinal('final_data_incomplete'),
     report: (): Answer | Promise<Answer> => ({status:200, json:reported.report}),
+    comparable: (): Answer => ok({reason:null, runs:[]}), comparison: (_id: string, _other: string): Answer => ({status:200, json:variants.years}),
   };
   const send = (route: Route, answer: Answer) => route.fulfill({status:answer.status, json:answer.json});
   await page.route('**/api/**', async route => {
@@ -105,6 +107,8 @@ async function shell(page: Page) {
       if (path.startsWith('/jobs/')) return send(route, await api.job());
       if (path === '/trials') return send(route, api.trials());
       if (path.endsWith('/report')) return send(route, await api.report());
+      if (path.endsWith('/comparable')) return send(route, api.comparable());
+      if (path.includes('/comparison/')) return send(route, api.comparison(path.split('/')[2], path.split('/')[4]));
       if (path.endsWith('/final')) return send(route, api.final(path.split('/')[2]));
       return send(route, path === '/history' ? api.history(url.searchParams.get('after')) : api.detail(path.slice('/history/'.length)));
     }
@@ -1634,4 +1638,90 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await byName(page, '← До історії').click();
   await items.nth(2).getByRole('link').click();
   await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
+});
+
+test('two saved runs with a plan: result, choice, comparison and reload @smoke', async ({page}) => {
+  const api = await shell(page), [newer, target, another] = variants.listed.data.runs, [first] = variants.years.data.comparison.changes, WAS = variants.years.data.comparison.was.id;
+  const screen = tab(page).getByRole('region', {name:'Порівняння запусків', exact:true}), choice = result(page).getByRole('region', {name:'Запуски для порівняння'});
+  const compare = byName(page, 'Порівняти з іншим запуском'), panel = (name: string) => screen.getByRole('region', {name, exact:true}), address = () => new URL(page.url()).searchParams;
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.detail = () => ({status:200, json:traded.years});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + WAS);
+
+  // Nothing is asked for before the user wants it, and an empty list says what is needed.
+  await expect(compare).toBeVisible();
+  expect(api.made(`/history/${WAS}/comparable`)).toHaveLength(0);
+  await compare.click();
+  await expect(choice).toContainText('Порівняти поки ні з чим');
+  await expect(choice).toContainText('той самий інструмент, напрям і період');
+  await compare.click();
+  await expect(choice).toBeHidden();
+  api.comparable = () => ({status:200, json:variants.listed});
+  await compare.click();
+  await expect(choice.getByRole('listitem').locator('> strong')).toHaveText(['Зняття ліквідності · ціль 3R', 'Зняття ліквідності · ціль 3R', 'FVG → повернення → відбиття · ціль 2R']);
+  expect([newer, target, another].map(run => run.id)).toEqual(await choice.getByRole('listitem').evaluateAll(rows => rows.map(row => row.getAttribute('data-run-id'))));
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `choice at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `choice-${width}`);
+  }
+
+  await choice.getByRole('link', {name:/^Порівняти з/}).first().click();
+  const shown = async () => {
+    await expect(screen.getByRole('heading', {level:2})).toBeFocused();
+    await expect(screen.locator('.hypothesis-verdict')).toHaveText('Різниці не видно');
+    await expect(screen.locator('.hypothesis-difference')).toContainText('−0,03R · 95% інтервал від −0,11R до +0,05R');
+    expect([address().get('hypothesis_run'), address().get('hypothesis_compare')]).toEqual([WAS, newer.id]);
+  };
+  await shown();
+  await expect(screen.getByRole('table', {name:'Що змінилося'}).locator('tbody tr')).toHaveText([/^Чекати зняття24 свічки.*8 свічок/, 'Ціль у ризиках, R23']);
+  expect(first.name).toBe('sweep_bars');
+  await expect(screen.locator('.hypothesis-answers')).toContainText('Ні: у середньому −0,17R на угоду, 95% інтервал нижче нуля.');
+  await expect(panel('Висновок')).toContainText('Перевірено 3 варіанти цього сетапу. Що більше варіантів перебрано, то легше найкращому з них виграти випадково.');
+  await expect(panel('Було і стало').getByRole('row', {name:/^Сума R/})).toContainText('−160,80R−141,85R');
+  await expect(panel('Які угоди змінилися').locator('tbody tr')).toHaveText(['Спільні819−0,18R−0,17R', 'Прибрані283−0,04R—', 'Додані0——']);
+  await expect(panel('За роками')).toContainText('«Стало» краще у 1 з 3 років.');
+  await expect(screen.getByRole('heading', {level:3})).toHaveText(['Висновок', 'Було і стало', 'Які угоди змінилися', 'За роками']);
+  for (const part of await screen.locator('details').all()) await expect(part).not.toHaveAttribute('open');
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `comparison at ${width}`).toBeLessThanOrEqual(0);
+    for (const table of await panel('За роками').getByRole('table').all()) expect(await beyond(table), `years at ${width}`).toBeLessThan(0.5);
+    await screenshot(page, `comparison-${width}`);
+  }
+
+  // The address holds both runs; back and forward walk between the result and the comparison.
+  await page.reload();
+  await shown();
+  await page.goBack();
+  await expect(result(page).getByRole('heading', {level:2})).toBeVisible();
+  expect(address().get('hypothesis_compare')).toBeNull();
+  await page.goForward();
+  await shown();
+  await screen.getByRole('link', {name:/^Відкрити запуск «Стало»/}).click();
+  await expect(result(page).getByRole('heading', {level:2})).toBeVisible();
+  expect([address().get('hypothesis_run'), address().get('hypothesis_compare')]).toEqual([newer.id, null]);
+
+  // Without an interval, without a spread, and a pair that cannot be compared.
+  const open = async (answer: unknown, [one, two]: [string, string], name: string, verdict: string) => {
+    api.comparison = () => ({status:200, json:answer});
+    await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${one}&hypothesis_compare=${two}`);
+    await expect(screen.locator('.hypothesis-verdict, .hypothesis-note strong')).toHaveText(verdict);
+    await page.setViewportSize({width:800, height:900});
+    expect(await fits(page), `${name} at 800`).toBeLessThanOrEqual(0);
+    await screenshot(page, `${name}-800`);
+  };
+  const ids = ({data:{comparison}}: {data: {comparison: {was: {id: string}; became: {id: string}}}}): [string, string] => [comparison.was.id, comparison.became.id];
+  await open(variants.setups, ids(variants.setups), 'few-days', 'Замало даних');
+  await expect(screen).toContainText('FVG → повернення → відбиття: перевірено варіантів — 1.');
+  await open(variants.bare, ids(variants.bare), 'no-spread', 'Висновку немає');
+  await expect(screen.locator('.hypothesis-difference')).toHaveCount(0);
+  await expect(panel('Було і стало').getByRole('row', {name:/^Середній R до витрат/})).toContainText('−0,17R−0,25R');
+  await open(variants.refused, [WAS, newer.id], 'refused', 'Ці запуски не порівнюємо');
+  await expect(screen).toContainText('Запуски за різні періоди.');
+  api.comparison = () => ({status:409, json:{error:{...recorded.startBusy.json.error, code:'hypothesis_variants_mismatch'}}});
+  await page.reload();
+  await expect(screen.getByRole('alert')).toContainText('не збігаються з його збереженим результатом');
+  await screen.getByRole('button', {name:'← До запуску'}).click();
+  await expect(result(page)).toBeVisible();
 });

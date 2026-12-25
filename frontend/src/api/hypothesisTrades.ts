@@ -40,7 +40,7 @@ export const samePlan = (a: ChosenPlan | undefined, b: ChosenPlan | undefined) =
 // ---- the result of trades in R, exact decimal strings
 export const tradeEnds = ['target', 'stop', 'time', 'market_closed', 'unknown'] as const;
 export type TradeEnd = typeof tradeEnds[number];
-const inR = pattern(/^-?(0|[1-9][0-9]{0,8})\.[0-9]{12}$/), pips = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{4}$/);
+export const inR = pattern(/^-?(0|[1-9][0-9]{0,8})\.[0-9]{12}$/), pips = pattern(/^(0|[1-9][0-9]{0,8})\.[0-9]{4}$/);
 const sideFields = {
   ends: tally(tradeEnds, count), doubtful: count, known: count, mean_r: nullable(inR), median_r: nullable(inR), profitable: share,
   mean_win_r: nullable(inR), mean_loss_r: nullable(inR), worst_r: nullable(inR), without_best: shape({removed: count, mean_r: nullable(inR)}),
@@ -51,10 +51,10 @@ const sideFields = {
 const parseSide = shape(sideFields);
 export type TradeSide = ReturnType<typeof parseSide>;
 type Unit = 'days' | 'weeks';
-const differenceFields = {
+export const differenceFields = {
   difference_r: nullable(inR), difference_ci_low_r: nullable(inR), difference_ci_high_r: nullable(inR), difference_ci_reason: nullable(key),
 };
-const checkDifference = (d: {difference_ci_low_r: string | null; difference_ci_high_r: string | null; difference_ci_reason: string | null}) =>
+export const checkDifference = (d: {difference_ci_low_r: string | null; difference_ci_high_r: string | null; difference_ci_reason: string | null}) =>
   checkInterval({low: d.difference_ci_low_r, high: d.difference_ci_high_r, reason: d.difference_ci_reason});
 /** The setup minus random entries; `units` are the days or the weeks its interval is made of. */
 function parseAgainst(value: unknown, unit: Unit, trades: number) {
