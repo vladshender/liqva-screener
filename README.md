@@ -16,10 +16,10 @@ flowchart LR
     run --> result["Result in R vs<br/>random entries"]
     result -->|"change, run again"| code
     result --> final["Final check on<br/>a reserved year"]
-    result -.-> compare["Compare variants<br/>(planned)"]
+    result --> compare["Compare<br/>variants"]
     compare -.-> backtest["Backtest<br/>(planned)"]
     classDef planned stroke-dasharray: 6 4
-    class compare,backtest planned
+    class backtest planned
 ```
 
 R is the distance from the entry to the stop: a trade that hits its stop loses about 1R. Dashed parts do not exist yet.
@@ -64,7 +64,7 @@ The backend is Python with FastAPI, SQLite and DuckDB. The frontend is React wit
 | Results in R, random entries, run history, Markdown report | Works |
 | Final check on the reserved year | Works |
 | Market charts and event studies, including BTC | Works |
-| Side-by-side comparison of variants | Planned |
+| Side-by-side comparison of variants | Works |
 | Backtest with order execution | Planned |
 | FX account and prop-firm rules | Planned |
 

@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef } from 'react';
 import type { Setup } from '../../api/hypotheses';
 import { hypothesisVariants, type Variant, type VariantComparison } from '../../api/hypothesisVariants';
 import { Copy } from './Copy';
 import { RunLink } from './HypothesisFinal';
+import { Conditions } from './hypothesisLayers';
 import { HypothesisProblem } from './HypothesisProblem';
 import { Section } from './HypothesisResult';
 import { directionLabel, formationName, ruleName, runPeriod, sourceName, timeframesLabel, triedVariants, yearsText } from './hypothesisPresentation';
@@ -33,7 +34,7 @@ export function HypothesisVariants({setups, id, other, visible, back, history, o
 function Comparison({setups, value, title, open}: {
   setups: Setup[]; value: VariantComparison; title: React.RefObject<HTMLHeadingElement | null>; open: (id: string) => void;
 }) {
-  const {was, became, changes, difference, against, groups, years, after, tried} = value, run = became.overview, id = useId();
+  const {was, became, changes, difference, against, groups, years, after, tried} = value, run = became.overview, id = useId(), conditions = useContext(Conditions);
   const verdict = verdictText(value), own = ownAnswer(value), {common, removed, added} = groups;
   const saved = ({created_us}: Variant) => <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>;
   const link = (variant: Variant, name: string) => <RunLink id={variant.id} open={open}
@@ -45,7 +46,7 @@ function Comparison({setups, value, title, open}: {
       <h2 ref={title} tabIndex={-1}>Порівняння двох запусків</h2>
       <table className="hypothesis-table hypothesis-changes"><caption>Що змінилося</caption>
         <thead><tr><td /><th scope="col">Було</th><th scope="col">Стало</th></tr></thead>
-        <tbody>{changes.map(change => { const [name, before, now] = changeText(change, setups, was, became);
+        <tbody>{changes.map(change => { const [name, before, now] = changeText(change, setups, was, became, conditions);
           return <tr key={`${change.field}-${change.name}`}><th scope="row">{name}</th><td>{before}</td><td>{now}</td></tr>; })}</tbody>
         <tfoot><tr><th scope="row">Збережено, UTC</th><td>{saved(was)}</td><td>{saved(became)}</td></tr>
           <tr><th scope="row">Запуск</th><td>{link(was, 'Було')}</td><td>{link(became, 'Стало')}</td></tr></tfoot></table>

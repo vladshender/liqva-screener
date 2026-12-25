@@ -164,6 +164,22 @@ function layersOf(value: unknown, zone: ZoneTimeframe): Layer[] | null {
   const layers = array(parseLayer, MAX_LAYERS)(value);
   return layers.length && layers.every(({timeframe_s}, i) => timeframe_s > (layers[i + 1]?.timeframe_s ?? zone)) ? layers : fail();
 }
+/** The layers an entry needed, as a comparison of two runs names them. */
+export const requiredLayers = (value: unknown): Layer[] => { const layers = array(parseLayer, MAX_LAYERS)(value); return layers.length ? layers : fail(); };
+
+// ---- what else an entry needs to become a trade
+export const cities = ['london', 'new_york'] as const;
+export type City = typeof cities[number];
+const clock = pattern(/^([01][0-9]|2[0-3]):[0-5][0-9]$/), parseHours = shape({city: one(...cities), start: clock, end: clock});
+export type EntryHours = ReturnType<typeof parseHours>;
+export const entryHours = (value: unknown): EntryHours => { const hours = parseHours(value); return hours.start === hours.end ? fail() : hours; };
+/** `context_required: true` stands for entries only where every layer agrees; without it the layers divide the entries. */
+export type EntryRules = {hours?: EntryHours; context_required?: true};
+/** Both decide which entries are traded, so both need a plan; a run without them has no such fields. */
+function entryRules(hours: unknown, required: unknown, layers: Layer[] | null, planned: boolean): EntryRules {
+  if ((hours !== undefined || required !== undefined) && !planned || required !== undefined && !layers) fail();
+  return {...(hours === undefined ? {} : {hours: entryHours(hours)}), ...(required === undefined ? {} : {context_required: one(true)(required)})};
+}
 
 const sourceFields = {series_family: fxFamily, ...fxSeriesRef};
 const requestFields = {
@@ -186,14 +202,14 @@ const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
  * Keys are written in one order, so equal requests are equal strings.
  */
 export function hypothesisBody(value: unknown) {
-  const {setup, final_of, years, context, plan, ...rest} = object(value);
+  const {setup, final_of, years, context, plan, hours, context_required, ...rest} = object(value);
   const {years: chosen, ...body} = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
     Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest), years);
   const origin = finalOrigin(final_of, body);
   if (origin !== null && chosen) fail();
   const layers = layersOf(context, body.zone_tf_s);
   return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin}), ...(chosen ? {years: chosen} : {}),
-    ...(layers ? {context: layers} : {}), ...(plan === undefined ? {} : {plan: chosenPlan(plan)})};
+    ...(layers ? {context: layers} : {}), ...(plan === undefined ? {} : {plan: chosenPlan(plan)}), ...entryRules(hours, context_required, layers, plan !== undefined)};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
@@ -363,32 +379,34 @@ function parseDivision(value: unknown, whole: HypothesisComparison): Division {
   return part;
 }
 const layerCandles = shape({usable: count, silent: count, gap: count, not_loaded: count});
-/** `divide` reads one division of the entries: by shares of targets, or by trades. */
-function parseDivisions<T extends object>(value: unknown, layers: Layer[], divide: Parser<T>) {
+/** `divide` reads one division of the entries: by shares of targets, or by trades; `undivided` is a run that requires its layers. */
+function parseDivisions<T extends object>(value: unknown, layers: Layer[], divide: Parser<T>, undivided = false) {
   const {layers: rows, both} = object(value);
   const each = array(v => {
     const {timeframe_s, condition, bars, candles, ...rest} = object(v);
     return {...parseLayer({timeframe_s, condition, bars}), candles: layerCandles(candles), ...divide(rest)};
   }, MAX_LAYERS)(rows);
-  if (each.map(layerKey).join() !== layers.map(layerKey).join() || (both === undefined) !== (layers.length < 2)) fail();
+  if (each.map(layerKey).join() !== layers.map(layerKey).join() || (both === undefined) !== (undivided || layers.length < 2)) fail();
   return {layers: each, both: both === undefined ? null : divide(both)};
 }
 export const layerKey = ({timeframe_s, condition, bars}: Layer) => `${timeframe_s}|${condition}|${bars}`;
 /** The numbers of the layers a request has, or nothing at all when it has none. */
-function parseContext<T extends object, W extends {entries: number}>(value: unknown, layers: Layer[] | null, whole: W | null, divide: (value: unknown, whole: W) => T) {
+function parseContext<T extends object, W extends {entries: number}>(value: unknown, layers: Layer[] | null, whole: W | null, divide: (value: unknown, whole: W) => T, undivided = false) {
   if (!layers) return value === undefined ? null : fail();
   if (!whole) return null;
   const {entries, evidence_sha256, ...rest} = object(value);
   if (count(entries) !== whole.entries) fail();
-  return {...parseDivisions(rest, layers, v => divide(v, whole)), evidence_sha256: hash(evidence_sha256)};
+  return {...parseDivisions(rest, layers, v => divide(v, whole), undivided), evidence_sha256: hash(evidence_sha256)};
 }
 type Divided<T> = {layers: (Layer & {candles: ReturnType<typeof layerCandles>} & T)[]; both: T | null; evidence_sha256: string};
 export type HypothesisContext = Divided<Division>;
 export type TradesContext = Divided<ReturnType<typeof parseTradeDivision>>;
-/** A run with a plan has its layers told in trades, any other in shares of targets; never both. */
-const contextsOf = (value: unknown, layers: Layer[] | null, {comparison, trades}: Counted) => {
+const undividedLayer = shape({});
+/** A run with a plan has its layers told in trades, any other in shares of targets; one that requires them has nothing to divide. */
+const contextsOf = (value: unknown, layers: Layer[] | null, required: boolean, {comparison, trades}: Counted) => {
   if (layers && !comparison && !trades) fail();
-  return {context: parseContext(value, layers, comparison, parseDivision), tradesContext: parseContext(value, layers, trades, parseTradeDivision)};
+  return {context: parseContext(value, layers, comparison, parseDivision), tradesContext: required ? null : parseContext(value, layers, trades, parseTradeDivision),
+    requiredContext: required ? parseContext(value, layers, trades, undividedLayer, true) : null};
 };
 
 // ---- rules every setup shares; its own settings are declared by the catalogue or are plain words and switches
@@ -451,13 +469,13 @@ function parsePeriod(value: unknown, setup: Setup, start_us: string, planned: bo
 }
 type YearBody = PinnedRequest & {years?: number[]};
 /** One row for each year of the request, in its order; the total has to be the sum of the rows. */
-function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Layer[] | null, total: Counted & {summary: HypothesisSummary; event_count: number},
+function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Layer[] | null, required: boolean, total: Counted & {summary: HypothesisSummary; event_count: number},
   handed: number) {
   const rows = array(v => {
     const {year, start_us, end_us, grids, context, ...rest} = object(v), range = yearRange(calendarYear(year)), period = parsePeriod(rest, setup, String(range.start), !!total.trades);
     if (!period.comparison && !period.trades || start_us !== String(range.start) || end_us !== String(range.end) || (context === undefined) !== !layers) return fail();
     const {comparison, trades} = period;
-    if (layers) parseDivisions<object>(context, layers, v => trades ? parseTradeDivision(v, trades) : parseDivision(v, comparison!));
+    if (layers) parseDivisions<object>(context, layers, v => required ? undividedLayer(v) : trades ? parseTradeDivision(v, trades) : parseDivision(v, comparison!), required);
     return {...period, year: calendarYear(year), grids: parseGrids(grids, setup, body)};
   }, MAX_YEARS)(value);
   if (rows.map(row => row.year).join() !== body.years?.join() || rows.some(row => (row.trades ?? row.comparison)!.profile !== (total.trades ?? total.comparison)!.profile || row.trades?.rules !== total.trades?.rules)) fail();
@@ -481,13 +499,13 @@ function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Lay
 }
 export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   const {final_rank, request: asked, source, spec, spec_id, source_id, format, years: rows, ...saved} = object(unwrap(value));
-  const {setup: _, final_of, years, context: layered, plan: planned, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups), {context, ...numbers} = saved;
+  const {setup: _, final_of, years, context: layered, plan: planned, hours, context_required, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups), {context, ...numbers} = saved;
   if (!setup) throw new UnknownSetup(id);
   const request = checkRequest(shape({...requestFields, parameters: savedRules(setup, zoneTimeframe(fields.zone_tf_s))})(fields), years);
   const layers = layersOf(layered, request.zone_tf_s);
   if (!hasPair(setup, request) || layers && !longLife(setup)) fail();
-  const plan = planned === undefined ? {} : {plan: savedPlan(planned, setup.known)};
-  const common = {setup, request: {...request, ...(layers ? {context: layers} : {}), ...plan}, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
+  const plan = planned === undefined ? {} : {plan: savedPlan(planned, setup.known)}, rules = entryRules(hours, context_required, layers, planned !== undefined), required = !!rules.context_required;
+  const common = {setup, request: {...request, ...(layers ? {context: layers} : {}), ...plan, ...rules}, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
     source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/)(source_id)};
   if (request.years) {
     one('fx-hypothesis-years-v1')(format);
@@ -495,10 +513,10 @@ export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
     const {comparison, trades, ...rest} = numbers, told = shape({summary: (v: unknown) => hypothesisSummary(v, setup), event_count: count, ...(longLife(setup) ? {handed_over: count} : {})})(rest);
     const total = {...told, ...countedOf({comparison, trades}, planned !== undefined, told.summary)};
     if (!total.comparison && !total.trades || final_of !== undefined || final_rank !== undefined) fail();
-    const each = parseYearRows(rows, setup, request, layers, total, 'handed_over' in total ? total.handed_over as number : 0);
+    const each = parseYearRows(rows, setup, request, layers, required, total, 'handed_over' in total ? total.handed_over as number : 0);
     // The journal and the bars belong to each year, so the total has none of its own.
     return {...common, summary: total.summary, comparison: total.comparison, trades: total.trades, event_count: total.event_count, historyFrom: null, censored: each.flatMap(row => row.censored), events_sha256: null, final: null,
-      ...contextsOf(context, layers, total), source: {...parseDataset(dataset, request), grids: []}, years: each};
+      ...contextsOf(context, layers, required, total), source: {...parseDataset(dataset, request), grids: []}, years: each};
   }
   one('fx-hypothesis-v1')(format);
   if (rows !== undefined) fail();
@@ -507,7 +525,7 @@ export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   if ((origin === null) !== (final_rank === undefined)) fail();
   /** Set for a final check only: the run it came from and its place among the final checks of this setup. */
   const final = origin === null ? null : {origin, rank: between(1, 1000)(final_rank)};
-  return {...common, ...period, final, ...contextsOf(context, layers, period),
+  return {...common, ...period, final, ...contextsOf(context, layers, required, period),
     source: {...parseDataset(dataset, request), grids: parseGrids(grids, setup, request)}, years: null};
 }
 export type HypothesisDetail = ReturnType<typeof parseHypothesisDetail>;
@@ -519,7 +537,7 @@ const overviewFields = {
   start_us: time, end_us: time, candidates: count, reached: nullable(count),
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-function parseOverview({final_of, years: chosen, context, plan, trades, ...value}: Record<string, unknown>, setup: Setup) {
+function parseOverview({final_of, years: chosen, context, plan, hours, context_required, trades, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup, zoneTimeframe(value.zone_tf_s))})(value), {comparison} = overview;
   if ((overview.reached ?? 0) > overview.candidates || !hasPair(setup, overview) || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
@@ -529,7 +547,7 @@ function parseOverview({final_of, years: chosen, context, plan, trades, ...value
   // With a plan the cases end by its trades, so the row has no share of targets.
   const planned = plan === undefined ? null : {plan: savedPlan(plan, setup.known), trades: parseTradesOverview(trades)};
   if (planned ? overview.reached !== null || comparison || planned.trades.trades > overview.candidates : overview.reached === null || trades !== undefined) fail();
-  return {...overview, setup, final, ...planned, ...(years ? {years} : {}), ...(layers ? {context: layers} : {})};
+  return {...overview, setup, final, ...planned, ...(years ? {years} : {}), ...(layers ? {context: layers} : {}), ...entryRules(hours, context_required, layers, planned !== null)};
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */

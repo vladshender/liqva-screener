@@ -1,7 +1,8 @@
 import { useContext, useId } from 'react';
-import { contextStates, type HypothesisDetail, type Setup, type TradesContext as Context } from '../../api/hypotheses';
+import { contextStates, type EntryRules, type HypothesisDetail, type Setup, type TradesContext as Context } from '../../api/hypotheses';
 import { tradeEnds, type ChosenPlan, type TradeDivision, type Trades, type TradeSide } from '../../api/hypothesisTrades';
 import { Bar } from './HypothesisComparison';
+import { gateSteps, randomText, wayText } from './hypothesisEntry';
 import { candlesText, Conditions, groupNames, layerName } from './hypothesisLayers';
 import { casesGenitive, share, stepsOf } from './hypothesisPresentation';
 import { answers, between, endNames, extraLabel, inPips, inR, layerAnswer, reasonText, reserve, tradeYearsText, unitsOf } from './hypothesisTradesText';
@@ -12,11 +13,14 @@ const Facts = ({rows}: {rows: [string, string][]}) =>
   <dl className="hypothesis-facts">{rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 
 /** The conclusion of a run with a plan: two answers, the table of costs and what they mean. `brief` is one of two results side by side. */
-export function HypothesisTrades({value, setup, plan, title = 'Результат угод', brief = false}: {value: Trades; setup: Setup; plan: ChosenPlan; title?: string; brief?: boolean}) {
-  const id = useId(), told = answers(value), {gross, net, nights} = value, left = reserve(value);
+export function HypothesisTrades({value, setup, plan, rules, title = 'Результат угод', brief = false}: {
+  value: Trades; setup: Setup; plan: ChosenPlan; rules: EntryRules; title?: string; brief?: boolean;
+}) {
+  const id = useId(), told = answers(value), way = wayText(value), {gross, net, nights} = value, left = reserve(value);
   return <section className="research-panel hypothesis-trades" aria-labelledby={id}><h3 id={id}>{title}</h3>
     {typeof told === 'string' ? <p className="hypothesis-verdict">{told}</p> :
       <dl className="hypothesis-answers">{told.map(({question, answer, text}) => <div key={question}><dt>{question}</dt><dd><strong>{answer}</strong>: {text}</dd></div>)}</dl>}
+    {way && <p>{way}</p>}
     {value.trades > 0 && <>
       <table className="hypothesis-table hypothesis-costs" aria-labelledby={id}><thead><tr><th scope="col">Витрати</th><th scope="col">Середній R</th><th scope="col">Серединний R</th><th scope="col">Прибуткових</th>
         {!brief && <><th scope="col">Середня прибуткова</th><th scope="col">Середня збиткова</th><th scope="col">Найгірша</th></>}</tr></thead>
@@ -32,7 +36,7 @@ export function HypothesisTrades({value, setup, plan, title = 'Результа�
           <li>Угоди рахуються кожна окремо, навіть якщо кілька відкриті водночас. Це не рахунок.</li></ul></>}
     </>}
     <details className="hypothesis-details"><summary>Деталі розрахунку</summary><Facts rows={details(value, setup, plan)} />
-      <p className="hypothesis-hint">Випадковий вхід — інша свічка тієї самої години UTC, той самий бік, план і відстані до стопа й цілі, спред її власної хвилини.</p></details>
+      <p className="hypothesis-hint">{randomText(rules)}</p></details>
   </section>;
 }
 
@@ -116,7 +120,7 @@ function Part({name, note, value, whole}: {name: string; note?: string; value: T
 
 /** The steps up to the entry, then the entries that became trades. */
 export function TradePath({setup, value: {summary: {candidates, reached_state}}, trades}: {setup: Setup; value: Pick<HypothesisDetail, 'summary'>; trades: Trades}) {
-  const steps = [...stepsOf(setup, true).map(({state, name}) => [name, reached_state[state]] as const), ['Вхід', trades.entries] as const, ['Угода', trades.trades] as const];
+  const steps = [...stepsOf(setup, true).map(({state, name}) => [name, reached_state[state]] as const), ['Вхід', trades.entries] as const, ...gateSteps(trades), ['Угода', trades.trades] as const];
   return <><p className="muted">Усі частки — від {casesGenitive(candidates)}.</p>
     <table className="hypothesis-table hypothesis-funnel"><thead><tr><th scope="col">Крок</th><td aria-hidden="true" /><th scope="col">Випадків</th><th scope="col">Частка</th><th scope="col">Далі не пішли</th></tr></thead>
       <tbody>{steps.map(([name, cases], i) => <tr key={name}><th scope="row">{name}</th><td aria-hidden="true"><Bar part={cases} all={candidates} /></td><td>{count(cases)}</td>

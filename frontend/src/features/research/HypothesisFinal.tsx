@@ -1,13 +1,13 @@
 import { useContext, useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { hypothesisDetail, hypothesisFinalCheck, hypothesisTrials, type FinalCheck as Check, type HypothesisBody, type HypothesisDetail,
   type Setup } from '../../api/hypotheses';
-import { samePlan } from '../../api/hypothesisTrades';
 import { HypothesisComparison } from './HypothesisComparison';
-import { parameterFields, planOf, resolvedParameters, sameRules, timeframeLabel } from './hypothesisForm';
+import { parameterFields, planOf, resolvedParameters, sameRules } from './hypothesisForm';
 import { hypothesisHref } from './HypothesisHistory';
 import type { HypothesisIntent } from './hypothesisIntent';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { Conditions, layerRule, layersText, sameLayers } from './hypothesisLayers';
+import { rulesFacts, rulesText, sameTrades } from './hypothesisEntry';
+import { Conditions } from './hypothesisLayers';
 import { HypothesisContext } from './HypothesisContext';
 import { HypothesisTrades } from './HypothesisTrades';
 import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resultProblem, runPeriod, runTitle, setupName, timeframesLabel, triedVariants, versionName,
@@ -72,7 +72,7 @@ function Rules({request, setup, symbol}: {request: HypothesisBody; setup: Setup;
   const facts = [['Сетап', versionName(setup, request.plan)], ['Інструмент', symbol], ['Напрям', directionLabel(request.direction)], ['Таймфрейм', timeframesLabel(request)],
     ['Період', runPeriod(request)], ...parameterFields(setup).map(field => [field.label, parameterText(field, values, request)]),
     ...planFacts(setup, request.plan),
-    ...(request.context ?? []).map(layer => [`Старший таймфрейм: ${timeframeLabel(layer.timeframe_s)}`, layerRule(layer, conditions)])];
+    ...rulesFacts(request, conditions)];
   return <dl className="hypothesis-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 }
 
@@ -91,11 +91,11 @@ export function FinalComparisons({setups, value, origin, back, sessionLost}: {
   const first = useRead(async signal => {
     const run = await hypothesisDetail(setups, origin, signal);
     if (run.final || run.spec_id !== value.spec_id || run.source.dataset.series_id !== value.source.dataset.series_id) throw Error('invalid_response');
-    if (!sameLayers(run.request.context, value.request.context) || !samePlan(run.request.plan, value.request.plan)) throw Error('invalid_response');
+    if (!sameTrades(run.request, value.request)) throw Error('invalid_response');
     return run;
   }, origin, sessionLost);
   const side = ({setup, request, comparison, trades}: HypothesisDetail, title: string) => trades && request.plan ?
-    <HypothesisTrades value={trades} setup={setup} plan={request.plan} title={title} brief /> : <HypothesisComparison value={comparison} title={title} />;
+    <HypothesisTrades value={trades} setup={setup} plan={request.plan} rules={request} title={title} brief /> : <HypothesisComparison value={comparison} title={title} />;
   return <><div className="hypothesis-pair">
     {first.data ? side(first.data, `Підбір · ${runPeriod(first.data.request)}`) :
       <section className="research-panel" aria-label="Підбір"><h3>Підбір</h3>
@@ -110,11 +110,11 @@ export function FinalComparisons({setups, value, origin, back, sessionLost}: {
 export function FinalLaunch({setups, intent, problem, act, storageError}: {
   setups: Setup[]; intent: HypothesisIntent; problem: Problem | null; act: (action: HypothesisAction) => void; storageError: string;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null), layers = layersText(intent.body.context, useContext(Conditions));
+  const heading = useRef<HTMLHeadingElement>(null), rules = rulesText(intent.body, useContext(Conditions));
   useEffect(() => heading.current?.focus(), []);
   return <section className="research-panel hypothesis-progress" aria-label="Запуск фінальної перевірки">
     <h3 ref={heading} tabIndex={-1}>{FINAL_MARK}</h3>
-    <p className="hypothesis-about">{[setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, intent.body), ...(layers ? [layers] : []), runPeriod(intent.body)].join(' · ')}</p>
+    <p className="hypothesis-about">{[setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, intent.body), ...(rules ? [rules] : []), runPeriod(intent.body)].join(' · ')}</p>
     {problem ? <HypothesisProblem problem={problem} act={act} /> : <><p role="status">Готуємо запуск…</p>
       <p className="hypothesis-hint">Сервер читає дані, це кілька секунд. Повторне натискання не створить другий запуск.</p></>}
     {storageError && <p role="alert" className="error">{storageError}</p>}

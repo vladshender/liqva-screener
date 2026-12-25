@@ -1,7 +1,8 @@
-import type { Setup } from '../../api/hypotheses';
+import type { Condition, Setup } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
 import type { Change, Variant, VariantComparison, Verdict } from '../../api/hypothesisVariants';
 import { pointUnits } from '../../api/wire';
+import { hoursText, requiredText, WHOLE_DAY } from './hypothesisEntry';
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
 import { formationName, parameterText, planText, share, type HypothesisProblem } from './hypothesisPresentation';
 import { answers, between, extraLabel, inPips, inR, type Answer } from './hypothesisTradesText';
@@ -19,12 +20,12 @@ export function refusalText(reason: string): string {
     case 'other_direction': return 'Запуски в різні боки: один Long, другий Short.';
     case 'other_period': return 'Запуски за різні періоди.';
     case 'other_data': return 'Запуски на різних даних: інше джерело або інша версія файлів.';
-    case 'same_variant': return 'Це той самий варіант: сетап, план, параметри й таймфрейми однакові. Старший таймфрейм угод не змінює, тому порівнювати нічого.';
+    case 'same_variant': return 'Це той самий варіант: сетап, план, параметри, таймфрейми й умови входу однакові. Старший таймфрейм, який лише ділить входи, угод не змінює, тому порівнювати нічого.';
     default: return 'Ці запуски порівняти не можна.';
   }
 }
 export const nothingToCompare = 'Потрібен ще один збережений запуск із планом угоди: той самий інструмент, напрям і період, ті самі дані, але інший сетап, план, ' +
-  'параметр або таймфрейм. Змініть щось одне у формі й запустіть ще раз.';
+  'параметр, таймфрейм або умова входу. Змініть щось одне у формі й запустіть ще раз.';
 
 const failures: Record<string, string> = {
   hypothesis_variants_mismatch: 'Числа, пораховані з угод одного із запусків, не збігаються з його збереженим результатом, тому порівняння немає.',
@@ -45,7 +46,13 @@ export function comparableProblem(error: unknown): HypothesisProblem {
 // ---- what was changed
 const NONE = 'немає';
 /** One line of the changes; the names and the units come from the catalogue. */
-export function changeText({field, name, was, became}: Change, setups: Setup[], one: Variant, two: Variant): [string, string, string] {
+export function changeText(change: Change, setups: Setup[], one: Variant, two: Variant, conditions: Condition[]): [string, string, string] {
+  if (change.field === 'hours') { const text = (hours: typeof change.was) => hours ? hoursText(hours) : WHOLE_DAY; return ['Години входу', text(change.was), text(change.became)]; }
+  if (change.field === 'context') {
+    const text = (layers: typeof change.was) => layers ? requiredText(layers, conditions) : 'не обов’язковий';
+    return ['Старший таймфрейм як умова входу', text(change.was), text(change.became)];
+  }
+  const {field, name, was, became} = change;
   const line = (label: string, text: (value: string | number, run: Variant) => string): [string, string, string] =>
     [label, was === null ? NONE : text(was, one), became === null ? NONE : text(became, two)];
   const setupsOf = [two.overview.setup, one.overview.setup];

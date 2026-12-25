@@ -9,7 +9,8 @@ import { HypothesisTrades, TradeContext, TradeParts, TradePath, TradeYears } fro
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
 import { tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { Conditions, layerRule, layersText } from './hypothesisLayers';
+import { rulesFacts, rulesText } from './hypothesisEntry';
+import { candlesText, Conditions } from './hypothesisLayers';
 import { CompareWith } from './HypothesisCompareWith';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
@@ -42,8 +43,8 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
 function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
-  const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext} = value, plan = request.plan, {candidates, terminal} = summary;
-  const conditions = useContext(Conditions), layers = layersText(request.context, conditions);
+  const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
+  const conditions = useContext(Conditions), rules = rulesText(request, conditions), evidence = context ?? tradesContext ?? requiredContext;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
@@ -51,7 +52,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{ruleName(setup, plan)}</h2>
-      {layers && <p>{layers}</p>}
+      {rules && <p>{rules}</p>}
       {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
       {final && <FinalOrigin final={final} open={open} />}
       {candidates ? <p className="hypothesis-headline">{trades ? tradesHeadline(candidates, trades) : headline(summary)}</p> : <div className="hypothesis-problem">
@@ -65,11 +66,11 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
     </header>
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> :
-        candidates > 0 && (trades && plan ? <HypothesisTrades value={trades} setup={setup} plan={plan} /> : <HypothesisComparison value={comparison} />)}
+        candidates > 0 && (trades && plan ? <HypothesisTrades value={trades} setup={setup} plan={plan} rules={request} /> : <HypothesisComparison value={comparison} />)}
       {trades && <TradeParts value={trades} />}
       {!final && <>
         {candidates > 0 && context && comparison && <HypothesisContext value={context} whole={comparison} />}
-        {candidates > 0 && years && (trades ? <TradeYears rows={years} /> : <YearsTable rows={years} />)}
+        {candidates > 0 && years && (trades ? trades.trades > 0 && <TradeYears rows={years} /> : <YearsTable rows={years} />)}
         {years && <LongLives rows={years} />}
         <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
       {trades ? <>
@@ -87,7 +88,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
         {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
         <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
           {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
-          {request.context?.map(layer => <Fragment key={layer.timeframe_s}><dt>Старший таймфрейм: {timeframeLabel(layer.timeframe_s)}</dt><dd>{layerRule(layer, conditions)}</dd></Fragment>)}</dl></Section>
+          {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></Section>
       <Section title="Технічні деталі">
         <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
         {plan && <Copy label="План" value={plan.id} />}
@@ -95,11 +96,12 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
         {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
         {(['spec_id', 'source_id'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
         {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
-        {(context ?? tradesContext) && <Copy label="evidence_sha256" value={(context ?? tradesContext)!.evidence_sha256} />}
+        {evidence && <Copy label="evidence_sha256" value={evidence.evidence_sha256} />}
         {trades?.evidence_sha256 && <Copy label="trades_sha256" value={trades.evidence_sha256} />}
         <p>Подій у журналі: {count(value.event_count)}</p>
         {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
           {year === null ? gridText(grid).replace('с', 'С') : `${year}: ${gridText(grid)}`}</p>))}
+        {requiredContext?.layers.map(layer => <p key={layer.timeframe_s}>{candlesText(layer)}</p>)}
         <p>Сервер {source.profile.server}</p></Section>
     </div>
     <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>
