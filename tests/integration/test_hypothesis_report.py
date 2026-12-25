@@ -354,6 +354,12 @@ def test_large_candles_have_the_same_report_in_their_own_words(scene, name):
         # Some cases formed in the first year and were still waiting in the third.
         found = [{json.loads(x)["candidate"] for x in j.splitlines()} for j in journals.values()]
         assert len(found) == 3 and found[0] & found[1] & found[2]
+        crossings = sum(map(len, found)) - len(set().union(*found))
+        assert (
+            f"\nПереходів випадків через межу між вибраними роками: {crossings}. Випадок, що чекав "
+            "цілий рік, переходить двічі. У загальних числах кожен такий випадок є один раз, у "
+            "році, де закінчився.\n"
+        ) in markdown
 
     one, many, of_many = {
         DAY: ("Денна", "денні", "денних"),
@@ -392,6 +398,11 @@ def test_smaller_candles_keep_their_words(scene, name):
     markdown = run_report(jobs, runs[name])["markdown"]
     assert not re.search("денн|тижнев|місячн|Порогу", markdown, re.I)
     assert (SMALL_CANDLES in markdown) == (value["request"].get("setup") in (FVG, SWEEP))
+    waited = (
+        f"\nЧекали через межу між вибраними роками: {value.get('handed_over')}. У загальних числах "
+        "кожен такий випадок є один раз, у році, де закінчився.\n"
+    )
+    assert (waited in markdown) == ("years" in value)
 
 
 @pytest.mark.parametrize("name", ["fvg-long", "years-sweep", *LARGE])

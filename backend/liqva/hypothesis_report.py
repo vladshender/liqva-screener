@@ -527,8 +527,14 @@ def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -
             f"{gaps['entries']}."
         ]
     if "handed_over" in value:
+        crossed = "Чекали через межу між вибраними роками", ""
+        if value["request"]["zone_tf_s"] in CALENDAR:  # Only these may wait for a whole year.
+            crossed = (
+                "Переходів випадків через межу між вибраними роками",
+                "Випадок, що чекав цілий рік, переходить двічі. ",
+            )
         lines += [
-            f"Чекали через межу між вибраними роками: {value['handed_over']}. У загальних числах "
+            f"{crossed[0]}: {value['handed_over']}. {crossed[1]}У загальних числах "
             "кожен такий випадок є один раз, у році, де закінчився."
         ]
     lines += [""]
