@@ -1,5 +1,5 @@
 import { object, request } from './client';
-import { entryHours, parseRow, requiredLayers, unwrap, UnknownSetup, type Setup } from './hypotheses';
+import { entryHours, levelHours, parseRow, requiredLayers, unwrap, UnknownSetup, type Setup } from './hypotheses';
 import { checkDifference, differenceFields, inR, parseTrades, type Trades } from './hypothesisTrades';
 import { array, one, pattern, shape, uuid } from './native';
 import { between, count, fail, nullable, pointUnits, unique } from './wire';
@@ -32,7 +32,7 @@ const parseVariant = (setups: Setup[]) => (value: unknown) => {
 export type Variant = ReturnType<ReturnType<typeof parseVariant>>;
 
 // ---- what differs between them
-const fields = ['setup', 'zone_tf_s', 'observation_tf_s', 'parameter', 'plan', 'plan_parameter', 'hours', 'context'] as const;
+const fields = ['setup', 'zone_tf_s', 'observation_tf_s', 'parameter', 'plan', 'plan_parameter', 'hours', 'context', 'level_hours'] as const;
 const parseChange = (value: unknown) => {
   const {field, name: of, was, became} = shape({field: one(...fields), name: nullable(name), was: (v: unknown) => v, became: (v: unknown) => v})(value);
   if ((of !== null) !== (field === 'parameter' || field === 'plan_parameter')) fail();
@@ -43,6 +43,9 @@ const parseChange = (value: unknown) => {
     if (field === 'hours') return {field, name: null, was: nullable(entryHours)(was), became: nullable(entryHours)(became)};
     return {field, name: null, was: nullable(requiredLayers)(was), became: nullable(requiredLayers)(became)};
   }
+  // Without them: the level of the setup is not from hours.
+  if (field === 'level_hours') return JSON.stringify(was) === JSON.stringify(became) ? fail() :
+    {field, name: null, was: nullable(levelHours)(was), became: nullable(levelHours)(became)};
   const read = field === 'setup' || field === 'plan' ? versioned : of === null ? between(60, 2_592_000) : nullable(whole);
   const change = {field, name: of, was: read(was), became: read(became)};
   return change.was === change.became ? fail() : change;

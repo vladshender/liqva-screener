@@ -60,6 +60,8 @@ def test_first_setup_keeps_the_bytes_of_old_requests(extra):
 @pytest.mark.parametrize("key", SETUPS)
 def test_declared_parameters_match_the_spec(key):
     setup = SETUPS[key]
+    # Hours of a level are not one of the parameters: a request always names them itself.
+    body = {**BODY, **({"level_hours": HOURS} if setup.level_hours else {})}
     names = {f.name for f in fields(setup.spec)}
     declared = [p.name for p in setup.all_parameters]
     assert setup.id == key and len(set(declared)) == len(declared) and set(declared) <= names
@@ -70,20 +72,21 @@ def test_declared_parameters_match_the_spec(key):
         "reached",
     ]
     for tf in (300, 3600):
-        usual = HypothesisRequest(**{**BODY, "zone_tf_s": tf}, setup=key).spec()
+        usual = HypothesisRequest(**{**body, "zone_tf_s": tf}, setup=key).spec()
         assert usual == setup.spec(zone_tf_s=tf)
         for item in setup.all_parameters:
             assert item.minimum <= setup.usual(item.name, tf, 300) <= item.maximum
             for edge in (item.minimum, item.maximum):
                 if item.name.startswith("wick_"):
                     continue  # The two halves of one fraction limit each other.
-                chosen = HypothesisRequest(**BODY, setup=key, parameters={item.name: edge}).spec()
+                chosen = HypothesisRequest(**body, setup=key, parameters={item.name: edge}).spec()
                 assert getattr(chosen, item.name) == edge
             for bad in (item.minimum - 1, item.maximum + 1, "1", True):
                 with pytest.raises(ValueError):
-                    HypothesisRequest(**BODY, setup=key, parameters={item.name: bad})
+                    HypothesisRequest(**body, setup=key, parameters={item.name: bad})
 
 
+HOURS = {"city": "london", "start": "00:00", "end": "08:00"}
 LONG = {"setup": "fvg-retest-rejection-swing-v2"}
 
 
@@ -107,16 +110,22 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
                 "parameters",
                 "plans",
                 "formation",
+                "level_hours",
             }
             assert all(s["name"] and s["note"] for s in row["steps"])
         # Every setup has one current version, under the same name as the earlier one.
-        assert [r["current"] for r in rows] == [False, False, True, True]
-        assert [bool(r["plans"]) for r in rows] == [False, False, True, True]
+        assert [r["current"] for r in rows] == [False, False, True, True, True]
+        assert [bool(r["plans"]) for r in rows] == [False, False, True, True, True]
         # With a plan nothing of a setup speaks of its own target.
-        assert [r["formation"] is not None for r in rows] == [False, False, True, True]
+        assert [r["formation"] is not None for r in rows] == [False, False, True, True, True]
         assert all("Swing з" not in r["formation"]["description"] for r in rows[2:])
-        assert [r["name"] for r in rows[:2]] == [r["name"] for r in rows[2:]]
-        long = {p["name"]: p for r in rows[2:] for p in r["parameters"]}
+        assert [r["name"] for r in rows[:2]] == [r["name"] for r in rows[2:4]]
+        # Only the setup whose level is of some hours names them, with the usual ones.
+        assert [r["level_hours"] for r in rows] == [None] * 4 + [HOURS]
+        assert [p["name"] for p in rows[4]["parameters"]] == [
+            *("reclaim_bars", "target_bars", "swing_left", "swing_right")
+        ]
+        long = {p["name"]: p for r in rows[2:4] for p in r["parameters"]}
         assert [n for n, p in long.items() if p["unit"] == "setup"] == ["return_bars", "sweep_bars"]
         for name, usual in (("return_bars", [48, 48, 48]), ("sweep_bars", [288, 288, 96])):
             assert (long[name]["minimum"], long[name]["maximum"]) == (1, 500)
@@ -130,7 +139,7 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
         for row in rows:
             for item in row["parameters"]:
                 pairs = [(int(z), int(e)) for z, by in item["default"].items() for e in by]
-                assert pairs == list(ALL_PAIRS if row["current"] else PAIRS)
+                assert pairs == list(ALL_PAIRS if row in rows[2:4] else PAIRS)
                 assert item["maximum_by_setup"] == {} or item["unit"] == "setup"
                 assert "5 хв" not in item["note"]
         assert (window["type"], window["minimum"], window["maximum"]) == ("integer", 1, 20_000)

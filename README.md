@@ -60,7 +60,7 @@ The backend is Python with FastAPI, SQLite and DuckDB. The frontend is React wit
 |---|---|
 | Import of MT5 minute bars for FX | Works |
 | Hypothesis runs on one period or up to 30 separate years of FX data | Works |
-| Two example setups, three trade plans, two larger-timeframe conditions | Works |
+| Three example setups, three trade plans, two larger-timeframe conditions | Works |
 | Results in R, random entries, run history, Markdown report | Works |
 | Final check on the reserved year | Works |
 | Market charts and event studies, including BTC | Works |

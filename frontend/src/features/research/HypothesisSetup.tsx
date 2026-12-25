@@ -10,8 +10,8 @@ import { changedParameters, changedPlan, choiceKey, chosenPlanOf, chosenYears, d
   yearsProblem, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { Choice } from './HypothesisChoice';
-import { hoursProblem } from './hypothesisEntry';
-import { hoursInput, HoursField } from './HypothesisHoursField';
+import { hoursProblem, levelProblem } from './hypothesisEntry';
+import { hoursInput, HoursField, levelInput, LevelHoursField } from './HypothesisHoursField';
 import { Conditions, droppedText, keptLayers, layerProblem } from './hypothesisLayers';
 import { layerInput, LayersField } from './HypothesisLayerFields';
 import { conflictingLaunch, damagedRequest, directionLabel, EARLIER, gappedTicks, parameterHint, rejectedFinal, rejectedLaunch, stepsOf, unknownLaunch, unknownSetup, versionName, yearsCount,
@@ -94,7 +94,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     if (id === fields.setup) return setFields(f => ({...f, plan: planned, planParameters: {}}));
     const next = setups.find(s => s.id === id), pair = next ? pairFor(next, fields) : fields;
     const {zone_tf_s, observation_tf_s} = pair, layers = layersFor(next, zone_tf_s);
-    setFields(f => ({...f, setup: id, plan: planned, planParameters: {}, parameters: {}, zone_tf_s, observation_tf_s, ...layers}));
+    setFields(f => ({...f, setup: id, plan: planned, planParameters: {}, parameters: {}, zone_tf_s, observation_tf_s, ...layers, level: next?.level_hours ?? null}));
   });
   const chooseZone = (next: ZoneTimeframe) => edit(() => {
     const allowed = entryFor(setup ?? setups[0], next, entry);
@@ -160,12 +160,13 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const wrongPlan = (plan?.parameters ?? []).filter(p => planProblem(p, planValue(fields, p))).map(p => ({key: `plan-${p.name}`, label: p.label}));
   const wrongLayers = fields.layers.flatMap((layer, i) => layerProblem(layer, conditions) ? [{key: layerInput(i), label: 'Старший таймфрейм'}] : []).slice(0, 1);
   const wrongTime = plan && hoursProblem(fields.hours, entry), wrongHours = wrongTime ? [{key: hoursInput(wrongTime.field), label: 'Години входу'}] : [];
+  const wrongLevel = fields.level && levelProblem(fields.level, entry), wrongLevels = wrongLevel ? [{key: levelInput(wrongLevel.field), label: 'Години рівня'}] : [];
   const wrongPeriod = ([['start', 'Від'], ['end', 'До']] as const).filter(([key]) => bounds && problemId(key) !== null).map(([key, label]) => ({key, label}));
-  const wrongFields = [...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongHours, ...wrongLayers, ...wrongParameters, ...wrongPlan];
+  const wrongFields = [...wrongLevels, ...(!byYears ? wrongPeriod : wrongYears ? [{key: 'years', label: 'Роки'}] : []), ...wrongHours, ...wrongLayers, ...wrongParameters, ...wrongPlan];
   const wrongRules = [...wrongParameters, ...wrongPlan];
   const goToProblem = () => {
     const [{key}] = wrongFields;
-    const block = wrongHours.some(h => h.key === key) ? window.current : wrongLayers.some(l => l.key === key) ? larger.current : key !== 'years' && key !== 'start' && key !== 'end' ? advanced.current : null;
+    const block = wrongHours.some(h => h.key === key) ? window.current : wrongLayers.some(l => l.key === key) ? larger.current : wrongRules.some(r => r.key === key) ? advanced.current : null;
     if (block) block.open = true;
     inputs.current[key]?.focus();
   };
@@ -186,7 +187,8 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
         {setup && <details className="study-advanced hypothesis-section"><summary><strong>Як працює сетап</strong></summary>
           <ol className="hypothesis-sequence">{stepsOf(setup, !!plan).map(({state, name, note}) => <li key={state}><strong>{name}</strong><span>{note}</span></li>)}
             {plan && <li><strong>Угода</strong><span>{plan.description}</span></li>}</ol>
-          <p className="hypothesis-hint">Перший крок шукаємо на свічках {timeframeLabel(zone)}, решту перевіряємо на свічках {timeframeLabel(entry)}.</p></details>}
+          <p className="hypothesis-hint">{fields.level ? `Рівень беремо із заданих годин, таймфрейм сетапу його не змінює. Усі кроки перевіряємо на свічках ${timeframeLabel(entry)}.` :
+            `Перший крок шукаємо на свічках ${timeframeLabel(zone)}, решту перевіряємо на свічках ${timeframeLabel(entry)}.`}</p></details>}
 
         {catalog.error ? <PeriodAlert title="Не вдалося завантажити список даних" actions={<button onClick={catalog.retry}>Повторити запит</button>}>
           <p>{requestFailure(catalog.error, 'fx-catalog').message}</p></PeriodAlert> : !series && <p role="status">Завантажуємо список даних…</p>}
@@ -206,9 +208,11 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
           <p role="status" className="hypothesis-lowered">{lowered && `Таймфрейм входу зменшено до ${timeframeLabel(entry)}: він не може бути більшим за таймфрейм сетапу.`}</p>
           {setup && longLife(setup) ? <p className="hypothesis-hint">До входу сетап чекає і через вихідні та свята. {plan?.through_close ? 'Угода триває й через закриття ринку.' : 'Відкритий вхід завершується, коли ринок закривається.'}</p> :
             zone > 3600 && <p className="hypothesis-hint">Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.</p>}
+          {fields.level && <p className="hypothesis-hint">День, тиждень і місяць для цього сетапу недоступні: рівень діє лише до кінця таких самих годин наступного торгового дня.</p>}
           {zone >= 604800 && <p className="hypothesis-hint">За рік буде небагато випадків. Дивіться кілька років разом.</p>}
           {entry === 3600 && <p className="hypothesis-hint">Для порівняння з випадковими входами потрібно понад 100 торгових днів: свічка 1 год тієї самої години буває лише раз на день.</p>}
         </div>
+        {fields.level && <LevelHoursField hours={fields.level} direction={fields.direction} entry={entry} inputs={inputs} choose={level => change({level})} />}
         {!!symbols.length && <Choice label="Період" value={fields.by} values={['years', 'period']} name={by => by === 'years' ? 'Роки' : 'Свій період'} choose={chooseBy} />}
         {byYears && !!symbols.length && <>
           {!listed ? <PeriodAlert title="Не вдалося завантажити список років" actions={<button onClick={catalog.retry}>Повторити запит</button>}>

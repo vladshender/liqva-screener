@@ -330,6 +330,28 @@ def test_the_check_of_a_long_life_takes_its_history_from_the_year_before(scene):
     assert jobs.final_check(origin["run_id"])["reason"] == "final_exists"
 
 
+def test_the_check_of_a_level_from_hours_keeps_its_hours(scene):
+    store, jobs, body, _ = scene
+    hours = {"city": "tokyo", "start": "09:00", "end": "16:00"}
+    session = {**body, "setup": "session-sweep-reclaim-v1", "level_hours": hours}
+    origin = finished(jobs, "session", HypothesisRequest.model_validate(session))
+    assert origin["state"] == "succeeded", origin
+    value = jobs.read(origin["run_id"])
+    # Seven weeks have too few entries for an interval, so the saved one is made up.
+    known = {**value["comparison"], "difference_ci_low_pp": "1", "difference_ci_high_pp": "2"}
+    run = save(store, {**value, "comparison": known, "events_sha256": empty_sha()}, 30)
+    good = final_of(jobs, run)
+    assert good.model_dump()["level_hours"] == hours
+    other = {"level_hours": {**hours, "end": "17:00"}}
+    assert refusal(jobs, final_of(jobs, run, **other)) == "final_mismatch"
+    job = finished(jobs, "session-final", good)
+    assert job["state"] == "succeeded", job
+    checked = jobs.read(job["run_id"])
+    assert (checked["request"]["level_hours"], checked["spec"]) == (hours, value["spec"])
+    assert checked["summary"]["level_windows"]["total"] == 5  # The days of the reserved week.
+    assert jobs.final_check(run)["reason"] == "final_exists"
+
+
 def test_every_difference_from_the_saved_run_is_refused(scene, monkeypatch):
     _, jobs, body, origin = scene
     good = final_of(jobs, origin)

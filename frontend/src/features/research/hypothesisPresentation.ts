@@ -1,5 +1,5 @@
 import { byCalendar, FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
+  levelRefusals, type HypothesisOverview, type HypothesisSummary, type LevelWindows, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
@@ -168,6 +168,17 @@ export const outcomeNote = (setup: Setup, key: Outcome) =>
 export const lifeFacts = ({long}: HypothesisSummary): [string, number][] => !long ? [] : ([
   ['Перейшло з минулого періоду', long.carried_in], ['З пропуском котирувань понад 5 хв', long.long_gaps.cases],
 ] as [string, number][]).filter(([, n]) => n > 0);
+const withoutLevel: Record<typeof levelRefusals[number], string> = {
+  closed: 'частину годин ринок закритий', gap: 'пропуск котирувань понад 5 хв', not_loaded: 'дані не завантажено', no_quotes: 'не було котирувань',
+};
+/** «Вікон 518 — рівнів 510 — без рівня 8: частину годин ринок закритий — 8»; every window is in it. */
+export function windowsText({total, levels, without}: LevelWindows): string {
+  const why = levelRefusals.filter(key => without[key]).map(key => `${withoutLevel[key]} — ${count(without[key])}`).join(', ');
+  return `Вікон ${count(total)} — рівнів ${count(levels)} — без рівня ${count(total - levels)}${why && `: ${why}`}`;
+}
+/** Why hours gave no level at all; null when there is one. */
+export const noLevels = ({total, levels}: LevelWindows): string | null => levels ? null : total ? 'Жодні з цих годин не дали рівня, тому нових випадків немає.' :
+  'За цей час задані години жодного разу не закінчилися, поки ринок був відкритий.';
 /** The first moment of the loaded history, or nothing of it at all when that is the start of the period. */
 export const shortHistory = (from: string, start_us: string) => (from === start_us ? 'Даних до початку періоду немає' :
   `Дані до періоду є лише з ${readableUtc(from)} (UTC)`) + '. Випадки, що почалися раніше, сюди не ввійшли.';

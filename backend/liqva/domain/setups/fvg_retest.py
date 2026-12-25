@@ -24,7 +24,7 @@ from liqva.domain.setups.long_life import (
     MAX_CALENDAR_WAIT,
     MAX_SETUP_WAIT,
     Candle,
-    LongLife,
+    CandleShape,
     SetupWait,
     Wake,
 )
@@ -104,7 +104,7 @@ class HypothesisSpec(SetupSpec):
 
 
 @dataclass(frozen=True)
-class LongFvgSpec(LongLife, HypothesisSpec):
+class LongFvgSpec(CandleShape, HypothesisSpec):
     """The same zone, return and rejection; the zone waits through closures and silence."""
 
     return_bars: int = SetupWait(setup_candles(48, 24).seconds)

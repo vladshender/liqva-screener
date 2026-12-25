@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
-import { cities } from '../../api/hypotheses';
+import { cities, levelCities, type Direction, type LevelHours } from '../../api/hypotheses';
 import { Choice } from './HypothesisChoice';
-import { cityNames, hoursHint, hoursProblem, hoursText, requestHours, WHOLE_DAY } from './hypothesisEntry';
+import { cityNames, hoursHint, hoursProblem, hoursText, levelHint, levelProblem, requestHours, WHOLE_DAY } from './hypothesisEntry';
 import type { HoursField as Hours } from './hypothesisForm';
 
 export const hoursInput = (field: 'start' | 'end') => `hours-${field}`;
@@ -15,10 +15,30 @@ export function HoursField({hours, entry, choose, block, inputs}: {
     {problem ? <span className="study-field-error">Виправте години</span> : <span>{asked ? hoursText(asked) : WHOLE_DAY}</span>}</summary>
     <Choice label="Коли входити" value={hours.city ?? 'day'} values={['day', ...cities]} name={city => city === 'day' ? WHOLE_DAY : cityNames[city]}
       choose={city => choose({...hours, city: city === 'day' ? null : city})} />
-    {hours.city && <div className="hypothesis-times">
-      {(['start', 'end'] as const).map(field => <label key={field}>{field === 'start' ? 'з' : 'до'}
-        <input ref={node => { inputs.current[hoursInput(field)] = node; }} inputMode="numeric" maxLength={5} value={hours[field]} aria-label={field === 'start' ? 'Входити з' : 'Входити до'}
-          aria-invalid={problem?.field === field} aria-describedby="hypothesis-hours-note" onChange={e => choose({...hours, [field]: e.target.value})} /></label>)}
-      <p id="hypothesis-hours-note" className={problem ? 'study-field-error' : 'hypothesis-hint'}>{problem?.text ?? hoursHint(hours)}</p></div>}
+    {hours.city && <Times hours={hours} labels={['Входити з', 'Входити до']} input={hoursInput} wrong={problem} hint={hoursHint(hours)} inputs={inputs} choose={times => choose({...hours, ...times})} />}
   </details>;
+}
+
+export const levelInput = (field: 'start' | 'end') => `level-${field}`;
+/** Always in sight: these hours are the level itself, not a limit on entries. */
+export function LevelHoursField({hours, direction, entry, choose, inputs}: {
+  hours: LevelHours; direction: Direction; entry: number; choose: (hours: LevelHours) => void; inputs: RefObject<Record<string, HTMLElement | null>>;
+}) {
+  return <div className="hypothesis-level" role="group" aria-label="Години рівня"><strong>Години рівня</strong>
+    <Choice label="Місто" value={hours.city} values={levelCities} name={city => cityNames[city]} choose={city => choose({...hours, city})} />
+    <Times hours={hours} labels={['Рівень з', 'Рівень до']} input={levelInput} wrong={levelProblem(hours, entry)} hint={levelHint(hours, direction)} inputs={inputs}
+      choose={times => choose({...hours, ...times})} /></div>;
+}
+
+type Clock = {start: string; end: string};
+function Times({hours, labels, input, wrong, hint, inputs, choose}: {
+  hours: Clock; labels: [string, string]; input: (field: 'start' | 'end') => string; wrong: {field: string; text: string} | null; hint: string;
+  inputs: RefObject<Record<string, HTMLElement | null>>; choose: (times: Partial<Clock>) => void;
+}) {
+  const note = `hypothesis-${input('start')}-note`;
+  return <div className="hypothesis-times">
+    {(['start', 'end'] as const).map((field, i) => <label key={field}>{field === 'start' ? 'з' : 'до'}
+      <input ref={node => { inputs.current[input(field)] = node; }} inputMode="numeric" maxLength={5} value={hours[field]} aria-label={labels[i]}
+        aria-invalid={wrong?.field === field} aria-describedby={note} onChange={e => choose({[field]: e.target.value})} /></label>)}
+    <p id={note} className={wrong ? 'study-field-error' : 'hypothesis-hint'}>{wrong?.text ?? hint}</p></div>;
 }

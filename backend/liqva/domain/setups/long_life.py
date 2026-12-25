@@ -10,12 +10,14 @@ from decimal import Decimal
 from typing import Any, ClassVar, Literal, NamedTuple
 
 from liqva.domain.features import BarRecord, BarSeriesRef
+from liqva.domain.level_hours import LevelHours
 from liqva.domain.setups.base import (
     ALL_PAIRS,
     Candidate,
     CandlePrices,
     InputBar,
     OriginFact,
+    PAIRS,
     SetupSpec,
     Wait,
 )
@@ -30,6 +32,8 @@ CALENDAR_RULES = {
     "window_rule": "trading-calendar-release-half-open-v3",
     "quality_rule": "join-closures-tolerate-gaps-v3",
 }
+# In place of the field with the length of a step.
+BY_SOURCE = ""
 Kind = Literal["quoted", "silent", "gap", "not_loaded", "closed"]
 EVIDENCE: dict[Kind, tuple[str, str]] = {
     "quoted": ("complete", ""),
@@ -80,9 +84,9 @@ class Wake(NamedTuple):
 class LongLife(SetupSpec):
     """A setup whose formations wait in trading time, through closures and missing quotes.
 
-    It declares the shape of its formation, what may lie inside it, which steps wait through a
-    closure and which are counted in setup candles. After an entry a closure ends the case for
-    every setup.
+    It declares which steps wait through a closure and which are counted in setup candles. After
+    an entry a closure ends the case for every setup. Where its formations come from is the
+    business of the two classes below.
     """
 
     active_limit: int = 4096
@@ -110,21 +114,16 @@ class LongLife(SetupSpec):
 
     @property
     def formation_skips(self) -> frozenset[Kind]:
-        """What may lie between the candles of a formation; anything else breaks it."""
+        """What may lie between setup candles in a row; anything else breaks it."""
         return frozenset({"silent", "closed"} if self.calendar else {"silent"})
-
-    @property
-    @abstractmethod
-    def shape(self) -> tuple[int, int]:
-        """How many quoted candles make a formation, and the place of the one that names it."""
-
-    @abstractmethod
-    def found(self, window: Sequence[Candle]) -> Any | None:
-        """The candidate's own data if these quoted candles are a formation."""
 
     def wakes_at(self, candidate: Candidate) -> Wake | None:
         """Only to look less often: None means that every candle matters to this step."""
         return None
+
+    def until_source(self, step: str) -> bool:
+        """Whether the source of the formation, and not a number, says when a step ends."""
+        return self.phases.get(step) == BY_SOURCE
 
     def bars(self, step: str) -> int:
         count = getattr(self, self.phases.get(step, "target_bars"))
@@ -136,17 +135,56 @@ class LongLife(SetupSpec):
         return self.calendar and step in self.setup_candle_steps
 
     def wait(self, step: str) -> int:
-        """The length of a step in entry candles, unless it follows the calendar."""
-        assert not self.follows_calendar(step)
+        """The length of a step in entry candles, unless it has another end."""
+        assert not self.follows_calendar(step) and not self.until_source(step)
         if step in self.setup_candle_steps:
             return self.bars(step) * (self.zone_tf_s // self.observation_tf_s)
         return self.bars(step)
 
     def detect(self, records: Iterable[BarRecord], series: BarSeriesRef) -> Iterator[OriginFact]:
-        raise NotImplementedError("the mechanism collects the candles for `found`")
+        raise NotImplementedError("the mechanism collects the candles itself")
 
     def origin(self, fact: OriginFact) -> Any | None:
-        raise NotImplementedError("the mechanism collects the candles for `found`")
+        raise NotImplementedError("the mechanism collects the candles itself")
+
+
+@dataclass(frozen=True)
+class CandleShape(LongLife):
+    """Formations of some setup candles in a row."""
+
+    @property
+    @abstractmethod
+    def shape(self) -> tuple[int, int]:
+        """How many quoted candles make a formation, and the place of the one that names it."""
+
+    @abstractmethod
+    def found(self, window: Sequence[Candle]) -> Any | None:
+        """The candidate's own data if these quoted candles are a formation."""
+
+
+@dataclass(frozen=True)
+class HoursLevel(LongLife):
+    """Formations of the entry candles of some hours: a Long has their low, a Short their high.
+
+    The setup candles have no part in it. A step declared as `BY_SOURCE` lasts until the end of
+    the next whole window of the same hours. The hours here are the usual ones, for the form: a
+    request always names its own.
+    """
+
+    level_hours: LevelHours = LevelHours("london", 0, 8 * 60)
+
+    pairs: ClassVar = PAIRS  # A day has one level, whatever the candles of a setup are.
+    origin_kind: ClassVar[str] = "hypothesis-level"
+    formed_reason: ClassVar[str] = "hours_ended"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not self.level_hours.fits(self.observation_tf_s):
+            raise ValueError("invalid_hypothesis_hours")
+
+    @property
+    def formation_tf_s(self) -> int:
+        return self.observation_tf_s
 
 
 def strict_extreme(

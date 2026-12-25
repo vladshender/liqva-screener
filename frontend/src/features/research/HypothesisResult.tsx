@@ -15,8 +15,8 @@ import { CompareWith } from './HypothesisCompareWith';
 import { LongLives, YearsTable } from './HypothesisYears';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
-import { barsToTarget, casesGenitive, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
-  share, shortHistory, timeframesLabel, yearsText } from './hypothesisPresentation';
+import { barsToTarget, casesGenitive, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
+  share, shortHistory, timeframesLabel, windowsText, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
@@ -44,6 +44,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
+  const {windows} = summary, empty = windows && noLevels(windows);
   const conditions = useContext(Conditions), rules = rulesText(request, conditions), evidence = context ?? tradesContext ?? requiredContext;
   return <>
     <header className="research-hero">
@@ -56,8 +57,10 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
       {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
       {final && <FinalOrigin final={final} open={open} />}
       {candidates ? <p className="hypothesis-headline">{trades ? tradesHeadline(candidates, trades) : headline(summary)}</p> : <div className="hypothesis-problem">
-        <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>За цей період сетап не трапився жодного разу.</p></div>
+        <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
         <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
+      {windows && <p>{windowsText(windows)}</p>}
+      {empty && candidates > 0 && <p>{empty}</p>}
       {lifeFacts(summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
       {value.historyFrom !== null && <div className="hypothesis-note neutral"><p>{shortHistory(value.historyFrom, request.start_us)}</p></div>}
       {savedAt}

@@ -5,7 +5,8 @@ candle became available. So the last candle of a year, closed at its very end, b
 and neighbouring periods never share a decision nor lose one.
 """
 
-from collections.abc import Callable, Iterator, Sequence, Set
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -18,9 +19,10 @@ from liqva.domain.features import (
 )
 from liqva.domain.completed_bars import QualityPolicy
 from liqva.domain.dataset_ref import DatasetRef
+from liqva.domain.level_hours import REFUSALS, Refusal
 from liqva.domain.long_life import LongLifeResult
 from liqva.domain.setups.base import CandlePrices
-from liqva.domain.setups.long_life import KINDS, Candle, LongLife
+from liqva.domain.setups.long_life import KINDS, Candle, CandleShape, HoursLevel, LongLife
 from liqva.domain.v2 import CALENDAR_TIMEFRAMES, FX_DAY, FX_MONTH, FX_WEEK, TimeRange, digest
 from liqva.fx_hours import TradingHours
 
@@ -71,6 +73,11 @@ def history(spec: LongLife, hours: TradingHours, start_us: int) -> History:
     late = FX_STUDY_LAG_US // step + 2  # The latest release, and the candle it falls into.
     swing = spec.swing_left + spec.swing_right + 1 + late
     target = hours.start_of(max(0, start_us - spec.target_max_age_us), swing, step)
+    if isinstance(spec, HoursLevel):
+        first = min(_oldest_window(spec, hours, start_us, step, late), target)
+        first = min(start_us, hours.session_start(first))
+        return History(first, first)
+    assert isinstance(spec, CandleShape)
     if not spec.calendar:
         waits = sum(spec.wait(phase) + late for phase in spec.phases)
         shape = spec.shape[0] * (spec.zone_tf_s // spec.observation_tf_s)
@@ -88,6 +95,25 @@ def history(spec: LongLife, hours: TradingHours, start_us: int) -> History:
     # Entry candles before the end of that formation cannot matter, only its setup candles.
     shaped, _ = hours.candle_back(alive - 1, spec.shape[0] - 1, spec.zone_tf_s)
     return History(shaped, min(start_us, hours.session_start(min(alive, target))))
+
+
+def _oldest_window(
+    spec: HoursLevel, hours: TradingHours, start_us: int, step: int, late: int
+) -> int:
+    """The start of the first hours whose level may still wait for an entry at a moment."""
+    alive, clock = start_us, spec.level_hours
+    for phase in reversed(tuple(spec.phases)):
+        if spec.until_source(phase):
+            # A level ends with the next whole window, so none is older than the last such window
+            # that was surely over.
+            over = clock.last_before(hours.start_of(alive, late + 1, step), hours)
+            if over is None:
+                return 0
+            alive = over.end_us
+        else:
+            alive = hours.start_of(alive, spec.wait(phase) + 2 * late, step)
+    over = clock.last_before(alive, hours)
+    return 0 if over is None else over.start_us
 
 
 def known_from(place: Place, first_us: int, start_us: int) -> int | None:
@@ -258,24 +284,46 @@ class Known:
 
 
 @dataclass(frozen=True)
+class WindowCounts:
+    """The windows of hours that a period owns: every one gave a level or has one reason."""
+
+    levels: int
+    without: Mapping[Refusal, int]
+
+    def __add__(self, other: "WindowCounts") -> "WindowCounts":
+        without = {name: self.without[name] + other.without[name] for name in REFUSALS}
+        return WindowCounts(self.levels + other.levels, without)
+
+    def fields(self) -> dict[str, Any]:
+        total = self.levels + sum(self.without.values())
+        return {"total": total, "levels": self.levels, "without": dict(self.without)}
+
+
+@dataclass(frozen=True)
 class Tally:
     """Cases of one period, or of several, that lived long."""
 
     carried_in: int = 0
     gap_cases: int = 0
     gap_entries: int = 0
+    windows: WindowCounts | None = None  # Only of levels that come from hours.
 
     def __add__(self, other: "Tally") -> "Tally":
+        windows = self.windows or other.windows
+        if self.windows is not None and other.windows is not None:
+            windows = self.windows + other.windows
         return Tally(
             self.carried_in + other.carried_in,
             self.gap_cases + other.gap_cases,
             self.gap_entries + other.gap_entries,
+            windows,
         )
 
     def fields(self) -> dict[str, Any]:
         return {
             "carried_in": self.carried_in,
             "long_gaps": {"cases": self.gap_cases, "entries": self.gap_entries},
+            **({} if self.windows is None else {"level_windows": self.windows.fields()}),
         }
 
 
@@ -289,7 +337,13 @@ class Owned:
 
     def tally(self) -> Tally:
         entered = [e.candidate for e in self.result.events if e.gap_minutes]
-        return Tally(len(self.carried), len(self.result.gap_minutes), len(entered))
+        return Tally(len(self.carried), len(self.result.gap_minutes), len(entered), self._windows())
+
+    def _windows(self) -> WindowCounts | None:
+        if self.result.windows is None:
+            return None
+        found = Counter[str | None](window.refused for window in self.result.windows)
+        return WindowCounts(found[None], {name: found[name] for name in REFUSALS})
 
     def without(self, keys: Set[str]) -> "Owned":
         result = self.result
@@ -306,9 +360,18 @@ class Owned:
 
 
 def owned(result: LongLifeResult, start_us: int) -> Owned:
-    """Cases formed inside the period or still waiting for an entry when it began."""
+    """Cases formed inside the period or still waiting for an entry when it began.
+
+    Windows of hours that became known inside it: each has a new case or a reason for none.
+    """
     phases = result.spec.phases
     before = {e.candidate: e.state for e in result.events if e.decision_us <= start_us}
     carried = frozenset(key for key, state in before.items() if state in phases)
     waiting = frozenset(c.candidate for c in result.censored if c.phase in phases)
+    if result.windows is not None:
+        windows = tuple(window for window in result.windows if window.known_us > start_us)
+        formed = sum(e.previous is None and e.decision_us > start_us for e in result.events)
+        if formed != sum(window.refused is None for window in windows):
+            raise ValueError("hypothesis_windows_mismatch")
+        result = replace(result, windows=windows)
     return Owned(result, carried, waiting).without(before.keys() - carried)

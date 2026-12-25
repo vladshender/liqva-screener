@@ -347,7 +347,11 @@ def test_requests(market):
 def test_every_offered_plan_is_known_and_no_plan_names_a_setup():
     offered = {plan for setup in SETUPS.values() for plan in setup.plans}
     assert offered == set(PLANS)
-    assert {key for key, setup in SETUPS.items() if setup.plans} == {FVG, SWEEP}
+    assert {key for key, setup in SETUPS.items() if setup.plans} == {
+        FVG,
+        SWEEP,
+        "session-sweep-reclaim-v1",
+    }
 
 
 def test_ticks_and_minute_bars_of_one_market_give_the_same_trades(tmp_path):

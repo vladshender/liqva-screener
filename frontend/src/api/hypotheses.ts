@@ -80,11 +80,23 @@ const parseParameter = (value: unknown) => parameterFields({maximum_by_setup: {}
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const setupFields = shape({
   id: setupId, name: label, description: label, current: one(true, false), steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
-  plans: array(text, 200), formation: nullable(shape({name: label, description: label})),
+  plans: array(text, 200), formation: nullable(shape({name: label, description: label})), level_hours: nullable((v: unknown) => levelHours(v)),
 });
+// ---- hours of a day whose high or low is the level of a setup
+export const levelCities = ['london', 'new_york', 'tokyo'] as const;
+export type LevelCity = typeof levelCities[number];
+const clock = pattern(/^([01][0-9]|2[0-3]):[0-5][0-9]$/), parseLevelHours = shape({city: one(...levelCities), start: clock, end: clock});
+export type LevelHours = ReturnType<typeof parseLevelHours>;
+export const levelHours = (value: unknown): LevelHours => { const hours = parseLevelHours(value); return hours.start === hours.end ? fail() : hours; };
+/** The minute of the day that a clock shows. */
+export const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+/** A setup that takes its level from hours has them in every request and every result; any other never does. */
+const levelOf = (value: unknown, setup: Setup): {level_hours?: LevelHours} =>
+  (value !== undefined) !== (setup.level_hours !== null) ? fail() : value === undefined ? {} : {level_hours: levelHours(value)};
+
 /** A setup with the plans it offers. `known` has every plan of the catalogue: a saved run may have one that is offered no more. */
 const parseSetup = (known: Plan[]) => (value: unknown) => {
-  const setup = setupFields({plans: [], formation: null, ...object(value)});
+  const setup = setupFields({plans: [], formation: null, level_hours: null, ...object(value)});
   if (!unique(setup.plans)) fail();
   return {...setup, plans: setup.plans.map(id => known.find(p => p.id === id) ?? fail()), known};
 };
@@ -119,8 +131,8 @@ function checkSetups(setups: Setup[]): Setup[] {
   }
   return setups;
 }
-/** A setup that waits in its own candles waits through closures and gaps, and its results say how. */
-export const longLife = (setup: Setup) => setup.parameters.some(p => p.unit === 'setup');
+/** A setup that waits in its own candles, or for the price to come to a level of some hours, waits through closures and gaps, and its results say how. */
+export const longLife = (setup: Setup) => setup.level_hours !== null || setup.parameters.some(p => p.unit === 'setup');
 /** The steps a candidate waits in before its entry. */
 const phasesOf = (setup: Setup) => setup.steps.slice(0, -3).map(s => s.state);
 /** What the catalogue allows: every parameter of a setup has the same pairs. */
@@ -170,7 +182,7 @@ export const requiredLayers = (value: unknown): Layer[] => { const layers = arra
 // ---- what else an entry needs to become a trade
 export const cities = ['london', 'new_york'] as const;
 export type City = typeof cities[number];
-const clock = pattern(/^([01][0-9]|2[0-3]):[0-5][0-9]$/), parseHours = shape({city: one(...cities), start: clock, end: clock});
+const parseHours = shape({city: one(...cities), start: clock, end: clock});
 export type EntryHours = ReturnType<typeof parseHours>;
 export const entryHours = (value: unknown): EntryHours => { const hours = parseHours(value); return hours.start === hours.end ? fail() : hours; };
 /** `context_required: true` stands for entries only where every layer agrees; without it the layers divide the entries. */
@@ -202,14 +214,15 @@ const plainInteger = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
  * Keys are written in one order, so equal requests are equal strings.
  */
 export function hypothesisBody(value: unknown) {
-  const {setup, final_of, years, context, plan, hours, context_required, ...rest} = object(value);
+  const {setup, final_of, years, context, plan, hours, context_required, level_hours, ...rest} = object(value);
   const {years: chosen, ...body} = checkRequest(shape({...requestFields, parameters: (v: unknown): Record<string, number> => Object.fromEntries(
     Object.entries(object(v)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, item]) => [key(name), plainInteger(item)]))})(rest), years);
   const origin = finalOrigin(final_of, body);
   if (origin !== null && chosen) fail();
   const layers = layersOf(context, body.zone_tf_s);
   return {...body, ...(setup === undefined ? {} : {setup: setupId(setup)}), ...(origin === null ? {} : {final_of: origin}), ...(chosen ? {years: chosen} : {}),
-    ...(layers ? {context: layers} : {}), ...(plan === undefined ? {} : {plan: chosenPlan(plan)}), ...entryRules(hours, context_required, layers, plan !== undefined)};
+    ...(layers ? {context: layers} : {}), ...(plan === undefined ? {} : {plan: chosenPlan(plan)}), ...entryRules(hours, context_required, layers, plan !== undefined),
+    ...(level_hours === undefined ? {} : {level_hours: levelHours(level_hours)})};
 }
 export type HypothesisBody = ReturnType<typeof hypothesisBody>;
 
@@ -235,7 +248,8 @@ function parseDataset(value: unknown, body: PinnedRequest) {
 function parseGrids(value: unknown, setup: Setup, body: PinnedRequest): HypothesisGrid[] {
   const long = longLife(setup) ? array(longGrid, 2)(value) : null, grids: HypothesisGrid[] = long ?? array(firstGrid, 2)(value);
   if (long?.some(g => (g.bar_rule === 'fx-calendar-bars-v1') !== byCalendar(g.timeframe_s) || g.usable_bars + g.silent_bars + g.gap_bars + g.not_loaded_bars > g.session_bars)) fail();
-  if (grids.map(g => g.timeframe_s).join() !== [...new Set([body.observation_tf_s, body.zone_tf_s])].join()) fail();
+  // A level from hours needs the entry candles only.
+  if (grids.map(g => g.timeframe_s).join() !== [...new Set([body.observation_tf_s, ...(setup.level_hours ? [] : [body.zone_tf_s])])].join()) fail();
   for (const {timeframe_s, session_bars, usable_bars} of grids) {
     // Days, weeks and months need no share of their own: one usable candle is enough to begin.
     if (!usable_bars || usable_bars > session_bars || !byCalendar(timeframe_s) && usable_bars * 100 < 90 * session_bars) fail();
@@ -287,8 +301,18 @@ export function hundredths(value: string): bigint {
 }
 /** Who came into a period already waiting, and whom a gap of more than five minutes met before the entry. */
 const longFields = {carried_in: count, long_gaps: shape({cases: count, entries: count})};
+/** Why some hours of a day gave no level, in the order the report has them. */
+export const levelRefusals = ['closed', 'gap', 'not_loaded', 'no_quotes'] as const;
+const parseWindows = shape({total: count, levels: count, without: tally(levelRefusals, count)});
+export type LevelWindows = ReturnType<typeof parseWindows>;
+/** Every window has a level or one reason, and every level began one case that did not come from before. */
+function levelWindows(value: unknown, setup: Setup, begun: number): LevelWindows | null {
+  if (!setup.level_hours) return value === undefined ? null : fail();
+  const windows = parseWindows(value), {total, levels, without} = windows;
+  return total === levels + levelRefusals.reduce((sum, why) => sum + without[why], 0) && levels === begun ? windows : fail();
+}
 export function hypothesisSummary(all: unknown, setup: Setup) {
-  const {carried_in, long_gaps, ...value} = object(all);
+  const {carried_in, long_gaps, level_windows, ...value} = object(all);
   const long = longLife(setup) ? shape(longFields)({carried_in, long_gaps}) : carried_in === undefined && long_gaps === undefined ? null : fail();
   const terminalOf = object(object(value).terminal);
   // Only a setup that joins entries has this end; the first one never does.
@@ -319,7 +343,7 @@ export function hypothesisSummary(all: unknown, setup: Setup) {
     if (low <= 0n || low > middle || middle > high) fail();
   }
   if (long && (long.carried_in > candidates || long.long_gaps.cases > candidates || long.long_gaps.entries > Math.min(long.long_gaps.cases, reached_state.tracking))) fail();
-  return {...s, long};
+  return {...s, long, windows: levelWindows(level_windows, setup, candidates - (long?.carried_in ?? 0))};
 }
 export type HypothesisSummary = ReturnType<typeof hypothesisSummary>;
 
@@ -417,7 +441,7 @@ const sharedSpec = {
   priority_rule: one('invalidation-first-ambiguous-target-v1'), target_rule: one('nearest-latest-pivot-freeze-v1'),
   quality_rule: one('unknown-on-gap-reset-swings-v1', 'skip-silence-mark-long-gaps-v2', 'join-closures-tolerate-gaps-v3'), order_rule: one('release-close-swing-bar-zone-v1'),
 };
-function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}) {
+function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {direction: Direction; parameters: Saved}, level?: LevelHours) {
   const spec = object(value), rest = {...spec};
   const rules = !longLife(setup) ? '-v1' : byCalendar(body.zone_tf_s) ? '-v3' : '-v2';
   const shared = shape(sharedSpec)(Object.fromEntries(Object.keys(sharedSpec).map(name => { delete rest[name]; return [name, spec[name]]; })));
@@ -425,6 +449,11 @@ function parseSpec(value: unknown, setup: Setup, body: PinnedRequest & {directio
     shared.observation_tf_s !== body.observation_tf_s || setup.id === FIRST_SETUP && shared.active_limit !== 256 ||
     rest.version !== setup.id || [shared.window_rule, shared.quality_rule].some(rule => !rule.endsWith(rules))) fail();
   delete rest.version;
+  if (level) {
+    const {city, start, end} = level, minute = between(0, 1439), used = shape({city: one(...levelCities), start: minute, end: minute})(rest.level_hours);
+    if (used.city !== city || [start, end].some((at, i) => minuteOf(at) !== [used.start, used.end][i])) fail();
+    delete rest.level_hours;
+  }
   const parameters: Record<string, number> = {};
   for (const p of setup.parameters) {
     const used = body.parameters[p.name] ?? usualValue(p, body);
@@ -486,6 +515,9 @@ function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Lay
   const {long} = total.summary;
   if (long && (rowsOf(row => row.summary.long!.carried_in) !== long.carried_in + handed || rowsOf(row => row.summary.long!.long_gaps.cases) < long.long_gaps.cases ||
     rowsOf(row => row.summary.long!.long_gaps.entries) !== long.long_gaps.entries)) fail();
+  // A window belongs to one year, so nothing of it is counted twice.
+  const {windows} = total.summary;
+  if (windows && (rowsOf(row => row.summary.windows!.total) !== windows.total || levelRefusals.some(why => rowsOf(row => row.summary.windows!.without[why]) !== windows.without[why]))) fail();
   const ofComparison = [(c: HypothesisComparison) => c.entries, (c: HypothesisComparison) => c.compared, (c: HypothesisComparison) => c.days,
     ...entryStates.flatMap(key => (['setup', 'random'] as const).map(group => (c: HypothesisComparison) => c[group].terminal[key]))];
   const sums: [number, (row: typeof total) => number][] = [
@@ -499,13 +531,13 @@ function parseYearRows(value: unknown, setup: Setup, body: YearBody, layers: Lay
 }
 export function parseHypothesisDetail(value: unknown, setups: Setup[]) {
   const {final_rank, request: asked, source, spec, spec_id, source_id, format, years: rows, ...saved} = object(unwrap(value));
-  const {setup: _, final_of, years, context: layered, plan: planned, hours, context_required, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups), {context, ...numbers} = saved;
+  const {setup: _, final_of, years, context: layered, plan: planned, hours, context_required, level_hours, ...fields} = object(asked), {id, setup} = setupOf(object(asked), setups), {context, ...numbers} = saved;
   if (!setup) throw new UnknownSetup(id);
   const request = checkRequest(shape({...requestFields, parameters: savedRules(setup, zoneTimeframe(fields.zone_tf_s))})(fields), years);
   const layers = layersOf(layered, request.zone_tf_s);
   if (!hasPair(setup, request) || layers && !longLife(setup)) fail();
-  const plan = planned === undefined ? {} : {plan: savedPlan(planned, setup.known)}, rules = entryRules(hours, context_required, layers, planned !== undefined), required = !!rules.context_required;
-  const common = {setup, request: {...request, ...(layers ? {context: layers} : {}), ...plan, ...rules}, spec: parseSpec(spec, setup, request), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
+  const plan = planned === undefined ? {} : {plan: savedPlan(planned, setup.known)}, rules = entryRules(hours, context_required, layers, planned !== undefined), required = !!rules.context_required, level = levelOf(level_hours, setup);
+  const common = {setup, request: {...request, ...(layers ? {context: layers} : {}), ...plan, ...rules, ...level}, spec: parseSpec(spec, setup, request, level.level_hours), spec_id: pattern(/^hypothesis-spec_[0-9a-f]{64}$/)(spec_id),
     source_id: pattern(/^hypothesis-source_[0-9a-f]{64}$/)(source_id)};
   if (request.years) {
     one('fx-hypothesis-years-v1')(format);
@@ -537,7 +569,7 @@ const overviewFields = {
   start_us: time, end_us: time, candidates: count, reached: nullable(count),
   comparison: nullable(shape({compared: count, difference_pp: nullable(points), difference_ci_low_pp: nullable(points), difference_ci_high_pp: nullable(points)})),
 };
-function parseOverview({final_of, years: chosen, context, plan, hours, context_required, trades, ...value}: Record<string, unknown>, setup: Setup) {
+function parseOverview({final_of, years: chosen, context, plan, hours, context_required, level_hours, trades, ...value}: Record<string, unknown>, setup: Setup) {
   const overview = shape({...overviewFields, parameters: savedRules(setup, zoneTimeframe(value.zone_tf_s))})(value), {comparison} = overview;
   if ((overview.reached ?? 0) > overview.candidates || !hasPair(setup, overview) || BigInt(overview.start_us) >= BigInt(overview.end_us)) fail();
   if (comparison) { checkDifference(comparison); if (comparison.compared > overview.candidates) fail(); }
@@ -547,7 +579,7 @@ function parseOverview({final_of, years: chosen, context, plan, hours, context_r
   // With a plan the cases end by its trades, so the row has no share of targets.
   const planned = plan === undefined ? null : {plan: savedPlan(plan, setup.known), trades: parseTradesOverview(trades)};
   if (planned ? overview.reached !== null || comparison || planned.trades.trades > overview.candidates : overview.reached === null || trades !== undefined) fail();
-  return {...overview, setup, final, ...planned, ...(years ? {years} : {}), ...(layers ? {context: layers} : {}), ...entryRules(hours, context_required, layers, planned !== null)};
+  return {...overview, setup, final, ...planned, ...(years ? {years} : {}), ...(layers ? {context: layers} : {}), ...entryRules(hours, context_required, layers, planned !== null), ...levelOf(level_hours, setup)};
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */

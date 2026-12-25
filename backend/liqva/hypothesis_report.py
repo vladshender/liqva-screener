@@ -113,6 +113,12 @@ def _layer_name(layer: dict[str, Any], known: dict[str, dict[str, Any]]) -> str:
     return f"{timeframe(layer['timeframe_s'])}: {said}"
 
 
+def _level(request: dict[str, Any]) -> str:
+    """The hours that give the level, and which of their prices it is."""
+    side = "низ" if request["direction"] == "long" else "верх"
+    return f"{traded.hours_text(request['level_hours'])}; рівень — {side} цих годин"
+
+
 def _what(
     identifier: str,
     value: dict[str, Any],
@@ -159,6 +165,7 @@ def _what(
         f"- Бік: {SIDES.get(request['direction'], text(request['direction']))}",
         f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
+        *([f"- Години рівня: {_level(request)}"] if "level_hours" in request else []),
         *([f"- План угоди: {traded.Plan(request['plan']).short}"] if "plan" in request else []),
         *([f"- Години входу: {traded.hours_text(request['hours'])}"] if "hours" in request else []),
         *([f"- Старший таймфрейм {use}: {'; '.join(layers)}"] if layers else []),
@@ -218,6 +225,16 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
                 for item in setup["parameters"]
             ],
         )
+    if "level_hours" in value["request"]:
+        city = value["request"]["level_hours"]["city"]
+        lines += [
+            f"- Години рівня: {_level(value['request'])}, з тінями свічок. "
+            f"{traded.SAME_CLOCK.get(city, traded.SUMMER)} Рівень відомий, лише коли закінчилися всі "
+            "ці години, і діє до кінця таких самих годин наступного дня, повністю відкритого за "
+            "календарем ринку. Рахується лише перше зняття. Якщо частину годин ринок закритий, є "
+            "пропуск котирувань понад 5 хв або дані не завантажено, рівня за цей день немає.",
+            "",
+        ]
     plan = value["request"].get("plan")
     lines += [TRADE] if plan is None else traded.Plan(plan).rules()
     if "hours" in value["request"]:
@@ -620,6 +637,47 @@ def _steps(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
     return lines
 
 
+WITHOUT_LEVEL = {
+    "closed": "Частину годин ринок закритий",
+    "gap": "Пропуск котирувань понад 5 хв",
+    "not_loaded": "Дані не завантажено",
+    "no_quotes": "Не було котирувань",
+}
+
+
+def _windows(value: dict[str, Any]) -> list[str]:
+    """Every window of level hours: its level or the reason why there is none."""
+    whole = value["summary"].get("level_windows")
+    if whole is None:
+        return []
+    parts = [(str(row["year"]), row["summary"]["level_windows"]) for row in value.get("years", ())]
+    rows = [*parts, ("Разом" if parts else "увесь період", whole)]
+    lines = ["", "Години рівня: скільки разів вони були за цей час і скільки дали рівень."]
+    lines += table(
+        ["Період", "Вікон", "Рівнів", "Без рівня", *WITHOUT_LEVEL.values()],
+        [
+            [
+                name,
+                found["total"],
+                found["levels"],
+                found["total"] - found["levels"],
+                *(found["without"][reason] for reason in WITHOUT_LEVEL),
+            ]
+            for name, found in rows
+        ],
+    )
+    if whole["total"] == 0:
+        lines += ["За цей час задані години жодного разу не закінчилися, поки ринок був відкритий."]
+    elif whole["levels"] == 0:
+        lines += ["Жодні з цих годин не дали рівня, тому нових випадків немає."]
+    return [
+        *lines,
+        "Вікно — один день заданих годин. Дні, коли всі ці години ринок закритий, не рахуються. "
+        "Вікно належить періоду, у якому стала відома його остання свічка.",
+        "",
+    ]
+
+
 def _waits(value: dict[str, Any]) -> list[str]:
     """What came from another period and what met a long gap."""
     summary, lines = value["summary"], []
@@ -662,6 +720,7 @@ def _path(value: dict[str, Any], setup: dict[str, Any] | None, found: Entries) -
     )
     lines += ["Випадки можуть перетинатися в часі, тож це не окремі незалежні події."]
     lines += _waits(value)
+    lines += _windows(value)
     lines += [""]
     if comparison is not None and comparison["compared"]:
         mine, random = comparison["setup"]["terminal"], comparison["random"]["terminal"]
@@ -830,6 +889,8 @@ def _trials(name: str, counted: dict[str, Any], request: dict[str, Any]) -> list
             "Інші години входу або інша обов’язкова умова старшого таймфрейму — інший варіант. Той "
             "самий набір шарів — один варіант, хоч запуск ділив за ним входи, хоч вимагав його.",
         ]
+    if "level_hours" in request:
+        lines += ["", "Інше місто або інші години рівня — інший варіант."]
     if total["unreadable"]:
         lines += [f"Пошкоджених запусків, яких не враховано: {total['unreadable']}."]
     return lines
@@ -894,6 +955,7 @@ def _numbers(
             *_steps(value, setup),
             "Випадки можуть перетинатися в часі, тож це не окремі незалежні події.",
             *_waits(value),
+            *_windows(value),
             "",
             *traded.ends(trades),
             "",

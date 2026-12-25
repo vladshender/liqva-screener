@@ -1,9 +1,9 @@
 import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeries } from '../../api/fxSeries';
 import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
-  type City, type Condition, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
+  type City, type Condition, type LevelHours, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
 import type { ChosenPlan, Plan, PlanParameter } from '../../api/hypothesisTrades';
-import { hoursField, hoursProblem, requestHours, sameTrades } from './hypothesisEntry';
+import { hoursField, hoursProblem, levelProblem, requestHours, sameTrades } from './hypothesisEntry';
 import { layerFields, requestLayers, type LayerField } from './hypothesisLayers';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
@@ -40,12 +40,14 @@ export type HypothesisFields = {
   plan: string | null; planParameters: Record<string, string>;
   /** Both count only with a plan; `required` only with a layer. */
   hours: HoursField; required: boolean;
+  /** The hours the level is taken from, as typed; `null` for a setup whose level is not from hours. */
+  level: LevelHours | null;
 } & Timeframes;
 export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
-  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: [], plan: null, planParameters: {}, hours: usualHours, required: false};
+  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: [], plan: null, planParameters: {}, hours: usualHours, required: false, level: null};
 export function newFields(setups: Setup[]): HypothesisFields {
   const setup = setups.find(s => s.current)!;
-  return {...emptyFields, setup: setup.id, plan: setup.plans[0]?.id ?? null};
+  return {...emptyFields, setup: setup.id, plan: setup.plans[0]?.id ?? null, level: setup.level_hours};
 }
 /** One line of the list: a setup ready to run, with the plan of its trade. */
 export type SetupChoice = {key: string; setup: Setup; plan: string | null};
@@ -110,7 +112,7 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
   return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters,
-    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters, hours: hoursField(body.hours), required: !!body.context_required};
+    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters, hours: hoursField(body.hours), required: !!body.context_required, level: body.level_hours ?? null};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -259,7 +261,8 @@ export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<Hyp
 export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
   const parameters = parameterNumbers(fields, setup), layers = requestLayers(fields.layers, conditions);
   const plan = chosenPlanOf(fields, setup);
-  if (!parameters || !layers || fields.plan !== null && !plan || plan && hoursProblem(fields.hours, fields.observation_tf_s)) return null;
+  if (!parameters || !layers || fields.plan !== null && !plan || plan && hoursProblem(fields.hours, fields.observation_tf_s) ||
+    fields.level && levelProblem(fields.level, fields.observation_tf_s)) return null;
   const hours = plan && requestHours(fields.hours);
   // The server chooses a value that depends on the timeframe until the user does.
   for (const {key, whole, denominator} of parameterFields(setup)) {
@@ -271,6 +274,6 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
     direction: fields.direction, zone_tf_s: fields.zone_tf_s, observation_tf_s: fields.observation_tf_s, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
     ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}), ...(layers.length ? {context: layers} : {}), ...(plan ? {plan} : {}),
-    ...(hours ? {hours} : {}), ...(plan && layers.length && fields.required ? {context_required: true} : {}),
+    ...(hours ? {hours} : {}), ...(plan && layers.length && fields.required ? {context_required: true} : {}), ...(fields.level ? {level_hours: fields.level} : {}),
   });
 }

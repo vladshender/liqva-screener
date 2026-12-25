@@ -94,7 +94,12 @@ def test_a_new_pair_names_its_own_wait_and_returns_from_the_same_bytes():
     request = asked(14400, 900, SWEEP)
     assert request.model_dump()["parameters"]["sweep_bars"] == 384
     assert HypothesisRequest.model_validate_json(encoded(request.model_dump())) == request
-    ids = {asked(*pair, setup).spec().spec_id for pair in PAIRS for setup in SETUPS}
+    hours = {"level_hours": {"city": "tokyo", "start": "09:00", "end": "17:00"}}
+    ids = {
+        asked(*pair, key, **(hours if setup.level_hours else {})).spec().spec_id
+        for pair in PAIRS
+        for key, setup in SETUPS.items()
+    }
     assert len(ids) == len(PAIRS) * len(SETUPS)
 
 

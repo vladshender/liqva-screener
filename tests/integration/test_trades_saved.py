@@ -169,7 +169,7 @@ def test_a_saved_run_is_shown_copied_restored_and_repeated(traded_run, tmp_path)
         assert found["plans"] == hypothesis_trades.catalogue()
         offered = {item["id"]: item["plans"] for item in found["setups"]}
         assert offered[FVG] == offered[SWEEP] == list(READY)
-        assert sum(map(bool, offered.values())) == 2
+        assert sum(map(bool, offered.values())) == 3
         # The plan alone and its layer.
         assert http.get(BASE + "/trials").json()["data"]["total"]["checks"] == 2
         for change, field in (

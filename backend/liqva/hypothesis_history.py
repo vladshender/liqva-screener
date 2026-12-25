@@ -188,7 +188,16 @@ OVERVIEW = (
     "comparison",
 )
 # Of a request: absent from its bytes unless it is asked for.
-OPTIONAL = ("setup", "final_of", "years", "context", "plan", "hours", "context_required")
+OPTIONAL = (
+    "setup",
+    "final_of",
+    "years",
+    "context",
+    "plan",
+    "hours",
+    "context_required",
+    "level_hours",
+)
 TRADES = ("difference_r", "difference_ci_low_r", "difference_ci_high_r")
 COUNTED = ("comparison", "trades")
 COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")
@@ -274,6 +283,21 @@ def _evidence_complete(directory: Path, name: str, told: dict[str, Any], entries
     )
 
 
+def _windows_add_up(result: dict[str, Any], parts: list[dict[str, Any]]) -> bool:
+    """Every window of level hours gave a level or has a reason, in each period and in all."""
+    told = [part["summary"].get("level_windows") for part in parts]
+    if "level_hours" not in result["request"]:
+        return not any(told)
+    if not all(told):
+        return False
+    whole, *years = [
+        (found["total"], found["levels"], *found["without"].values()) for found in told
+    ]
+    return all(total == sum(rest) for total, *rest in (whole, *years)) and (
+        not years or whole == tuple(map(sum, zip(*years)))
+    )
+
+
 def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -> bool:
     """Whether the numbers belong to the files next to them."""
     if hashlib.sha256(encoded(result["request"])).hexdigest() != hashes["request.json"]:
@@ -311,6 +335,8 @@ def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -
                 return False
         parts += rows
     elif result["events_sha256"] != hashes["events.jsonl"]:
+        return False
+    if not _windows_add_up(result, parts):
         return False
     return all(
         sum(part["summary"]["terminal"].values()) == part["summary"]["candidates"] for part in parts
