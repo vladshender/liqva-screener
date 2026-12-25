@@ -84,7 +84,7 @@ function Case({row, columns, priced, ...shown}: {row: CaseRow; columns: number; 
     <td>{originText(row)}</td>
     {priced ? <><td>{priceText(entry?.price ?? null)}</td><td>{priceText(entry?.stop ?? null)}</td><td>{priceText(entry?.target ?? null)}</td><td>{inPips(entry?.stop_pips ?? null)}</td></> :
       <td>{row.step === null ? 'Вхід' : stepName(setup, row.step)}</td>}
-    <td>{ending}</td>
+    <td className="hypothesis-cases-text">{ending}</td>
     {trade && <td>{inR(((afterSpread ? trade.net : null) ?? trade.gross).r)}</td>}</tr>
     {open && <tr id={details}><td colSpan={columns}><Details {...shown} row={row} /></td></tr>}</>;
 }

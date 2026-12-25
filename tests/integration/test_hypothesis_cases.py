@@ -37,10 +37,20 @@ DOUBLE = PLANS[1]
 # Two years meet; two trading days are between the first and the last one, so a level may wait
 # through them and be known to both.
 YEARS = {**TOGETHER, 2023: TimeRange(us(2024, 12, 9), us(2024, 12, 27, 22))}
+# A shared entry of 08:35 was taken by a level that formed before this morning began.
+MORNING = us(2025, 1, 13, 7)
+CUTS = {
+    "early": YEARS,
+    "early years": {**YEARS, 2025: TimeRange(MORNING, END)},
+    "early neighbours": {
+        2024: TimeRange(us(2025, 1, 12, 22), MORNING),
+        2025: TimeRange(MORNING, END),
+    },
+}
 
 
-def joined(*years):
-    first, last = YEARS[years[0]].start_us, YEARS[years[-1]].end_us
+def joined(*years, cut=YEARS):
+    first, last = cut[years[0]].start_us, cut[years[-1]].end_us
     return {"start_us": str(first), "end_us": str(last), "years": list(years)}
 
 
@@ -58,6 +68,12 @@ def asked_runs(near):
         rules = {"setup": setup, "parameters": {**EASY}, "plan": None}  # They have no plans.
         runs[f"{setup} no plan"] = rules
         runs[f"{setup} years"] = {**rules, **joined(2024, 2025)}
+    for name, cut in CUTS.items():
+        period = joined(2024, 2025, cut=cut)
+        if name == "early":
+            period = {"start_us": str(MORNING), "end_us": str(END)}
+        fast = {"setup": OLD[1], "parameters": EASY, "plan": None, "zone_tf_s": 300}
+        runs[name] = {**fast, **period}
     patient = {"setup": SWEEP, "direction": "short", "parameters": PATIENT[SWEEP]}
     return {
         **runs,
@@ -104,6 +120,7 @@ def saved(tmp_path_factory):
         for number, (name, (profile, more)) in enumerate(found.items(), 1):
             values = {**pin(root, profile), **body, **more}
             values.setdefault("parameters", RULES.get(values["setup"], EASY))
+            patch.setattr(hypothesis_run, "year_range", CUTS.get(name, YEARS).__getitem__)
             runs[name] = keep(owner, HypothesisRequest.model_validate(values), number)
         owner.close()
     return owner.root, runs
@@ -459,12 +476,62 @@ def test_a_merged_case_names_the_level_that_entered(scene):
             for event in lines(file)
         ]
         for event in events:
-            if event["state"] == "merged" and not places[event["candidate"]]["repeated"]:
+            if event["state"] == "merged" and name not in CUTS:
                 merged += 1
                 winner = places[event["merged_into"]]
                 told = places[event["candidate"]]["merged_into"]
-                assert told == {"level": winner["level"], "zone": winner["zone"]}
+                assert told == {"listed": True, "level": winner["level"], "zone": winner["zone"]}
     assert merged > 0
+
+
+def lost_winners(jobs, run):
+    """Rows of the shared entries whose winner is in no journal of the run."""
+    files = (jobs.store.root / "hypotheses" / run).glob("events*")
+    events = [event for file in files for event in lines(file)]
+    known = {event["candidate"] for event in events}
+    lost = {e["candidate"] for e in events if e["state"] == "merged"} & {
+        e["candidate"] for e in events if e.get("merged_into", None) not in {None, *known}
+    }
+    rows = [row for group in listed(jobs, run).values() for row in group]
+    return [row for row in rows if row["candidate"] in lost]
+
+
+def test_a_winner_that_formed_before_the_period_is_said_to_be_unknown(scene):
+    """The first versions tell only what formed inside a period, also inside each year."""
+    jobs, runs = scene
+    for name in ("early", "early years"):
+        rows = lost_winners(jobs, runs[name])
+        assert rows, name
+        for row in rows:
+            assert row["reason"] == "merged"
+            assert row["merged_into"] == {"listed": False, "level": None, "zone": None}
+    # The year before may still have it: then its level is known and told.
+    root = jobs.store.root / "hypotheses" / runs["early neighbours"]
+    old, new = (
+        {e["candidate"]: e for e in lines(root / f"events-{y}.jsonl.gz")} for y in (2024, 2025)
+    )
+    found = [e for e in new.values() if e["state"] == "merged" and e["merged_into"] not in new]
+    assert found and all(event["merged_into"] in old for event in found)
+    assert lost_winners(jobs, runs["early neighbours"]) == []
+
+
+def test_a_lost_winner_of_a_long_life_is_damage(scene, monkeypatch):
+    """Such a journal has every case that waited, so a winner cannot be missing."""
+    jobs, runs = scene
+    value = jobs.read(runs[f"{SWEEP} no plan"])
+    real = hypothesis_cases._Reader.periods
+
+    def renamed(self):
+        periods = real(self)
+        event = next(
+            c.last for p in periods for c in p.cases.values() if c.last["state"] == "merged"
+        )
+        event["merged_into"] = "hypothesis-level_" + "0" * 64
+        return periods
+
+    monkeypatch.setattr(hypothesis_cases._Reader, "periods", renamed)
+    with pytest.raises(StorageError, match="study_unavailable"):
+        hypothesis_cases.read(jobs.store.root, runs[f"{SWEEP} no plan"], value)
 
 
 # ---- the service

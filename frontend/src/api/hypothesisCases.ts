@@ -26,7 +26,8 @@ const row = shape({
   trade: nullable(shape({gross: side, net: nullable(side), nights: count})),
   steps: array(shape({state: id, candle: moment, known: moment, close: nullable(price)}), 20),
   layers: nullable(array(shape({timeframe_s: between(1, 10_000_000) as Parser<LayerTimeframe>, condition: id, state: one(...contextStates)}), 2)),
-  merged_into: nullable(shape({level: nullable(price), zone})), repeated: flag,
+  // The winner of a shared entry; one that formed before the period may be in no journal.
+  merged_into: nullable(shape({listed: flag, level: nullable(price), zone})), repeated: flag,
 });
 export type CaseRow = ReturnType<typeof row>;
 export type CaseSide = ReturnType<typeof side>;
@@ -54,7 +55,7 @@ export function parseHypothesisCases(value: unknown, asked: CaseFilter): CasesPa
   rows.forEach((of, i) => {
     if (!matches(of, filter) || i > 0 && BigInt(of.at.us) < BigInt(rows[i - 1].at.us) || (of.trade !== null) !== (of.group === 'trade') ||
       (of.entry === null) !== (of.group === 'no_entry') || (of.step === null) === (of.group === 'no_entry') ||
-      of.trade && (data.after_spread ? of.trade.net : of.trade.gross)?.end !== of.reason) fail();
+      of.merged_into && of.merged_into.listed !== (of.merged_into.level !== null || of.merged_into.zone !== null) || of.trade && (data.after_spread ? of.trade.net : of.trade.gross)?.end !== of.reason) fail();
   });
   return data;
 }

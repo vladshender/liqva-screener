@@ -13,6 +13,7 @@ export const caseGroups: Record<CaseGroup, {name: string; ending: string; every:
 };
 export const CASES_NOTE = 'Список лише для перегляду. Вибирати окремі угоди після перегляду — це підгонка під минуле: на нових даних такий відбір не працює.';
 export const REPEATED = 'Цей випадок є у списку двічі: він чекав крізь невибраний рік, і результат рахує його в обох роках.';
+export const WINNER_UNKNOWN = 'Його немає в цьому запуску: він з’явився до початку періоду або року, тому ціни не показуємо.';
 
 /** A price as it is quoted, with all its digits. */
 export const priceText = (value: string | null) => value === null ? '—' : value.replace('.', ',');
@@ -97,6 +98,6 @@ export function caseFacts(row: CaseRow, afterSpread: boolean | null): [string, s
   }
   if (row.window) add('Години рівня', `${utcTime(row.window.start)} – ${utcTime(row.window.end)} UTC · ${serverTime(row.window.start)} – ${serverTime(row.window.end)} MT5`);
   if (row.pivot) add('Свічка рівня', `${utcTime(row.pivot)} UTC · ${serverTime(row.pivot)} MT5`);
-  if (row.merged_into) add('Цей вхід узяв інший рівень', originText(row.merged_into));
+  if (row.merged_into) add('Цей вхід узяв інший рівень', row.merged_into.listed ? originText(row.merged_into) : WINNER_UNKNOWN);
   return facts;
 }

@@ -291,12 +291,27 @@ class _Reader:
             "zone": event["zone"] and {edge: event["zone"][edge] for edge in ("lower", "upper")},
         }
 
-    def tell(self, case: _Found, period: _Period, repeated: bool) -> Case:
+    def _winner(self, key: str | None, periods: Sequence[_Period]) -> dict[str, Any] | None:
+        """The level or zone that took a shared entry.
+
+        A setup with a short life reads the days before a period but tells only the cases formed
+        inside it, so such a winner may be in no journal. One with a long life tells every case
+        that waited when the period began: there a lost winner is damage.
+        """
+        if key is None:
+            return None
+        found = next((p.cases[key] for p in periods if key in p.cases), None)
+        _require(found is not None or "carried_in" not in self.value["summary"])
+        if found is None:
+            return {"listed": False, "level": None, "zone": None}
+        return {"listed": True, **self._source(found.path[0])}
+
+    def tell(self, case: _Found, periods: Sequence[_Period], repeated: bool) -> Case:
         kind, first, entry = self.kind(case), case.path[0], self._entry(case)
         # With a plan the case is told up to its signal, and then by its trade.
         path = case.path if case.line is None else case.path[: case.entry]
         shown = self.at(first["decision_us"]) if entry is None else entry["at"]
-        window, winner = first.get("window"), case.last.get("merged_into")
+        window = first.get("window")
         row = {
             "candidate": case.key,
             "group": kind.group,
@@ -316,7 +331,7 @@ class _Reader:
                     self.request["context"], (seen["state"] for seen in case.layers), strict=True
                 )
             ],
-            "merged_into": winner and self._source(period.cases[winner].path[0]),
+            "merged_into": self._winner(case.last.get("merged_into"), periods),
             "repeated": repeated,
         }
         time_us = int(shown["us"])
@@ -384,7 +399,7 @@ def read(root: Path, identifier: str, value: dict[str, Any]) -> Cases:
     reader.check(periods)
     met = Counter(key for period in periods for key in period.cases)
     rows = [
-        reader.tell(case, period, met[case.key] > 1)
+        reader.tell(case, periods, met[case.key] > 1)
         for period in periods
         for case in period.cases.values()
     ]

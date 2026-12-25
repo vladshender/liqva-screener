@@ -57,6 +57,10 @@ describe('one case', () => {
     expect(names(merged).at(-1)).toBe('Об’єднано');
     expect(text.caseFacts(merged, true)).toContainEqual(['Цей вхід узяв інший рівень', text.originText(merged.merged_into!)]);
   });
+  it('a winner that the run does not have is told in words, without a price', () => {
+    const facts = Object.fromEntries(text.caseFacts({...merged, merged_into: {listed: false, level: null, zone: null}}, true));
+    expect(facts['Цей вхід узяв інший рівень']).toBe(text.WINNER_UNKNOWN);
+  });
   it('a run without a plan shows the steps of the setup, and a cut one is not a step', () => {
     expect(names(entered, null).at(-1)).toBe('Час вийшов');
     const cut = text.caseSteps(setup, undefined, {...entered, reason: 'censored', steps: entered.steps.slice(0, -1)}, null);

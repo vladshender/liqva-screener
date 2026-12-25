@@ -24,6 +24,7 @@ describe('the cases of a run', () => {
     ['a plan without its kind of result', changed({after_spread: null})], ['one more field', changed({mean_r: '0'})],
     ['a repeated count', changed({counts: [...first.data.counts, first.data.counts[0]]})],
     ['a row of another group', row({group: 'no_trade'})], ['a trade without a result', row({trade: null})], ['an ending that is not of its trade', row({reason: 'time'})],
+    ['a listed winner without a level', row({merged_into: {listed: true, level: null, zone: null}})], ['a level of an unknown winner', row({merged_into: {listed: false, level: '1.1', zone: null}})],
     ['a time without the clock of the server', row({at: {us: one.at.us, server: '2024'}})], ['a price that is not a number', row({level: 'NaN'})],
   ])('are not shown with %s', (_name, value) => {
     expect(() => parseHypothesisCases(value, every)).toThrow('invalid_response');

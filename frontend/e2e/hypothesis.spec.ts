@@ -1918,6 +1918,9 @@ test('the list of cases: a filter, an opened row and the next page @smoke', asyn
   api.detail = () => ({status:200, json:cases.detail});
   // Rows recorded from the real API, filtered here as the server does it; every count is that of these rows.
   const all = [cases.first, cases.second, cases.no_trade, cases.no_entry].flatMap(({data}) => data.rows.map(row => ({...row, year:new Date(Number(row.at.us) / 1000).getUTCFullYear()})));
+  // The longest reason there is, and a shared entry whose winner is in no journal of the run.
+  for (const row of all) if (row.group === 'no_trade') row.reason = 'condition_unknown';
+  Object.assign(all.filter(row => row.reason === 'merged')[1], {merged_into:{listed:false, level:null, zone:null}});
   const kind = (row: typeof all[number]) => JSON.stringify({group:row.group, step:row.step, reason:row.reason, year:row.year});
   const counts = [...new Set(all.map(kind))].map(key => ({...JSON.parse(key), cases:all.filter(row => kind(row) === key).length}));
   api.cases = query => {
@@ -1976,13 +1979,25 @@ test('the list of cases: a filter, an opened row and the next page @smoke', asyn
   await expect(rows.first()).toContainText('Об’єднано');
   await rows.first().getByRole('button').click();
   await expect(told).toContainText('Цей вхід узяв інший рівень');
-  for (const width of [800, 1440]) {
-    await page.setViewportSize({width, height:900});
-    expect(await fits(page), `no entry at ${width}`).toBeLessThanOrEqual(0);
-    await screenshot(page, `no-entry-${width}`);
-  }
+  // An opened row takes one more row of the table.
+  await rows.nth(2).getByRole('button').click();
+  await expect(told.nth(1)).toContainText('Його немає в цьому запуску: він з’явився до початку періоду або року');
+  /** Nothing is cut: the table, the opened rows and the tables in them stay inside the card. */
+  const whole = async (name: string) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      for (const table of await block.locator('table, .hypothesis-case').all()) expect(await beyond(table), `${name} at ${width}`).toBeLessThan(0.5);
+      await screenshot(page, `${name}-${width}`);
+    }
+  };
+  await whole('no-entry');
   await group.getByRole('button', {name:/^Вхід без угоди/}).click();
   await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('умова старшого таймфрейму невідома: замало даних');
+  await rows.first().getByRole('button').click();
+  await expect(told).toContainText('Вхід без угоди');
+  await whole('no-trade');
   api.cases = () => ({status:409, json:{error:{code:'study_unavailable'}}});
   await block.getByLabel('Причина').selectOption({index:1});
   await expect(block.getByRole('alert')).toContainText('Файли цього запуску відсутні або пошкоджені');
