@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+from typing import Literal
 import uuid
 
 from liqva.domain import Coverage
@@ -157,6 +158,13 @@ class Profile:
     def instrument(self) -> Instrument:
         return Instrument.forex(self.symbol, "mt5")
 
+    @property
+    def pip_points(self) -> int:
+        """Whole points of the price in one pip."""
+        points = self.instrument.pip.scaleb(self.digits)
+        assert points == int(points) > 0
+        return int(points)
+
     def payload(self) -> dict[str, object]:
         return {
             "family": FAMILY,
@@ -182,6 +190,10 @@ class M1Bar:
 
     def row(self) -> tuple[int, ...]:
         return astuple_bar(self)
+
+
+Broken = Literal["gap", "not_loaded"]
+Followed = tuple[list[M1Bar], list[tuple[int, Broken]]]
 
 
 def astuple_bar(bar: M1Bar) -> tuple[int, ...]:
@@ -358,7 +370,8 @@ def _plausible(profile: Profile, run: list[int], neighbours: list[list[M1Bar]]) 
     return rate * len(run) <= PLAUSIBLE_TICKS
 
 
-def _fx_day_starts(start_us: int, end_us: int) -> list[int]:
+def day_starts(start_us: int, end_us: int) -> list[int]:
+    """Every 17:00 New York from the day before a moment to the first one after the end."""
     ny = zone_info("America/New_York")
     day: date = _utc(start_us).astimezone(ny).date() - timedelta(days=1)
     result = []
@@ -411,7 +424,7 @@ def buckets(interval: TimeRange, timeframe_s: int) -> tuple[TimeRange, ...]:
         if timeframe_s in CALENDAR_TIMEFRAMES:
             edges = calendar_edges(interval.start_us, interval.end_us, timeframe_s)
         else:
-            days = _fx_day_starts(interval.start_us, interval.end_us)
+            days = day_starts(interval.start_us, interval.end_us)
             edges = [e for begin, end in zip(days, days[1:]) for e in range(begin, end, step)]
             edges.append(days[-1])
         edges = [e for e in edges if interval.start_us <= e <= interval.end_us]
@@ -433,7 +446,7 @@ def close_at_or_after(value: int, timeframe_s: int) -> int:
     if timeframe_s in CALENDAR_TIMEFRAMES:
         previous, following = calendar_edges(value, value, timeframe_s)
         return previous if value == previous else following
-    previous, following = _fx_day_starts(value, value)[-2:]
+    previous, following = day_starts(value, value)[-2:]
     return min(previous + (value - previous + step - 1) // step * step, following)
 
 
@@ -444,7 +457,7 @@ def close_at_or_before(value: int, timeframe_s: int) -> int:
         return value // step * step
     if timeframe_s in CALENDAR_TIMEFRAMES:
         return calendar_edges(value, value, timeframe_s)[0]
-    previous = _fx_day_starts(value, value)[-2]
+    previous = day_starts(value, value)[-2]
     return previous + (value - previous) // step * step
 
 
@@ -795,6 +808,18 @@ class Reader:
             ),
         )
 
+    def followed(self, revision: Revision, interval: TimeRange) -> Followed:
+        return followed_minutes(
+            interval,
+            *minute_statuses(
+                revision.profile,
+                interval,
+                self.loaded(revision),
+                lambda bounds: self.minutes(revision, bounds),
+                stable_release=True,
+            ),
+        )
+
 
 def minute_statuses(
     profile: Profile,
@@ -1004,6 +1029,31 @@ def _missing_runs(
             known = end
         found.update(dict.fromkeys(range(start, end, MINUTE_US), (known, long_gap)))
     return found
+
+
+def followed_minutes(
+    interval: TimeRange,
+    present: dict[int, M1Bar],
+    status: dict[int, str],
+    final: dict[int, int],
+) -> Followed:
+    """Quoted minutes of an interval, and where long gaps and data that is not loaded begin."""
+    runs = _missing_runs(present, status, final)
+    breaks: list[tuple[int, Broken]] = []
+    before: tuple[int, Broken | None] = -1, None
+    for minute, state in status.items():
+        if not interval.start_us <= minute < interval.end_us:
+            continue
+        kind: Broken | None = None
+        if state == "not_loaded":
+            kind = "not_loaded"
+        elif minute in runs and runs[minute][1]:
+            kind = "gap"
+        if kind is not None and before != (minute, kind):
+            breaks.append((minute, kind))
+        before = minute + MINUTE_US, kind
+    bars = [bar for at, bar in present.items() if interval.start_us <= at < interval.end_us]
+    return bars, breaks
 
 
 def _quoted_bar(

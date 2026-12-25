@@ -495,7 +495,7 @@ describe('a run on several years', () => {
   it('reads the total and one row for each year', () => {
     const value = api.parseHypothesisDetail(several.twenty, setups);
     expect(value.years?.map(row => row.year)).toEqual(all);
-    expect(value.years?.reduce((sum, row) => sum + row.comparison.entries, 0)).toBe(value.comparison?.entries);
+    expect(value.years?.reduce((sum, row) => sum + row.comparison!.entries, 0)).toBe(value.comparison?.entries);
     expect([value.events_sha256, value.final, value.source.grids]).toEqual([null, null, []]);
     expect(value.censored).toHaveLength(value.summary.terminal.censored);
     expect(value.years?.[0].grids[0].timeframe_s).toBe(300);

@@ -2,19 +2,27 @@
 
 from dataclasses import asdict, replace
 import gzip
-from contextlib import nullcontext
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
 from liqva import fx_study
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
+from liqva.domain.trade_statistics import TradeSample
 from liqva.hypothesis_context import Context, Journal
 from liqva.hypothesis_life import Place, SetupCoverageError, Tally
-from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
+from liqva.hypothesis_history import (
+    TRADES_FILE,
+    TRADES_LIMIT,
+    YEAR_LIMIT,
+    YEARS_FORMAT,
+    year_file,
+)
 from liqva.hypothesis_run import (
     CHUNK,
     INTERPRETATION,
+    TRADES_INTERPRETATION,
     STAGES,
     HypothesisRequest,
     Progress,
@@ -27,6 +35,7 @@ from liqva.hypothesis_run import (
     place_of,
     write_events,
 )
+from liqva.hypothesis_trades import described as told_trades
 from liqva.study_worker import encoded
 
 # Every step has a time limit of its own, so the number of years does not matter.
@@ -85,11 +94,21 @@ def compute_years(
     handed_over: frozenset[str] | None = None  # Who waited into this year from the last one.
     outside: frozenset[str] = frozenset()  # Who came from before the chosen years.
     entries, source_id = Sample(), ""
-    context = None if req.context is None else Context.empty(req.context)
+    trades, without_spread = TradeSample(), []
     place = place_of(root, req)
+    measure = None
+    if req.plan is not None and place is not None:
+        measure = req.plan.chosen.measure(req.spec(), place.hours.profile)
+    context = None
+    if req.context is not None:
+        context = Context.empty(req.context, *(() if measure is None else (measure,)))
     joined = neighbours(req, place)
-    evidence = nullcontext() if context is None or directory is None else Journal(directory)
-    with pinned(root, req) as (ref, read), evidence as journal:
+    with pinned(root, req) as (ref, read), ExitStack() as files:
+        seen_file = trade_file = None
+        if directory is not None and context is not None:
+            seen_file = files.enter_context(Journal(directory))
+        if directory is not None and measure is not None:
+            trade_file = files.enter_context(Journal(directory, TRADES_FILE, TRADES_LIMIT))
         short, empty = {}, []
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("checking", number)
@@ -147,21 +166,38 @@ def compute_years(
             tally += part_tally
             elapsed += done.elapsed
             entries.add(done.sample)
-            if context is not None and done.context is not None and journal is not None:
+            if context is not None and done.context is not None and seen_file is not None:
                 context.add(done.context)
-                journal.write(done.context.lines)
+                seen_file.write(done.context.lines)
+            if done.trades is not None and trade_file is not None:
+                trades.add(done.trades.sample)
+                trade_file.write(done.trades.lines)
+                if not done.trades.measure.spread:
+                    without_spread.append(year)
             source_id = done.result.source_id
             del done
     assert counts is not None
-    summary = {**described(counts, elapsed), "interpretation": INTERPRETATION}
+    words = INTERPRETATION if measure is None else TRADES_INTERPRETATION
+    summary = {**described(counts, elapsed), "interpretation": words}
     if place is not None:
         summary |= replace(tally, carried_in=carried_in).fields()
     step("combining", total)("evaluating", req.observation_tf_s, int(req.end_us))
     identity = years_identity(ref.instrument_id, req.observation_tf_s, req.years)
+    # Costs after the spread are known for all years or for none: a year is never left out.
     seen: dict[str, Any] = {}
-    if context is not None and journal is not None:
-        context.check(entries)
-        seen = {"context": {**context.fields(identity), **journal.fields()}}
+    if measure is None:
+        seen["comparison"] = describe(entries, identity)
+    elif trade_file is not None:
+        measure = replace(measure, spread=not without_spread)
+        told = told_trades(trades, measure, identity)
+        seen["trades"] = {**told, **trade_file.fields()}
+        if without_spread:
+            seen["trades"]["years_without_spread"] = without_spread
+    if context is not None and seen_file is not None:
+        if measure is not None:
+            context.measure = measure
+        context.check(entries if measure is None else trades)
+        seen["context"] = {**context.fields(identity), **seen_file.fields()}
     detail = {
         "format": YEARS_FORMAT,
         "request": req.model_dump(),
@@ -171,7 +207,6 @@ def compute_years(
         "source": {"dataset": asdict(ref)},
         "summary": summary,
         **({} if place is None else {"handed_over": handed}),
-        "comparison": describe(entries, identity),
         **seen,
         "event_count": sum(row["event_count"] for row in rows),
         "years": rows,

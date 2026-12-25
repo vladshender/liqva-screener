@@ -12,6 +12,7 @@ from liqva.domain.setups.base import (
     MAX_WAIT,
     Candidate,
     CandlePrices,
+    Formation,
     OriginFact,
     Parameter,
     Setup,
@@ -170,5 +171,15 @@ RETURN = Parameter(
     maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
-    SETUP, spec=LongFvgSpec, parameters=(RETURN, *SETUP.parameters[1:]), current=True
+    SETUP,
+    spec=LongFvgSpec,
+    parameters=(RETURN, *SETUP.parameters[1:]),
+    current=True,
+    plans=("nearest-swing-v1", "risk-multiple-v1", "setup-swing-v1"),
+    formation=Formation(
+        "FVG → повернення → відбиття",
+        "Ціна залишає розрив між трьома свічками (FVG), повертається до нього й відбивається "
+        "свічкою з довгою тінню. Стоп — дальня межа зони; закриття за нею до входу скасовує "
+        "випадок.",
+    ),
 )

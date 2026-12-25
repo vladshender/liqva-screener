@@ -73,5 +73,5 @@ export function layerVerdict({groups: {match, other}, match_minus_other: {differ
   return 'Різниці не видно.';
 }
 /** How many larger candles of the period could be used; there is no lower limit for them. */
-export const candlesText = ({timeframe_s, candles: {usable, silent, gap, not_loaded}}: HypothesisContext['layers'][number]) =>
+export const candlesText = ({timeframe_s, candles: {usable, silent, gap, not_loaded}}: Pick<HypothesisContext['layers'][number], 'timeframe_s' | 'candles'>) =>
   `Свічки ${timeframeLabel(timeframe_s)} за цей час: придатних ${count(usable)}, непридатних ${count(silent + gap)}, не завантажено ${count(not_loaded)}.`;

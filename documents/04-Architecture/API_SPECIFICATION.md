@@ -564,6 +564,55 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 - `GET /history/{id}/transitions` такого запуску вимагає `year`, для звичайного запуску `year` — відмова 422.
 - Рядок історії має `years`. У лічильнику спроб запуск на кількох роках — одна перевірка.
 
+##### `plan` · план угоди й результат у R
+
+Формація вирішує, чи є вхід і де її рівень скасування. План вирішує, де ціль, де стоп і коли вихід.
+Запит має необов'язкове `plan`: `{"id": "risk-multiple-v1", "parameters": {"multiple": 3}}`. Пропущений параметр
+отримує типове значення, збережений запит має всі. Без `plan` запит, правила й результат такі, як були.
+Помилки 422: `body.plan.id` (невідомий або не пропонується сетапом), `body.plan.parameters.<назва>`.
+
+- `GET /setups` має ще `plans`: `id`, `name`, `short` (назва після формації, `{параметр}` — місце числа),
+  `description`, `through_close` (чи тримати через закриття ринку), `parameters` (`name`, `label`, `note`, `default`,
+  `minimum`, `maximum`) і `reasons` — чому вхід може не стати угодою.
+- Рядок сетапу: `plans` — id планів, які він пропонує; `formation` — `name` і `description` без власної
+  цілі сетапу або `null`.
+- План — модуль у `domain/plans` і рядок у реєстрі. Механізм, API, звіт і форма не знають назв планів.
+
+Результат із планом має `trades` і не має `comparison`: частка цілі рахувалася б з іншим стопом. `summary` та
+події ті самі, що без плану. Поля `trades`:
+
+- `entries`, `trades`, `no_trade` (причина → кількість), `median_stop_pips`, `pip_points`,
+  `nights` (`trades` — угоди, що перейшли 17:00 Нью-Йорка, `nights` — скільки таких меж), `rules`, `profile`.
+- `gross` — до витрат, `net` — після спреду: `ends` (`target`, `stop`, `time`, `market_closed`, `unknown`),
+  `doubtful` (стоп і ціль в одній хвилині, пораховано збитком), `known`, `mean_r`, `median_r`, `profitable`,
+  `mean_win_r`, `mean_loss_r`, `worst_r`, `without_best` (без 1% найкращих, щонайменше без однієї),
+  `unknown_as_loss_r`, `quarters` (за розміром стопа), `extra_costs` (`pips` на всю угоду → `mean_r`),
+  `break_even_pips` — скільки ще піпсів витримує середній результат.
+- `net` має ще 95% інтервал середнього (`mean_ci_low_r`, `mean_ci_high_r`, `mean_ci_reason`) і `against_random`:
+  `pairs`, `random_ends`, `random_mean_r`, `difference_r` з інтервалом — головне число.
+- Інтервал рахується за днями або, якщо угода може тривати довше за добу, за тижнями: `interval_unit` = `days` чи
+  `weeks`, кількість — у полі з цією назвою. Менше 30 — `insufficient_days` або `insufficient_weeks`.
+- Без спреду у файлі `net` — `null`, `net_reason` = `no_spread`. На кількох роках досить одного такого року;
+  `years_without_spread` називає їх.
+- `random_per_trade` — 100 випадкових входів тієї самої години, перші можливі в незмінному порядку;
+  `few_random_candles` — угоди, яким їх забракло.
+
+Числа — рядки: R з 12 знаками, піпси стопа з 4. На кількох роках рядок `years` має свій `trades` без
+`evidence_sha256`. З шарами група `context` має `entries`, `trades`, `median_stop_pips`, `net` (`known`,
+`mean_r`, `against_random`) і `net_reason`, а `match_minus_other` — `difference_r` з інтервалом.
+
+Правила ціни: вхід — перша ціна не раніше за рішення, не пізніше ніж через 5 хв і до кінця строку угоди. Ціна рівно
+в кінці строку вже запізнилася: причина `no_quote`, а випадковий вхід замінюється іншим. Ціни файлу — Bid,
+Ask = Bid + спред тієї самої хвилини. Купівля після спреду входить за Ask, продаж за Ask виходить, тож
+може завершитися інакше, ніж до витрат. Стоп не більший за спред — угоди немає.
+
+Доказ — файл запуску `trades.jsonl.gz`, один і для кількох років, до 128 МіБ: рядок на вхід із ціною, спредом,
+рівнями, обома виходами в пунктах або причиною, чому угоди немає. Він входить у manifest, перевірку
+резервної копії та звіт.
+
+`GET /history`: рядок із планом має `plan` і `trades` (`trades`, `after_spread`, `mean_r`, `difference_r` з межами),
+а `reached` і `comparison` — `null`. План із параметрами — частина варіанта в `/trials` і правил фінальної перевірки.
+
 ##### `GET /trials` · лічильник спроб
 
 `setups` (рядок на сетап) і `total`: `variants`, `checks`, `above_zero`, `below_zero`,

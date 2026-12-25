@@ -1,10 +1,11 @@
 import { byCalendar, FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
-  type HypothesisOverview, type HypothesisSummary, type HypothesisYear, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
+  type HypothesisOverview, type HypothesisSummary, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
+import type { ChosenPlan } from '../../api/hypothesisTrades';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { calendarCandles, isWindow, timeframeLabel, type ParameterField } from './hypothesisForm';
+import { calendarCandles, isWindow, planOf, timeframeLabel, type ParameterField } from './hypothesisForm';
 import { count, horizon, plural, readableUtc } from './presentation';
 
 /** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
@@ -36,12 +37,25 @@ export const runTitle = (symbol: string, run: Described) =>
   `${symbol} · ${directionName(run.direction)} · ${timeframesLabel(run)}`;
 /** The name from the catalogue, or the id of a setup it no longer has. */
 export const EARLIER = 'попередні правила';
+/** «ціль 3R»: the short name of a plan with its numbers, or the id of one the catalogue does not have. */
+export const planText = (setup: Setup, {id, parameters}: ChosenPlan) =>
+  planOf(setup, id)?.short.replace(/\{([^}]*)\}/g, (_, name: string) => count(parameters[name])) ?? id;
+/** «Зняття ліквідності · ціль 3R»: with a plan the name tells the formation only, the target belongs to the plan. */
+export const ruleName = (setup: Setup, plan: ChosenPlan | null | undefined) =>
+  plan ? `${(setup.formation ?? setup).name} · ${planText(setup, plan)}` : setup.name;
 /** Both versions of a setup have one name, so the earlier one always says that its rules are not the current ones. */
-export const versionName = ({name, current}: Setup) => current ? name : `${name} · ${EARLIER}`;
-export const setupName = (setups: Setup[], id: string = FIRST_SETUP) => {
+export const versionName = (setup: Setup, plan?: ChosenPlan | null) => setup.current ? ruleName(setup, plan) : `${ruleName(setup, plan)} · ${EARLIER}`;
+export const setupName = (setups: Setup[], id: string = FIRST_SETUP, plan?: ChosenPlan | null) => {
   const setup = setups.find(s => s.id === id);
-  return setup ? versionName(setup) : id;
+  return setup ? versionName(setup, plan) : [id, plan?.id].filter(Boolean).join(' · ');
 };
+/** Above everything that was tried with a setup, whatever the plan was. */
+export const formationName = (setups: Setup[], id: string) => {
+  const setup = setups.find(s => s.id === id);
+  return setup?.formation && setup.current ? setup.formation.name : setupName(setups, id);
+};
+/** The steps of a case. With a plan the setup ends at its entry: the last two steps are about a target of its own. */
+export const stepsOf = ({steps}: Setup, planned: boolean) => planned ? steps.slice(0, -2) : steps;
 export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) : periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
@@ -55,6 +69,7 @@ export function headline({candidates, reached_state: {tracking}}: HypothesisSumm
 /** The history line. A share of all cases is shown only for runs without a comparison: it does not compare between setups. */
 export function savedSummary({candidates, reached, comparison}: Pick<HypothesisOverview, 'candidates' | 'reached' | 'comparison'>): string {
   if (candidates === 0) return noCases;
+  if (reached === null) return '—';
   if (!comparison) return `Ціль: ${count(reached)} з ${casesGenitive(candidates)} (${share(reached, candidates)})`;
   const {compared, difference_pp, difference_ci_low_pp: low, difference_ci_high_pp: high} = comparison;
   if (difference_pp === null) return 'Немає входів для порівняння';
@@ -90,9 +105,9 @@ export function verdict(comparison: HypothesisComparison | null): string {
   return 'Різниці з випадковими входами не видно.';
 }
 /** How the years agree with each other, in counts only and on the exact values. */
-export function yearsVerdict(rows: Pick<HypothesisYear, 'comparison'>[]): string {
+export function yearsVerdict(rows: {comparison: HypothesisComparison | null}[]): string {
   const having = (key: 'difference_pp' | 'difference_ci_low_pp' | 'difference_ci_high_pp', fits: (units: bigint) => boolean) =>
-    count(rows.filter(({comparison}) => { const value = comparison[key]; return value !== null && fits(pointUnits(value)); }).length);
+    count(rows.filter(({comparison}) => { const value = comparison?.[key] ?? null; return value !== null && fits(pointUnits(value)); }).length);
   return `Різниця додатна в ${having('difference_pp', v => v > 0n)} з ${count(rows.length)} років, 95% інтервал вище нуля — ` +
     `в ${having('difference_ci_low_pp', v => v > 0n)}, нижче нуля — в ${having('difference_ci_high_pp', v => v < 0n)}.`;
 }

@@ -29,6 +29,18 @@ ReadBars = Callable[[TimeRange, int], list[fx_m1.FxBar]]
 
 
 @dataclass(frozen=True)
+class Quotes:
+    """The candles of a pinned revision, and its minutes for whoever follows a price."""
+
+    bars: ReadBars
+    minutes: Callable[[TimeRange], Iterator[fx_m1.M1Bar]]
+    followed: Callable[[TimeRange], fx_m1.Followed]
+
+    def __call__(self, bounds: TimeRange, timeframe_s: int) -> list[fx_m1.FxBar]:
+        return self.bars(bounds, timeframe_s)
+
+
+@dataclass(frozen=True)
 class Place:
     """What is loaded around a period, and when the market trades."""
 
@@ -198,6 +210,47 @@ class Reading:
             "calendar": fx_m1.MARKET_CALENDAR,
             "gap_rule": fx_m1.GAP_RULE,
         }
+
+
+class Known:
+    """Candles of one timeframe, given out in time order as they become known."""
+
+    def __init__(
+        self,
+        timeframe_s: int,
+        read: Callable[[int, int], Reading],
+        place: Place,
+        period: TimeRange,
+    ) -> None:
+        """`read` takes a timeframe and the first moment to read it from."""
+        self.timeframe_s, self.read, self.place, self.period = timeframe_s, read, place, period
+        self.count = self.first = 0
+        self.counts: dict[str, int] = {}
+
+    def load(self, count: int) -> None:
+        """Read from `count` trading candles before the period, but not long before any data."""
+        tf, hours = self.timeframe_s, self.place.hours
+        # The release of the first candles may owe something to those before them: they are left.
+        spare = FX_STUDY_LAG_US // (tf * 1_000_000) + 2
+        first = hours.reach(self.period.start_us, count + spare, tf)
+        if self.place.loaded:
+            data = min(self.place.loaded[0].start_us, self.period.start_us)
+            first = max(first, hours.reach(data, 1 + spare, tf))
+        self.count, self.first = count, first
+        reading = self.read(tf, first)
+        rows = list(reading)
+        edge = rows[0].end_us + FX_STUDY_LAG_US if rows else 0
+        self.rows = [row for row in rows if row.end_us > edge]
+        self.known: list[Candle] = []
+        self.counts = reading.counts
+
+    def at(self, decision_us: int) -> Sequence[Candle]:
+        """Decisions never go back, so what is known only grows."""
+        place = len(self.known)
+        while place < len(self.rows) and self.rows[place].available_at_us <= decision_us:
+            self.known.append(self.rows[place])
+            place += 1
+        return self.known
 
 
 @dataclass(frozen=True)

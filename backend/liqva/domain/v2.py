@@ -279,6 +279,13 @@ class Instrument:
     def id(self) -> str:
         return digest("i2", self.payload())
 
+    @property
+    def pip(self) -> Decimal:
+        """The usual unit of a distance between two prices of a currency pair."""
+        if self.asset_class != "forex":
+            raise ValueError("instrument_without_pip")
+        return Decimal("0.01") if self.quote_currency == "JPY" else Decimal("0.0001")
+
 
 @dataclass(frozen=True)
 class SeriesIdentity:

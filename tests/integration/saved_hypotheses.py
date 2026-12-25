@@ -69,6 +69,27 @@ def layered_value(alone, layers, both=None, **request):
     return value
 
 
+def in_r(comparison):
+    """The same interval as the main number of trades after the spread."""
+    low, high = (comparison[f"difference_ci_{edge}_pp"] for edge in ("low", "high"))
+    main = {"difference_r": low, "difference_ci_low_r": low, "difference_ci_high_r": high}
+    return {"trades": 0, "net": {"mean_r": low, "against_random": main}}
+
+
+def planned_value(alone, plan, layers=(), both=None, **request):
+    """With a plan: a run and its groups are told in R."""
+    empty = hashlib.sha256(b"").hexdigest()
+    if layers:
+        value = layered_value(alone, layers, both, plan=plan, **request)
+        rows = [*value["context"]["layers"], *([] if both is None else [value["context"]["both"]])]
+        for row in rows:
+            row["groups"]["match"] = in_r(row["groups"]["match"])
+    else:
+        value = saved_value(alone, plan=plan, **request)
+    del value["comparison"]
+    return {**value, "trades": {**in_r(alone), "entries": 0, "evidence_sha256": empty}}
+
+
 def save(store, value, created_us, identifier=None, key=None):
     identifier = str(UUID(int=identifier)) if identifier is not None else str(uuid4())
     stage = store.root / "hypotheses" / (".stage-" + identifier)
@@ -81,6 +102,8 @@ def save(store, value, created_us, identifier=None, key=None):
         history.put(stage / name, gzip.compress(b"", mtime=0) if years else b"")
     if "context" in value:
         history.put(stage / history.CONTEXT_FILE, gzip.compress(b"", mtime=0))
+    if "trades" in value:
+        history.put(stage / history.TRADES_FILE, gzip.compress(b"", mtime=0))
     history.put(stage / "result.json", encoded(value))
     sha = history.publish(stage, identifier)
     with store.db() as db:

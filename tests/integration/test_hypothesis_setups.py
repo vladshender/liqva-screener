@@ -98,10 +98,23 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
         rows = http.get(BASE + "/setups").json()["data"]["setups"]
         assert [r["id"] for r in rows] == list(SETUPS)
         for row in rows:
-            assert set(row) == {"id", "name", "description", "current", "steps", "parameters"}
+            assert set(row) == {
+                "id",
+                "name",
+                "description",
+                "current",
+                "steps",
+                "parameters",
+                "plans",
+                "formation",
+            }
             assert all(s["name"] and s["note"] for s in row["steps"])
         # Every setup has one current version, under the same name as the earlier one.
         assert [r["current"] for r in rows] == [False, False, True, True]
+        assert [bool(r["plans"]) for r in rows] == [False, False, True, True]
+        # With a plan nothing of a setup speaks of its own target.
+        assert [r["formation"] is not None for r in rows] == [False, False, True, True]
+        assert all("Swing з" not in r["formation"]["description"] for r in rows[2:])
         assert [r["name"] for r in rows[:2]] == [r["name"] for r in rows[2:]]
         long = {p["name"]: p for r in rows[2:] for p in r["parameters"]}
         assert [n for n, p in long.items() if p["unit"] == "setup"] == ["return_bars", "sweep_bars"]

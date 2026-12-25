@@ -1,10 +1,11 @@
 """Entries of a setup against random candles of the same hour, under the same exit rules."""
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from fractions import Fraction
+from itertools import islice
 from typing import Any
 
 from liqva.domain.features import BarRecord
@@ -297,10 +298,10 @@ def years_identity(instrument_id: str, timeframe_s: int, years: Sequence[int]) -
     return digest("hypothesis-comparison-years", [PROFILE, instrument_id, timeframe_s, *years])
 
 
-def random_candles(
+def random_order(
     identity: str, bar_us: int, pool: Mapping[int, int], period: TimeRange, step: int
-) -> list[int]:
-    """Different candles of the entry's hour; the pool must have enough besides the entry's own.
+) -> Iterator[int]:
+    """Different candles of the entry's hour, every one of the pool but the entry's own at last.
 
     Places are drawn from the calendar, every UTC day of the period by every candle of the hour,
     and a place without a usable candle is drawn again. So a candle that appears or disappears
@@ -309,15 +310,25 @@ def random_candles(
     first, slots = period.start_us // DAY, HOUR // step
     days = (period.end_us - 1) // DAY - first + 1
     opening = first * DAY + bar_us // HOUR % 24 * HOUR
-    chosen: dict[int, None] = {}
+    left = len(pool) - (bar_us in pool)
+    if not left:
+        return
+    chosen: set[int] = set()
     for place in _indices(_words(_seed(identity, "random-candle", bar_us)), days * slots):
         day, slot = divmod(place, slots)
         start = opening + day * DAY + slot * step
-        if start != bar_us and start in pool:
-            chosen[pool[start]] = None
-            if len(chosen) == PER_ENTRY:
-                break
-    return list(chosen)
+        if start != bar_us and start in pool and start not in chosen:
+            chosen.add(start)
+            yield pool[start]
+            if len(chosen) == left:
+                return
+
+
+def random_candles(
+    identity: str, bar_us: int, pool: Mapping[int, int], period: TimeRange, step: int
+) -> list[int]:
+    """The first ones; the pool must have enough besides the entry's own."""
+    return list(islice(random_order(identity, bar_us, pool, period, step), PER_ENTRY))
 
 
 def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRange) -> Sample:

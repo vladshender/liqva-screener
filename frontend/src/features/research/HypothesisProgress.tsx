@@ -26,7 +26,7 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
 }) {
   const {id, job, intent, missing, pollError, cancelling} = launch;
   const final = !!intent?.body.final_of, layers = layersText(intent?.body.context, useContext(Conditions));
-  const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup), runTitle(intent.symbol, intent.body), ...(layers ? [layers] : []), runPeriod(intent.body)].join(' · ');
+  const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, intent.body), ...(layers ? [layers] : []), runPeriod(intent.body)].join(' · ');
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
@@ -49,7 +49,7 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
       <button onClick={() => act('form')}>Нова гіпотеза</button></div>}
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>
-      {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} pair={intent?.body} end={intent?.body.end_us} /> :
+      {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} pair={intent?.body} planned={!!intent?.body.plan} end={intent?.body.end_us} /> :
         <p className="hypothesis-stopping">Чекаємо, поки сервер зупинить розрахунок. Якщо він уже завершився, результат збережеться.</p>}
       <p className="hypothesis-hint">Сторінку можна перезавантажити: стан запуску відновиться. Якщо закрити вкладку, готовий результат буде в історії.</p>
       <div className="study-actions"><button disabled={stopping} onClick={launch.cancel}>{stopping ? 'Скасовуємо…' : 'Скасувати запуск'}</button></div>
@@ -78,7 +78,7 @@ const StageList = ({items, at}: {items: {label: string; note: string}[]; at: num
     <span aria-hidden="true">{i < at ? '✓' : i === at ? '●' : '○'}</span><strong>{label}</strong><span>{note}</span>
     <em>{i < at ? 'Готово' : i === at ? 'Зараз' : 'Далі'}</em></li>)}</ol>;
 
-function Stages({job, current, pair, end}: {job: HypothesisJob; current: HypothesisStage; pair: Timeframes | undefined; end: string | undefined}) {
+function Stages({job, current, pair, planned, end}: {job: HypothesisJob; current: HypothesisStage; pair: Timeframes | undefined; planned: boolean; end: string | undefined}) {
   const at = stages.findIndex(s => s.stage === current);
   const reading = job.progress?.stage === 'reading' ? job.progress : null;
   // `through_us` is the first minute not read yet, so the last one read may belong to the previous day.
@@ -86,7 +86,7 @@ function Stages({job, current, pair, end}: {job: HypothesisJob; current: Hypothe
   const notes: Record<HypothesisStage, string> = {
     reading: !through || through === '0' ? '' : `Прочитано до ${fxDate(BigInt(through) - 1n)}` +
       (reading && pair?.zone_tf_s !== pair?.observation_tf_s ? ` · свічки ${timeframeLabel(reading.timeframe_s)}` : ''),
-    evaluating: `Кроки сетапу й ціль на свічках ${pair ? timeframeLabel(pair.observation_tf_s) : 'входу'}`, writing: '',
+    evaluating: `Кроки сетапу${planned ? '' : ' й ціль'} на свічках ${pair ? timeframeLabel(pair.observation_tf_s) : 'входу'}${planned ? ', угоди — хвилина за хвилиною' : ''}`, writing: '',
   };
   return <StageList items={stages.map(({stage, label}) => ({label, note: notes[stage]}))} at={at} />;
 }

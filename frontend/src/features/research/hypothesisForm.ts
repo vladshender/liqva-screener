@@ -2,6 +2,7 @@ import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeri
 import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
   type Condition, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
+import { samePlan, type ChosenPlan, type Plan, type PlanParameter } from '../../api/hypothesisTrades';
 import { layerFields, requestLayers, sameLayers, type LayerField } from './hypothesisLayers';
 import { count, readableUtc } from './presentation';
 import { DAY_US, periodOrder } from './studyChecks';
@@ -31,12 +32,48 @@ export const isWindow = ({whole}: ParameterField) => whole.name.endsWith('_bars'
 export type HypothesisFields = {
   setup: string; by: 'years' | 'period'; years: number[] | null; start: string; end: string; direction: Direction;
   parameters: Record<string, string>; layers: LayerField[];
+  /** `null` only for a setup without plans, or for a request made before there were any. */
+  plan: string | null; planParameters: Record<string, string>;
 } & Timeframes;
 export const emptyFields: HypothesisFields = {setup: FIRST_SETUP, by: 'years', years: null, start: '', end: '', direction: 'long',
-  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: []};
-export const newFields = (setups: Setup[]): HypothesisFields => ({...emptyFields, setup: setups.find(s => s.current)!.id});
-/** What the form offers: the current version of every setup, and an earlier one only while a request that has it is shown. */
-export const offeredSetups = (setups: Setup[], chosen: string) => setups.filter(s => s.current || s.id === chosen);
+  zone_tf_s: 300, observation_tf_s: 300, parameters: {}, layers: [], plan: null, planParameters: {}};
+export function newFields(setups: Setup[]): HypothesisFields {
+  const setup = setups.find(s => s.current)!;
+  return {...emptyFields, setup: setup.id, plan: setup.plans[0]?.id ?? null};
+}
+/** One line of the list: a setup ready to run, with the plan of its trade. */
+export type SetupChoice = {key: string; setup: Setup; plan: string | null};
+export const choiceKey = (setup: string, plan: string | null) => plan === null ? setup : `${setup}|${plan}`;
+/**
+ * What the form offers: the current version of every setup with each of its plans. An earlier version, or a setup without
+ * a plan where it has some, is there only while a request that has it is shown.
+ */
+export const offeredSetups = (setups: Setup[], chosen: Pick<HypothesisFields, 'setup' | 'plan'>): SetupChoice[] => setups.flatMap(setup => {
+  const mine = setup.id === chosen.setup, plans: (string | null)[] = !setup.current ? [] : setup.plans.length ? setup.plans.map(p => p.id) : [null];
+  if (mine && !plans.includes(chosen.plan)) plans.push(chosen.plan);
+  return plans.map(plan => ({key: choiceKey(setup.id, plan), setup, plan}));
+});
+
+// ---- the plan of the trade: its numbers stand next to those of the setup
+export const planOf = (setup: Setup | undefined, id: string | null): Plan | null => setup?.known.find(p => p.id === id) ?? null;
+export const planValue = (fields: Pick<HypothesisFields, 'planParameters'>, {name, default: usual}: PlanParameter) => fields.planParameters[name] ?? String(usual);
+const planNumber = (text: string, {minimum, maximum}: PlanParameter) => {
+  const value = text.trim(), number = Number(value);
+  return /^-?\d{1,10}$/.test(value) && number >= minimum && number <= maximum ? number : null;
+};
+export const planProblem = (parameter: PlanParameter, text: string): string | null => planNumber(text, parameter) === null ?
+  `Введіть ціле число від ${count(parameter.minimum)} до ${count(parameter.maximum)}.` : null;
+/** The plan of the form with every number; null while one is wrong or the catalogue does not have the plan. */
+export function chosenPlanOf(fields: Pick<HypothesisFields, 'plan' | 'planParameters'>, setup: Setup | undefined): ChosenPlan | null {
+  const plan = planOf(setup, fields.plan);
+  if (!plan) return null;
+  const numbers = plan.parameters.map(p => [p.name, planNumber(planValue(fields, p), p)] as const);
+  return numbers.some(([, value]) => value === null) ? null : {id: plan.id, parameters: Object.fromEntries(numbers) as Record<string, number>};
+}
+/** The numbers the name of the plan does not tell already, when they are not the usual ones. */
+export const changedPlan = (setup: Setup, chosen: ChosenPlan | null | undefined): string | null => (planOf(setup, chosen?.id ?? null)?.parameters ?? [])
+  .filter(p => chosen!.parameters[p.name] !== p.default && !planOf(setup, chosen!.id)!.short.includes(`{${p.name}}`))
+  .map(p => `${p.label} ${count(chosen!.parameters[p.name])}`).join(' · ') || null;
 /** The entry timeframe of a new setup timeframe: the same one, or the longest the catalogue allows with it. */
 export function entryFor(setup: Setup, zone: ZoneTimeframe, entry: EntryTimeframe): EntryTimeframe {
   const allowed = entriesOf(setup.parameters[0], zone);
@@ -61,11 +98,13 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
     const text = halves.map((p, i) => sent[i] ?? usualValue(p, body)).join('/');
     if (halves.some(byTimeframe) || text !== usualText(field, body)) parameters[field.key] = text;
   }
+  const planParameters = Object.fromEntries((planOf(setup, body.plan?.id ?? null)?.parameters ?? [])
+    .filter(p => body.plan!.parameters[p.name] !== p.default).map(p => [p.name, String(body.plan!.parameters[p.name] ?? p.default)]));
   // Years need no dates of their own: the form offers its usual period when the user asks for one.
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
   return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters,
-    layers: layerFields(body.context)};
+    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -207,13 +246,14 @@ export const resolvedParameters = (setup: Setup, body: Pick<HypothesisBody, 'par
 export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<HypothesisDetail, 'setup' | 'request' | 'spec'>): boolean {
   const values = resolvedParameters(setup, body);
   return (body.setup ?? FIRST_SETUP) === setup.id && Object.keys(body.parameters).every(name => name in values) &&
-    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) && sameLayers(body.context, request.context) &&
+    setup.parameters.every(p => values[p.name] === spec.parameters[p.name]) && sameLayers(body.context, request.context) && samePlan(body.plan, request.plan) &&
     (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
 export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
   const parameters = parameterNumbers(fields, setup), layers = requestLayers(fields.layers, conditions);
-  if (!parameters || !layers) return null;
+  const plan = chosenPlanOf(fields, setup);
+  if (!parameters || !layers || fields.plan !== null && !plan) return null;
   // The server chooses a value that depends on the timeframe until the user does.
   for (const {key, whole, denominator} of parameterFields(setup)) {
     if (fields.parameters[key] === undefined) for (const p of [whole, denominator]) if (p && byTimeframe(p)) delete parameters[p.name];
@@ -223,6 +263,6 @@ export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source
     series_family, series_id, revision_id, manifest_sha256, start_us: String(period.start), end_us: String(period.end),
     direction: fields.direction, zone_tf_s: fields.zone_tf_s, observation_tf_s: fields.observation_tf_s, parameters,
     // The first setup stays unnamed, as in every request saved before there was a choice.
-    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}), ...(layers.length ? {context: layers} : {}),
+    ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id}), ...(years ? {years} : {}), ...(layers.length ? {context: layers} : {}), ...(plan ? {plan} : {}),
   });
 }

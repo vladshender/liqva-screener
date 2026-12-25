@@ -1,0 +1,32 @@
+"""The target lies a whole number of risks away from the entry price."""
+
+from collections.abc import Mapping
+
+from liqva.domain.plans.base import Levels, Opening, Plan, PlanParameter
+
+
+def levels(opening: Opening, numbers: Mapping[str, int]) -> Levels | str:
+    risk = opening.price - opening.stop
+    return Levels(opening.stop, opening.price + numbers["multiple"] * risk)
+
+
+PLAN = Plan(
+    id="risk-multiple-v1",
+    name="Кратна ризику",
+    short="ціль {multiple}R",
+    description=(
+        "Ціль — задана кількість ризиків від ціни входу. Стоп — рівень сетапу. "
+        "Перед закриттям ринку угоду закриваємо."
+    ),
+    levels=levels,
+    parameters=(
+        PlanParameter(
+            "multiple",
+            "Ціль у ризиках, R",
+            "У скільки разів ціль далі від входу, ніж стоп",
+            2,
+            1,
+            10,
+        ),
+    ),
+)

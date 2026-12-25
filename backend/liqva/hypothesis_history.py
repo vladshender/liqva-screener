@@ -1,6 +1,6 @@
 """Immutable FX hypothesis artifacts. SQLite binds each manifest to one published run."""
 
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from contextlib import contextmanager
 import gzip
 import hashlib
@@ -15,6 +15,7 @@ from typing import Any
 from uuid import UUID
 
 from liqva.crypto_ingest import safe_directory
+from liqva.domain.trade_statistics import difference
 from liqva.ingest import contained_open
 from liqva.storage import StorageError
 from liqva.study_worker import encoded
@@ -44,15 +45,27 @@ YEAR_LIMIT = 32 * 1024**2
 CONTEXT_FILE = "context.jsonl.gz"
 CONTEXT_LIMIT = 128 * 1024**2
 LINE_LIMIT = 1024**2
+# How every entry was traded, only in runs with a plan; one file for all years too.
+TRADES_FILE = "trades.jsonl.gz"
+TRADES_LIMIT = 128 * 1024**2
+# What a request asks for, the file it leaves and its size limit.
+EVIDENCE = {"context": (CONTEXT_FILE, CONTEXT_LIMIT), "plan": (TRADES_FILE, TRADES_LIMIT)}
 
 
 def year_file(year: int) -> str:
     return f"events-{year}.jsonl.gz"
 
 
-def files_of(years: list[int] | None, context: bool = False) -> dict[str, int]:
-    """Every file of a run except its manifest, with the size limit of each."""
-    seen = {CONTEXT_FILE: CONTEXT_LIMIT} if context else {}
+def files_of(years: list[int] | None, evidence: Container[str] = ()) -> dict[str, int]:
+    """Every file of a run except its manifest, with the size limit of each.
+
+    `evidence` has the parts of a request, or the names of files, that need one more file.
+    """
+    seen = {
+        name: limit
+        for part, (name, limit) in EVIDENCE.items()
+        if part in evidence or name in evidence
+    }
     if years is None:
         return {**FILES, **seen}
     shared = {name: limit for name, limit in FILES.items() if name != "events.jsonl"}
@@ -62,8 +75,9 @@ def files_of(years: list[int] | None, context: bool = False) -> dict[str, int]:
 def file_limit(name: str) -> int:
     if name == MANIFEST:
         return MANIFEST_LIMIT
-    if name == CONTEXT_FILE:
-        return CONTEXT_LIMIT
+    for file, limit in EVIDENCE.values():
+        if name == file:
+            return limit
     if name not in FILES and YEAR_FILE.fullmatch(name) is None:
         raise ValueError("invalid_hypothesis_artifact")
     return FILES.get(name, YEAR_LIMIT)
@@ -127,7 +141,7 @@ def manifest_hashes(root: Path, identifier: str, manifest_sha: str) -> dict[str,
     years = sorted(int(match[1]) for match in found if match)
     if (manifest["format"], bool(years)) not in ((FORMAT, False), (YEARS_FORMAT, True)) or set(
         manifest["files"]
-    ) != set(files_of(years or None, CONTEXT_FILE in manifest["files"])):
+    ) != set(files_of(years or None, manifest["files"])):
         raise ValueError("invalid_hypothesis_artifact")
     hashes: dict[str, str] = manifest["files"]
     return hashes
@@ -173,7 +187,9 @@ OVERVIEW = (
     "reached",
     "comparison",
 )
-OPTIONAL = ("setup", "final_of", "years", "context")
+OPTIONAL = ("setup", "final_of", "years", "context", "plan")
+TRADES = ("difference_r", "difference_ci_low_r", "difference_ci_high_r")
+COUNTED = ("comparison", "trades")
 COMPARISON = ("compared", "difference_pp", "difference_ci_low_pp", "difference_ci_high_pp")
 
 
@@ -194,6 +210,18 @@ def instrument_symbol(value: dict[str, Any]) -> str:
     return symbol
 
 
+def _trades_overview(trades: dict[str, Any]) -> dict[str, Any]:
+    """The mean result after the spread, or before costs if the data have none, and the main one."""
+    side = trades["net"] or trades["gross"]
+    main = difference(trades)
+    return {
+        "trades": trades["trades"],
+        "after_spread": trades["net"] is not None,
+        "mean_r": side["mean_r"],
+        **{name: main[name] for name in TRADES},
+    }
+
+
 def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
     try:
         value = saved_result(root, identifier, manifest_sha)
@@ -205,8 +233,10 @@ def overview(root: Path, identifier: str, manifest_sha: str) -> dict[str, Any]:
             "symbol": instrument_symbol(value),
             **{key: request[key] for key in OVERVIEW[1:-3]},
             "candidates": summary["candidates"],
-            "reached": summary["terminal"]["reached"],
+            # With a plan the cases of a setup end by its own trades, not by the first target.
+            "reached": None if "trades" in value else summary["terminal"]["reached"],
             "comparison": None if compared is None else {k: compared[k] for k in COMPARISON},
+            **({"trades": _trades_overview(value["trades"])} if "trades" in value else {}),
             # Rows of the first setup, saved before there was a choice, do not name it.
             **{key: request[key] for key in OPTIONAL if key in request},
         }
@@ -231,17 +261,15 @@ def _events_sha256(root: Path, path: str, limit: int) -> str:
     return h.hexdigest()
 
 
-def _context_complete(directory: Path, result: dict[str, Any]) -> bool:
+def _evidence_complete(directory: Path, name: str, told: dict[str, Any], entries: int) -> bool:
     """One line of evidence for every entry, and the very lines the result names."""
-    checksum, entries = hashlib.sha256(), 0
-    with year_events(directory, CONTEXT_FILE) as lines:
+    checksum, found = hashlib.sha256(), 0
+    with year_events(directory, name) as lines:
         while line := lines.readline(LINE_LIMIT):
             checksum.update(line)
-            entries += line.endswith(b"\n")
-    context = result["context"]
+            found += line.endswith(b"\n")
     return bool(
-        checksum.hexdigest() == context["evidence_sha256"]
-        and entries == context["entries"] == result["comparison"]["entries"]
+        checksum.hexdigest() == told["evidence_sha256"] and found == told["entries"] == entries
     )
 
 
@@ -249,10 +277,20 @@ def _complete(directory: Path, result: dict[str, Any], hashes: dict[str, str]) -
     """Whether the numbers belong to the files next to them."""
     if hashlib.sha256(encoded(result["request"])).hexdigest() != hashes["request.json"]:
         return False
-    if ("context" in result) != ("context" in result["request"]) or (
-        "context" in result and not _context_complete(directory, result)
-    ):
+    request = result["request"]
+    # A run counts targets or trades, never both.
+    if any(name in result and (name == "trades") != ("plan" in request) for name in COUNTED):
         return False
+    for part, name in (("context", "context"), ("plan", "trades")):
+        if (part in request) != (name in result):
+            return False
+        if name in result:
+            counted = next((result[key] for key in COUNTED if key in result), None)
+            file = EVIDENCE[part][0]
+            if counted is None or not _evidence_complete(
+                directory, file, result[name], counted["entries"]
+            ):
+                return False
     parts = [result]
     if result["format"] == YEARS_FORMAT:
         rows = result["years"]
@@ -286,7 +324,7 @@ def publish(directory: Path, identifier: str) -> str:
         raise ValueError("invalid_hypothesis_artifact")
     files = files_of(
         result["request"]["years"] if result["format"] == YEARS_FORMAT else None,
-        "context" in result["request"],
+        {part for part in EVIDENCE if part in result["request"]},
     )
     hashes = {f: checksum(directory, f, cap, sync=True) for f, cap in files.items()}
     if not _complete(directory, result, hashes):

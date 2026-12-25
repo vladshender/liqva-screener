@@ -11,6 +11,7 @@ from typing import Any
 from liqva import fx_m1
 from liqva import hypothesis_history as history
 from liqva.domain.setups import DEFAULT, SETUPS
+from liqva.domain.trade_statistics import difference
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import divisions
 from liqva.hypothesis_run import year_range
@@ -65,11 +66,25 @@ INTERVALS = ("above_zero", "below_zero", "includes_zero", "no_interval")
 
 def interval(comparison: dict[str, Any] | None) -> str:
     """Where the exact 95% interval lies; an edge at zero still includes it."""
-    if comparison is None or comparison["difference_ci_low_pp"] is None:
+    if comparison is None:
         return "no_interval"
-    if Decimal(comparison["difference_ci_low_pp"]) > 0:
+    return place(comparison["difference_ci_low_pp"], comparison["difference_ci_high_pp"])
+
+
+def place(low: str | None, high: str | None) -> str:
+    if low is None or high is None:
+        return "no_interval"
+    if Decimal(low) > 0:
         return "above_zero"
-    return "below_zero" if Decimal(comparison["difference_ci_high_pp"]) < 0 else "includes_zero"
+    return "below_zero" if Decimal(high) < 0 else "includes_zero"
+
+
+def main_interval(value: dict[str, Any]) -> str:
+    """Of the main number of a run or of a group: the share of targets, or R after the spread."""
+    if "net" not in value:
+        return interval(value)
+    found = difference(value)
+    return place(found["difference_ci_low_r"], found["difference_ci_high_r"])
 
 
 @dataclass(frozen=True)
@@ -78,7 +93,8 @@ class Attempt:
 
     setup: str
     final_of: str | None
-    # The instrument and the setup with its side, timeframe and resolved parameters.
+    # The instrument and the setup with its side, timeframe and resolved parameters, then the
+    # plan with its own, if there is one.
     # Layers of context follow them: the setup where they are met is a variant of its own.
     # The source, its revision and the period do not make another variant.
     variant: tuple[str, ...]
@@ -90,11 +106,15 @@ class Attempt:
     def of(cls, value: dict[str, Any]) -> tuple["Attempt", ...]:
         """The setup alone comes first: an ordinary run on the same period is the same attempt."""
         request, context = value["request"], value.get("context")
-        alone = history.instrument_symbol(value), value["spec_id"]
-        shown = [(alone, value.get("comparison"))]
+        alone: tuple[str, ...] = history.instrument_symbol(value), value["spec_id"]
+        if "plan" in request:
+            numbers = json.dumps(request["plan"]["parameters"], sort_keys=True)
+            alone = (*alone, f"plan|{request['plan']['id']}|{numbers}")
+        counted = value.get("trades") or value.get("comparison")
+        shown = [(alone, "no_interval" if counted is None else main_interval(counted))]
         for layers, groups in divisions(context) if context else ():
             names = [f"{x['timeframe_s']}|{x['condition']}|{x['bars']}" for x in layers]
-            shown.append(((*alone, *names), groups["match"]))
+            shown.append(((*alone, *names), main_interval(groups["match"])))
         return tuple(
             cls(
                 request.get("setup", DEFAULT),
@@ -102,9 +122,9 @@ class Attempt:
                 variant,
                 tuple(map(str, request.get("years", ())))
                 or (request["start_us"], request["end_us"]),
-                interval(comparison),
+                where,
             )
-            for variant, comparison in shown
+            for variant, where in shown
         )
 
 

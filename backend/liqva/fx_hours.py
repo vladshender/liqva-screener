@@ -161,6 +161,14 @@ class TradingHours:
             self._later()
         return self.starts[index]
 
+    def session_end(self, value_us: int) -> int:
+        """The end of the session that trades at a moment, or of the next one."""
+        while value_us < self.low and self._earlier():
+            pass
+        while value_us >= self.ends[-1]:
+            self._later()
+        return self.ends[bisect_right(self.ends, value_us)]
+
     def between(self, start_us: int, end_us: int) -> tuple[TimeRange, ...]:
         """Trading spans of an interval, which may be empty."""
         if start_us >= end_us:

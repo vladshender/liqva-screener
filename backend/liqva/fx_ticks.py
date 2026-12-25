@@ -839,6 +839,19 @@ class Reader:
             ),
         )
 
+    def minutes(self, interval: TimeRange) -> Iterator[fx_m1.M1Bar]:
+        self.check_sessions()
+        return self._minutes(interval, lambda: None)
+
+    def followed(self, interval: TimeRange) -> fx_m1.Followed:
+        self.check_sessions()
+        return fx_m1.followed_minutes(
+            interval,
+            *fx_m1.minute_statuses(
+                self.profile, interval, self.loaded, self.minutes, stable_release=True
+            ),
+        )
+
     def completed_bars(self, request: FXBarRequest) -> Iterator[ObservedBar]:
         if not self._ticks_verified:
             _verify_series(self._db, self._series, self._profile_wire, through=self._seq)

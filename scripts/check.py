@@ -66,14 +66,17 @@ WINDOWS_PR_TESTS = (
 FILE_WEIGHTS: dict[str, int] = {
     "tests/integration/test_calendar_setups.py": 110,
     "tests/integration/test_fx_store.py": 105,
+    "tests/integration/test_topdown.py": 95,
     "tests/integration/test_hypothesis_report.py": 65,
     "tests/integration/test_research_streamed_api.py": 60,
     "tests/integration/test_hypothesis_timeframe_runs.py": 55,
     "tests/integration/test_long_life.py": 55,
     "tests/integration/test_scoped_backup.py": 55,
+    "tests/integration/test_trades.py": 55,
     "tests/integration/test_streamed_study_history.py": 50,
     "tests/integration/test_hypothesis_years_saved.py": 45,
     "tests/integration/test_hypothesis_years.py": 40,
+    "tests/integration/test_trade_runs.py": 35,
     "tests/integration/test_fx_study.py": 30,
     "tests/integration/test_hypothesis_final.py": 30,
     "tests/integration/test_study_history.py": 30,
@@ -85,6 +88,7 @@ FILE_WEIGHTS: dict[str, int] = {
     "tests/unit/test_swing_sweep.py": 25,
     "tests/integration/test_fx_tick_minutes.py": 20,
     "tests/integration/test_historical_sync.py": 20,
+    "tests/integration/test_topdown_saved.py": 20,
 }
 LIGHT_FILE_WEIGHT = 5
 REST = "rest"

@@ -1,0 +1,427 @@
+"""The sections of the report that a run with a plan tells in R, instead of shares of targets."""
+
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Any
+
+from liqva import hypothesis_trades, hypothesis_trials, hypothesis_history as history
+from liqva.domain.study_statistics import MIN_EVIDENCE
+from liqva.domain.trade_statistics import difference
+from liqva.hypothesis_context import divisions
+from liqva.hypothesis_report_text import FEW, code, exact, share, table, text
+
+ENDS = {
+    "target": ("Ціль", "ціна торкнулася цілі"),
+    "stop": ("Стоп", "ціна торкнулася стопа або відкрилася за ним"),
+    "time": ("Час вийшов", "вихід за останньою ціною перед кінцем строку"),
+    "market_closed": ("Ринок закрився", "вихід за останньою ціною перед закриттям"),
+    "unknown": ("Невідомо", "немає даних понад 5 хв, або дані чи період закінчилися"),
+}
+RULES = (
+    "1R — відстань від ціни входу до стопа. Приклад: купівля за 1,3000 зі стопом 1,2990 ризикує "
+    "10 піпсами; вихід на 25 піпсів вище — це +2,5R, на стопі — −1R.",
+    "Вхід — перша ціна не раніше за рішення сетапу й не пізніше ніж через 5 хв. Ціль і стоп після "
+    "входу не рухаються.",
+    "Ціль і стоп спрацьовують від дотику ціни, хвилина за хвилиною. За ціллю більше за неї не "
+    "отримуємо. Якщо хвилина відкрилася вже за стопом, вихід — за ціною відкриття, тож збиток "
+    "більший за 1R.",
+    "Стоп і ціль в одній хвилині рахуються збитком: порядок усередині хвилини невідомий.",
+    "Ціни файлу — Bid. Після спреду купівля входить за Ask, а продаж виходить за Ask, тому продаж "
+    "може завершитися інакше, ніж до витрат. 1R в обох рядках однакове.",
+)
+LIMITS = (
+    "Це описовий результат на історії, не прогноз і не порада.",
+    "Спред — найменший за кожну хвилину з файлу цього сервера. Справжні витрати більші, а в іншого "
+    "брокера інші.",
+    "Комісію й прослизання показують лише рядки з додатковими піпсами. Своп не враховано.",
+    "Кожна угода рахується окремо, навіть якщо кілька відкриті водночас. Це не рахунок: розміру "
+    "позиції, грошей і просадки тут немає.",
+    "Випадкові входи підібрано за годиною, не за волатильністю.",
+    "Групи й чверті не є окремими висновками: їх багато, і якась виглядатиме вдалою випадково.",
+    "2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.",
+)
+GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
+
+
+def in_r(value: str | None) -> str:
+    """R as the screen shows it: two decimals, half-up; what rounds to zero keeps its sign."""
+    if value is None:
+        return "—"
+    number = Decimal(value)
+    if number == 0:
+        return "0R"
+    sign = "−" if number < 0 else "+"
+    cents = int(abs(number) * 100 + Decimal("0.5"))
+    return f"{sign}{cents // 100},{cents % 100:02}R" if cents else f"{sign}менше 0,01R"
+
+
+def in_pips(value: str | None) -> str:
+    """Pips as the screen shows them: two decimals at most."""
+    if value is None:
+        return "—"
+    number = Decimal(value)
+    hundredths = int(abs(number) * 100 + Decimal("0.5"))
+    sign = "−" if number < 0 and hundredths else ""
+    return sign + exact(str(Decimal(hundredths).scaleb(-2)))
+
+
+def between(found: dict[str, Any], name: str) -> str:
+    low, high = (found[f"{name}_ci_{edge}_r"] for edge in ("low", "high"))
+    return "немає" if low is None else f"від {in_r(low)} до {in_r(high)}"
+
+
+class Plan:
+    """The plan of a run in the words of the catalogue; one that left it keeps its own name."""
+
+    def __init__(self, chosen: dict[str, Any]) -> None:
+        self.chosen: dict[str, Any] = chosen
+        self.known = next(
+            (row for row in hypothesis_trades.catalogue() if row["id"] == chosen["id"]), None
+        )
+
+    @property
+    def short(self) -> str:
+        if self.known is None:
+            return code(self.chosen["id"])
+        return text(self.known["short"].format(**self.chosen["parameters"]))
+
+    def rules(self) -> list[str]:
+        numbers = self.chosen["parameters"]
+        lines = [f"План угоди: {self.short}, версія {code(self.chosen['id'])}.", ""]
+        if self.known is None:
+            lines += ["Опису цього плану в каталозі застосунку немає."]
+            lines += table(
+                ["Параметр плану", "Значення"], [[code(k), text(v)] for k, v in numbers.items()]
+            )
+        else:
+            lines += [text(self.known["description"])]
+            if self.known["parameters"]:
+                lines += table(
+                    ["Параметр плану", "Назва в даних", "Значення", "Що означає"],
+                    [
+                        [
+                            text(item["label"]),
+                            code(item["name"]),
+                            text(numbers[item["name"]]),
+                            text(item["note"]),
+                        ]
+                        for item in self.known["parameters"]
+                    ],
+                )
+        return [*lines, "", *(f"- {rule}" for rule in RULES)]
+
+    def reason(self, name: str) -> str:
+        known = {} if self.known is None else self.known["reasons"]
+        return text(known[name]) if name in known else code(name)
+
+
+def _unit(trades: dict[str, Any]) -> tuple[str, str]:
+    return ("тижнів", "Тижнів") if trades["interval_unit"] == "weeks" else ("днів", "Днів")
+
+
+def _verdicts(trades: dict[str, Any]) -> list[str]:
+    """Two different questions: whether anything is left after the spread, and whether more than by
+    chance."""
+    net, (unit, _) = trades["net"], _unit(trades)
+    if trades["trades"] == 0:
+        return ["Угод немає, тому результату немає."]
+    if net is None:
+        years = trades.get("years_without_spread")
+        where = f" за роки: {', '.join(map(str, years))}" if years else ""
+        return [
+            f"У файлі немає спреду{where}. Результату після витрат і порівняння з випадковими "
+            "входами порахувати не можна."
+        ]
+    if net["known"] == 0:
+        return ["Завершення жодної угоди не відоме, тому результату немає."]
+    mean, many = in_r(net["mean_r"]), net[trades["interval_unit"]]
+    few = f"замало {unit} для висновку ({{}}, потрібно щонайменше {MIN_EVIDENCE})"
+    own = {
+        "above_zero": f"так, у середньому {mean} на угоду, і 95% інтервал вище нуля",
+        "below_zero": f"ні, у середньому {mean} на угоду, і 95% інтервал нижче нуля",
+        "includes_zero": f"не видно, у середньому {mean} на угоду, але 95% інтервал містить нуль",
+        "no_interval": f"у середньому {mean} на угоду, але {few.format(many)}",
+    }[hypothesis_trials.place(net["mean_ci_low_r"], net["mean_ci_high_r"])]
+    against = net["against_random"]
+    if against["pairs"] == 0:
+        chance = "жодну угоду немає з чим порівняти"
+    else:
+        apart = in_r(against["difference_r"])
+        chance = {
+            "above_zero": f"так, на {apart} на угоду, і 95% інтервал вище нуля",
+            "below_zero": f"ні, гірший: різниця {apart} на угоду, і 95% інтервал нижче нуля",
+            "includes_zero": f"не видно, різниця {apart} на угоду, але 95% інтервал містить нуль",
+            "no_interval": f"різниця {apart} на угоду, але "
+            + few.format(against[trades["interval_unit"]]),
+        }[hypothesis_trials.main_interval(trades)]
+    return [
+        f"Чи прибутковий після спреду: {own}.",
+        f"Чи кращий за випадкові входи: {chance}.",
+    ]
+
+
+def _table(trades: dict[str, Any]) -> list[str]:
+    """Before costs, after the spread and with more pips on every trade."""
+    sides = [("До витрат", trades["gross"]), ("Після спреду", trades["net"])]
+    rows = [
+        [
+            name,
+            side["known"],
+            in_r(side["mean_r"]),
+            in_r(side["median_r"]),
+            share(side["profitable"]["numerator"], side["profitable"]["denominator"]),
+            in_r(side["mean_win_r"]),
+            in_r(side["mean_loss_r"]),
+            in_r(side["worst_r"]),
+            in_r(side["without_best"]["mean_r"]),
+            in_r(side["unknown_as_loss_r"]),
+        ]
+        for name, side in sides
+        if side is not None
+    ]
+    if trades["net"] is not None:
+        rows += [
+            [
+                f"Ще +{exact(row['pips'])} {'піпс' if Decimal(row['pips']) == 1 else 'піпса'}",
+                trades["net"]["known"],
+                in_r(row["mean_r"]),
+            ]
+            + ["—"] * 7
+            for row in trades["net"]["extra_costs"][1:]
+        ]
+    best = trades["net" if trades["net"] is not None else "gross"]["without_best"]["removed"]
+    return [
+        *table(
+            ["Рядок", "Угод із результатом", "Середній R", "Серединний R", "Прибуткових"]
+            + ["Середня прибуткова", "Середня збиткова", "Найгірша", "Середній без 1% найкращих"]
+            + ["Середній, якби «невідомо» були −1R"],
+            rows,
+        ),
+        "- Додаткові піпси — на всю угоду, вхід і вихід разом: комісія й прослизання.",
+        f"- Без 1% найкращих: відкинуто угод — {best}.",
+    ]
+
+
+def _reserve(trades: dict[str, Any]) -> list[str]:
+    net = trades["net"]
+    if net is None or net["break_even_pips"] is None:
+        return []
+    if Decimal(net["break_even_pips"]) <= 0:
+        return ["- Запасу на комісію немає: після спреду сетап уже не в плюсі."]
+    return [
+        f"- Понад спред сетап витримує ще {in_pips(net['break_even_pips'])} піпса витрат на угоду, "
+        "далі середній результат стає нульовим."
+    ]
+
+
+def main(trades: dict[str, Any], plan: Plan) -> list[str]:
+    net, (unit, _) = trades["net"], _unit(trades)
+    lines = [f"- **{line}**" for line in _verdicts(trades)]
+    lines += [f"- Входів: {trades['entries']}, із них угод: {trades['trades']}"]
+    lines += [
+        f"- Угоди немає, {plan.reason(name)[:1].lower()}{plan.reason(name)[1:]}: {count}"
+        for name, count in trades["no_trade"].items()
+        if count
+    ]
+    if trades["trades"] == 0:
+        return lines
+    lines += _table(trades)
+    lines += _reserve(trades)
+    if net is not None:
+        against = net["against_random"]
+        lines += [
+            f"- 95% інтервал середнього R після спреду: {between(net, 'mean')}; "
+            f"{unit} — {net[trades['interval_unit']]}",
+            f"- Середній R випадкових входів після спреду: {in_r(against['random_mean_r'])}",
+            f"- Сетап мінус випадкові, після спреду: {in_r(against['difference_r'])}; 95% інтервал: "
+            f"{between(against, 'difference')}; {unit} — {against[trades['interval_unit']]}; "
+            f"порівняно угод — {against['pairs']}",
+            f"- Менше {trades['random_per_trade']} можливих випадкових входів тієї самої години, "
+            f"не порівняно: {trades['few_random_candles']}",
+            f"- Випадковий вхід — інша свічка тієї самої години UTC, той самий бік, план і відстані "
+            f"до стопа й цілі, спред її власної хвилини; їх {trades['random_per_trade']} на угоду.",
+        ]
+    nights = trades["nights"]
+    return lines + [
+        f"- Медіана стопа: {in_pips(trades['median_stop_pips'])} піпса",
+        f"- Ночей разом: {nights['nights']}, в угодах: {nights['trades']}. Своп не враховано.",
+        f"- Профіль порівняння: {code(trades['profile'])}; правила угоди: {code(trades['rules'])}",
+    ]
+
+
+def ends(trades: dict[str, Any]) -> list[str]:
+    """How the trades ended, both ways of counting next to random entries."""
+    if trades["trades"] == 0:
+        return ["Угод немає, тому немає й того, чим вони завершилися."]
+    gross, net, whole = trades["gross"], trades["net"], trades["trades"]
+    head = ["Завершення", "Що сталося", "До витрат", "Частка"]
+    rows: list[list[object]] = [
+        [f"{name} ({code(key)})", what, gross["ends"][key], share(gross["ends"][key], whole)]
+        for key, (name, what) in ENDS.items()
+    ]
+    if net is not None:
+        random = net["against_random"]["random_ends"]
+        head += ["Після спреду", "Частка", "Випадкові, після спреду", "Частка"]
+        for row, key in zip(rows, ENDS, strict=True):
+            row += [net["ends"][key], share(net["ends"][key], whole)]
+            row += [random[key], share(random[key], sum(random.values()))]
+    doubtful = f"{gross['doubtful']} до витрат"
+    if net is not None:
+        doubtful += f", {net['doubtful']} після спреду"
+    return [
+        "Чим завершилися угоди:",
+        *table(head, rows),
+        f"Стоп і ціль в одній хвилині, пораховано збитком: {doubtful}.",
+    ]
+
+
+def quarters(trades: dict[str, Any]) -> list[str]:
+    """What the size of a stop does to the result."""
+    gross, net = trades["gross"], trades["net"]
+    if not gross["quarters"]:
+        return ["Угод немає, поділу немає."]
+    head = ["Чверть", "Стоп, піпси", "Угод", "Середній R до витрат"]
+    head += [] if net is None else ["Середній R після спреду"]
+    after = [None] * 4 if net is None else [row["mean_r"] for row in net["quarters"]]
+    rows = [
+        [
+            row["quarter"],
+            f"{in_pips(row['smallest_pips'])}–{in_pips(row['largest_pips'])}",
+            row["trades"],
+            in_r(row["mean_r"]),
+            *([] if net is None else [in_r(told)]),
+            "мало" if row["trades"] < FEW else "",
+        ]
+        for row, told in zip(gross["quarters"], after)
+    ]
+    return [
+        "Угоди поділено за розміром стопа. Однакові стопи завжди в одній чверті, тому чверті можуть "
+        f"бути нерівні. «мало» — менш ніж {FEW} угод.",
+        *table([*head, "Позначка"], rows),
+        "Це лише опис. Найменший стоп після перегляду цих чисел — підгонка; її перевіряють новим "
+        "запуском на іншому періоді.",
+    ]
+
+
+def years(value: dict[str, Any]) -> list[str]:
+    if "years" not in value:
+        return ["Запуск на одному періоді, поділу за роками немає."]
+    found = [(row["year"], row["trades"]) for row in value["years"]]
+    unit, title = _unit(value["trades"])
+    rows = []
+    for year, trades in found:
+        net = trades["net"]
+        row = [year, trades["entries"], trades["trades"], in_r(trades["gross"]["mean_r"])]
+        if net is None:
+            row += ["немає спреду", *["—"] * 5]
+        else:
+            against = net["against_random"]
+            row += [in_r(net["mean_r"]), between(net, "mean"), in_r(against["difference_r"])]
+            row += [between(against, "difference"), net[trades["interval_unit"]]]
+            row += [net["ends"]["unknown"]]
+        rows.append([*row, in_pips(trades["median_stop_pips"])])
+    means = [t["net"]["mean_r"] for _, t in found if t["net"] is not None]
+    apart = [difference(t)["difference_r"] for _, t in found]
+
+    def positive(values: list[str | None]) -> int:
+        return sum(value is not None and Decimal(value) > 0 for value in values)
+
+    return [
+        *table(
+            ["Рік", "Входів", "Угод", "Середній R до витрат", "Середній R після спреду"]
+            + ["95% інтервал", "Сетап мінус випадкові", "95% інтервал", title, "Невідомо"]
+            + ["Медіана стопа, піпси"],
+            rows,
+        ),
+        f"Після спреду в плюсі {positive(means)} з {len(found)} років, кращий за випадкові — у "
+        f"{positive(apart)}. Загальний результат — усі угоди разом, а не середнє за роками. "
+        f"Інтервал рахується за цілими {'тижнями' if unit == 'тижнів' else 'днями'}.",
+    ]
+
+
+def _helps(found: dict[str, Any], unit: str) -> str:
+    return {
+        "no_interval": f"Замало {unit} для висновку: в обох групах, «Умову виконано» й «Не "
+        f"виконано», потрібно щонайменше по {MIN_EVIDENCE} {unit} із порівняними угодами.",
+        "includes_zero": "Різниці не видно: інтервал містить нуль.",
+        "above_zero": "На цих даних старший таймфрейм допомагає: з виконаною умовою різниця з "
+        "випадковими входами більша, ніж без неї. Один збіг можливий випадково.",
+        "below_zero": "На цих даних старший таймфрейм заважає: з виконаною умовою різниця з "
+        "випадковими входами менша, ніж без неї.",
+    }[hypothesis_trials.place(found["difference_ci_low_r"], found["difference_ci_high_r"])]
+
+
+def context(value: dict[str, Any], name: Callable[[dict[str, Any]], str]) -> list[str]:
+    """The same numbers for every group of entries; `name` tells a layer."""
+    told, whole = value["context"], value["trades"]
+    if whole["net"] is None:
+        return ["У файлі немає спреду, тому групи порівняти не можна.", ""]
+    unit, title = _unit(whole)
+    head = ["Група", "Входів", "Угод", "Середній R", "Сетап мінус випадкові", "95% інтервал"]
+    head += [title, "Медіана стопа, піпси"]
+
+    def cells(group: dict[str, Any]) -> list[object]:
+        against = group["net"]["against_random"]
+        return [
+            group["entries"],
+            group["trades"],
+            in_r(group["net"]["mean_r"]),
+            in_r(against["difference_r"]),
+            between(against, "difference"),
+            against[whole["interval_unit"]],
+            in_pips(group["median_stop_pips"]),
+        ]
+
+    lines = ["Усі числа груп — після спреду.", ""]
+    for number, (layers, groups) in enumerate(divisions(told)):
+        apart = _divided(told, number)["match_minus_other"]
+        lines += [f"### {name(layers[0])}" if len(layers) == 1 else "### Обидва разом", ""]
+        if len(layers) > 1:
+            lines += [
+                "«Умову виконано» — виконано обидві умови. «Не виконано» — обидві відповіді відомі, "
+                "але виконано не обидві.",
+            ]
+        rows = [["Усі входи", *cells(whole)]]
+        rows += [[GROUPS[state], *cells(group)] for state, group in groups.items()]
+        lines += table(head, rows)
+        lines += [
+            "- Різниця з випадковими у «Умову виконано» мінус та сама різниця у «Не виконано»: "
+            f"{in_r(apart['difference_r'])}; 95% інтервал: {between(apart, 'difference')}",
+            f"- **{_helps(apart, unit)}**",
+            "",
+        ]
+        if "years" in value:
+            rows = []
+            for row in value["years"]:
+                part = _divided(row["context"], number)
+                shown: list[object] = [row["year"]]
+                for state in ("match", "other"):
+                    group = part["groups"][state]
+                    net = group["net"]
+                    shown += [
+                        group["trades"],
+                        "—" if net is None else in_r(net["against_random"]["difference_r"]),
+                    ]
+                apart = part["match_minus_other"]
+                shown += [part["groups"]["unknown"]["trades"], in_r(apart["difference_r"])]
+                rows.append([*shown, between(apart, "difference")])
+            lines += table(
+                ["Рік", "Виконано: угод", "Виконано: різниця", "Не виконано: угод"]
+                + ["Не виконано: різниця", "Невідомо: угод", "Різниця груп", "95% інтервал"],
+                rows,
+            )
+    return lines
+
+
+def _divided(told: dict[str, Any], number: int) -> dict[str, Any]:
+    """One division of the entries: each layer in its order, then both together."""
+    layers: list[dict[str, Any]] = told["layers"]
+    both: dict[str, Any] = told.get("both", {})
+    return layers[number] if number < len(layers) else both
+
+
+def evidence(trades: dict[str, Any]) -> str:
+    return (
+        "Кожна угода з ціною входу, спредом, стопом, ціллю й виходом у пунктах — у файлі "
+        f"{code(history.TRADES_FILE)} запуску, рядків: {trades['entries']}."
+    )

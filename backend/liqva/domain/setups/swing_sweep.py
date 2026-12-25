@@ -10,6 +10,7 @@ from liqva.domain.setups.base import (
     MAX_WAIT,
     Candidate,
     CandlePrices,
+    Formation,
     Level,
     OriginFact,
     Parameter,
@@ -155,5 +156,13 @@ SWEEP = Parameter(
     maxima=MAX_CALENDAR_WAIT,
 )
 LONG_SETUP = replace(
-    SETUP, spec=LongSweepSpec, parameters=(SWEEP, *SETUP.parameters[1:]), current=True
+    SETUP,
+    spec=LongSweepSpec,
+    parameters=(SWEEP, *SETUP.parameters[1:]),
+    current=True,
+    plans=("nearest-swing-v1", "risk-multiple-v1", "setup-swing-v1"),
+    formation=Formation(
+        "Зняття ліквідності",
+        "Ціна проходить за підтверджений Swing і закривається назад. Стоп — найдальша ціна зняття.",
+    ),
 )
