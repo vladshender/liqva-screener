@@ -1,18 +1,19 @@
 """Trades of a run against a literal recount of every one from the lines of a file."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from fractions import Fraction
 from itertools import islice
+from random import Random
 
 import pytest
 
 from liqva import fx_m1
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_run import HypothesisRequest
-from tests.integration.long_market import END, FVG, START, SWEEP, two_files
+from tests.integration.long_market import END, FVG, START, SWEEP, export, two_files
 from tests.integration.test_long_life import lines
 from tests.integration.trade_market import (
     AUTUMN,
@@ -29,7 +30,7 @@ from tests.integration.trade_market import (
 from tests.integration.short_years import pin
 from tests.unit import context_reference, long_life_reference, trade_reference
 from tests.unit.long_life_reference import DAY, MIN
-from tests.unit.test_fx_m1 import write
+from tests.unit.test_fx_m1 import us, write
 from tests.unit.test_hypothesis_pooled import named
 
 DAY_US = DAY * 1_000_000
@@ -150,7 +151,7 @@ def expected(place, req, detail, events, plan):
         stop = event.get("stop") or zones[event["candidate"]]["lower" if long else "upper"]
         line = {"candidate": event["candidate"], "decision_us": decision, "reason": "no_quote"}
         rows.append((candle, line))
-        minute = book.entry(decision)
+        minute = book.entry(decision, spec["target_bars"], step)
         if minute is None:
             continue
         price, stop, target = book.quotes[minute][0], points(stop), None
@@ -202,7 +203,7 @@ def random(book, line, usable, own, period, seed, step, long, rule):
     able = {}
     for start, decision in usable.items():
         if start // (60 * MIN) % 24 == hour and start != own:
-            minute = book.entry(decision)
+            minute = book.entry(decision, *rule[:2])
             if minute is not None and book.quotes[minute][4] < risk:
                 able[start] = decision, minute
     if len(able) < 100:
@@ -365,3 +366,59 @@ def test_every_trade_agrees_with_a_literal_recount(
             seen["nights"] += line["nights"] > 0
         seen.update(line["reason"] for _, line in rows if line["reason"])
     assert all(seen[plan["id"]] for plan in PLANS)
+
+
+LATE = TimeRange(us(2025, 1, 12, 22), us(2025, 2, 7, 22))
+
+
+@pytest.fixture(scope="module")
+def slow(tmp_path_factory):
+    """One to five minutes without a price, again and again, often from the start of a candle."""
+    rng, gone, at = Random(5), set(), LATE.start_us
+    while (at := at + rng.randrange(18, 50) * MIN) < LATE.end_us:
+        length = rng.randrange(1, 6)
+        first = at // (5 * MIN) * 5 * MIN if length > 3 else at
+        gone |= set(range(first, first + length * MIN, MIN))
+    data = with_spread(export(LATE, 3, gone))
+    return world(tmp_path_factory.mktemp("slow"), EURUSD, [data], LATE)
+
+
+class Patient(trade_reference.Market):
+    """Takes a price after the deadline too."""
+
+    def entry(self, decision, bars, step):
+        return super().entry(decision, bars + 10, step)
+
+
+@pytest.mark.parametrize(
+    "zone, entry, bars, minutes_late",
+    [
+        # From the deadline to the first price, in minutes; an entry waits for five at most.
+        (300, 60, 1, {-1, 0, 1}),
+        (300, 60, 3, {-1, 0, 1}),
+        (900, 300, 1, {-1, 0}),
+    ],
+)
+def test_no_trade_begins_after_its_deadline(tmp_path, slow, zone, entry, bars, minutes_late):
+    """The same for an entry of the setup and for a random one, which gives way to another."""
+    book, seen = slow.book, set()
+    patient = replace(slow, book=Patient(book.quotes, book.sessions, book.status, book.end))
+    for setup, side in ((FVG, "short"), (SWEEP, "long")):
+        rules = {**RULES[setup], "target_bars": bars}
+        req = asked(slow, zone, entry, setup, side, PLANS[1], parameters=rules)
+        detail, evidence = trades(slow.root, tmp_path / setup, req)
+        events = lines(tmp_path / setup)
+        rows = [line for _, line in expected(slow, req, detail, events, PLANS[1])]
+        assert [told(line) for line in evidence] == rows
+        others = [line for _, line in expected(patient, req, detail, events, PLANS[1])]
+        replaced = 0
+        for line, other in zip(rows, others, strict=True):
+            if "entry_us" in other:
+                limit = book.deadline(line["decision_us"], bars, entry * 1_000_000)
+                seen.add((other["entry_us"] - limit) // MIN)
+                assert ("entry_us" in line) == (other["entry_us"] < limit)
+            if line["reason"] is None:
+                assert line["entry_us"] <= min(line["gross"][1], line["net"][1])
+                replaced += line["random"] != other["random"]
+        assert replaced
+    assert minutes_late <= seen

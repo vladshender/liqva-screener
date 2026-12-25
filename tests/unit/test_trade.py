@@ -44,6 +44,7 @@ def trade(
     stop=90,
     target=120,
     candles=4,
+    step=STEP,
     spans=((0, 1_000),),
     through=False,
     end=1_000,
@@ -51,7 +52,7 @@ def trade(
 ):
     """Before costs and after the spread: end, minute, price as for a Long, points and doubt."""
     spec = SimpleNamespace(
-        target_bars=candles, observation_tf_s=STEP * 60, direction="long" if long else "short"
+        target_bars=candles, observation_tf_s=step * 60, direction="long" if long else "short"
     )
     minutes = Minutes(
         spec,
@@ -160,6 +161,27 @@ def test_the_deadline_is_the_end_of_the_last_candle(long):
     # A decision inside a candle waits for the next one; a late first price moves nothing.
     assert trade(flat(0, 40), long=long, decision=2)[0][:2] == ("time", 24)
     assert trade(flat(4, 40), long=long)[0][:2] == ("time", 19)
+
+
+@BOTH
+@pytest.mark.parametrize("step, candles", [(1, 1), (1, 3), (5, 1)])
+def test_an_entry_needs_a_price_before_the_deadline(long, step, candles):
+    """A price exactly at the deadline is already late: a trade never ends before it begins."""
+    end = 10 + step * candles
+    before = flat(0, 10, 91)  # What stood before the decision is never the price of an exit.
+    told = trade(before | flat(end - 1, 40), long=long, decision=10, step=step, candles=candles)
+    assert told == [("time", end - 1, 100, 0, False)] * 2
+    for first in (end, end + 1):
+        late = before | flat(first, 40)
+        assert trade(late, long=long, decision=10, step=step, candles=candles) is None
+
+
+@BOTH
+def test_a_closure_moves_the_deadline_of_an_entry(long):
+    """Trading minutes alone are counted: 10, 11 and, after the closure, 13 and 14."""
+    rules = {"long": long, "decision": 10, "step": 1, "candles": 4, "spans": ((0, 12), (13, 200))}
+    assert trade(flat(0, 10) | flat(14, 40), **rules)[0] == ("time", 14, 100, 0, False)
+    assert trade(flat(0, 10) | flat(15, 40), **rules) is None
 
 
 @BOTH

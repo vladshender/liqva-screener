@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import recorded from '../src/api/fixtures/hypothesis/recorded.json' with {type:'json'};
@@ -136,6 +136,11 @@ async function start(page: Page) {
   await launch(page).click();
 }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/** By how many pixels a table goes beyond the inner edge of its card. */
+const beyond = (table: Locator) => table.evaluate(node => {
+  const card = node.closest('.research-panel')!, {paddingRight, borderRightWidth} = getComputedStyle(card);
+  return node.getBoundingClientRect().right - (card.getBoundingClientRect().right - parseFloat(paddingRight) - parseFloat(borderRightWidth));
+});
 
 test('1 starts the default year once from a double click @smoke', async ({page}) => {
   const api = await shell(page), starting = gate();
@@ -1582,8 +1587,13 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
+    expect(await beyond(costs), `costs at ${width}`).toBeLessThan(0.5);
     await screenshot(page, `result-${width}`);
   }
+  // Room to spare for wider letters and a scroll bar: the headings of the table wrap.
+  await page.setViewportSize({width:761, height:900});
+  expect(await beyond(costs), 'costs at 761').toBeLessThan(0.5);
+  await page.setViewportSize({width:800, height:900});
   for (const part of await folded.all()) await part.locator('> summary').click();
   await expect(result(page).getByRole('heading', {level:4})).toHaveText(['8 год: у зоні FVG', '4 год: рух у бік входу', 'Обидва разом']);
   await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень Swing', 'Рівень знято', 'Повернення', 'Вхід', 'Угода']);

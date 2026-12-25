@@ -21,7 +21,7 @@ ENDS: tuple[End, ...] = ("target", "stop", "time", "market_closed", "unknown")
 Break = Literal["gap", "not_loaded", "period_end"]
 # Why an entry is not a trade, whatever its plan is.
 REASONS = {
-    "no_quote": "Немає котирування протягом 5 хв після сигналу",
+    "no_quote": "Немає котирування протягом 5 хв після сигналу або до кінця строку угоди",
     "past_stop": "Перша ціна вже на стопі або за ним",
     "past_target": "Перша ціна вже на цілі або за нею",
     "spread": "Стоп не більший за спред",
@@ -156,12 +156,20 @@ class Minutes:
         place = bisect_left(self.times, decision_us)
         if place == len(self.times) or self.times[place] > decision_us + QUOTE_WAIT:
             return None
+        # A trade must begin before its own deadline, which is never earlier than its candles.
+        waited = self.times[place] - decision_us
+        if waited >= self.count * self.step and self.times[place] >= self.deadline(decision_us):
+            return None
         return place
+
+    def deadline(self, decision_us: int) -> int:
+        """The end of the last entry candle of a trade, counted from its decision."""
+        return self.hours.end_of(-(-decision_us // self.step) * self.step, self.count, self.step)
 
     def limit(self, decision_us: int, place: int) -> Limit:
         """The deadline, the closure of the market or the end of what is known, by the earliest."""
         start = self.times[place]
-        at = self.hours.end_of(-(-decision_us // self.step) * self.step, self.count, self.step)
+        at = self.deadline(decision_us)
         end: End = "time"
         cause: Break | None = None
         if not self.through_close and (closure := self.hours.session_end(start)) < at:

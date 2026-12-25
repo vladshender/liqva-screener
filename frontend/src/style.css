@@ -315,6 +315,7 @@
 .hypothesis-answers dd { margin: 2px 0 0; font: var(--type-16)/1.4 var(--font-body); }
 .hypothesis-answers dd strong { font-weight: 650; }
 .hypothesis-costs tr > :nth-child(n+2) { text-align: right; }
+.hypothesis-costs thead th { white-space: normal; }
 .hypothesis-costs tbody td { font-family: var(--font-mono); }
 .hypothesis-costs tbody tr:nth-child(2) > * { background: var(--active); font-weight: 650; }
 .hypothesis .hypothesis-costs ~ p { margin-top: 10px; }

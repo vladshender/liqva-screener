@@ -68,11 +68,11 @@ class Market:
         long = (last - first) // MIN + 1 > 5 and self.status[minute] == "gap"
         return "gap" if long and first + 5 * MIN < limit else None
 
-    def entry(self, decision):
-        """The first quoted minute that begins within five minutes of the decision."""
+    def entry(self, decision, bars, step):
+        """The first quoted minute within five minutes of the decision and before the deadline."""
         for minute in range(-(-decision // MIN) * MIN, decision + 5 * MIN + 1, MIN):
             if minute in self.quotes and minute < self.end:
-                return minute
+                return minute if minute < self.deadline(decision, bars, step) else None
         return None
 
     def refusal(self, minute, long, stop, target):
