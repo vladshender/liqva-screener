@@ -1,77 +1,97 @@
-#### Liqva — Personal Trading Research Laboratory
+# Liqva
 
-Локальна Windows/Python3.13/React платформа персональних historical досліджень. Нова концепція: Python Event Study/Strategy Backtest, Crypto+Forex, reproducible runs і реальний Journal. **Поки реалізовано M1 BTC Data/Lab inspector; targetmodules ще не implemented.**
+A local lab for honest testing of trading setups on years of price history.
+You describe a setup in words, an AI coding agent adds it as a module, and Liqva shows what it would have done in the past and whether it beats random entries.
 
-Єдине джерело вимог — [Documentation Index](documents/README.md). [Current status](documents/00-Project/PROJECT_STATUS.md), [Pivot audit](documents/08-Pivot-20261127/AUDIT.md), [Roadmap](documents/05-Roadmap-Backlog/DEVELOPMENT_BACKLOG.md). Localbaselinef0192f1/code 53d3d49, PR2merged; pivotdocs не productimplementation. Independent Final Audit завершено: readiness PIV-01 PR01 PASS; F-01 docs fix пройшов focused review PASS. Наступний launch PIV-01 PR01 окремо після documentation delivery.
+![Result of a hypothesis: average result in R, costs and comparison with random entries](documents/images/hypothesis-result.png)
 
-ProductGitroot=`app`; sibling`research` — historicalinputs/PoC/evidence, не builddependency. Primarysource/tests/scripts/locks не змінено pivot task. Repo/package name покиliqva-screener; historicalreceipts preserved. NoLiveTrading/Replay/SaaS. Source data/secrets/localconfigs не stage; [notices](NOTICE.md).
+*Synthetic data from the test suite, not a real market. The interface is in Ukrainian. The two answers at the top say: not profitable after the spread, and no visible difference from random entries.*
 
-#### Locked install
+## From an idea to a conclusion
 
-У terminal з CWD `app`:
+```mermaid
+flowchart LR
+    idea["Setup<br/>in words"] --> code["Module<br/>in code"]
+    code --> run["Run on years<br/>of history"]
+    run --> result["Result in R vs<br/>random entries"]
+    result -->|"change, run again"| code
+    result --> final["Final check on<br/>a reserved year"]
+    result -.-> compare["Compare variants<br/>(planned)"]
+    compare -.-> backtest["Backtest<br/>(planned)"]
+    classDef planned stroke-dasharray: 6 4
+    class compare,backtest planned
+```
+
+R is the distance from the entry to the stop: a trade that hits its stop loses about 1R. Dashed parts do not exist yet.
+
+## Why the result can be trusted
+
+- **Only what was known.** An entry uses only candles that had already closed at that moment.
+- **Random entries.** Each trade is compared with 100 random entries at the same hour of the day, under the same exit rules.
+- **Spread.** Results are shown before and after the spread. The spread in the file is the lowest of each minute, so real costs are higher.
+- **Interval, not just an average.** A 95% interval shows how uncertain the result is. With too little data there is no interval.
+- **Attempt counter.** Liqva counts how many variants were tried, because the best of many can look good by luck.
+- **Reserved year.** Ordinary hypothesis runs cannot use 2026. It is kept for one final check of a chosen variant.
+
+## How it is built
+
+```mermaid
+flowchart LR
+    file["History file"] --> store[("Local store")]
+    store --> calc["Calculation"]
+    new["New setup:<br/>its own module"] ==> setups
+    subgraph registries["Registries"]
+        setups["Setups"]
+        conditions["Conditions"]
+        plans["Trade plans"]
+    end
+    registries --> calc
+    calc --> api["Local API"]
+    api --> screen["Screen<br/>and report"]
+```
+
+The calculation does not know the names of setups. A new one is a module in `backend/liqva/domain/setups/` and one line in the registry there. Conditions describe the larger timeframe; plans set the target, the stop and the exit.
+
+The backend is Python with FastAPI, SQLite and DuckDB. The frontend is React with TypeScript.
+
+## What works and what is planned
+
+| Part | Status |
+|---|---|
+| Import of MT5 minute bars for FX | Works |
+| Hypothesis runs on one period or up to 30 separate years of FX data | Works |
+| Two example setups, three trade plans, two larger-timeframe conditions | Works |
+| Results in R, random entries, run history, Markdown report | Works |
+| Final check on the reserved year | Works |
+| Market charts and event studies, including BTC | Works |
+| Side-by-side comparison of variants | Planned |
+| Backtest with order execution | Planned |
+| FX account and prop-firm rules | Planned |
+
+## Quick start
+
+You need Windows, Python 3.13 (64-bit) and Node.js 24. Run in PowerShell from the repository folder:
 
 ```powershell
-python -m venv .venv
+py -3.13 -m venv .venv
 .venv/Scripts/python -m pip install --only-binary=:all: -r requirements.lock
 npm.cmd ci --prefix frontend
-Set-Location frontend
-$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Split-Path $PWD -Parent) '.cache/ms-playwright'
-npx.cmd playwright install chromium
-Set-Location ..
-```
-
-Потрібен саме Python3.13 x64. Після перенесення використовувати відтворене `app/.venv`, не старі activation scripts з archive. Lockfiles: `requirements.lock`, `frontend/package-lock.json`; точні direct pins у manifests. [Licences/attribution](NOTICE.md). Повний DEV-08 checks збережений як історія; нові checks його не переписують.
-
-#### Локальний запуск synthetic demo
-
-```powershell
-if (-not (Test-Path data/demo-inbox/sources.json)) {
-    .venv/Scripts/python scripts/provision_fixture.py data/demo-inbox
-}
 npm.cmd --prefix frontend run build
+.venv/Scripts/python scripts/provision_fixture.py data/demo-inbox
 $env:PYTHONPATH = 'backend'
 $env:LIQVA_INBOX = Join-Path $PWD 'data/demo-inbox'
-$env:LIQVA_DATA_ROOT = Join-Path $PWD 'data/research-runtime'
+$env:LIQVA_DATA_ROOT = Join-Path $PWD 'data/demo-runtime'
 .venv/Scripts/python -m liqva --open
 ```
 
-Launcher відкриває одноразове `http://127.0.0.1:8765/bootstrap#token=…`; UI прибирає fragment перед fetch і створює HttpOnly cookie. Без `--open` URL показується лише інтерактивному оператору; не копіювати token у logs/docs. Дані → імпортувати Spot raw → Lab → UTC17.11.2026 [00:00,00:05), TF1m; потім Perpetual raw для paired comparison.00:01 covered zero,00:02 unknown,00:03 новий CVD segment. Це synthetic correctness demo, не ринкове свідчення.
+The app opens in your browser. On the first page («Дані») import the Spot source, then press «Відкрити графік» to see its chart. This demo is a few minutes of made-up BTC trades; a hypothesis needs your own MT5 export, see [the full guide](documents/RUNNING.md). Press Ctrl+C to stop.
 
-Port8765 має бути вільним. Зупинка Ctrl+C. Restart з тими самими paths зберігає та перевіряє committed artifacts; cleared/expired cookie потребує нового launcher bootstrap. Exact Host/Origin127.0.0.1:8765, не `localhost`. Health — liveness процесу, не qualification даних. Private keys/orders/live adapters відсутні.
+## More
 
-Хвилинні бари MT5: покласти файли «Export Bars» в одну папку й перед запуском задати її абсолютний шлях у `LIQVA_MT5_INBOX`; далі — «Дані» → «Хвилинні бари MT5».
+- [Installation, launch, data and checks](documents/RUNNING.md) and [all documentation](documents/README.md), both in Ukrainian
+- [Third-party licences and notices](NOTICE.md)
 
-#### Недоступна revision
+Liqva is a research tool, not financial advice. It places no real orders and has no connection to a trading account.
+The project has no open-source licence of its own.
 
-`410 revision_unavailable` після hash reconciliation означає, що pinned/current artifacts недоступні. Повторний імпорт у цей самий store зараз також завершується `revision_unavailable` і не відновлює dataset. Зупиніть launcher (Ctrl+C), збережіть старий store без змін та використайте окремий **новий порожній** root:
-
-```powershell
-$taskRecoveryRoot = Join-Path $PWD 'data/recovery-m1-new'
-if (Test-Path -LiteralPath $taskRecoveryRoot) {
-    throw 'Оберіть інший новий порожній root; старі stores не видаляйте.'
-}
-$env:PYTHONPATH = 'backend'
-# LIQVA_INBOX має вказувати на перевірене справне managed source + qualification.
-$env:LIQVA_DATA_ROOT = $taskRecoveryRoot
-.venv/Scripts/python -m liqva --open
-```
-
-Імпортуйте справне джерело через Дані, перевірте статус succeeded та exact bars у Lab. Synthetic regression перевіряє corruption → restart →410 → failed reimport у старому store → import/read у новому, зі збереженням старих artifact bytes. Це новий dataset: старі revision IDs, jobs та історія не переносяться; відсутні справні джерела не відновлюються. Не редагуйте artifacts/SQLite на місці. Повний rebuild/backup restore залишається PIV-03.
-
-#### Development startup
-
-Підтримуваний M1 development використовує `npm.cmd --prefix frontend run build` і той самий launcher на `http://127.0.0.1:8765`, як synthetic demo вище. Після зміни frontend повторіть build і reload; backend changes потребують зупинки та нового запуску launcher. Vite dev server/HMR/proxy workflow не налаштований. `--dev` лише додає backend Origin5173 до allowlist, не налаштовує proxy; для наведеного workflow він не потрібний. Host/Origin/session/CSRF/CSP не послаблюються.
-
-#### Перевірки
-
-```powershell
-.venv/Scripts/python scripts/check.py
-.venv/Scripts/python scripts/repository_hygiene.py --check
-```
-
-Check runner: pip check, Ruff lint/format, strict mypy, pytest, frontend tsc/Vite, Vitest і actual loopback Playwright. За замовчуванням receipt `tmp/checks.json`; browser evidence `frontend/test-results/evidence`, без mutation DEV receipts. `--part K/N` запускає одну частину основного набору pytest, `--part rest` — усе інше; так працює CI ([CI-T04](documents/07-Implementation/CI-T04.md)). Для нового окремого receipt є `--receipt`; `LIQVA_E2E_EVIDENCE` може задати окремий evidence directory. Harness має isolated synthetic inbox/store, token передається в пам’яті/stdin, owned child завершується/reaps у finally. Research не потрібен. Optional real parser tool приймає explicit `--research-root`, не входить у standard checks і не запускається автоматично.
-
-
-#### Робочі середовища
-
-VSCode відкриває `D:/projects/liqva screener/app`, Work — `D:/projects/liqva screener/research`. [Agent launch template](documents/CODEX_START_PROMPT.md) лише після gates. Не запускати новіPIVcommands як уже реалізовані: dailyheadlesssync/engine/backuprestore наразі planned. Existingdemo вище synthetic і не свідчення tradingutility. Product tests стандартно не потребуютьresearch. Globalconfig/Windowspermissions не змінювались; поточний documentation delivery авторизує лише docs-гілку/commit/push/PR, без merge чи product launch.
+Charts: TradingView Lightweight Charts™, Copyright (c) 2025 TradingView, Inc. <https://www.tradingview.com/>
