@@ -1,9 +1,8 @@
 """The reserved year, the only way into it, and what the saved runs have already tried."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
-from decimal import Decimal
 import hashlib
 import json
 from typing import Any
@@ -11,10 +10,10 @@ from typing import Any
 from liqva import fx_m1
 from liqva import hypothesis_history as history
 from liqva.domain.setups import DEFAULT, SETUPS
-from liqva.domain.trade_statistics import difference
+from liqva.domain.trade_statistics import difference, place
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import divisions
-from liqva.hypothesis_run import year_range
+from liqva.hypothesis_run import ActiveSeries, year_range
 from liqva.ingest import contained_open
 from liqva.storage import Store
 
@@ -71,14 +70,6 @@ def interval(comparison: dict[str, Any] | None) -> str:
     return place(comparison["difference_ci_low_pp"], comparison["difference_ci_high_pp"])
 
 
-def place(low: str | None, high: str | None) -> str:
-    if low is None or high is None:
-        return "no_interval"
-    if Decimal(low) > 0:
-        return "above_zero"
-    return "below_zero" if Decimal(high) < 0 else "includes_zero"
-
-
 def main_interval(value: dict[str, Any]) -> str:
     """Of the main number of a run or of a group: the share of targets, or R after the spread."""
     if "net" not in value:
@@ -101,6 +92,9 @@ class Attempt:
     # Two time stamps, or the list of years: a run on several years is one check.
     period: tuple[str, ...]
     interval: str
+    direction: str
+    planned: bool  # Whether it is told by trades of a plan.
+    data: tuple[str, ...]  # The series and its revision.
 
     @classmethod
     def of(cls, value: dict[str, Any]) -> tuple["Attempt", ...]:
@@ -123,6 +117,9 @@ class Attempt:
                 tuple(map(str, request.get("years", ())))
                 or (request["start_us"], request["end_us"]),
                 where,
+                request["direction"],
+                "plan" in request,
+                tuple(request[f.name] for f in fields(ActiveSeries)),
             )
             for variant, where in shown
         )

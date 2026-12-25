@@ -71,6 +71,7 @@ ERRORS = {
         "final_exists",
         "final_data_incomplete",
         "hypothesis_report_mismatch",
+        "hypothesis_variants_mismatch",
         "worker_recovery_busy",
         "worker_recovery_unproven",
         "mt5_inbox_unconfigured",

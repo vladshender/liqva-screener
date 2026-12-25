@@ -282,15 +282,13 @@ class Sample:
 def period_identity(result: HypothesisResult, period: TimeRange) -> str:
     """What the random choice depends on: neither the revision of the data nor the setup."""
     bars = result.series[0]
+    return candles_identity(bars.dataset.instrument_id, bars.timeframe_s, period)
+
+
+def candles_identity(instrument_id: str, timeframe_s: int, period: TimeRange) -> str:
     return digest(
         "hypothesis-comparison",
-        [
-            PROFILE,
-            bars.dataset.instrument_id,
-            bars.timeframe_s,
-            period.start_us,
-            period.end_us,
-        ],
+        [PROFILE, instrument_id, timeframe_s, period.start_us, period.end_us],
     )
 
 
