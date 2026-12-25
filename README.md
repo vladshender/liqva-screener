@@ -69,7 +69,7 @@ $env:LIQVA_DATA_ROOT = $taskRecoveryRoot
 .venv/Scripts/python scripts/repository_hygiene.py --check
 ```
 
-Check runner: pip check, Ruff lint/format, strict mypy, pytest, frontend tsc/Vite, Vitest і actual loopback Playwright. За замовчуванням receipt `tmp/checks.json`; browser evidence `frontend/test-results/evidence`, без mutation DEV receipts. Для нового окремого receipt є `--receipt`; `LIQVA_E2E_EVIDENCE` може задати окремий evidence directory. Harness має isolated synthetic inbox/store, token передається в пам’яті/stdin, owned child завершується/reaps у finally. Research не потрібен. Optional real parser tool приймає explicit `--research-root`, не входить у standard checks і не запускається автоматично.
+Check runner: pip check, Ruff lint/format, strict mypy, pytest, frontend tsc/Vite, Vitest і actual loopback Playwright. За замовчуванням receipt `tmp/checks.json`; browser evidence `frontend/test-results/evidence`, без mutation DEV receipts. `--part K/N` запускає одну частину основного набору pytest, `--part rest` — усе інше; так працює CI ([CI-T04](documents/07-Implementation/CI-T04.md)). Для нового окремого receipt є `--receipt`; `LIQVA_E2E_EVIDENCE` може задати окремий evidence directory. Harness має isolated synthetic inbox/store, token передається в пам’яті/stdin, owned child завершується/reaps у finally. Research не потрібен. Optional real parser tool приймає explicit `--research-root`, не входить у standard checks і не запускається автоматично.
 
 
 #### Робочі середовища
