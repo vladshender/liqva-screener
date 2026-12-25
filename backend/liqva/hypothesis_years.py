@@ -2,12 +2,14 @@
 
 from dataclasses import asdict, replace
 import gzip
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from liqva import fx_study
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
+from liqva.hypothesis_context import Context, Journal
 from liqva.hypothesis_life import Place, SetupCoverageError, Tally
 from liqva.hypothesis_history import YEAR_LIMIT, YEARS_FORMAT, year_file
 from liqva.hypothesis_run import (
@@ -83,9 +85,11 @@ def compute_years(
     handed_over: frozenset[str] | None = None  # Who waited into this year from the last one.
     outside: frozenset[str] = frozenset()  # Who came from before the chosen years.
     entries, source_id = Sample(), ""
+    context = None if req.context is None else Context.empty(req.context)
     place = place_of(root, req)
     joined = neighbours(req, place)
-    with pinned(root, req) as (ref, read):
+    evidence = nullcontext() if context is None or directory is None else Journal(directory)
+    with pinned(root, req) as (ref, read), evidence as journal:
         short, empty = {}, []
         for number, year in enumerate(req.years, 1):
             part, progress = req.of_year(year), step("checking", number)
@@ -143,6 +147,9 @@ def compute_years(
             tally += part_tally
             elapsed += done.elapsed
             entries.add(done.sample)
+            if context is not None and done.context is not None and journal is not None:
+                context.add(done.context)
+                journal.write(done.context.lines)
             source_id = done.result.source_id
             del done
     assert counts is not None
@@ -150,6 +157,11 @@ def compute_years(
     if place is not None:
         summary |= replace(tally, carried_in=carried_in).fields()
     step("combining", total)("evaluating", req.observation_tf_s, int(req.end_us))
+    identity = years_identity(ref.instrument_id, req.observation_tf_s, req.years)
+    seen: dict[str, Any] = {}
+    if context is not None and journal is not None:
+        context.check(entries)
+        seen = {"context": {**context.fields(identity), **journal.fields()}}
     detail = {
         "format": YEARS_FORMAT,
         "request": req.model_dump(),
@@ -159,9 +171,8 @@ def compute_years(
         "source": {"dataset": asdict(ref)},
         "summary": summary,
         **({} if place is None else {"handed_over": handed}),
-        "comparison": describe(
-            entries, years_identity(ref.instrument_id, req.observation_tf_s, req.years)
-        ),
+        "comparison": describe(entries, identity),
+        **seen,
         "event_count": sum(row["event_count"] for row in rows),
         "years": rows,
     }

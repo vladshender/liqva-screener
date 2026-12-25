@@ -139,13 +139,14 @@ class HypothesisJobs:
             raise StorageError("final_origin_unavailable") from None
         if origin.final_of is not None:
             raise StorageError("final_origin_unavailable")
-        if (req.series_family, req.series_id, req.spec()) != (
+        if (req.series_family, req.series_id, req.spec(), req.context) != (
             origin.series_family,
             origin.series_id,
             origin.spec(),
+            origin.context,
         ):
             raise StorageError("final_mismatch")
-        existing = self.attempts.final_run(trials.Attempt.of(value).variant)
+        existing = self.attempts.final_run(trials.Attempt.of(value))
         if existing is not None:
             raise FinalExists(existing)
         comparison = value.get("comparison")
@@ -259,7 +260,7 @@ class HypothesisJobs:
                 raise StorageError("job_busy")
             identifier = str(uuid4())
             try:
-                self.store.admit(sum(history.files_of(req.years).values()))
+                self.store.admit(sum(history.files_of(req.years, req.context is not None).values()))
                 # Reading many years takes minutes, so there the worker does it before the rest.
                 if req.years is None:
                     try:

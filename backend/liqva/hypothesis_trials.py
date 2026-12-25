@@ -12,6 +12,7 @@ from liqva import fx_m1
 from liqva import hypothesis_history as history
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.v2 import TimeRange
+from liqva.hypothesis_context import divisions
 from liqva.hypothesis_run import year_range
 from liqva.ingest import contained_open
 from liqva.storage import Store
@@ -73,26 +74,37 @@ def interval(comparison: dict[str, Any] | None) -> str:
 
 @dataclass(frozen=True)
 class Attempt:
-    """What one saved run tried."""
+    """One interval that a saved run showed: of its setup, and of every layer of context."""
 
     setup: str
     final_of: str | None
     # The instrument and the setup with its side, timeframe and resolved parameters.
+    # Layers of context follow them: the setup where they are met is a variant of its own.
     # The source, its revision and the period do not make another variant.
-    variant: tuple[str, str]
+    variant: tuple[str, ...]
     # Two time stamps, or the list of years: a run on several years is one check.
     period: tuple[str, ...]
     interval: str
 
     @classmethod
-    def of(cls, value: dict[str, Any]) -> "Attempt":
-        request = value["request"]
-        return cls(
-            request.get("setup", DEFAULT),
-            request.get("final_of"),
-            (history.instrument_symbol(value), value["spec_id"]),
-            tuple(map(str, request.get("years", ()))) or (request["start_us"], request["end_us"]),
-            interval(value.get("comparison")),
+    def of(cls, value: dict[str, Any]) -> tuple["Attempt", ...]:
+        """The setup alone comes first: an ordinary run on the same period is the same attempt."""
+        request, context = value["request"], value.get("context")
+        alone = history.instrument_symbol(value), value["spec_id"]
+        shown = [(alone, value.get("comparison"))]
+        for layers, groups in divisions(context) if context else ():
+            names = [f"{x['timeframe_s']}|{x['condition']}|{x['bars']}" for x in layers]
+            shown.append(((*alone, *names), groups["match"]))
+        return tuple(
+            cls(
+                request.get("setup", DEFAULT),
+                request.get("final_of"),
+                variant,
+                tuple(map(str, request.get("years", ())))
+                or (request["start_us"], request["end_us"]),
+                interval(comparison),
+            )
+            for variant, comparison in shown
         )
 
 
@@ -101,9 +113,9 @@ class Attempts:
 
     def __init__(self, store: Store) -> None:
         self.store = store
-        self.known: dict[tuple[str, str], Attempt] = {}
+        self.known: dict[tuple[str, str], tuple[Attempt, ...]] = {}
 
-    def saved(self) -> list[tuple[str, Attempt | None]]:
+    def saved(self) -> list[tuple[str, tuple[Attempt, ...] | None]]:
         """Oldest first; None is a damaged result."""
         with self.store.db() as db:
             rows = db.execute(
@@ -116,7 +128,7 @@ class Attempts:
                 list(pool.map(lambda row: self._read(row[0], row[1]), fresh))
         return [(row[0], self._read(row[0], row[1])) for row in rows]
 
-    def _read(self, identifier: str, sha: str) -> Attempt | None:
+    def _read(self, identifier: str, sha: str) -> tuple[Attempt, ...] | None:
         key = identifier, sha
         if key not in self.known:
             try:
@@ -125,28 +137,35 @@ class Attempts:
                 return None
         return self.known[key]
 
-    def final_run(self, variant: tuple[str, str]) -> str | None:
-        for identifier, attempt in self.saved():
-            if attempt and attempt.final_of is not None and attempt.variant == variant:
+    def final_run(self, wanted: tuple[Attempt, ...]) -> str | None:
+        """The final check that already showed everything a run asks for, maybe with more layers."""
+        variants = {attempt.variant for attempt in wanted}
+        for identifier, shown in self.saved():
+            if (
+                shown
+                and shown[0].final_of is not None
+                and variants <= {attempt.variant for attempt in shown}
+            ):
                 return identifier
         return None
 
     def summary(self) -> dict[str, Any]:
         """How many variants and checks were tried, and what their intervals said.
 
+        A run with layers of context shows several intervals, and every one is a check.
         A check is a variant on a period. Repeating it, on a newer revision or on ticks too,
         adds nothing: the newest readable result stands for it. Final checks are counted apart.
         """
-        checks: dict[tuple[tuple[str, str], tuple[str, ...]], Attempt] = {}
+        checks: dict[tuple[tuple[str, ...], tuple[str, ...]], Attempt] = {}
         finals: list[str] = []
         unreadable = 0
-        for _, attempt in self.saved():
-            if attempt is None:
+        for _, shown in self.saved():
+            if shown is None:
                 unreadable += 1
-            elif attempt.final_of is not None:
-                finals.append(attempt.setup)
+            elif shown[0].final_of is not None:
+                finals.append(shown[0].setup)
             else:
-                checks[attempt.variant, attempt.period] = attempt
+                checks |= {(attempt.variant, attempt.period): attempt for attempt in shown}
         found = [attempt.setup for attempt in checks.values()] + finals
 
         def count(setup: str | None) -> dict[str, int]:
@@ -171,12 +190,12 @@ class Attempts:
         its request, so the request alone proves what was checked.
         """
         rank = 0
-        for run, attempt in self.saved():
-            if attempt is None:
+        for run, shown in self.saved():
+            if shown is None:
                 request = self._request(run)
                 rank += "final_of" in request and request.get("setup", DEFAULT) == setup
             else:
-                rank += attempt.final_of is not None and attempt.setup == setup
+                rank += shown[0].final_of is not None and shown[0].setup == setup
             if run == identifier:
                 break
         return rank

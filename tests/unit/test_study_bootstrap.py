@@ -3,11 +3,13 @@
 from decimal import Decimal
 from fractions import Fraction
 import hashlib
-from itertools import count
+from itertools import count, islice
 
 import pytest
 
+from liqva.domain import study_statistics
 from liqva.domain.study_statistics import (
+    _draws,
     ReturnObservation,
     _indices,
     _interval,
@@ -172,3 +174,17 @@ def test_prng_byte_contract_and_rejection_sampling():
     assert next(stream) == 0x55AD77B03F56A84C
     assert [next(stream) for _ in range(4)][-1] == 0xFE41EA01BB1E7668
     assert list(_indices(iter((2**64 - 1, 2**64 - 2)), 3)) == [2]
+
+
+@pytest.mark.parametrize("size", [2, 3, 30, 5000, 20_000])
+def test_draws_read_by_blocks_are_the_same_indices(size, monkeypatch):
+    seed = _seed("s", "event", size)
+    single = _indices(_words(seed), size)
+    for draw in islice(_draws(seed, size), 4):
+        assert draw == list(islice(single, size))
+    # A refused word is refused in a block too, and the next one takes its place.
+    given = [2**64 - 1, 7, *range(100, 100 + 2 * size)]
+    monkeypatch.setattr(study_statistics, "_block", lambda *_: given)
+    plain = _indices(iter(given * 3), size)
+    for draw in islice(_draws(seed, size), 3):
+        assert draw == list(islice(plain, size))

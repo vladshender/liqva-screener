@@ -53,6 +53,22 @@ def saved_value(comparison, *, symbol="EURUSD", **request):
     return value if comparison == "absent" else {**value, "comparison": comparison}
 
 
+def layered_value(alone, layers, both=None, **request):
+    """With layers: every one is a timeframe, a condition, a number and what its interval said."""
+    context = [dict(zip(("timeframe_s", "condition", "bars"), layer)) for layer in layers]
+    value = saved_value({"entries": 0, **alone}, context=context, **request)
+    value["context"] = {
+        "layers": [
+            {**row, "groups": {"match": match}}
+            for row, (*_, match) in zip(value["request"]["context"], layers, strict=True)
+        ],
+        **({} if both is None else {"both": {"groups": {"match": both}}}),
+        "entries": 0,
+        "evidence_sha256": hashlib.sha256(b"").hexdigest(),
+    }
+    return value
+
+
 def save(store, value, created_us, identifier=None, key=None):
     identifier = str(UUID(int=identifier)) if identifier is not None else str(uuid4())
     stage = store.root / "hypotheses" / (".stage-" + identifier)
@@ -63,6 +79,8 @@ def save(store, value, created_us, identifier=None, key=None):
     years = value["request"].get("years")
     for name in map(history.year_file, years) if years else ("events.jsonl",):
         history.put(stage / name, gzip.compress(b"", mtime=0) if years else b"")
+    if "context" in value:
+        history.put(stage / history.CONTEXT_FILE, gzip.compress(b"", mtime=0))
     history.put(stage / "result.json", encoded(value))
     sha = history.publish(stage, identifier)
     with store.db() as db:

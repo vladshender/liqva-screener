@@ -1,7 +1,8 @@
 """Entries of a setup against random candles of the same hour, under the same exit rules."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
@@ -15,6 +16,7 @@ from liqva.domain.study_statistics import (
     MIN_EVIDENCE,
     SCALE,
     Cluster,
+    _difference_interval,
     _indices,
     _mean_interval,
     _seed,
@@ -44,6 +46,7 @@ LIMITS = (
 
 @dataclass(frozen=True)
 class Entry:
+    candidate: str
     bar_us: int
     reward: int  # From the entry to the target, in units.
     risk: int  # From the stop to the entry; not positive when there is no room for one.
@@ -81,6 +84,7 @@ def entries(result: HypothesisResult) -> list[Entry]:
         close = units(prices.close)
         rows.append(
             Entry(
+                key,
                 event.event_time_us,
                 sign * (units(event.target.price) - close),
                 sign * (close - units(stop)),
@@ -244,6 +248,19 @@ class Sample:
     distances: list[tuple[int, int]] = field(default_factory=list)  # Reward and risk, in units.
     days: dict[int, Cluster] = field(default_factory=dict)
 
+    def record(self, entry: Entry, random: Mapping[str, int]) -> None:
+        """One entry with the ends of its random candles."""
+        for state, count in random.items():
+            self.random[state] += count
+        self.setup[entry.outcome] += 1
+        self.distances.append((entry.reward, entry.risk))
+        day = self.day(entry.bar_us // DAY)
+        # Percentage points in the integer scale of the shared bootstrap.
+        day.event_sum += (PER_ENTRY * (entry.outcome == "reached") - random.get("reached", 0)) * (
+            100 * SCALE // PER_ENTRY
+        )
+        day.event_count += 1
+
     def day(self, key: int) -> Cluster:
         return self.days.setdefault(key, Cluster())
 
@@ -307,33 +324,38 @@ def sample(result: HypothesisResult, rows: Sequence[BarRecord], period: TimeRang
     return paired(result, Market(result, rows), period)
 
 
-def paired(result: HypothesisResult, market: Market | LongLifeMarket, period: TimeRange) -> Sample:
-    """Paired by entry: its own outcome minus the mean of its random candles."""
+def paired(
+    result: HypothesisResult,
+    market: Market | LongLifeMarket,
+    period: TimeRange,
+    groups: Mapping[str, Sequence[Sample]] | None = None,
+) -> Sample:
+    """Paired by entry: its own outcome minus the mean of its random candles.
+
+    An entry is also counted, with the same random candles, in every group of its candidate.
+    """
     pools = market.pools(period)
     identity = period_identity(result, period)
     value = Sample()
     for entry in entries(result):
-        value.entries += 1
+        samples = (value, *(groups[entry.candidate] if groups is not None else ()))
+        for part in samples:
+            part.entries += 1
         if entry.risk <= 0:
-            value.no_stop_distance += 1
+            for part in samples:
+                part.no_stop_distance += 1
             continue
         pool = pools.get(entry.bar_us // HOUR % 24, {})
         if len(pool) - (entry.bar_us in pool) < PER_ENTRY:
-            value.few_random_candles += 1
+            for part in samples:
+                part.few_random_candles += 1
             continue
-        hits = 0
-        for index in random_candles(identity, entry.bar_us, pool, period, market.series.step):
-            state = market.outcome(index, entry.reward, entry.risk)
-            value.random[state] += 1
-            hits += state == "reached"
-        value.setup[entry.outcome] += 1
-        value.distances.append((entry.reward, entry.risk))
-        day = value.day(entry.bar_us // DAY)
-        # Percentage points in the integer scale of the shared bootstrap.
-        day.event_sum += (PER_ENTRY * (entry.outcome == "reached") - hits) * (
-            100 * SCALE // PER_ENTRY
+        random = Counter(
+            market.outcome(index, entry.reward, entry.risk)
+            for index in random_candles(identity, entry.bar_us, pool, period, market.series.step)
         )
-        day.event_count += 1
+        for part in samples:
+            part.record(entry, random)
     return value
 
 
@@ -379,6 +401,44 @@ def describe(value: Sample, identity: str) -> dict[str, Any]:
         ),
         "limits": LIMITS,
     }
+
+
+def contrast(match: Sample, other: Sample, identity: str) -> dict[str, Any]:
+    """How much farther from random the first group is than the second.
+
+    A day may have entries of both, so days are drawn once for the two groups together.
+    """
+    low = high = None
+    reason: str | None = "insufficient_days"
+    if min(len(match.days), len(other.days)) >= MIN_EVIDENCE:
+        nothing = Cluster()
+        clusters = []
+        for key in sorted({*match.days, *other.days}):
+            mine, theirs = match.days.get(key, nothing), other.days.get(key, nothing)
+            clusters.append(
+                Cluster(mine.event_sum, mine.event_count, theirs.event_sum, theirs.event_count)
+            )
+        low, high, reason = _difference_interval(clusters, _seed(identity, "match-minus-other", 0))
+    means = [
+        Fraction(sum(day.event_sum for day in part.days.values()), len(part.distances) * SCALE)
+        for part in (match, other)
+        if part.distances
+    ]
+    return {
+        "difference_pp": _text(means[0] - means[1], 12) if len(means) == 2 else None,
+        "difference_ci_low_pp": low,
+        "difference_ci_high_pp": high,
+        "difference_ci_reason": reason,
+    }
+
+
+def adds_up(whole: Sample, parts: Sequence[Sample]) -> bool:
+    """Whether every entry of the whole is in exactly one of the parts, with the same numbers."""
+    total = Sample()
+    for part in parts:
+        total.add(part)
+    total.distances.sort()
+    return total == replace(whole, distances=sorted(whole.distances))
 
 
 def compare(

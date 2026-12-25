@@ -3,7 +3,7 @@
 from bisect import bisect_left, bisect_right
 
 from liqva import fx_m1
-from liqva.domain.v2 import MAX_TIME_US, TimeRange
+from liqva.domain.v2 import CALENDAR_TIMEFRAMES, MAX_TIME_US, TimeRange
 
 WEEK = 7 * 86_400_000_000
 SATURDAY = 60 * fx_m1.HOUR_US  # 1970-01-03 12:00: every week the market is closed then.
@@ -19,6 +19,7 @@ class TradingHours:
         self.low = self.high = max(SATURDAY, SATURDAY + (around_us - SATURDAY) // WEEK * WEEK)
         self.starts: list[int] = []
         self.ends: list[int] = []
+        # Of the known sessions: their days, weeks and months, or their edges on a smaller grid.
         self.calendar: dict[int, tuple[list[int], list[int]]] = {}
         self._later()
 
@@ -112,6 +113,44 @@ class TradingHours:
                 return starts[index - count], ends[index - count]
             elif not self._earlier():
                 return starts[0], ends[0]
+
+    def _edges(self, timeframe_s: int) -> tuple[list[int], list[int]]:
+        """The known sessions out to the grid of a timeframe below a day.
+
+        The clock changes only while the market is closed, so inside a session every candle of
+        four or eight hours has its whole length.
+        """
+        if timeframe_s not in self.calendar:
+            self.calendar[timeframe_s] = (
+                [fx_m1.close_at_or_before(at, timeframe_s) for at in self.starts],
+                [fx_m1.close_at_or_after(at, timeframe_s) for at in self.ends],
+            )
+        return self.calendar[timeframe_s]
+
+    def reach(self, moment_us: int, count: int, timeframe_s: int) -> int:
+        """The end of the trading candle `count` places before the first one that ends at or
+        after a moment; the end of the first known one if there are not so many."""
+        if timeframe_s in CALENDAR_TIMEFRAMES:
+            return self.candle_back(moment_us - 1, count, timeframe_s)[1]
+        step = timeframe_s * 1_000_000
+        while moment_us < self.low and self._earlier():
+            pass
+        while moment_us > self._edges(timeframe_s)[1][-1]:
+            self._later()
+        starts, ends = self._edges(timeframe_s)
+        index = bisect_left(ends, moment_us)
+        # Candles of this session up to the wanted one, that one included.
+        left = max(1, -(-(moment_us - starts[index]) // step)) - count
+        while left <= 0:
+            if index == 0:
+                known = len(starts)
+                if not self._earlier():
+                    return starts[0] + step
+                starts, ends = self._edges(timeframe_s)
+                index = len(starts) - known
+            index -= 1
+            left += (ends[index] - starts[index]) // step
+        return starts[index] + left * step
 
     def session_start(self, value_us: int) -> int:
         """The start of the session that trades at a moment, or of the next one."""

@@ -26,11 +26,13 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
-from liqva import fx_m1, fx_study, fx_ticks, hypothesis_life
+from liqva import fx_m1, fx_study, fx_ticks, hypothesis_context, hypothesis_life
 from liqva.domain.completed_bars import CompletedBar, OrderedQuality
 from liqva.domain.dataset_ref import DatasetRef
 from liqva.domain.features import BarRecord, BarSeriesRef, FX_STUDY_QUALITY, FX_STUDY_RELEASE
 from liqva.domain import long_life
+from liqva.domain.conditions import CONDITIONS
+from liqva.domain.conditions.base import CONTEXT_TIMEFRAMES
 from liqva.domain.hypothesis import evaluate
 from liqva.domain.hypothesis_comparison import (
     LongLifeMarket,
@@ -52,6 +54,7 @@ from liqva.domain.setups.base import ALL_PAIRS, Setup
 from liqva.domain.setups.long_life import Candle, LongLife
 from liqva.domain.v2 import CALENDAR_TIMEFRAMES, TimeRange, digest
 from liqva.fx_hours import TradingHours
+from liqva.hypothesis_context import Context, Journal
 from liqva.hypothesis_life import Owned, Place, Tally
 from liqva.storage import canonical
 from liqva.study_job_contract import FXSeriesFamily
@@ -77,7 +80,12 @@ LIMITS = {
         "Випадки, що перейшли між сусідніми роками, не збіглися, тому підсумок не збережено. "
         "Це помилка розрахунку, а не ваших даних"
     ),
+    "hypothesis_context_mismatch": (
+        "Групи входів за старшим таймфреймом не склалися в загальні числа, тому запуск не "
+        "збережено. Це помилка розрахунку, а не ваших даних"
+    ),
 }
+MAX_LAYERS = 2
 INTERPRETATION = (
     "Описовий результат: не враховує спред, комісії та виконання угод. Прибуток не обчислюється."
 )
@@ -169,6 +177,67 @@ def catalogue() -> list[dict[str, Any]]:
     ]
 
 
+def conditions() -> list[dict[str, Any]]:
+    """What a layer of context may ask of a larger timeframe."""
+    return [
+        {
+            "id": key,
+            "name": item.name,
+            "short": item.short,
+            "description": item.description,
+            "bars": {
+                "label": item.bars.label,
+                "note": item.bars.note,
+                "minimum": item.bars.minimum,
+                "maximum": {str(tf): item.bars.limit(tf) for tf in CONTEXT_TIMEFRAMES},
+                "default": {str(tf): item.usual[tf] for tf in CONTEXT_TIMEFRAMES},
+            },
+        }
+        for key, item in CONDITIONS.items()
+    ]
+
+
+def _usual_bars(known: dict[str, Any]) -> int:
+    return CONDITIONS[known["condition"]].usual[known["timeframe_s"]]
+
+
+class ContextLayer(BaseModel):
+    """One question about every entry, asked of a timeframe larger than the setup's."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    timeframe_s: Literal[300, 900, 3600, 14400, 28800, 86400, 604800, 2592000]
+    condition: str
+    # The usual number of the condition is written into the request when none is named.
+    bars: int = Field(default_factory=_usual_bars)
+
+    @field_validator("condition")
+    @classmethod
+    def known_condition(cls, value: str) -> str:
+        if value not in CONDITIONS:
+            raise ValueError("unknown_hypothesis_condition")
+        return value
+
+    @field_validator("bars")
+    @classmethod
+    def allowed_bars(cls, value: int, info: ValidationInfo) -> int:
+        tf, condition = info.data.get("timeframe_s"), info.data.get("condition")
+        if tf is None or condition is None:
+            return value  # A wrong field is reported by its own name.
+        allowed = CONDITIONS[condition].bars
+        if not allowed.minimum <= value <= allowed.limit(tf):
+            raise ValueError("invalid_hypothesis_bounds")
+        return value
+
+
+def _fault(where: tuple[int | str, ...], value: object, reason: str) -> ValidationError:
+    detail = InitErrorDetails(
+        type=PydanticCustomError("value_error", "{reason}", {"reason": reason}),
+        loc=where,
+        input=value,
+    )
+    return ValidationError.from_exception_data("HypothesisRequest", [detail])
+
+
 class HypothesisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     series_family: FXSeriesFamily
@@ -196,6 +265,8 @@ class HypothesisRequest(BaseModel):
         ]
         | None
     ) = None
+    # What larger timeframes are asked about every entry, from the largest; absent without them.
+    context: Annotated[list[ContextLayer], Field(min_length=1, max_length=MAX_LAYERS)] | None = None
 
     @field_validator("observation_tf_s")
     @classmethod
@@ -225,7 +296,7 @@ class HypothesisRequest(BaseModel):
     @model_serializer(mode="wrap")
     def without_later_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         value: dict[str, Any] = handler(self)
-        for key in ("setup", "final_of", "years"):
+        for key in ("setup", "final_of", "years", "context"):
             if value[key] is None:
                 del value[key]
         return value
@@ -262,9 +333,21 @@ class HypothesisRequest(BaseModel):
         """The setup is known after its timeframes, so the field at fault is named here."""
         pair = self.zone_tf_s, self.observation_tf_s
         if pair not in SETUPS[self.setup or DEFAULT].spec.pairs:
-            fault = PydanticCustomError("value_error", "invalid_hypothesis_series")
-            detail = InitErrorDetails(type=fault, loc=("zone_tf_s",), input=self.zone_tf_s)
-            raise ValidationError.from_exception_data("HypothesisRequest", [detail])
+            raise _fault(("zone_tf_s",), self.zone_tf_s, "invalid_hypothesis_series")
+        return self
+
+    @model_validator(mode="after")
+    def context_is_larger(self) -> Self:
+        """Every layer is larger than the one after it, and the last than the setup's."""
+        if self.context is None:
+            return self
+        if not self.long_life:
+            raise _fault(("context",), self.setup, "context_needs_long_life")
+        below = [*(layer.timeframe_s for layer in self.context[1:]), self.zone_tf_s]
+        for place, (layer, tf) in enumerate(zip(self.context, below, strict=True)):
+            if layer.timeframe_s <= tf:
+                where = ("context", place, "timeframe_s")
+                raise _fault(where, layer.timeframe_s, "invalid_hypothesis_context")
         return self
 
     @model_validator(mode="after")
@@ -544,6 +627,8 @@ class Outcome:
     comparison: dict[str, Any]
     owned: Owned | None = None  # Of a setup with a long life, with the history it had.
     history: dict[str, str | None] | None = None
+    context: Context | None = None  # Only of a request with layers.
+    identity: str = ""  # What the intervals of this period depend on.
 
     def total(self, handed_over: bool) -> tuple[HypothesisSummary, Tally]:
         """What a sum of periods takes from this one.
@@ -566,6 +651,7 @@ class Outcome:
             },
             **({} if self.history is None else {"history": self.history}),
             "comparison": self.comparison,
+            **({} if self.context is None else {"context": self.context.fields(self.identity)}),
             "censored": _wire([asdict(c) for c in self.result.censored]),
             "events_sha256": events_sha256,
             "event_count": len(self.result.events),
@@ -677,16 +763,31 @@ def calculate_long_life(
     deque(rows, maxlen=0)  # Candles known after the end of the period are counted too.
     mine = hypothesis_life.owned(result, period.start_us)
     market = LongLifeMarket(mine.result, kept, place.hours, period)
-    entries = paired(mine.result, market, period)
+    context = None
+    if req.context is not None:
+        # Asked only after every case is known, so it can change none of them.
+        context = hypothesis_context.look(
+            mine.result,
+            req.context,
+            lambda tf, first: hypothesis_life.Reading(read, ref, tf, first, period, chunk_us),
+            place,
+            period,
+        )
+    entries = paired(mine.result, market, period, None if context is None else context.groups)
+    if context is not None:
+        context.check(entries)
+    identity = period_identity(mine.result, period)
     return Outcome(
         mine.result,
         [part.proof() for part in (entry, setup) if part is not None],
         mine.result.summary(),
         bars_to_target(mine.result),
         entries,
-        describe(entries, period_identity(mine.result, period)),
+        describe(entries, identity),
         mine,
         {"start_us": str(history.start_us), "known_from_us": None if known is None else str(known)},
+        context,
+        identity,
     )
 
 
@@ -725,6 +826,11 @@ def compute(
     progress("writing", req.observation_tf_s, int(req.end_us))
     with (directory / "events.jsonl").open("xb") as out:
         events_sha256 = write_events(done.result.events, out)
+    fields = done.fields(events_sha256)
+    if done.context is not None:
+        with Journal(directory) as journal:
+            journal.write(done.context.lines)
+        fields["context"] |= journal.fields()
     detail = {
         "format": "fx-hypothesis-v1",
         "request": req.model_dump(),
@@ -732,7 +838,7 @@ def compute(
         "spec_id": req.spec().spec_id,
         "source_id": done.result.source_id,
         "source": {"dataset": asdict(ref), "grids": done.grids},
-        **done.fields(events_sha256),
+        **fields,
     }
     (directory / "result.json").write_bytes(encoded(detail))
     for marker in directory.glob("progress-*"):
