@@ -21,6 +21,7 @@ from liqva.hypothesis_report import run_report
 from liqva.hypothesis_run import HypothesisRequest, catalogue, conditions
 from liqva.hypothesis_years import compute_any
 from liqva.hypothesis_trades import catalogue as plans
+from liqva.hypothesis_variants import comparable, comparison
 from liqva.ingest import contained_open
 from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs, YearsRefused
 from liqva.storage import StorageError
@@ -176,6 +177,19 @@ def final(request: Request, run_id: str) -> dict[str, object]:
 def report(request: Request, run_id: str) -> dict[str, object]:
     query_fields(request, set())
     return result(request, run_report(service(request), require_uuid(run_id)))
+
+
+@router.get("/history/{run_id}/comparable")
+def comparable_runs(request: Request, run_id: str) -> dict[str, object]:
+    query_fields(request, set())
+    return result(request, comparable(service(request), require_uuid(run_id)))
+
+
+@router.get("/history/{run_id}/comparison/{other_id}")
+def compared_runs(request: Request, run_id: str, other_id: str) -> dict[str, object]:
+    query_fields(request, set())
+    pair = require_uuid(run_id), require_uuid(other_id)
+    return result(request, comparison(service(request), *pair))
 
 
 @router.get("/history/{run_id}/transitions")

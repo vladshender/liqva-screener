@@ -6,7 +6,7 @@ from typing import Any
 
 from liqva import hypothesis_trades, hypothesis_trials, hypothesis_history as history
 from liqva.domain.study_statistics import MIN_EVIDENCE
-from liqva.domain.trade_statistics import difference
+from liqva.domain.trade_statistics import difference, place
 from liqva.hypothesis_context import divisions
 from liqva.hypothesis_report_text import FEW, code, exact, share, table, text
 
@@ -141,7 +141,7 @@ def _verdicts(trades: dict[str, Any]) -> list[str]:
         "below_zero": f"ні, у середньому {mean} на угоду, і 95% інтервал нижче нуля",
         "includes_zero": f"не видно, у середньому {mean} на угоду, але 95% інтервал містить нуль",
         "no_interval": f"у середньому {mean} на угоду, але {few.format(many)}",
-    }[hypothesis_trials.place(net["mean_ci_low_r"], net["mean_ci_high_r"])]
+    }[place(net["mean_ci_low_r"], net["mean_ci_high_r"])]
     against = net["against_random"]
     if against["pairs"] == 0:
         chance = "жодну угоду немає з чим порівняти"
@@ -348,7 +348,7 @@ def _helps(found: dict[str, Any], unit: str) -> str:
         "випадковими входами більша, ніж без неї. Один збіг можливий випадково.",
         "below_zero": "На цих даних старший таймфрейм заважає: з виконаною умовою різниця з "
         "випадковими входами менша, ніж без неї.",
-    }[hypothesis_trials.place(found["difference_ci_low_r"], found["difference_ci_high_r"])]
+    }[place(found["difference_ci_low_r"], found["difference_ci_high_r"])]
 
 
 def context(value: dict[str, Any], name: Callable[[dict[str, Any]], str]) -> list[str]:

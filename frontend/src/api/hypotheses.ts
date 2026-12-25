@@ -11,7 +11,7 @@ const time = (v: unknown) => {
   return BigInt(s) <= 4102444800000000n ? s : fail();
 };
 
-function unwrap(value: unknown): unknown {
+export function unwrap(value: unknown): unknown {
   return shape({data: (v: unknown) => v, meta: shape({request_id: uuid, truncated: one(false)})})(value).data;
 }
 
@@ -533,7 +533,7 @@ function parseOverview({final_of, years: chosen, context, plan, trades, ...value
 }
 export type HypothesisOverview = ReturnType<typeof parseOverview>;
 /** `overview: null` is a damaged run; `unknown` names a setup this server no longer has, and nothing else of it can be checked. */
-const parseRow = (setups: Setup[]) => (value: unknown) => {
+export const parseRow = (setups: Setup[]) => (value: unknown) => {
   const {id: run, created_us, ...rest} = object(value), {id, setup} = setupOf(rest, setups);
   const row = {id: uuid(run), created_us: time(created_us), overview: null, unknown: null};
   const names = [...Object.keys(overviewFields), 'parameters'];

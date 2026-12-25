@@ -8,6 +8,7 @@ rounded. Random entries of a trade share its risk.
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fractions import Fraction
 from math import lcm
 from typing import Any
@@ -311,23 +312,37 @@ class InR:
 
     def contrast(self, match: TradeSample, other: TradeSample, identity: str) -> dict[str, Any]:
         """How much farther from random the first group is than the second, after the spread."""
+        first, second = (
+            _pairs(_known((row, row.net) for row in part.rows)) for part in (match, other)
+        )
+        return self.apart(first, second, identity, "match-minus-other")
+
+    def apart(
+        self,
+        first: Sequence[tuple[int, int, int]],
+        second: Sequence[tuple[int, int, int]],
+        identity: str,
+        label: str,
+    ) -> dict[str, Any]:
+        """The mean of the first values minus that of the second ones, after the spread.
+
+        A day may have values of both, so days are drawn once for the two together. The other
+        order gives the same numbers with the other sign.
+        """
         parts = []
-        for sample in (match, other):
-            pairs = _pairs(_known((row, row.net) for row in sample.rows if self.spread))
-            parts.append((_mean((n, d) for _, n, d in pairs), self._clusters(pairs)))
-        (mine, first), (theirs, second) = parts
+        for values in (first, second) if self.spread else ((), ()):
+            parts.append((_mean((n, d) for _, n, d in values), self._clusters(values)))
+        (mine, ours), (theirs, others) = parts
         low = high = None
         reason: str | None = NO_SPREAD if not self.spread else self.few
-        if min(len(first), len(second)) >= MIN_EVIDENCE:
+        if min(len(ours), len(others)) >= MIN_EVIDENCE:
             nothing = Cluster()
             clusters = [
                 Cluster(a.event_sum, a.event_count, b.event_sum, b.event_count)
-                for key in sorted({*first, *second})
-                for a, b in [(first.get(key, nothing), second.get(key, nothing))]
+                for key in sorted({*ours, *others})
+                for a, b in [(ours.get(key, nothing), others.get(key, nothing))]
             ]
-            low, high, reason = _difference_interval(
-                clusters, _seed(identity, "match-minus-other", 0)
-            )
+            low, high, reason = _difference_interval(clusters, _seed(identity, label, 0))
         return {
             "difference_r": _text(
                 None if mine is None or theirs is None else mine - theirs, DIGITS
@@ -347,6 +362,15 @@ class InR:
             and total.no_trade == whole.no_trade
             and Counter(total.rows) == Counter(whole.rows)
         )
+
+
+def place(low: str | None, high: str | None) -> str:
+    """Where an exact 95% interval lies; an edge at zero still includes it."""
+    if low is None or high is None:
+        return "no_interval"
+    if Decimal(low) > 0:
+        return "above_zero"
+    return "below_zero" if Decimal(high) < 0 else "includes_zero"
 
 
 def difference(described: dict[str, Any]) -> dict[str, Any]:

@@ -9,7 +9,7 @@ import { EARLIER, historyProblem, ruleName, runPeriod, runTitle, savedSummary, f
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
-export const hypothesisHref = (id: string) => '?' + new URLSearchParams({view: 'research', tab: 'hypothesis', hypothesis_run: id});
+export const hypothesisHref = (id: string, compare?: string) => '?' + new URLSearchParams({view: 'research', tab: 'hypothesis', hypothesis_run: id, ...(compare ? {hypothesis_compare: compare} : {})});
 
 /** `version` grows with every saved run; `returnTo` is the run the user has just come back from. */
 export function HypothesisHistory({setups, visible, version, returnTo, open, sessionLost}: {
@@ -54,7 +54,8 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
       <p className="hypothesis-hint">Враховано лише запуски, збережені в цьому застосунку.</p></details></div>;
 }
 
-function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisRow; open: (id: string) => void}) {
+/** `compared` is the open run this row is offered to be compared with; without it the row opens its own result. */
+export function Row({row: {id, created_us, overview, unknown}, open, compared}: {row: HypothesisRow; open: (id: string) => void; compared?: string}) {
   const name = overview ? ruleName(overview.setup, overview.plan) : unknown ?? 'Результат пошкоджено';
   const changed = overview && [changedParameters(overview.setup, overview, overview.parameters), changedPlan(overview.setup, overview.plan)].filter(Boolean).join(' · ');
   const layers = layersText(overview?.context, useContext(Conditions));
@@ -71,8 +72,8 @@ function Row({row: {id, created_us, overview, unknown}, open}: {row: HypothesisR
         <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
         {overview?.years && yearsText(overview.years) !== yearsShort(overview.years) && <p>Роки: {yearsText(overview.years)}</p>}
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
-      {overview && <a className="research-action-link" href={hypothesisHref(id)}
-        aria-label={`Відкрити результат: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), layers, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
-        onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>Відкрити →</a>}
+      {overview && <a className="research-action-link" href={compared ? hypothesisHref(compared, id) : hypothesisHref(id)}
+        aria-label={`${compared ? 'Порівняти з' : 'Відкрити результат'}: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), layers, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
+        onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>{compared ? 'Порівняти →' : 'Відкрити →'}</a>}
     </div></li>;
 }

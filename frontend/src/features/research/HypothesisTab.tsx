@@ -8,6 +8,7 @@ import { Conditions } from './hypothesisLayers';
 import { HypothesisProblem } from './HypothesisProblem';
 import { setupsProblem } from './hypothesisPresentation';
 import { HypothesisSetup } from './HypothesisSetup';
+import { HypothesisVariants } from './HypothesisVariants';
 import { useRead } from './read';
 
 export function HypothesisTab({visible, route, show, sessionLost}: {
@@ -38,16 +39,18 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
   const open = (id: string) => {
     if (launch.job?.run_id === id) launch.leave();
     setReturnTo(id);
-    show({run: id}, true);
+    show({run: id, compare: null}, true);
   };
-  const back = () => { setReturnTo(route.run); show({run: null}, true); };
+  const back = () => { setReturnTo(route.run); show({run: null, compare: null}, true); };
 
   return <Conditions value={catalogue.data?.conditions ?? []}><section className="research hypothesis" aria-label="Гіпотеза">
     {route.invalid && <p className="error research-message" role="alert">Посилання на гіпотезу некоректне. Виберіть запис з історії.</p>}
     {visited && !setups && <section className="research-panel">{catalogue.error ? <HypothesisProblem problem={setupsProblem(catalogue.error)} act={catalogue.retry} /> :
       <p role="status">Завантажуємо сетапи…</p>}</section>}
-    {setups && route.run && <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost}
-      launch={launch} open={open} toLaunch={() => show({run: null}, true)} />}
+    {setups && route.run && (route.compare ? <HypothesisVariants key={route.run + route.compare} setups={setups} id={route.run} other={route.compare} visible={visible}
+      back={() => show({compare: null}, true)} history={back} open={open} sessionLost={sessionLost} /> :
+      <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost}
+        launch={launch} open={open} compare={id => show({compare: id}, true)} toLaunch={() => show({run: null}, true)} />)}
     {setups && <div className="research-workbench" hidden={!!route.run}>
       <HypothesisSetup setups={setups} launch={launch} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
         history={<HypothesisHistory setups={setups} visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />

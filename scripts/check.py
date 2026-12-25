@@ -76,6 +76,7 @@ FILE_WEIGHTS: dict[str, int] = {
     "tests/integration/test_streamed_study_history.py": 50,
     "tests/integration/test_hypothesis_years_saved.py": 45,
     "tests/integration/test_hypothesis_years.py": 40,
+    "tests/integration/test_variant_runs.py": 40,
     "tests/integration/test_trade_runs.py": 35,
     "tests/integration/test_fx_study.py": 30,
     "tests/integration/test_hypothesis_final.py": 30,
