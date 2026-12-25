@@ -37,6 +37,12 @@ TIMEFRAMES = {
     604_800: ("1 тиждень", "1w"),
     2_592_000: ("1 місяць", "1mo"),
 }
+# Candles of the calendar: «денна», «денні», «денних».
+CALENDAR = {
+    86_400: ("денна", "денні", "денних"),
+    604_800: ("тижнева", "тижневі", "тижневих"),
+    2_592_000: ("місячна", "місячні", "місячних"),
+}
 SOURCES = {fx_m1.FAMILY: "хвилинні бари MT5, ціни Bid", fx_ticks.FAMILY: "тіки MT5, ціни Bid"}
 SIDES = {"long": "Long (вгору)", "short": "Short (вниз)"}
 STATES = {
@@ -245,6 +251,8 @@ def _unit(item: dict[str, Any], spec: dict[str, Any]) -> str:
     name = item["name"]
     if name.endswith("_bars"):
         key = "zone_tf_s" if item["unit"] == "setup" else "observation_tf_s"
+        if spec[key] in CALENDAR:
+            return f"{CALENDAR[spec[key]][1]} свічки"
         return f"свічки {timeframe(spec[key])}"
     return "свічки" if name.startswith("swing_") else "без одиниці"
 
@@ -268,6 +276,9 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
             "{setup}": timeframe(spec["zone_tf_s"]),
             "{entry}": timeframe(spec["observation_tf_s"]),
         }
+
+        if spec["zone_tf_s"] in CALENDAR:
+            frames = {"свічок {setup}": f"{CALENDAR[spec['zone_tf_s']][2]} свічок", **frames}
 
         def note(words: str) -> str:
             for place, frame in frames.items():
@@ -305,6 +316,8 @@ def _periods(value: dict[str, Any]) -> list[Period]:
 def _data(value: dict[str, Any], identity: dict[str, Any]) -> list[str]:
     family = value["request"]["series_family"]
     kinds = ("silent_bars", "gap_bars", "not_loaded_bars")
+    every = [grid for _, _, grids in _periods(value) for grid in grids]
+    large = [g["timeframe_s"] for g in every if g.get("bar_rule") == fx_m1.CALENDAR_BARS]
     lines = [
         f"- Джерело: {SOURCES.get(family, code(family))}",
         f"- Сервер: {text(identity.get('server', ABSENT))}",
@@ -326,7 +339,20 @@ def _data(value: dict[str, Any], identity: dict[str, Any]) -> list[str]:
             for grid in grids
         ],
     )
-    if any(kind in grid for _, _, grids in _periods(value) for grid in grids for kind in kinds):
+    if large:
+        one, many, of_many = CALENDAR[large[0]]
+        lines += [
+            "Для свічок входу: тиха свічка — без котирувань, свічка з пропусками — з пропуском "
+            "котирувань понад 5 хв.",
+            "",
+            f"{one.capitalize()} свічка придатна, якщо пропуски котирувань понад 5 хв забрали не "
+            "більше ніж одну торгову хвилину з кожних 200, а на кожному її краю без котирувань не "
+            f"більше ніж 15 хв. Непридатні {many} свічки — у колонці «З пропусками», а ті, де "
+            f"якусь хвилину не завантажено, — у колонці «Не завантажені». Порогу 90% придатних "
+            f"для {of_many} свічок немає, він діє лише для свічок входу.",
+            "",
+        ]
+    elif any(kind in grid for grid in every for kind in kinds):
         lines += [
             "Тиха свічка — без котирувань. Свічка з пропусками — з пропуском котирувань понад 5 хв.",
             "",

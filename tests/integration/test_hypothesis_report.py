@@ -16,15 +16,17 @@ import pytest
 
 from liqva import hypothesis_history as history, hypothesis_run
 from liqva.api import ORIGIN, create_app
+from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_report import code, file_name, points, run_report, share, text
 from liqva.hypothesis_years import compute_any
 from liqva.services.hypothesis_jobs import HypothesisJobs
 from liqva.storage import Store, StorageError
 from liqva.study_worker import encoded
-from tests.integration import long_market
+from tests.integration import long_market, test_calendar_setups as calendar
 from tests.integration.long_market import END, FVG, SWEEP
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_long_life import PATIENT, SWINGS, YEARS
+from tests.unit.long_life_reference import DAY, MONTH, WEEK
 from tests.unit.test_fx_m1 import us
 
 BASE = "/api/v2/research/hypotheses"
@@ -66,6 +68,46 @@ RUNS = {
     ),
 }
 
+MONTHS = us(2024, 11, 3, 22), us(2025, 5, 9, 21)
+WINTER = us(2024, 10, 6), us(2025, 4, 11, 21)
+PIERCED = {**SWINGS, "wick_denominator": 50}
+# Days, weeks and months on eight synthetic months; the years are the three cut in that test.
+LARGE = {
+    "day-fvg": (DAY, 300, *WINTER, {"setup": FVG, "parameters": PIERCED}),
+    "day-sweep-years": (
+        DAY,
+        300,
+        *WINTER,
+        {
+            "setup": SWEEP,
+            "direction": "short",
+            "parameters": {**SWINGS, "sweep_bars": 40},
+            "years": 1,
+        },
+    ),
+    "week-fvg": (
+        WEEK,
+        300,
+        *WINTER,
+        {"setup": FVG, "direction": "short", "parameters": {**PIERCED, "target_bars": 2000}},
+    ),
+    "week-sweep": (
+        WEEK,
+        300,
+        *WINTER,
+        {"setup": SWEEP, "direction": "short", "parameters": SWINGS},
+    ),
+    # The return of this case ends in less than an entry candle of five minutes.
+    "month-fvg": (
+        MONTH,
+        60,
+        us(2025, 1, 5),
+        us(2025, 2, 28, 22),
+        {"setup": FVG, "parameters": PIERCED},
+    ),
+    "month-sweep": (MONTH, 900, *MONTHS, {"setup": SWEEP, "parameters": SWINGS}),
+}
+
 
 def save(store, value, journals):
     """Publish a run as the application does, from its result and the lines of its journals."""
@@ -99,15 +141,26 @@ def saved(store, identifier):
 @pytest.fixture(scope="module")
 def scene(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("report")
-    market = long_market.store(tmp, *long_market.two_files())
+    (tmp / "large").mkdir()
+    whole = long_market.export(
+        TimeRange(calendar.START, calendar.END), 3, calendar.missing(), drift=calendar.tide
+    )
+    parts = (calendar.START, calendar.HOLE.start_us), (calendar.HOLE.end_us, calendar.END)
+    files = [calendar.part(whole.split(b"\r\n"), *edges) for edges in parts]
+    markets = [
+        (RUNS, YEARS, long_market.store(tmp, *long_market.two_files())),
+        (LARGE, calendar.YEARS, long_market.store(tmp / "large", *files)),
+    ]
     store = Store(tmp / "owner")
     jobs, runs = HypothesisJobs(store), {}
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(hypothesis_run, "year_range", YEARS.__getitem__)
-        for name, (zone, entry, start, end, changes) in RUNS.items():
+        described = [(*row, *market) for table, *market in markets for row in table.items()]
+        for name, (zone, entry, start, end, changes), years, market in described:
+            patch.setattr(hypothesis_run, "year_range", years.__getitem__)
             if "years" in changes:
-                changes = {**changes, "years": [2024, 2025]}
-                start, end = YEARS[2024].start_us, YEARS[2025].end_us
+                chosen = [year for year in years if years is not YEARS or year in (2024, 2025)]
+                changes = {**changes, "years": chosen}
+                start, end = years[chosen[0]].start_us, years[chosen[-1]].end_us
             req = long_market.request(market, zone, entry, start, end, **changes)
             out = tmp / name
             out.mkdir()
@@ -117,7 +170,8 @@ def scene(tmp_path_factory):
                 for p in out.glob("events*")
             }
             runs[name] = save(store, value, journals)
-    shutil.rmtree(market)  # From here on there are no prices to read.
+    for *_, market in markets:
+        shutil.rmtree(market)  # From here on there are no prices to read.
     try:
         yield jobs, runs
     finally:
@@ -245,7 +299,11 @@ def test_a_plain_recount_agrees_with_the_report(scene, name):
             )
         ]
         assert told[0] & told[1]
+    agree(markdown, rows)
 
+
+def agree(markdown, rows):
+    """Every slice of the report against the recounted entries."""
     [head, [everything]] = slice_table(markdown, "Усі входи")
     same(everything, expected_cells(rows))
     assert head[5:7] == ["Медіана стопа, ціна", "Медіана стопа, піпси"]
@@ -269,6 +327,9 @@ def test_a_plain_recount_agrees_with_the_report(scene, name):
     for place, cells in enumerate(found):
         mine = [r for r in placed if sum(r[2] > edge for edge in edges) == place]
         same(cells[1:], expected_cells(mine))
+        if not mine:
+            assert cells[0] == f"{place + 1}: порожня"
+            continue
         low, high = (min(r[2] for r in mine), max(r[2] for r in mine))
         assert cells[0].startswith(
             f"{place + 1}: {low.normalize():f}–{high.normalize():f} ".replace(".", ",")
@@ -281,7 +342,59 @@ def test_a_plain_recount_agrees_with_the_report(scene, name):
             assert abs(number(cells[column + 1]) - twentieths[place] * 10_000) <= Decimal("0.005")
 
 
-@pytest.mark.parametrize("name", ["fvg-long", "years-sweep"])
+@pytest.mark.parametrize("name", LARGE)
+def test_large_candles_have_the_same_report_in_their_own_words(scene, name):
+    jobs, runs = scene
+    value, journals = saved(jobs.store, runs[name])
+    markdown = run_report(jobs, runs[name])["markdown"]
+    rows = recount(value, journals)
+    assert len(rows) == value["comparison"]["entries"] >= (5 if name.startswith("day") else 1)
+    agree(markdown, rows)
+    if "years" in value:
+        # Some cases formed in the first year and were still waiting in the third.
+        found = [{json.loads(x)["candidate"] for x in j.splitlines()} for j in journals.values()]
+        assert len(found) == 3 and found[0] & found[1] & found[2]
+
+    one, many, of_many = {
+        DAY: ("Денна", "денні", "денних"),
+        WEEK: ("Тижнева", "тижневі", "тижневих"),
+        MONTH: ("Місячна", "місячні", "місячних"),
+    }[value["request"]["zone_tf_s"]]
+    entry = {60: "1 хв", 300: "5 хв", 900: "15 хв"}[value["request"]["observation_tf_s"]]
+    [(_, parameters)] = tables(section(markdown, "Правила"))
+    [life, *others] = [row for row in parameters if row[1].endswith("_bars`")]
+    assert life[3] == f"{many} свічки"
+    assert re.fullmatch(f"Скільки {of_many} свічок (зона|рівень) чекає на .+", life[4])
+    assert others and all(
+        row[3] == f"свічки {entry}" and f"свічок {entry} " in row[4] for row in others
+    )
+    assert not re.search("свіч(ки|ок|ка) 1 (день|тиждень|місяць)", markdown)
+    data = section(markdown, "Дані")
+    assert SMALL_CANDLES not in data
+    assert (
+        f"\n{one} свічка придатна, якщо пропуски котирувань понад 5 хв забрали не більше ніж одну "
+        "торгову хвилину з кожних 200, а на кожному її краю без котирувань не більше ніж 15 хв. "
+        f"Непридатні {many} свічки — у колонці «З пропусками», а ті, де якусь хвилину не "
+        "завантажено, — у колонці «Не завантажені». Порогу 90% придатних для "
+        f"{of_many} свічок немає, він діє лише для свічок входу.\n"
+    ) in data
+
+
+SMALL_CANDLES = (
+    "\nТиха свічка — без котирувань. Свічка з пропусками — з пропуском котирувань понад 5 хв.\n"
+)
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_smaller_candles_keep_their_words(scene, name):
+    jobs, runs = scene
+    value, _ = saved(jobs.store, runs[name])
+    markdown = run_report(jobs, runs[name])["markdown"]
+    assert not re.search("денн|тижнев|місячн|Порогу", markdown, re.I)
+    assert (SMALL_CANDLES in markdown) == (value["request"].get("setup") in (FVG, SWEEP))
+
+
+@pytest.mark.parametrize("name", ["fvg-long", "years-sweep", *LARGE])
 def test_the_saved_numbers_are_shown_as_on_the_screen(scene, name):
     jobs, runs = scene
     value, _ = saved(jobs.store, runs[name])
@@ -374,7 +487,7 @@ FORBIDDEN = re.compile("доведено|прибутков|перевага є"
 @pytest.mark.parametrize(
     "name,change,said",
     [
-        *((name, None, []) for name in RUNS),
+        *((name, None, []) for name in (*RUNS, *LARGE)),
         ("old-fvg-short", None, ["Правила сетапу: попередні", "(silent)|не записано"]),
         ("fvg-long", None, ["Правила сетапу: чинні", "історія до початку"]),
         ("old-sweep-long", profile_of_twenty, ["менше 20 інших свічок", "їх 20 на кожен вхід"]),
