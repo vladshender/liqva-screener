@@ -12,6 +12,7 @@ import native from '../src/api/native.fixture.json' with {type:'json'};
 import sync from '../src/api/sync.fixture.json' with {type:'json'};
 import research from '../src/api/research.fixture.json' with {type:'json'};
 import instruments from './native-catalog.fixture.json' with {type:'json'};
+import { openChartData } from './menu';
 
 test.use({locale:'uk-UA'});
 
@@ -292,7 +293,7 @@ test('C3 separates busy Study preflight from the local import queue', async ({pa
   await expect(page.getByRole('alert')).toHaveText('Сервер досліджень зайнятий. Повторіть перевірку пізніше.');
   await expect(run(page)).toBeDisabled();
   await screenshot(page,'C3-study-job-busy');
-  await byName(page,'Дані').click();
+  await openChartData(page);
   await screenshot(page,'C6-data');
   await byName(page,'Імпортувати Spot raw').click();
   await expect(page.getByRole('region',{name:'Локальний імпорт'}).getByRole('alert')).toHaveText('Черга імпорту заповнена.');

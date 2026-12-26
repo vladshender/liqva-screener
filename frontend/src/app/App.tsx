@@ -61,6 +61,9 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
   // «Назад» of a result leads to the list it was opened from; after a reload that is the form.
   const fromRuns = useRef(false);
   if (section === 'setups' && !route.hypothesis.run) fromRuns.current = route.hypothesis.runs;
+  // Where the current section was opened from; the page of data shows what that section needs.
+  const [came, setCame] = useState<{ to: Section; from: Section | null }>({ to: section, from: null });
+  if (came.to !== section) setCame({ to: section, from: came.to });
   const choose = (next: Section) => {
     const view = next === 'data' ? 'data' : next === 'charts' ? 'inspector' : 'research';
     // The sections of one view stay mounted, so the address keeps the job of the other one too.
@@ -93,7 +96,7 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
       select={(runId, runFormat = 'legacy') => update({ ...route, runId, runFormat, invalidRun: false },
         runId !== route.runId || runFormat !== route.runFormat || route.invalidRun)}
       href={(runId, runFormat = 'legacy') => navigationSearch({ ...route, view: 'research', runId, runFormat, invalidRun: false })} goData={() => navigate('data')} />}
-    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} sessionLost={session.lock} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
+    <div hidden={route.view !== 'data'}><Data visible={route.view === 'data'} forCharts={came.to === 'data' && (came.from === 'events' || came.from === 'charts')} sessionLost={session.lock} datasets={datasets} selection={route.selection} refreshSeries={refresh} openNative={openNative} openLab={s => update({ ...route, view: 'inspector', native: null, selection: { ...route.selection, [s.market]: s.series_id } }, route.view !== 'inspector')}
       onImported={async (_, source) => { const updated = await refresh(); const s = updated.find(s => s.market === source.market && s.feed === source.feed && s.source_profile === source.source_profile);
         if (s) { const current = currentRoute.current;
           update({ ...current, query: !datasets.length && !queryExplicit.current ? readNavigation('', updated).query : current.query, selection: { ...current.selection, [source.market]: s.series_id } }); } }} /></div>

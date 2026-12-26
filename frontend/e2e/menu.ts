@@ -8,3 +8,10 @@ export async function openSection(page: Page, name: 'Перевірка сета
   await item(page, name).click();
 }
 export const currentSection = (page: Page) => page.getByRole('navigation').locator('[aria-current=page]');
+/** Series, sync and local import for charts and crypto are in the block of «Дані» that is closed unless charts or events led there. */
+export async function openChartData(page: Page, url?: string) {
+  if (url) await page.goto(url); else await openSection(page, 'Дані');
+  const block = page.locator('details.data-more');
+  await block.waitFor();
+  if (!await block.evaluate(node => (node as HTMLDetailsElement).open)) await block.locator(':scope > summary').click();
+}

@@ -1,4 +1,5 @@
-import { currentSection, openSection } from './menu';
+import { currentSection, openChartData, openSection } from './menu';
+import { emptyMt5Card } from './mt5Import';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -96,7 +97,7 @@ async function shell(page: Page) {
   const calls: {path: string; body: Body; key: string | undefined}[] = [];
   const api = {
     calls, made: (path: string) => calls.filter(call => call.path === path),
-    series: [pound, M1] as unknown[], study: null as Answer | null,
+    series: [pound, M1] as unknown[], study: null as Answer | null, mt5: emptyMt5Card,
     years: (): Answer => yearsOf(api.series), setups: (): Answer => ({status:200, json:saved.setups}), start: (): Answer | Promise<Answer> | null => jobAnswer('started'),
     job: (): Answer | Promise<Answer> => jobAnswer('evaluating'), cancel: (): Answer => jobAnswer('cancelRequested'),
     history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
@@ -134,6 +135,7 @@ async function shell(page: Page) {
       p === '/api/v2/native/datasets' ? native.datasets : p === '/api/v2/native/status' ? native.status : p === '/api/v2/instruments' ? instruments :
       p === '/api/v2/datasets' ? {data:[],meta:{request_id:tickSeries.meta.request_id,contract_version:'v2',truncated:false,availability:'unavailable',reason:'no_imported_datasets'}} :
       p === '/api/v1/source-files' ? {data:[]} : p === '/api/v2/sync/config' ? sync.unconfigured : null;
+    const mt5 = !data && api.mt5(p); if (mt5) return route.fulfill({json:mt5});
     return data ? route.fulfill({json:data}) : route.fulfill({status:404,json:{error:{code:'not_found'}}});
   });
   return api;
@@ -2426,4 +2428,58 @@ test('a result opens by itself only where its progress is in sight', async ({pag
   await expect(page).not.toHaveURL(/hypothesis_run/);
   await byName(page, '← До нової перевірки').click();
   await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
+});
+
+test('«Дані»: two blocks in sight, the rest is closed unless charts or events led there, and an import goes on', async ({page}) => {
+  const api = await shell(page), id = 'a'.repeat(64), name = 'GBPUSD_M1_202501020000_202512312359.csv';
+  const receipt = {added_rows:10, overlap_rows:0, closed_rows:0, volume_rows:0, source_rows:10, series_id:pound.series_id, revision_id:pound.revision_id, manifest_sha256:pound.manifest_sha256};
+  const job = (state: string, file: string) => ({job:{job_id:JOB, state, server:'Test', files:[{file_id:id, name, symbol:'GBPUSD', sha256:id, state:file, result:file === 'imported' ? receipt : null, error:null}]}});
+  let importing: object = {job:null};
+  const answer = (path: string, data: unknown) => { const empty = emptyMt5Card(path); return empty && {...empty, data}; };
+  api.mt5 = path => path.endsWith('/m1-import/files') ? answer(path, {folder:'ready', servers:['Test'], files:[{file_id:id, name, size:'1000000', reason:null, symbol:'GBPUSD',
+    start:'2025-01-02T00:00', end:'2025-12-31T23:59', sha256:id, reserved:false, loaded:[]}]}) : path.endsWith('/m1-import/job') ? answer(path, importing) : null;
+  await page.route('**/api/v2/fx/m1-import/jobs', route => { importing = job('running', 'importing'); return route.fulfill({status:202, json:{...emptyMt5Card('/api/v2/fx/m1-import/job')!, data:importing}}); });
+  await page.goto('/');
+  await openSection(page, 'Дані');
+  const loaded = page.getByRole('region', {name:'Уже завантажено'}), add = page.getByRole('region', {name:'Додати хвилинні бари MT5'}), more = page.locator('details.data-more'), crypto = page.getByRole('region', {name:'Локальний імпорт'});
+  await expect(page.getByText('Історія валютних пар, на якій перевіряємо сетапи.')).toBeVisible();
+  await expect(loaded.getByRole('columnheader')).toHaveText(['Пара', 'Повні роки', 'Неповні роки', 'Сервер MT5']);
+  await expect(more.locator(':scope > summary')).toHaveText('Дані для графіків і криптовалютдля перевірки сетапів не потрібні');
+  await expect(crypto).toBeHidden();
+  await expect(page.getByRole('button', {name:'Оновити історію'})).toBeHidden();
+  await expect(page.getByText('Для перевірки сетапів потрібні лише два блоки вище.')).toBeVisible();
+  await screenshot(page, 'data-1440');
+
+  await add.getByRole('button', {name:'Імпортувати', exact:true}).click();
+  await expect(add.getByText('Файл 1 із 1')).toBeVisible();
+  // The import belongs to the server: another section does not stop it, and its end is found on return.
+  await openSection(page, 'Графіки ринку');
+  await expect(page.getByText('Зараз лише криптовалюта, валютних пар немає.')).toBeVisible();
+  await screenshot(page, 'menu-more-1440');
+  importing = job('finished', 'imported');
+  await openSection(page, 'Дані');
+  await expect(add.getByText('Готово: імпортовано 1 файл')).toBeVisible();
+  await expect(crypto).toBeVisible();
+  await expect(page.getByRole('button', {name:'Оновити історію'})).toBeVisible();
+  await more.locator(':scope > summary').press('Enter');
+  await expect(crypto).toBeHidden();
+
+  await openSection(page, 'Перевірка сетапів');
+  await openSection(page, 'Дані');
+  await expect(crypto).toBeHidden();
+  await openSection(page, 'Події');
+  await expect(page.getByText('Що буває з ціною після події, без угод.')).toBeVisible();
+  await openSection(page, 'Дані');
+  await expect(crypto).toBeVisible();
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `open data at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({width:800, height:900});
+  await page.reload();
+  await expect(crypto).toBeHidden();
+  expect(await fits(page), 'data at 800').toBeLessThanOrEqual(0);
+  await screenshot(page, 'data-800');
+  await openChartData(page);
+  await expect(crypto).toBeVisible();
 });

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readabilityEvidence } from './readabilityEvidence';
 import { emptyMt5Card } from './mt5Import';
+import { openChartData } from './menu';
 const fixture = JSON.parse(readFileSync(resolve('src/api/native.fixture.json'), 'utf8'));
 const catalog = JSON.parse(readFileSync(resolve('e2e/native-catalog.fixture.json'), 'utf8'));
 const syncFixture = JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'), 'utf8'));
@@ -54,7 +55,7 @@ test('native metadata selection, pages, old pin and unavailable states', async (
     const mt5 = emptyMt5Card(path); if (mt5) return json(mt5);
     return route.continue();
   });
-  await page.goto('/');
+  await openChartData(page, '/?view=data');
   const table = page.getByRole('table');
   const series = table.locator('tbody').getByRole('button');
   const filter = page.getByRole('combobox',{name:'Ринок на цій сторінці'});
@@ -66,7 +67,7 @@ test('native metadata selection, pages, old pin and unavailable states', async (
   expect(datasetReads).toBe(initialReads);
   await filter.selectOption('all');
   await expect(page.getByRole('heading',{name:'Дані для графіків',exact:true})).toBeVisible();
-  await expect(page.getByText('Дані для FX-досліджень вибирають на сторінці «Дослідження». Тут — дані для графіків і Crypto.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Дані для FX-досліджень вибирають у розділі «Події». Тут — дані для графіків і Crypto.',{exact:true})).toBeVisible();
   await expect(page.locator('.data-hub')).not.toContainText(/Inspector|Forex|попереднє сховище/);
   await expect(page.getByText('Серій для графіків немає. Імпортуйте зареєстроване джерело.')).toBeVisible();
   await page.getByText('Каталог інструментів · доступність для графіків').click();

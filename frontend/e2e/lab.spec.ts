@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page, type Route } from '@playw
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readabilityEvidence } from './readabilityEvidence';
+import { currentSection, openChartData, openSection } from './menu';
 
 test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
@@ -38,6 +39,9 @@ test.beforeAll(async ({ browser }) => {
   for (const response of [bootstrap, instruments, datasets]) {
     expect(response.ok(), new URL(response.url()).pathname).toBe(true);
   }
+  // The first section is the check of setups; the data of charts are in the closed block of «Дані».
+  await expect(currentSection(page)).toContainText('Перевірка сетапів');
+  await openChartData(page);
   await expect(page.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
   expect(page.url()).not.toContain('#');
   await expect(page.getByRole('button', { name: 'Імпортувати Spot raw' }).first()).toBeVisible();
@@ -58,7 +62,7 @@ test.afterAll(async () => { await context?.close(); });
 test.afterEach(() => expect(uiErrors).toEqual([]));
 
 async function importFile(name: string) {
-  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await openChartData(page);
   const source = page.locator('.source').filter({ hasText: name });
   const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/imports' && response.request().method() === 'POST');
   await source.getByRole('button', { name: /Імпортувати/ }).click();
@@ -107,18 +111,18 @@ test('actual import → exact API → independent screen and tri-state pair', {t
     } finally {
       releaseOld.resolve();
     }
-    await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+    await openSection(page, 'Графіки ринку');
     await expect(page.getByLabel('Dataset Spot')).toHaveValue(/^[0-9a-f-]{36}$/);
-    await page.getByRole('button', { name: 'Дані', exact: true }).click();
+    await openChartData(page);
     await expect(page.locator('.dataset[data-selected=true]')).toContainText('BTCUSDT · Spot / RAW');
   });
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   const spot = page.getByTestId('market-spot'), perp = page.getByTestId('market-usd_m_perpetual');
   await expect(spot.getByTestId('exact-spot')).toContainText('0.70000000');
   await expect(perp).toContainText('Імпортуйте dataset Perpetual');
   await page.screenshot({ path: resolve(evidence, 'one-market.png'), fullPage: true });
   await importFile('source_perp_raw.zip');
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await expect(page.getByTestId('exact-usd_m_perpetual')).toContainText('-0.20000000');
   await page.getByLabel('Парне порівняння').check();
   await expect(page.getByTestId('opposite')).toContainText('так');
@@ -141,8 +145,8 @@ test('actual import → exact API → independent screen and tri-state pair', {t
 test('MT5 files → import → the new year in the form of a hypothesis', {tag: '@smoke'}, async () => {
   const own = await context.newPage();
   try {
-    await own.goto('/');
-    const card = own.getByRole('region', { name: 'Хвилинні бари MT5' });
+    await own.goto('/?view=data');
+    const card = own.getByRole('region', { name: 'Додати хвилинні бари MT5' }), loaded = own.getByRole('region', { name: 'Уже завантажено' });
     const file = (year: number) => card.getByRole('checkbox', { name: new RegExp(`EURUSD · .*${year}`) });
     const start = card.getByRole('button', { name: 'Імпортувати', exact: true });
     await expect(card.getByLabel('Сервер MT5')).toHaveValue('MetaQuotes-Demo');
@@ -153,25 +157,24 @@ test('MT5 files → import → the new year in the form of a hypothesis', {tag: 
     await expect(card.getByText('Невідома пара')).toBeVisible();
     const years = own.getByRole('group', { name: 'Роки', exact: true });
     const openForm = async () => {
-      await own.getByRole('button', { name: 'Дослідження', exact: true }).click();
-      await own.getByRole('tab', { name: 'Гіпотеза' }).click();
+      await openSection(own, 'Перевірка сетапів');
     };
     await file(2025).uncheck();
     await start.click();
     await expect(card.getByText('Готово: імпортовано 1 файл')).toBeVisible();
     await expect(card.getByText('Додано 120 барів · збіглися з наявними: 0')).toBeVisible();
-    await expect(card.getByRole('row', { name: /EURUSD MetaQuotes-Demo частково 2024$/ })).toBeVisible();
+    await expect(loaded.getByRole('row', { name: 'EURUSD — 2024 MetaQuotes-Demo' })).toBeVisible();
     await openForm();
-    await expect(years.getByRole('button', { name: /^2024/ })).toBeVisible();
-    await expect(years.getByRole('button', { name: /^2025/ })).toHaveCount(0);
-    await own.getByRole('button', { name: 'Дані', exact: true }).click();
+    await expect(years.getByRole('button', { name: /^(✓ )?2024/ })).toBeVisible();
+    await expect(years.getByRole('button', { name: /^(✓ )?2025/ })).toHaveCount(0);
+    await openSection(own, 'Дані');
     await card.getByRole('button', { name: 'Вибрати нові' }).click();
     await expect(card.getByText('Вибрано 1 файл')).toBeVisible();
     await start.click();
-    await expect(card.getByRole('row', { name: /частково 2024–2025$/ })).toBeVisible();
+    await expect(loaded.getByRole('row', { name: 'EURUSD — 2024–2025 MetaQuotes-Demo' })).toBeVisible();
     await openForm();
     // The page was not reloaded: the form asks for the years again.
-    await expect(years.getByRole('button', { name: /^2025/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(years.getByRole('button', { name: /^(✓ )?2025/ })).toHaveAttribute('aria-pressed', 'true');
   } finally { await own.close(); }
 });
 
@@ -179,7 +182,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
   test.setTimeout(90000);
   await importFile('chart_spot_raw.zip');
   await importFile('chart_perp_raw.zip');
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await setRange('2026-11-18T00:00', '2026-11-19T00:00');
   await expect(page.getByTestId('chart-spot')).toHaveAttribute('data-slots', '1440');
   await expect(page.getByTestId('chart-usd_m_perpetual')).toHaveAttribute('data-slots', '1440');
@@ -193,7 +196,7 @@ test('2 × 1440 slots, resize/DPR/pan/zoom and physical CVD gaps', async ({ brow
     p.on('pageerror', e => errors.push(e.message));
     const started = Date.now();
     await p.goto('/');
-    await p.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+    await openSection(p, 'Графіки ринку');
     await expect(p.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
     await p.getByLabel('Від UTC', { exact: true }).fill('2026-11-18T00:00');
     await p.getByLabel('До UTC (не включно)').fill('2026-11-19T00:00');
@@ -322,7 +325,7 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
       await p.getByLabel('Час Києва').check();
       expect(new URL(p.url()).search).toBe(identity);
       await p.screenshot({ path: resolve(evidence, `ui-r02-expanded-${width}-dpr${dpr}.png`), fullPage: true });
-      await p.getByRole('button', { name: 'Дані', exact: true }).click();
+      await openChartData(p);
       await expect(p.locator('.dataset')).toHaveCount(2);
       await expect(p.locator('.dataset[data-selected=true]')).toHaveCount(2);
       expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -378,7 +381,7 @@ test('UI-R01 approved viewports, exact copy, keyboard, range identity and state 
 });
 
 test('UI-1 import lifecycle keeps cancel and retry tied to worker state and cause', async () => {
-  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await openChartData(page);
   let job = { job_id: '00000000-0000-4000-8000-000000000002', state: 'queued', phase: 'queued', progress_rows: '42', error_code: null as string | null, revision_id: null as string | null, cancellation_requested: false };
   const fulfillJob = (route: import('@playwright/test').Route) => route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ data: job }) });
   await page.route('**/api/v1/imports', fulfillJob);
@@ -389,14 +392,17 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     await start(); await expect(page.locator('.job h3')).toContainText('У черзі');
     job = { ...job, state: 'running', phase: 'running' };
     await expect(page.locator('.job h3')).toContainText('Нормалізація');
-    await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+    // Closed or hidden, the block keeps its import.
+    await page.locator('details.data-more > summary').click();
+    await expect(page.locator('.job')).toBeHidden();
+    await openSection(page, 'Графіки ринку');
     job = { ...job, state: 'validating', phase: 'validating' };
     // Polling continues while Data is hidden; navigation neither cancels nor restarts this job.
     await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
-    await page.getByRole('button', { name: 'Дослідження', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Дослідження', exact: true })).toBeVisible();
+    await openSection(page, 'Події');
+    await expect(page.getByRole('heading', { name: 'Події', exact: true })).toBeVisible();
     await expect(page.locator('.job h3')).toContainText('Перевірка й агрегація');
-    await page.getByRole('button', { name: 'Дані', exact: true }).click();
+    await openChartData(page);
     await page.getByRole('button', { name: 'Скасувати імпорт' }).click();
     await expect(page.locator('.job')).toContainText('Скасування запитано');
     await expect(page.getByRole('button', { name: 'Скасувати імпорт' })).toBeDisabled();
@@ -433,12 +439,12 @@ test('UI-1 import lifecycle keeps cancel and retry tied to worker state and caus
     }
     await page.screenshot({ path: resolve(evidence, 'ui-1-import-disk-error.png'), fullPage: true });
   } finally { await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
 test('UI-1 interrupted retry blocks duplicate POST and preserves key after a lost response', async () => {
-  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await openChartData(page);
   const interruptedId = '00000000-0000-4000-8000-000000000005';
   const imported: { key: string; jobId: string }[] = [];
   let release!: () => void, initialKey = '', importPosts = 0;
@@ -489,7 +495,7 @@ test('UI-1 interrupted retry blocks duplicate POST and preserves key after a los
       transport_retry_same_job: imported[0].jobId === imported[1].jobId,
       new_job_after_interruption: imported[0].jobId !== interruptedId, final_state: 'succeeded' }, null, 2) + '\n');
   } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await expect(page.getByRole('button', { name: 'Повторити запит' })).toBeEnabled();
 });
 
@@ -499,7 +505,7 @@ test('v2 catalog availability and incompatible feed selection keep standalone pa
   await catalog.click();
   await expect(page.getByText('ETHUSDT · spot · Серію для графіків ще не імпортовано', { exact: false })).toBeVisible();
   await expect(page.getByText('EURUSD · forex · Серію для графіків ще не імпортовано', { exact: false })).toContainText('Обсяг виконань, Delta та CVD недоступні');
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await setRange('2026-11-17T00:00', '2026-11-17T00:05');
   await expect(page.locator('.pair-card').getByRole('alert')).toContainText('Несумісні');
   await expect(page.getByTestId('exact-spot')).toContainText('0.70000000');
@@ -540,14 +546,14 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await p.getByTestId('chart-spot').evaluate(el => el.setAttribute('data-retained', 'yes'));
     const from = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-from');
     const to = await p.getByTestId('chart-spot').locator('.chart').getAttribute('data-range-to');
-    await p.getByRole('button', { name: 'Дослідження', exact: true }).click();
-    await expect(p.getByRole('heading', { name: 'Дослідження', exact: true })).toBeVisible();
+    await openSection(p, 'Події');
+    await expect(p.getByRole('heading', { name: 'Події', exact: true })).toBeVisible();
     await p.goBack();
     await expect(p.getByTestId('chart-spot')).toBeVisible();
     await expect(p.getByTestId('chart-spot').locator('.chart')).toHaveAttribute('data-range-from', from!);
     await expect(p.getByTestId('chart-spot').locator('.chart')).toHaveAttribute('data-range-to', to!);
     await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
-    await p.getByRole('button', { name: 'Дані', exact: true }).click();
+    await openChartData(p);
     const dataURL = p.url();
     await p.goBack();
     await expect(p.getByTestId('chart-spot')).toBeVisible();
@@ -556,7 +562,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     await p.goForward();
     expect(p.url()).toBe(dataURL);
     await expect(p.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
-    await p.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+    await openSection(p, 'Графіки ринку');
     await expect(p.getByTestId('utc-cursor')).toHaveText(cursor);
     await expect(p.getByLabel('Dataset Spot')).toHaveValue(spot);
     expect(reads.length).toBe(readCount);
@@ -615,7 +621,7 @@ test('UI-R01 history, mounted context, session boundary and offline Paper shell'
     expect(await p.evaluate(() => document.fonts.status)).toBe('loaded');
     expect(external).toEqual([]); expect(secrets).toEqual([]);
     await p.goto('/?view=journal&spot=../../private&perp=spot-id&tf=1s');
-    await expect(p.getByRole('heading', { name: 'Локальний імпорт' })).toBeVisible();
+    await expect(p.getByRole('heading', { name: 'Дані', exact: true })).toBeVisible();
     await expect(p.getByRole('navigation').getByRole('button')).toHaveCount(3);
     await view.clearCookies();
     const gate = new Promise<void>(resolve => { releaseSession = resolve; });
@@ -702,7 +708,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.locator('.lab')).toHaveAttribute('data-loading', 'false');
   await page.unrouteAll();
   await page.reload();
-  await page.getByRole('button', { name: 'Графіки ринку', exact: true }).click();
+  await openSection(page, 'Графіки ринку');
   await expect(page.getByTestId('chart-spot')).toBeVisible();
   await expect(page.getByTestId('chart-usd_m_perpetual')).toBeVisible();
   // Deliver a complete old response after a newer query; it must not replace selection/metrics.
@@ -761,7 +767,7 @@ test('unknown, busy, failed panel, stale response and reload recovery', async ()
   await expect(page.getByTestId('chart-spot')).toHaveCount(0);
   await page.screenshot({ path: resolve(evidence, 'precision-fallback.png'), fullPage: true });
   await page.unrouteAll();
-  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await openChartData(page);
   await page.route('**/api/v1/imports', route => route.fulfill({ status: 202, contentType: 'application/json',
     body: JSON.stringify({ data: { job_id: '00000000-0000-4000-8000-000000000001', state: 'failed', phase: 'failed',
       progress_rows: '0', error_code: 'revision_unavailable', revision_id: null, cancellation_requested: false } }) }));

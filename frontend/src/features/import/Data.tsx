@@ -19,8 +19,11 @@ export function importRecovery(code: string | null): { message: string; retry: b
   if (code === 'cancelled') return { message: 'Операцію зупинено. Частковий dataset не опубліковано.', retry: true };
   return { message: code ? 'Імпорт не виконано. Перевірте джерело й діагностику перед новим імпортом.' : '', retry: !code };
 }
-export function Data({ onImported, datasets, selection, openLab, openNative, refreshSeries, visible, sessionLost }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; openNative: (source: NativeDataset) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean; sessionLost: (error: unknown) => void }) {
+export function Data({ onImported, datasets, selection, openLab, openNative, refreshSeries, visible, forCharts, sessionLost }: { onImported: (job: api.Job, source: api.Source) => Promise<void>; datasets: api.Series[]; selection: Record<api.Market, string>; openLab: (source: api.Series) => void; openNative: (source: NativeDataset) => void; refreshSeries: () => Promise<api.Series[]>; visible:boolean; /** The page was opened from a section whose data are in the collapsed block. */ forCharts:boolean; sessionLost: (error: unknown) => void }) {
   const [nativeRefresh,setNativeRefresh]=useState(0);
+  // Closed or not, everything inside stays mounted, so a started work goes on.
+  const [more, setMore] = useState(false), [came, setCame] = useState(false);
+  if (came !== (visible && forCharts)) { setCame(!came); if (!came) setMore(true); }
   const syncHeading = useRef<HTMLHeadingElement>(null);
   const [sources, setSources] = useState<api.Source[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<api.CatalogEntry[]>([]);
@@ -77,7 +80,10 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
   const recovery = importRecovery(active?.job.error_code ?? null);
   return <section className="data-hub" aria-labelledby="data-title">
     <header className="page-heading data-hub-heading">
-      <div><h2 id="data-title">Дані</h2><p className="muted">Історія для досліджень та перегляду ринку</p></div>
+      <div><h2 id="data-title">Дані</h2><p className="muted">Історія валютних пар, на якій перевіряємо сетапи.</p></div>
+    </header>
+    <Mt5Import visible={visible} sessionLost={sessionLost} />
+    <details className="data-more" open={more} onToggle={e => setMore(e.currentTarget.open)}><summary><strong>Дані для графіків і криптовалют</strong><span>для перевірки сетапів не потрібні</span></summary>
       <div className="data-actions">
         <button disabled={loading} onClick={()=>{
           setNativeRefresh(n=>n+1);
@@ -86,9 +92,7 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
         }}>Оновити список</button>
         <button className="primary" onClick={()=>syncHeading.current?.focus()}>Оновити історію</button>
       </div>
-    </header>
     <div className="data-grid">
-    <Mt5Import visible={visible} sessionLost={sessionLost} />
     <NativeData refreshToken={nativeRefresh} openChart={openNative} chartSeries={<section className="chart-series" aria-labelledby="datasets-title">
       <h4 id="datasets-title">Дані для графіків</h4>
       <p className="muted">Графіки використовують окремо імпортовані серії.</p>
@@ -135,5 +139,7 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
       {diagnostics && <p>Режим: історичне дослідження · Аналітичний worker: {diagnostics.heavy_busy === true ? 'зайнятий' : 'вільний'} · Вільно на диску: {String(diagnostics.disk_free_bytes)} bytes · Недоступних revisions: {String(diagnostics.unavailable_revisions)}</p>}</details>
     </section>
     </div>
+    </details>
+    {!more && <p className="muted">Для перевірки сетапів потрібні лише два блоки вище.</p>}
   </section>;
 }

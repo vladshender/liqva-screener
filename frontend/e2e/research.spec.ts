@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { currentSection, openChartData, openSection } from './menu';
 
 // Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
 // HTTP mocks are test-only. No production fixture registration or research job execution.
@@ -38,9 +39,8 @@ test('actual saved synthetic Perp result remains readable with limits and market
   await screenshot(page, 'fsr01-perp-result');
   expect(mutations).toEqual([]);
 });
-const researchButton = (page: Page) => page.getByRole('navigation').getByRole('button', {name: 'Дослідження', exact: true});
 async function login(page: Page) {
-  await page.goto('/');
+  await openChartData(page, '/?view=data');
   await expect(page.getByRole('heading', {name: 'Локальний імпорт'})).toBeVisible();
 }
 async function screenshot(page: Page, name: string) {
@@ -52,11 +52,11 @@ async function screenshot(page: Page, name: string) {
 }
 
 test('captured backend empty history and unconfigured availability; unknown stays distinct', async ({page}) => {
-  await login(page); await researchButton(page).click();
+  await login(page); await openSection(page, 'Події');
   const history = page.getByRole('region', {name: 'Історія запусків', exact: true});
   await expect(page.getByText('Збережених досліджень ще немає.', {exact: true})).toBeVisible();
   await expect(history.getByText('Сховище історичних даних не налаштовано.', {exact: false})).toHaveCount(0);
-  await expect(researchButton(page)).toHaveAttribute('aria-current', 'page');
+  await expect(currentSection(page)).toContainText('Події');
   await expect(page.getByRole('button', {name: /Run|Create|Почати|Запустити/})).toHaveCount(0);
   await page.getByRole('button', {name: 'Налаштувати дослідження'}).click();
   await page.getByRole('button', {name: 'Crypto', exact: true}).click();
@@ -79,7 +79,7 @@ test('saved result, exact copy, parent lineage, reload/direct link and browser h
       url.pathname.endsWith('/' + child) ? fixture.child : fixture.parent;
     await route.fulfill({json: payload});
   });
-  await login(page); await researchButton(page).click();
+  await login(page); await openSection(page, 'Події');
   await page.getByRole('button', {name: 'Раніші запуски'}).click();
   await expect(page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})).toBeVisible();
   const historyRow = page.getByRole('row').filter({has: page.getByRole('link', {name: `Відкрити результат запуску ${child}`, exact: true})});
@@ -312,7 +312,7 @@ test('bounded keyset pages, refresh and local outcome pagination', async ({page}
     }
     return route.fulfill({json: scaled});
   });
-  await login(page); await researchButton(page).click();
+  await login(page); await openSection(page, 'Події');
   await page.getByRole('button', {name: 'Раніші запуски'}).click();
   await expect(page.locator('.research-table').first().locator('tbody tr')).toHaveCount(25);
   await page.getByRole('button', {name: 'Наступна історія'}).click();

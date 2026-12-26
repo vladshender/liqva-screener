@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NativeBars } from '../src/api/nativeBars';
 import { readabilityEvidence } from './readabilityEvidence';
+import { openChartData } from './menu';
 
 // Captured from authenticated 01A routes against tiny synthetic Stores.
 const fixture = JSON.parse(readFileSync(resolve('src/api/nativeBars.fixture.json'), 'utf8'));
@@ -82,7 +83,7 @@ test('1440 · old pin, exact native data, mouse/keyboard and URL history', {tag:
   const legacyPair = page.getByRole('checkbox', { name: 'Парне порівняння' });
   await legacyPair.uncheck();
   await expect.poll(() => reads.legacy).toBe(2);
-  await page.getByRole('button', { name: 'Дані', exact: true }).click();
+  await openChartData(page);
   await openPin(page);
   const native = page.getByTestId('native-market');
   const chart = page.getByTestId('chart-spot');
@@ -160,12 +161,12 @@ test('1024 · active revision, busy retry, unavailable states and unknown metric
   const codes: Record<number, string> = { 429: 'capacity_busy', 409: 'native_bars_read_failed', 413: 'native_bar_limit', 503: 'native_store_unavailable', 410: 'revision_unavailable' };
   const reads = await setup(page, (route, url) => fault ? json(route, { error: { code: codes[fault] } }, fault,
     fault === 429 ? { 'Retry-After': '2' } : undefined) : json(route, responseFor(url)));
-  await page.goto('/');
+  await openChartData(page, '/?view=data');
   await page.getByRole('table').getByRole('button', { name: /BTCUSDT/ }).click();
   await page.getByRole('button', { name: 'Відкрити графік', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Сервер зайнятий, повторіть через 2 с.');
   await page.getByText('Технічні деталі', {exact: true}).click();
-  await expect(page.locator('details[open] code')).toHaveText(codes[429]);
+  await expect(page.locator('details[open] code').filter({visible: true})).toHaveText(codes[429]);
   await page.getByText('Технічні деталі', {exact: true}).click();
   const retry = page.getByRole('button', { name: 'Повторити запит', exact: true });
   await expect(retry).toBeDisabled();
@@ -178,7 +179,7 @@ test('1024 · active revision, busy retry, unavailable states and unknown metric
       503: 'Локальне сховище історичних даних зараз недоступне.'}[status];
     await expect(page.getByRole('alert')).toContainText(message!);
     await page.getByText('Технічні деталі', {exact: true}).click();
-    await expect(page.locator('details[open] code')).toHaveText(codes[status]);
+    await expect(page.locator('details[open] code').filter({visible: true})).toHaveText(codes[status]);
     await page.getByText('Технічні деталі', {exact: true}).click();
     if (status === 503) await readabilityEvidence(page, 'inspector-store-unavailable');
   }
@@ -208,7 +209,7 @@ test('ignores a superseded read and rejects invalid and foreign URL identities',
       if (!/intercept|closed|Invalid InterceptionId/i.test(String(error))) throw error;
     });
   });
-  await page.goto('/');
+  await openChartData(page, '/?view=data');
   await openPin(page);
   await oldStarted;
   try {

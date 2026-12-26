@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readabilityEvidence } from './readabilityEvidence';
+import { openSection } from './menu';
 
 // Actual saved synthetic backend payload captured by scripts/research_ui_fixture.py.
 // HTTP mocks are test-only. No production fixture registration or research job execution.
@@ -430,7 +431,7 @@ test('setup preflight intent uncertainty reload cancel/commit result and explici
   await readabilityEvidence(page, 'research-unknown-start');
   await page.reload();expect(posts).toHaveLength(1);await page.getByRole('button',{name:'Повторити той самий запит'}).click();
   await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Дослідження триває');expect(posts[1]).toEqual(posts[0]);expect(posts[0].body.quality_sha256).toBe(hash);
-  await page.getByRole('navigation').getByRole('button',{name:'Дані',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Дослідження',exact:true}).click();
+  await openSection(page,'Дані');await openSection(page,'Події');
   await expect(page.getByRole('button',{name:'Скасувати дослідження'})).toBeEnabled();
   if(evidence)await page.screenshot({path:resolve(evidence,'job-active.png'),fullPage:true});
   await page.getByRole('button',{name:'Скасувати дослідження'}).click();await expect(page.getByRole('article',{name:'Стан запуску'})).toContainText('Скасування запитано');
