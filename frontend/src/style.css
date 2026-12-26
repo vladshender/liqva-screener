@@ -288,7 +288,7 @@
 .hypothesis-result .research-context { font-size: var(--type-14); }
 .hypothesis-result .research-panel > h2 { font-weight: 650; letter-spacing: -.025em; }
 .hypothesis-headline { font-size: var(--type-16); }
-.hypothesis-result .research-hero > .hypothesis-saved { display: none; }
+.hypothesis-result .research-hero .hypothesis-saved { display: none; }
 .hypothesis-saved { color: var(--muted); }
 .hypothesis-report { margin-top: 12px; }
 .hypothesis-compare { margin-top: 8px; }
@@ -310,7 +310,7 @@
 .hypothesis-pair .hypothesis-shares > div { grid-template-columns: 130px minmax(0, 1fr) 76px; }
 .hypothesis .hypothesis-final-mark { margin-top: 8px; font-weight: 650; }
 .hypothesis-rank { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0; }
-.hypothesis-final > :is(p, .study-actions) { margin-top: 8px; }
+.hypothesis .hypothesis-final > :is(p, .study-actions) { margin-top: 8px; }
 .hypothesis-confirm .study-actions { margin-top: 14px; }
 .hypothesis .hypothesis-trials { margin: 10px 0; padding: 9px 13px; border-radius: 9px; background: var(--raised); }
 .hypothesis-trials dl { margin: 6px 0; }
@@ -318,18 +318,50 @@
 .hypothesis-trials dt { color: var(--text); font-weight: 600; }
 .hypothesis-trials dd { margin: 0; color: var(--muted); font-family: var(--font-body); font-size: var(--type-12); }
 .hypothesis-trials details > p { margin-top: 6px; font-size: var(--type-12); }
+.hypothesis-meaning { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--raised); }
+.research-panel > .hypothesis-meaning { margin: 8px 0 14px; }
+.hypothesis .hypothesis-meaning p + p { margin-top: 4px; }
 .hypothesis-answers { margin: 10px 0 6px; }
 .hypothesis-answers > div { padding: 6px 0; }
 .hypothesis-answers dt { color: var(--muted); }
 .hypothesis-answers dd { margin: 2px 0 0; font: var(--type-16)/1.4 var(--font-body); }
 .hypothesis-answers dd strong { font-weight: 650; }
+.hypothesis-trades .hypothesis-answers dd > strong { font-size: 24px; letter-spacing: -.025em; }
+.hypothesis-answers strong[data-tone=positive] { color: var(--positive); } .hypothesis-answers strong[data-tone=negative] { color: var(--negative); }
+.hypothesis-result-blocks > .hypothesis-trades > .hypothesis-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.hypothesis-result-blocks > .hypothesis-trades > .hypothesis-answers > div + div { padding-left: 32px; border-left: 1px solid var(--border); }
+/* The edges are named beside the range, so there is room for them on both sides. */
+.hypothesis-ruler { max-width: 420px; margin: 0 auto; padding: 24px 84px 26px; font-size: var(--type-14); font-weight: 600; white-space: nowrap; }
+.hypothesis-ruler > div { position: relative; height: 10px; }
+.hypothesis-ruler > div > * { position: absolute; }
+.hypothesis-ruler-range { top: 0; min-width: 2px; height: 100%; border-radius: 5px; background: #a9c6c6; line-height: 10px; }
+.hypothesis-ruler-edges > span { position: absolute; } .hypothesis-ruler-edges > :first-child { right: calc(100% + 8px); } .hypothesis-ruler-edges > :last-child { left: calc(100% + 8px); }
+.hypothesis-ruler[data-apart=true] { padding-top: 40px; }
+/* Above a narrow range both stay whole and keep their order. */
+.hypothesis-ruler[data-apart=true] .hypothesis-ruler-edges { position: absolute; bottom: 18px; left: 50%; display: flex; justify-content: space-between; gap: 12px; min-width: 100%; transform: translateX(-50%); }
+.hypothesis-ruler[data-apart=true] .hypothesis-ruler-edges > span { position: static; }
+.hypothesis-ruler-mean { top: -4px; width: 6px; height: 18px; margin-left: -3px; border-radius: 2px; background: var(--accent); }
+.hypothesis-ruler-zero { top: -8px; width: 2px; height: 26px; margin-left: -1px; background: var(--text); font-style: normal; }
+.hypothesis-ruler-zero > span { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); font-size: var(--type-12); }
+.hypothesis-warnings { margin: 8px 0; padding: 9px 13px 9px 30px; border: 1px solid #eed5af; border-radius: 9px; background: var(--warning-bg); }
+.hypothesis-bounds { margin: 8px 0; padding-left: 18px; } .hypothesis-bounds li { padding: 4px 0; }
+.hypothesis-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .hypothesis-two:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.hypothesis .hypothesis-two .hypothesis-details > summary { font-size: var(--type-14); }
+.hypothesis-two .hypothesis-costs :is(th, td) { padding-left: 8px; } .hypothesis-two .hypothesis-costs :is(th, td):first-child { padding-left: 0; }
+.hypothesis-next ul { margin: 4px 0 8px; padding: 0; list-style: none; }
+.hypothesis-next li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.hypothesis-next li p { color: var(--muted); font-size: var(--type-14); } .hypothesis-next li button { flex: none; min-width: 136px; }
+.hypothesis-next-busy { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 8px 0; }
+.hypothesis-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: start; }
+.hypothesis-hero > .hypothesis-compare { display: contents; } .hypothesis-hero > .hypothesis-compare > section { grid-column: 1 / -1; } .hypothesis-hero > .hypothesis-compare > .study-actions { margin-top: 12px; }
+.hypothesis .hypothesis-more > summary:has(> span) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; } .hypothesis .hypothesis-more > summary:has(> span)::after { content: none; }
+.hypothesis-more > summary > :first-child::before { content: '▸ '; } .hypothesis-more[open] > summary > :first-child::before { content: '▾ '; }
+.hypothesis-gist { margin-left: auto; color: var(--muted); font-size: var(--type-14); font-weight: 400; text-align: right; }
 .hypothesis-costs tr > :nth-child(n+2) { text-align: right; }
 .hypothesis-costs thead th { white-space: normal; }
 .hypothesis-costs tbody td { font-family: var(--font-mono); }
 .hypothesis-costs tbody tr:nth-child(2) > * { background: var(--active); font-weight: 650; }
 .hypothesis .hypothesis-costs ~ p { margin-top: 10px; }
-.hypothesis-limits { margin: 8px 0; padding-left: 20px; color: var(--muted); font-size: var(--type-12); }
-.hypothesis-limits li { padding: 2px 0; }
 .hypothesis-ends th small { display: block; color: var(--muted); font-size: var(--type-12); font-weight: 400; }
 .hypothesis-more { padding-block: 0; }
 .hypothesis .hypothesis-more > summary { height: auto; padding: 13px 0; border: 0; background: none; font-size: var(--type-16); font-weight: 650; }
@@ -369,15 +401,17 @@
 .hypothesis-facts dt { color: var(--muted); }
 .hypothesis-facts dd { padding-left: 14px; font-family: var(--font-body); font-weight: 600; text-align: right; }
 @media (max-width: 1099px) {
-  .hypothesis-result .research-hero > .hypothesis-saved { display: block; margin-top: 4px; }
+  .hypothesis-result .research-hero .hypothesis-saved { display: block; margin-top: 4px; }
   .hypothesis-result .research-result-top > .hypothesis-saved { display: none; }
-  .hypothesis-pair { grid-template-columns: minmax(0, 1fr); }
+  .hypothesis-pair, .hypothesis-two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .hypothesis-parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
   .hypothesis-table :is(th, td) { padding-left: 8px; }
+  .hypothesis-result-blocks > .hypothesis-trades > .hypothesis-answers { grid-template-columns: minmax(0, 1fr); }
+  .hypothesis-result-blocks > .hypothesis-trades > .hypothesis-answers > div + div { padding-left: 0; border-left: 0; }
 }
 @media (max-width: 1099px) {
   .research-stat-grid, .research-observation-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }

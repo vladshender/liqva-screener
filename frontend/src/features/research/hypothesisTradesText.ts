@@ -6,13 +6,20 @@ import { planOf } from './hypothesisForm';
 import { casesGenitive, exact } from './hypothesisPresentation';
 import { count, plural } from './presentation';
 
-/** R with two decimals, half-up; what only looks like zero keeps its sign: «−менше 0,01R». The report rounds the same way. */
+/**
+ * R, half-up: two decimals, three below 0.01, and the first digit that is not zero when three would show none: «−0,0003R».
+ * The sign is always there, except for an exact zero. The report rounds the same way.
+ */
 export function inR(value: string | null): string {
   if (value === null) return '—';
   const units = pointUnits(value), size = units < 0n ? -units : units;
   if (units === 0n) return '0R';
-  const cents = (size + 5_000_000_000n) / 10_000_000_000n, sign = units < 0n ? '−' : '+';
-  return cents ? `${sign}${count(Number(cents / 100n))},${String(cents % 100n).padStart(2, '0')}R` : `${sign}менше 0,01R`;
+  // The units are twelve decimals.
+  const rounded = (digits: number) => { const step = 10n ** BigInt(12 - digits); return (2n * size + step) / (2n * step); };
+  let digits = size >= 10_000_000_000n ? 2 : 3;
+  while (rounded(digits) === 0n) digits++;
+  const shown = rounded(digits), scale = 10n ** BigInt(digits);
+  return `${units < 0n ? '−' : '+'}${count(Number(shown / scale))},${String(shown % scale).padStart(digits, '0')}R`;
 }
 /** Pips with two decimals at most, half-up, whatever the scale of the answer is. */
 export function inPips(value: string | null): string {
@@ -28,30 +35,53 @@ export const place = (low: string | null, high: string | null) => low === null |
 export const unitsOf = ({interval_unit}: Trades) => interval_unit === 'weeks' ? 'тижнів' : 'днів';
 const NEEDED = 30;
 
-export type Answer = {question: string; answer: string; text: string};
+/** `range` is what the ruler draws; only «Так» and «Ні» have a colour. */
+export type Answer = {question: string; answer: string; text: string; tone: 'positive' | 'negative' | 'neutral'; range: {low: string; mean: string; high: string} | null};
+/** Below it a mean is told as «біля нуля». A choice of words, not statistics: the answer does not depend on it. */
+const NEAR_ZERO = 50_000_000_000n;
+const toneOf = {above: 'positive', below: 'negative', zero: 'neutral', none: 'neutral'} as const;
 /** Two different questions: whether anything is left after the spread, and whether it is more than by chance. */
 export function answers(trades: Trades): Answer[] | string {
   const {net, yearsWithoutSpread: years} = trades;
   if (trades.trades === 0) return noTradesText(trades) ?? 'Угод немає, тому результату немає.';
   if (!net) return `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат і порівняння з випадковими входами порахувати не можна.`;
   if (net.known === 0) return 'Завершення жодної угоди не відоме, тому результату немає.';
-  const {against} = net, few = (n: number) => `Для висновку замало ${unitsOf(trades)}: ${count(n)}, потрібно щонайменше ${NEEDED}.`;
-  const mean = `у середньому ${inR(net.mean_r)} на угоду`, apart = `${inR(against.difference_r)} на угоду`;
-  const own = {
-    above: ['Так', `${mean}, 95% інтервал вище нуля.`], below: ['Ні', `${mean}, 95% інтервал нижче нуля.`],
-    zero: ['Не видно', `${mean}, але 95% інтервал містить нуль.`], none: ['Ще не видно', `${mean}. ${few(net.units)}`],
-  }[place(net.mean_ci_low_r, net.mean_ci_high_r)];
-  const chance = against.pairs === 0 ? ['Невідомо', 'жодну угоду немає з чим порівняти.'] : {
-    above: ['Так', `на ${apart}, 95% інтервал вище нуля.`], below: ['Ні, гірший', `різниця ${apart}, 95% інтервал нижче нуля.`],
-    zero: ['Не видно', `різниця ${apart}, але 95% інтервал містить нуль.`], none: ['Ще не видно', `різниця ${apart}. ${few(against.units)}`],
-  }[place(against.difference_ci_low_r, against.difference_ci_high_r)];
-  return [{question: 'Чи прибутковий після спреду?', answer: own[0], text: own[1]}, {question: 'Чи кращий за випадкові входи?', answer: chance[0], text: chance[1]}];
+  const few = (n: number, what: string) => `Для висновку замало ${unitsOf(trades)} з ${what}: ${count(n)}, потрібно щонайменше ${NEEDED}.`;
+  const told = (question: string, low: string | null, mean: string | null, high: string | null, texts: Record<ReturnType<typeof place>, () => [string, string]>): Answer => {
+    const where = place(low, high), [answer, text] = texts[where]();
+    return {question, answer, text, tone: toneOf[where], range: low === null || mean === null || high === null ? null : {low, mean, high}};
+  };
+  const {mean_ci_low_r: low, mean_ci_high_r: high} = net, mean = inR(net.mean_r), range = between(low, high);
+  const own = told('Чи заробляє після спреду?', low, net.mean_r, high, {
+    above: () => ['Так, на цій історії', `У середньому ${mean} на угоду. З урахуванням випадковості середнє вище нуля: ${range}. Комісію, своп і прослизання не враховано.`],
+    below: () => ['Ні, втрачає', `У середньому ${mean} на угоду. Навіть з урахуванням випадковості середнє нижче нуля: ${range}.`],
+    zero: () => {
+      const units = pointUnits(net.mean_r!);
+      return ['Не видно', units < NEAR_ZERO && units > -NEAR_ZERO ? `Середнє біля нуля: ${mean} на угоду. З урахуванням випадковості воно лежить десь ${range}.` :
+        `Поки в ${units < 0n ? 'мінусі' : 'плюсі'}: у середньому ${mean} на угоду. Але за цими угодами це не відрізнити від випадковості: середнє лежить десь ${range}.`];
+    },
+    none: () => ['Ще не видно', few(net.units, 'угодами')],
+  });
+  const {against} = net, question = 'Чи кращий за випадкові входи?', apart = inR(against.difference_r), space = between(against.difference_ci_low_r, against.difference_ci_high_r);
+  const chance: Answer = against.pairs === 0 ? {question, answer: 'Невідомо', text: 'Жодну угоду немає з чим порівняти.', tone: 'neutral', range: null} :
+    told(question, against.difference_ci_low_r, against.difference_r, against.difference_ci_high_r, {
+      above: () => ['Так, на цій історії', `У середньому на ${apart} на угоду. З урахуванням випадковості різниця вище нуля: ${space}.`],
+      below: () => ['Ні, гірший', `Різниця ${apart} на угоду, увесь діапазон нижче нуля: ${space}.`],
+      zero: () => ['Не видно', `Різниця ${apart} на угоду, але її може дати й випадковість: вона лежить десь ${space}.`],
+      none: () => ['Ще не видно', few(against.units, 'порівняними угодами')],
+    });
+  return [own, chance];
 }
 /** How much more a trade may cost before nothing is left. */
 export function reserve({net}: Trades): string | null {
   if (!net || net.break_even_pips === null) return null;
   return pointUnits(net.break_even_pips) <= 0n ? 'Запасу на комісію немає: після спреду сетап уже не в плюсі.' :
-    `Понад спред сетап витримує ще ${inPips(net.break_even_pips)} піпса витрат на угоду, далі середній результат стає нульовим.`;
+    `Запас понад спред — ${inPips(net.break_even_pips)} піпса на угоду, далі середній результат стає нульовим.`;
+}
+/** What one more pip of costs does to the mean; null when it was not counted. */
+export function onePip({net}: Trades): string | null {
+  const mean = net?.extra_costs.find(({pips}) => Number(pips) === 1)?.mean_r;
+  return mean == null ? null : `Комісія й прослизання разом 1 піпс на угоду — і середній результат стає ${inR(mean)}.`;
 }
 export const endNames: Record<TradeEnd, {name: string; note: string}> = {
   target: {name: 'Ціль', note: 'Ціна торкнулася цілі'}, stop: {name: 'Стоп', note: 'Ціна торкнулася стопа або відкрилася за ним'},
@@ -64,10 +94,21 @@ export const extraLabel = (pips: string) => `Ще +${exact(pips)} ${Number(pips)
 export function tradesHeadline(candidates: number, {entries, trades}: Trades): string {
   return `З ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;
 }
+const positiveYears = (rows: Trades[], of: (net: NonNullable<Trades['net']>) => string | null) => {
+  const known = rows.flatMap(({net}) => net ? [of(net)] : []);
+  return `${count(known.filter(v => v !== null && pointUnits(v) > 0n).length)} з ${count(known.length)} ${plural(known.length, 'року', 'років', 'років')}`;
+};
 /** How many years are above zero, in counts only. */
-export function tradeYearsText(rows: Trades[]): string {
-  const positive = (of: (t: Trades) => string | null | undefined) => count(rows.filter(t => { const v = of(t); return v != null && pointUnits(v) > 0n; }).length);
-  return `Після спреду в плюсі ${positive(t => t.net?.mean_r)} з ${count(rows.length)} років, кращий за випадкові — у ${positive(t => t.net?.against.difference_r)}.`;
+export const tradeYearsText = (rows: Trades[]): string => rows.every(({net}) => !net) ? 'У файлі немає спреду, тому результату після спреду за роками немає.' :
+  `Після спреду в плюсі ${positiveYears(rows, net => net.mean_r)}. Окремий рік — ще не висновок.`;
+export const yearsAgainstText = (rows: Trades[]): string | null => rows.every(({net}) => !net) ? null : `Кращий за випадкові входи в ${positiveYears(rows, net => net.against.difference_r)}.`;
+/** The conclusion about a layer in two words, for its folded line. */
+export const layerShort = ({match_minus_other: {difference_ci_low_r: low, difference_ci_high_r: high}}: TradeDivision, whole: Trades): string => !whole.net ? 'немає спреду' :
+  {none: `замало ${unitsOf(whole)} для висновку`, above: 'допомагає', below: 'заважає', zero: 'різниці не видно'}[place(low, high)];
+/** «стоп 287 · ціль 169 · інше 6». */
+export function endsShort({gross, net}: Trades): string {
+  const {stop, target, time, market_closed, unknown} = (net ?? gross).ends, rest = time + market_closed + unknown;
+  return [`стоп ${count(stop)}`, `ціль ${count(target)}`, ...(rest ? [`інше ${count(rest)}`] : [])].join(' · ');
 }
 export function layerAnswer({groups: {match, other}, match_minus_other: {difference_ci_low_r: low, difference_ci_high_r: high}}: TradeDivision, whole: Trades): string {
   if (!whole.net) return 'У файлі немає спреду, тому групи порівняти не можна.';

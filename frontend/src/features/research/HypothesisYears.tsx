@@ -40,12 +40,18 @@ export function YearsTable({rows: years}: {rows: NonNullable<HypothesisDetail['y
   </section>;
 }
 
+type Rows = NonNullable<HypothesisDetail['years']>;
+const toldYears = (rows: Rows) => rows.filter(row => lifeFacts(row.summary).length || row.historyFrom !== null || row.summary.windows);
+/** Null when no year has anything to say. */
+export const yearLivesTitle = (rows: Rows) => { const told = toldYears(rows); return !told.length ? null :
+  told.some(row => row.summary.windows) ? 'Години рівня, переходи між роками та пропуски' : 'Переходи між роками та пропуски'; };
 /** What each year took from the time before it; years with nothing to say are left out. */
-export function LongLives({rows}: {rows: NonNullable<HypothesisDetail['years']>}) {
-  const told = rows.filter(row => lifeFacts(row.summary).length || row.historyFrom !== null || row.summary.windows);
-  return !told.length ? null : <details className="research-panel hypothesis-more"><summary>{told.some(row => row.summary.windows) ? 'Години рівня, переходи між роками та пропуски' : 'Переходи між роками та пропуски'}</summary><div>
-    <dl className="hypothesis-facts">{told.map(row => <Fragment key={row.year}><dt>{row.year}</dt><dd>
-      {row.summary.windows && <p>{windowsText(row.summary.windows)}</p>}
-      {lifeFacts(row.summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
-      {row.historyFrom !== null && <p>{shortHistory(row.historyFrom, String(yearRange(row.year).start))}</p>}</dd></Fragment>)}</dl></div></details>;
+export const YearLives = ({rows}: {rows: Rows}) => <dl className="hypothesis-facts">{toldYears(rows).map(row => <Fragment key={row.year}><dt>{row.year}</dt><dd>
+  {row.summary.windows && <p>{windowsText(row.summary.windows)}</p>}
+  {lifeFacts(row.summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
+  {row.historyFrom !== null && <p>{shortHistory(row.historyFrom, String(yearRange(row.year).start))}</p>}</dd></Fragment>)}</dl>;
+/** The same as a block of its own, for a run without a result in R. */
+export function LongLives({rows}: {rows: Rows}) {
+  const title = yearLivesTitle(rows);
+  return title && <details className="research-panel hypothesis-more"><summary><span>{title}</span></summary><div><YearLives rows={rows} /></div></details>;
 }

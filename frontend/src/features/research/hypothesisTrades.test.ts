@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import sameNumbers from '../../api/fixtures/hypothesis/r.json';
 import recorded from '../../api/fixtures/hypothesis/trades.json';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
@@ -62,26 +63,54 @@ describe('names', () => {
 
 describe('results in R', () => {
   it('are rounded as in the report', () => {
-    expect(['0.125000000000', '-0.125000000000', '0.004900000000', '-0.001000000000', '0.000000000000', '1234.500000000000', null].map(text.inR))
-      .toEqual(['+0,13R', '−0,13R', '+менше 0,01R', '−менше 0,01R', '0R', `+1${String.fromCharCode(160)}234,50R`, '—']);
+    // The report is tested on the same file, so a number looks the same in both.
+    expect(sameNumbers.map(([value]) => text.inR(value))).toEqual(sameNumbers.map(([, shown]) => shown));
+    expect(['1234.500000000000', null].map(text.inR)).toEqual([`+1${String.fromCharCode(160)}234,50R`, '—']);
     expect(['2.1500', '0.5000', '12.0000', '-0.751000000000', null].map(text.inPips)).toEqual(['2,15', '0,5', '12', '−0,75', '—']);
   });
-  const told = (mean: (string | null)[], chance: (string | null)[]) => {
-    const trades = structuredClone(one.trades!), net = trades.net!;
-    [net.mean_r, net.mean_ci_low_r, net.mean_ci_high_r] = mean;
-    [net.against.difference_r, net.against.difference_ci_low_r, net.against.difference_ci_high_r] = chance;
-    return (text.answers(trades) as text.Answer[]).map(a => a.answer);
+  /** The mean with its interval, then the difference from random entries with its own. */
+  const told = (mean: (string | null)[], chance: (string | null)[], changes: Partial<Trades> = {}) => {
+    const trades = {...structuredClone(one.trades!), ...changes}, net = trades.net!;
+    [net.mean_ci_low_r, net.mean_r, net.mean_ci_high_r] = mean;
+    [net.against.difference_ci_low_r, net.against.difference_r, net.against.difference_ci_high_r] = chance;
+    net.units = 12; net.against.units = 11;
+    return text.answers(trades) as text.Answer[];
   };
-  const r = (n: number) => n.toFixed(12);
-  it('answer two different questions', () => {
-    expect(told([r(.2), r(.1), r(.3)], [r(.3), r(.1), r(.4)])).toEqual(['Так', 'Так']);
-    // Better than by chance and still a loss.
-    expect(told([r(-.1), r(-.2), r(-.05)], [r(.1), r(.01), r(.2)])).toEqual(['Ні', 'Так']);
-    expect(told([r(.1), r(-.1), r(.3)], [r(-.1), r(-.2), r(-.01)])).toEqual(['Не видно', 'Ні, гірший']);
-    expect(told([r(.1), r(0), r(.3)], [r(.1), r(0), r(.2)])).toEqual(['Не видно', 'Не видно']);
-    expect(told([r(.1), null, null], [r(.1), null, null])).toEqual(['Ще не видно', 'Ще не видно']);
-    expect((text.answers(one.trades!) as text.Answer[]).map(a => `${a.answer}: ${a.text}`)).toEqual([
-      'Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.', 'Не видно: різниця +менше 0,01R на угоду, але 95% інтервал містить нуль.']);
+  const r = (n: number) => n.toFixed(12), any = [r(-.1), r(.1), r(.3)], none = [null, r(.1), null];
+  const own = (low: number, mean: number, high: number) => { const [{answer, text, tone}] = told([low, mean, high].map(r), any); return [answer, text, tone]; };
+  const chance = (low: number, mean: number, high: number) => { const [, {answer, text, tone}] = told(any, [low, mean, high].map(r)); return [answer, text, tone]; };
+  it('tell whether anything is left after the spread', () => {
+    expect(own(-.22, -.16, -.11)).toEqual(['Ні, втрачає', 'У середньому −0,16R на угоду. Навіть з урахуванням випадковості середнє нижче нуля: від −0,22R до −0,11R.', 'negative']);
+    expect(own(.05, .16, .27)).toEqual(['Так, на цій історії',
+      'У середньому +0,16R на угоду. З урахуванням випадковості середнє вище нуля: від +0,05R до +0,27R. Комісію, своп і прослизання не враховано.', 'positive']);
+    expect(own(-.117, .0041, .146)).toEqual(['Не видно', 'Середнє біля нуля: +0,004R на угоду. З урахуванням випадковості воно лежить десь від −0,12R до +0,15R.', 'neutral']);
+    expect(own(-.29, -.15, .003)).toEqual(['Не видно',
+      'Поки в мінусі: у середньому −0,15R на угоду. Але за цими угодами це не відрізнити від випадковості: середнє лежить десь від −0,29R до +0,003R.', 'neutral']);
+    expect(own(-.003, .15, .29)).toEqual(['Не видно',
+      'Поки в плюсі: у середньому +0,15R на угоду. Але за цими угодами це не відрізнити від випадковості: середнє лежить десь від −0,003R до +0,29R.', 'neutral']);
+  });
+  it('draw the lines on the exact numbers, not on the rounded ones', () => {
+    const word = (mean: number) => own(-.3, mean, .3)[1].split(':')[0];
+    expect([0, .0499, -.0499, .049999999999, -.049999999999].map(word)).toEqual(Array(5).fill('Середнє біля нуля'));
+    expect([.05, -.05].map(word)).toEqual(['Поки в плюсі', 'Поки в мінусі']);
+    // An edge exactly at zero is still inside; the next number is not.
+    for (const answer of [own, chance]) {
+      expect([answer(0, .1, .2), answer(-.2, -.1, 0), answer(0, 0, 0)].map(([a]) => a)).toEqual(Array(3).fill('Не видно'));
+      expect([answer(1e-12, .1, .2), answer(-.2, -.1, -1e-12)].map(([, , tone]) => tone)).toEqual(['positive', 'negative']);
+    }
+  });
+  it('tell whether it is better than random entries', () => {
+    expect(chance(-.013, .119, .249)).toEqual(['Не видно', 'Різниця +0,12R на угоду, але її може дати й випадковість: вона лежить десь від −0,01R до +0,25R.', 'neutral']);
+    expect(chance(.02, .12, .25)).toEqual(['Так, на цій історії', 'У середньому на +0,12R на угоду. З урахуванням випадковості різниця вище нуля: від +0,02R до +0,25R.', 'positive']);
+    expect(chance(-.25, -.12, -.02)).toEqual(['Ні, гірший', 'Різниця −0,12R на угоду, увесь діапазон нижче нуля: від −0,25R до −0,02R.', 'negative']);
+  });
+  it('say how many days or weeks are missing', () => {
+    for (const [interval_unit, name] of [['days', 'днів'], ['weeks', 'тижнів']] as const) expect(told(none, none, {interval_unit})).toEqual([
+      {question: 'Чи заробляє після спреду?', answer: 'Ще не видно', text: `Для висновку замало ${name} з угодами: 12, потрібно щонайменше 30.`, tone: 'neutral', range: null},
+      {question: 'Чи кращий за випадкові входи?', answer: 'Ще не видно', text: `Для висновку замало ${name} з порівняними угодами: 11, потрібно щонайменше 30.`, tone: 'neutral', range: null}]);
+  });
+  it('give the ruler the saved numbers', () => {
+    expect(told([r(-.2), r(-.1), r(.1)], any).map(a => a.range)).toEqual([{low: r(-.2), mean: r(-.1), high: r(.1)}, {low: any[0], mean: any[1], high: any[2]}]);
   });
   it('say why there is no answer', () => {
     const none = (changes: Partial<Trades>) => text.answers({...one.trades!, ...changes});
@@ -90,13 +119,20 @@ describe('results in R', () => {
     expect(none({net: {...one.trades!.net!, known: 0}})).toContain('не відоме');
     const alone = structuredClone(one.trades!);
     alone.net!.against.pairs = 0;
-    expect((text.answers(alone) as text.Answer[])[1].answer).toBe('Невідомо');
+    expect((text.answers(alone) as text.Answer[])[1]).toMatchObject({answer: 'Невідомо', text: 'Жодну угоду немає з чим порівняти.', tone: 'neutral', range: null});
   });
   it('tell the reserve, the years, the layers and the history', () => {
     expect(text.reserve(one.trades!)).toBe('Запасу на комісію немає: після спреду сетап уже не в плюсі.');
-    expect(text.reserve({...one.trades!, net: {...one.trades!.net!, break_even_pips: '0.755000000000'}})).toContain('витримує ще 0,76 піпса');
+    expect(text.reserve({...one.trades!, net: {...one.trades!.net!, break_even_pips: '0.755000000000'}})).toContain('Запас понад спред — 0,76 піпса');
+    expect(text.onePip(one.trades!)).toBe('Комісія й прослизання разом 1 піпс на угоду — і середній результат стає −1,13R.');
+    expect(text.onePip({...one.trades!, net: null})).toBeNull();
+    expect(text.endsShort(one.trades!)).toMatch(/^стоп 56 · ціль \d+/);
+    expect(text.layerShort(one.tradesContext!.layers[0], one.trades!)).toBe('замало днів для висновку');
     expect(text.tradesHeadline(one.summary.candidates, one.trades!)).toBe('З 131 випадку до входу дійшли 77, угод — 66');
-    expect(text.tradeYearsText(years.years!.map(y => y.trades!))).toMatch(/^Після спреду в плюсі \d з 2 років, кращий за випадкові — у \d\.$/);
+    expect(text.tradeYearsText(years.years!.map(y => y.trades!))).toMatch(/^Після спреду в плюсі \d з 2 років\. Окремий рік — ще не висновок\.$/);
+    expect(text.yearsAgainstText(years.years!.map(y => y.trades!))).toMatch(/^Кращий за випадкові входи в \d з 2 років\.$/);
+    expect(text.tradeYearsText([one.trades!])).toContain('0 з 1 року');
+    expect(text.tradeYearsText([{...one.trades!, net: null}])).toBe('У файлі немає спреду, тому результату після спреду за роками немає.');
     expect(text.layerAnswer(one.tradesContext!.layers[0], one.trades!)).toContain('Замало днів для висновку: із виконаною умовою 3');
     expect(text.reasonText(sweep, body.plan!, 'spread')).toBe('Стоп не більший за спред');
     const row = {trades: 66, after_spread: true, mean_r: r(-.426), difference_r: r(.1), difference_ci_low_r: null, difference_ci_high_r: null};

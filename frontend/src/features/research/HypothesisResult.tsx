@@ -1,27 +1,31 @@
 import { Fragment, useContext, useEffect, useRef } from 'react';
-import { hypothesisDetail, hypothesisJob, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
+import { hypothesisDetail, hypothesisJob, type Condition, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
+import type { Trades } from '../../api/hypothesisTrades';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
 import { HypothesisCases } from './HypothesisCases';
 import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin, planFacts } from './HypothesisFinal';
-import { HypothesisTrades, TradeContext, TradeParts, TradePath, TradeYears } from './HypothesisTrades';
+import { TradeContext, TradeDetails, TradeEnds, TradeLimits, TradeParts, TradePath, TradesAnswer, TradeStops, TradeYears } from './HypothesisTrades';
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
-import { tradesHeadline } from './hypothesisTradesText';
+import { NOT_IN_R, pathShort, runLine, tradesText, warnings } from './hypothesisResultText';
+import { endsShort, layerShort, tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
-import { rulesFacts, rulesText } from './hypothesisEntry';
-import { candlesText, Conditions } from './hypothesisLayers';
+import { rulesFacts, rulesText, wayText } from './hypothesisEntry';
+import { candlesText, Conditions, layerName } from './hypothesisLayers';
 import { CompareWith } from './HypothesisCompareWith';
-import { LongLives, YearsTable } from './HypothesisYears';
+import { LongLives, YearLives, yearLivesTitle, YearsTable } from './HypothesisYears';
+import { HypothesisNext } from './HypothesisNext';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
-import { barsToTarget, casesGenitive, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
+import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
   share, shortHistory, timeframesLabel, windowsText, yearsText } from './hypothesisPresentation';
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
-type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void};
+type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void;
+  repeat: (run: HypothesisDetail) => void; another: () => void; sessionLost: (error: unknown) => void};
 export function HypothesisResult({setups, id, visible, ...actions}: {setups: Setup[]; id: string; visible: boolean} & Actions) {
   const {back, sessionLost} = actions;
   const result = useRead(signal => hypothesisDetail(setups, id, signal), id, sessionLost);
@@ -41,12 +45,81 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
   </section>;
 }
 
-function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, sessionLost}: {
+function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
   const {windows} = summary, empty = windows && noLevels(windows);
   const conditions = useContext(Conditions), rules = rulesText(request, conditions), evidence = context ?? tradesContext ?? requiredContext;
+  const divided = (context ?? tradesContext)?.layers.length ?? 0;
+  const parameters = <>
+    {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
+    <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
+      {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
+      {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></>;
+  const technical = <>
+    <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
+    {plan && <Copy label="План" value={plan.id} />}
+    {trades && <><Copy label="Правила угоди" value={trades.rules} /><Copy label="Профіль порівняння" value={trades.profile} /></>}
+    {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
+    {(['spec_id', 'source_id'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
+    {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
+    {evidence && <Copy label="evidence_sha256" value={evidence.evidence_sha256} />}
+    {trades?.evidence_sha256 && <Copy label="trades_sha256" value={trades.evidence_sha256} />}
+    <p>Подій у журналі: {count(value.event_count)}</p>
+    {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
+      {year === null ? gridText(grid).replace('с', 'С') : `${year}: ${gridText(grid)}`}</p>))}
+    {requiredContext?.layers.map(layer => <p key={layer.timeframe_s}>{candlesText(layer)}</p>)}
+    <p>Сервер {source.profile.server}</p></>;
+  const nothing = !candidates && <div className="hypothesis-problem">
+    <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
+    <div className="study-actions"><button onClick={back}>До історії</button></div></div>;
+  const list = useRef<HTMLDetailsElement>(null);
+  const toCases = () => { if (list.current) { list.current.open = true; list.current.querySelector('summary')!.focus(); } };
+  const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} comparable={!!plan} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
+  const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
+  const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;
+  const tried = !final && <FinalCheck id={id} value={value} layers={divided} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;
+  const cases = candidates > 0 && <HypothesisCases key={id} block={list} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost}
+    gist={trades ? `${tradesText(trades.trades)} з ${casesGenitive(candidates)}` : casesText(candidates)} />;
+
+  if (trades && plan && !final) {
+    const lives = years && yearLivesTitle(years), some = trades.trades > 0, facts = lifeFacts(summary);
+    return <>
+      <header className="research-hero hypothesis-hero"><div>
+        <h2 ref={title} tabIndex={-1}>{ruleName(setup, plan)}</h2>
+        <p>{[runLine(value), rules?.replace(/(^| · )\+ /, '$1старший таймфрейм: ')].filter(Boolean).join(' · ')}</p>
+        {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
+        {nothing}
+        {empty && candidates > 0 && <p>{empty}</p>}
+        {savedAt}</div>
+        {compareWith}
+      </header>
+      <div className="hypothesis-result-blocks">
+        {candidates > 0 && <TradesAnswer value={trades} rules={request} notes={warnings(value)} />}
+        <div className="hypothesis-two">{some && <TradeLimits value={trades} />}{tried}</div>
+        <div className="hypothesis-two">{some && years && <TradeYears rows={years} />}{next}</div>
+        {candidates > 0 && tradesContext && <Section title="Старший таймфрейм" gist={layersShort(tradesContext, trades, conditions)}><TradeContext value={tradesContext} whole={trades} /></Section>}
+        {some && <Section title="Чим завершилися угоди" gist={endsShort(trades)}><TradeEnds value={trades} /></Section>}
+        <Section title="Кроки: від появи сетапу до угоди" gist={pathShort(candidates, trades)}>
+          {candidates > 0 && <><p>{tradesHeadline(candidates, trades)}.</p>{wayText(trades) && <p>{wayText(trades)}</p>}</>}
+          {windows && <p>{windowsText(windows)}</p>}
+          {candidates > 0 && <TradePath setup={setup} value={value} trades={trades} />}</Section>
+        <Section title="Докладні числа" gist={['склад угод', some && 'розмір стопа', (lives || facts.length > 0) && 'пропуски даних'].filter(Boolean).join(', ')}>
+          <TradeDetails value={trades} setup={setup} plan={plan} />
+          {some && <><h4>За розміром стопа</h4><TradeStops value={trades} /></>}
+          {facts.length > 0 && <><h4>За весь час</h4><dl className="hypothesis-facts">{facts.map(([name, found]) => <Fragment key={name}><dt>{name}</dt><dd>{count(found)}</dd></Fragment>)}</dl></>}
+          {lives && <><h4>{lives}</h4><YearLives rows={years} /></>}</Section>
+        {cases}
+        <Section title="Параметри, звіт для агента й технічні деталі">
+          {report}
+          <h4>Параметри запуску</h4>{parameters}
+          <dl className="hypothesis-facts"><dt>Таймфрейм</dt><dd>{timeframesLabel(request)}</dd><dt>Дані</dt><dd>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'}, час UTC</dd></dl>
+          <h4>Технічні деталі</h4>{technical}</Section>
+      </div>
+      <p className="hypothesis-hint">{DISCLAIMER}</p>
+    </>;
+  }
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
@@ -57,28 +130,27 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
       {rules && <p>{rules}</p>}
       {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
       {final && <FinalOrigin final={final} open={open} />}
-      {candidates ? <p className="hypothesis-headline">{trades ? tradesHeadline(candidates, trades) : headline(summary)}</p> : <div className="hypothesis-problem">
-        <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
-        <div className="study-actions"><button onClick={back}>До історії</button></div></div>}
+      {candidates > 0 && <p className="hypothesis-headline">{trades ? tradesHeadline(candidates, trades) : headline(summary)}</p>}
+      {nothing}
       {windows && <p>{windowsText(windows)}</p>}
       {empty && candidates > 0 && <p>{empty}</p>}
       {lifeFacts(summary).map(([name, cases]) => <p key={name}>{name}: {count(cases)}</p>)}
       {value.historyFrom !== null && <div className="hypothesis-note neutral"><p>{shortHistory(value.historyFrom, request.start_us)}</p></div>}
+      {!trades && !final && <div className="hypothesis-note neutral"><p>{NOT_IN_R}</p></div>}
       {savedAt}
-      <HypothesisReport key={id} id={id} sessionLost={sessionLost} />
-      {plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />}
+      {report}
     </header>
     <div className="hypothesis-result-blocks">
       {final ? <FinalComparisons setups={setups} value={value} origin={final.origin} back={back} sessionLost={sessionLost} /> :
-        candidates > 0 && (trades && plan ? <HypothesisTrades value={trades} setup={setup} plan={plan} rules={request} /> : <HypothesisComparison value={comparison} />)}
+        candidates > 0 && <HypothesisComparison value={comparison} />}
       {trades && <TradeParts value={trades} />}
       {!final && <>
         {candidates > 0 && context && comparison && <HypothesisContext value={context} whole={comparison} />}
-        {candidates > 0 && years && (trades ? trades.trades > 0 && <TradeYears rows={years} /> : <YearsTable rows={years} />)}
+        {candidates > 0 && years && <YearsTable rows={years} />}
         {years && <LongLives rows={years} />}
-        <FinalCheck id={id} value={value} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} /></>}
+        {tried}{next}</>}
       {trades ? <>
-        {tradesContext && candidates > 0 && <Section title="Старший таймфрейм"><TradeContext value={tradesContext} whole={trades} /></Section>}
+        {tradesContext && candidates > 0 && <Section title="Старший таймфрейм" gist={layersShort(tradesContext, trades, conditions)}><TradeContext value={tradesContext} whole={trades} /></Section>}
         {candidates > 0 && <Section title="Шлях випадків"><TradePath setup={setup} value={value} trades={trades} /></Section>}</> : <>
       {candidates > 0 && <Funnel summary={summary} setup={setup} />}
       <Section title="Чим завершилися випадки">
@@ -88,33 +160,21 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
           <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table>
         <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
       {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} entry={request.observation_tf_s} /></Section>}</>}
-      {candidates > 0 && <HypothesisCases key={id} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost} />}
-      <Section title="Параметри запуску">
-        {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
-        <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
-          {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
-          {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></Section>
-      <Section title="Технічні деталі">
-        <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
-        {plan && <Copy label="План" value={plan.id} />}
-        {trades && <><Copy label="Правила угоди" value={trades.rules} /><Copy label="Профіль порівняння" value={trades.profile} /></>}
-        {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}
-        {(['spec_id', 'source_id'] as const).map(key => <Copy key={key} label={key} value={value[key]} />)}
-        {value.events_sha256 !== null && <Copy label="events_sha256" value={value.events_sha256} />}
-        {evidence && <Copy label="evidence_sha256" value={evidence.evidence_sha256} />}
-        {trades?.evidence_sha256 && <Copy label="trades_sha256" value={trades.evidence_sha256} />}
-        <p>Подій у журналі: {count(value.event_count)}</p>
-        {(years ?? [{year: null, grids: source.grids}]).flatMap(({year, grids}) => grids.map(grid => <p key={`${year}-${grid.timeframe_s}`}>
-          {year === null ? gridText(grid).replace('с', 'С') : `${year}: ${gridText(grid)}`}</p>))}
-        {requiredContext?.layers.map(layer => <p key={layer.timeframe_s}>{candlesText(layer)}</p>)}
-        <p>Сервер {source.profile.server}</p></Section>
+      {cases}
+      <Section title="Параметри запуску">{parameters}</Section>
+      <Section title="Технічні деталі">{technical}</Section>
     </div>
-    <p className="hypothesis-hint">Описовий результат на історичних даних. Не прогноз і не порада.</p>
+    <p className="hypothesis-hint">{DISCLAIMER}</p>
   </>;
 }
+const DISCLAIMER = 'Описовий результат на історичних даних. Не прогноз і не порада.';
+/** «день: допомагає · 4 год: різниці не видно»: the main question of such a run is answered before it is opened. */
+const layersShort = ({layers, both}: NonNullable<HypothesisDetail['tradesContext']>, whole: Trades, conditions: Condition[]) =>
+  [...layers.map(layer => `${layerName(layer, conditions)} — ${layerShort(layer, whole)}`), ...(both ? [`обидва разом — ${layerShort(both, whole)}`] : [])].join(' · ');
 
-export const Section = ({title, children}: {title: string; children: React.ReactNode}) =>
-  <details className="research-panel hypothesis-more"><summary>{title}</summary><div>{children}</div></details>;
+/** `gist` tells the main thing without opening. */
+export const Section = ({title, gist, children}: {title: string; gist?: string; children: React.ReactNode}) =>
+  <details className="research-panel hypothesis-more"><summary><span>{title}</span>{gist && <span className="hypothesis-gist">{gist}</span>}</summary><div>{children}</div></details>;
 
 function Funnel({summary, setup}: {summary: HypothesisSummary; setup: Setup}) {
   const {candidates} = summary;

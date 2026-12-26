@@ -137,6 +137,11 @@ export const usualText = ({whole, denominator}: ParameterField, pair: Timeframes
 export const parameterValue = (fields: Pick<HypothesisFields, keyof Timeframes | 'parameters'>, field: ParameterField) =>
   fields.parameters[field.key] ?? usualText(field, fields);
 
+/** The request a saved run was made with; a number it left to the server is left out again. */
+export function savedBody({setup, request}: Pick<HypothesisDetail, 'setup' | 'request'>): HypothesisBody {
+  const parameters = Object.fromEntries(Object.entries(request.parameters).filter(([, value]) => value !== null));
+  return hypothesisBody({...request, parameters, ...(setup.id === FIRST_SETUP ? {} : {setup: setup.id})});
+}
 export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFields {
   const id = body.setup ?? FIRST_SETUP, setup = setups.find(s => s.id === id), parameters: Record<string, string> = {};
   for (const field of setup ? parameterFields(setup) : []) {

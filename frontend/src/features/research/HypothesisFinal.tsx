@@ -15,6 +15,9 @@ import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resul
 import { HypothesisProblem } from './HypothesisProblem';
 import { requestFailure } from './LoadFailure';
 import { count } from './presentation';
+import { Meaning } from './HypothesisAnswers';
+import { dividedText } from './hypothesisResultText';
+import { triedText } from './hypothesisVariantsText';
 import { useRead } from './read';
 
 /** A link to a saved run that opens in place; with a modifier key it stays an ordinary link. */
@@ -24,9 +27,9 @@ export function RunLink({id, open, children, ...rest}: {id: string; open: (id: s
   }}>{children}</a>;
 }
 
-/** Under the comparison of an ordinary run: how much was tried, and the same rules on the reserved year. */
-export function FinalCheck({id, value, launch, open, toLaunch, sessionLost}: {
-  id: string; value: HypothesisDetail; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
+/** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run. */
+export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLost}: {
+  id: string; value: HypothesisDetail; layers: number; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
 }) {
   const check = useRead(async signal => {
     const answer = await hypothesisFinalCheck(id, signal);
@@ -42,19 +45,22 @@ export function FinalCheck({id, value, launch, open, toLaunch, sessionLost}: {
     if (e.detail > 1) return;
     if (launch.start(body, value.source.profile.symbol)) toLaunch();
   };
+  const waiting = reason === 'final_data_incomplete';
   return <section className="research-panel hypothesis-final" aria-labelledby={title}>
-    <h3 id={title}>Фінальна перевірка</h3>
-    {variants !== undefined && <p>{triedVariants(variants)}</p>}
-    <p className="muted">Ті самі правила на 2026 році, який не брав участі в підборі.</p>
-    <div className="study-actions">
-      <button disabled={!request || launch.locked} aria-describedby={note} onClick={() => { if (!dialog.current?.open) dialog.current?.showModal(); }}>
-        Фінальна перевірка на 2026 році</button>
+    <h3 id={title}>Скільки разів уже пробували</h3>
+    <p>{variants !== undefined && <strong>{triedVariants(variants)} </strong>}{triedText}</p>
+    {layers > 0 && <p>{dividedText(layers)}</p>}
+    <h4>{request || run_id ? 'Фінальна перевірка на 2026 році' : '2026 рік відкладено'}</h4>
+    {request && <p>Ті самі правила на 2026 році, який не брав участі в підборі.</p>}
+    <p id={note} role="status">{check.error ? `Не вдалося дізнатися, чи доступна перевірка. ${requestFailure(check.error).message}` :
+      !check.data ? 'Дізнаємося, чи доступна перевірка…' : waiting ? 'Жодна перевірка його не бачить. Він для однієї фінальної перевірки, коли будуть дані за весь рік.' :
+        reason !== null ? finalReason(reason) : launch.locked ? 'Спершу завершіть або закрийте попередній запуск.' : ''}</p>
+    {(request || run_id || !!check.error) && <div className="study-actions">
+      {request && <button disabled={launch.locked} aria-describedby={note} onClick={() => { if (!dialog.current?.open) dialog.current?.showModal(); }}>
+        Фінальна перевірка на 2026 році</button>}
       {run_id && <RunLink id={run_id} open={open}>Відкрити фінальну перевірку →</RunLink>}
       {request && launch.locked && <button onClick={toLaunch}>До запуску</button>}
-      {!!check.error && <button onClick={check.retry}>Повторити запит</button>}</div>
-    <p id={note} className="hypothesis-hint" role="status">{check.error ? `Не вдалося дізнатися, чи доступна перевірка. ${requestFailure(check.error).message}` :
-      !check.data ? 'Дізнаємося, чи доступна перевірка…' : reason !== null ? finalReason(reason) :
-        launch.locked ? 'Спершу завершіть або закрийте попередній запуск.' : ''}</p>
+      {!!check.error && <button onClick={check.retry}>Повторити запит</button>}</div>}
     {request && <dialog ref={dialog} className="research-dialog hypothesis-confirm" aria-labelledby={title + '-confirm'}>
       <h3 id={title + '-confirm'}>Запустити фінальну перевірку?</h3>
       <Rules request={request} setup={value.setup} symbol={value.source.profile.symbol} />
@@ -95,8 +101,9 @@ export function FinalComparisons({setups, value, origin, back, sessionLost}: {
     return run;
   }, origin, sessionLost);
   const side = ({setup, request, comparison, trades}: HypothesisDetail, title: string) => trades && request.plan ?
-    <HypothesisTrades value={trades} setup={setup} plan={request.plan} rules={request} title={title} brief /> : <HypothesisComparison value={comparison} title={title} />;
-  return <><div className="hypothesis-pair">
+    <HypothesisTrades value={trades} setup={setup} plan={request.plan} rules={request} title={title} /> : <HypothesisComparison value={comparison} title={title} />;
+  return <>{value.trades && <Meaning range={!!value.trades.net} />}
+    <div className="hypothesis-pair">
     {first.data ? side(first.data, `Підбір · ${runPeriod(first.data.request)}`) :
       <section className="research-panel" aria-label="Підбір"><h3>Підбір</h3>
         {first.error ? <HypothesisProblem problem={resultProblem(first.error)} act={action => action === 'history' ? back() : first.retry()} /> :

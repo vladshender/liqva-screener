@@ -3,9 +3,9 @@
 A local lab for honest testing of trading setups on years of price history.
 You describe a setup in words, an AI coding agent adds it as a module, and Liqva shows what it would have done in the past and whether it beats random entries.
 
-![Result of a hypothesis: average result in R, costs and comparison with random entries](documents/images/hypothesis-result.png)
+![Result of a hypothesis: two answers in plain words, the limits of the result, the years and what to do next](documents/images/hypothesis-result.png)
 
-*Synthetic data from the test suite, not a real market. The interface is in Ukrainian. The two answers at the top say: not profitable after the spread, and no visible difference from random entries.*
+*Synthetic data from the test suite, not a real market. The interface is in Ukrainian. The two questions at the top ask whether the setup earns after the spread and whether it beats random entries. Here both answers are "not visible", because both ranges include zero.*
 
 ## From an idea to a conclusion
 
@@ -29,7 +29,7 @@ R is the distance from the entry to the stop: a trade that hits its stop loses a
 - **Only what was known.** An entry uses only candles that had already closed at that moment.
 - **Random entries.** Each trade is compared with 100 random entries at the same hour of the day, under the same exit rules.
 - **Spread.** Results are shown before and after the spread. The spread in the file is the lowest of each minute, so real costs are higher.
-- **Interval, not just an average.** A 95% interval shows how uncertain the result is. With too little data there is no interval.
+- **Range, not just an average.** A 95% interval shows how uncertain the average is. If it includes zero, the answer is "not visible", not "yes". With too little data there is no interval.
 - **Attempt counter.** Liqva counts how many variants were tried, because the best of many can look good by luck.
 - **Reserved year.** Ordinary hypothesis runs cannot use 2026. It is kept for one final check of a chosen variant.
 
@@ -61,7 +61,10 @@ The backend is Python with FastAPI, SQLite and DuckDB. The frontend is React wit
 | Import of MT5 minute bars for FX | Works |
 | Hypothesis runs on one period or up to 30 separate years of FX data | Works |
 | Three example setups, three trade plans, two larger-timeframe conditions | Works |
-| Results in R, random entries, run history, Markdown report | Works |
+| Entry hours and a required state of the larger timeframe | Works |
+| Results in R answered in plain words, random entries, run history, Markdown report | Works |
+| List of the trades and cases of a run, to check them against an MT5 chart | Works |
+| A new run from the settings of an earlier one | Works |
 | Final check on the reserved year | Works |
 | Market charts and event studies, including BTC | Works |
 | Side-by-side comparison of variants | Works |
