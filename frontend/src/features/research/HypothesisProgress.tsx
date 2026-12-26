@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { finished, type HypothesisJob, type HypothesisStage, type Setup, type Timeframes, type YearPlace } from '../../api/hypotheses';
 import { timeframeLabel } from './hypothesisForm';
 import { rulesText } from './hypothesisEntry';
@@ -28,6 +28,13 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
   const {id, job, intent, missing, pollError, cancelling} = launch;
   const final = !!intent?.body.final_of, rules = rulesText(intent?.body ?? {}, useContext(Conditions));
   const about = intent && [...(final ? [FINAL_MARK] : []), setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, intent.body), ...(rules ? [rules] : []), runPeriod(intent.body)].join(' · ');
+  const section = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  // The button that was pressed is gone, often far below; a launch found after a reload takes no focus.
+  useEffect(() => {
+    if (!launch.takePress()) return;
+    (heading.current ?? section.current)?.focus({preventScroll: true});
+    section.current?.scrollIntoView({block: 'start'});
+  }, []);
   const running = !missing && job !== null && !finished(job);
   const stopping = running && (cancelling || job.state === 'cancel_requested');
   const current = running && !stopping ? job.progress?.stage ?? 'reading' : null;
@@ -37,10 +44,10 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
       endedRun(job.error_code, job.message, m1, several, intent?.body) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
     job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Гіпотеза рахується';
-  return <section className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">
+  return <section ref={section} tabIndex={title ? undefined : -1} className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">
     {/* Only a change of the stage is announced, not every poll. */}
     <p className="sr-only" role="status">{current && several ? yearStatus(place) : current ? stageLabel(current) : title ?? ''}</p>
-    {title && <h3>{title}</h3>}
+    {title && <h3 ref={heading} tabIndex={-1}>{title}</h3>}
     {about && <p className="hypothesis-about">{about}</p>}
     {missing && <><p>Сервер не знає цього запуску. Збережені результати є в історії.</p>
       <div className="study-actions"><button onClick={() => act('form')}>Нова гіпотеза</button></div></>}

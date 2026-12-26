@@ -1913,6 +1913,56 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await both('no-levels');
 });
 
+test('a field is there only when it counts, and a launch from the end of the form shows its progress @smoke', async ({page}) => {
+  const api = await shell(page), {request} = sessions.london.data, line = tab(page).locator('details.hypothesis-parameters > summary').filter({hasText:'Додаткові параметри'});
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2023-01-01'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  await page.goto('/?view=research&tab=hypothesis');
+  const moved = tab(page).locator('#hypothesis-entry-note').getByRole('status'), swingField = tab(page).getByLabel('Swing: свічок до'), source = tab(page).locator('.hypothesis-source ~ .hypothesis-hint');
+  const heading = tab(page).getByRole('heading', {name:'Гіпотеза рахується'}), both = async (name: string, full = true) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      if (full) await screenshot(page, `${name}-${width}`);
+      else if (screens) await page.screenshot({path:resolve(screens, `${name}-${width}.png`), animations:'disabled'});
+    }
+  };
+
+  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await expect(setupTf(page)).toHaveCount(0);
+  await section(page, 'Додаткові параметри').click();
+  await expect(swingField).toHaveCount(0);
+  await expect(line).toContainText('Типові · чекати повернення 3 свічки по 5 хв (15 хв)');
+  await section(page, 'Джерело даних').click();
+  await expect(source).toContainText('спред — із файлу MT5, найменший за хвилину: його віднято від результату угоди');
+  await both('session-2r');
+
+  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await expect(swingField).toHaveValue('2');
+  await setupTf(page).selectOption('4 год');
+  await expect(moved).toHaveText('Типове «Чекати повернення» тепер 48 свічок по 5 хв (4 год), було 3 свічки по 5 хв (15 хв).');
+  await expect(line).toContainText('Типові · чекати повернення 48 свічок по 5 хв (4 год)');
+  await both('session-setup-swing');
+  // There and back: the timeframe is remembered, and every move of a usual value is told.
+  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await expect(moved).toHaveText('Типове «Чекати повернення» тепер 3 свічки по 5 хв (15 хв), було 48 свічок по 5 хв (4 год).');
+  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await expect(setupTf(page)).toHaveValue('14400');
+
+  // The form is longer than the screen: the button is far below the place where the progress begins.
+  await launch(page).focus();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await page.keyboard.press('Enter');
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  expect(await tab(page).getByRole('region', {name:'Стан запуску гіпотези'}).evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+  expect(api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, zone_tf_s:14400, observation_tf_s:300, plan:{id:'setup-swing-v1'}}]);
+  await both('progress', false);
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toBeFocused();
+});
+
 test('the list of cases: a filter, an opened row and the next page @smoke', async ({page}) => {
   const api = await shell(page), asked: string[] = [], {groups, after_spread, server} = cases.first.data;
   api.setups = () => ({status:200, json:sessions.catalogue});

@@ -49,7 +49,7 @@ export function useHypothesisLaunch({linkedJob, linkJob, succeeded, sessionLost}
   const [reads, read] = useState(0);
   const [storageError, setStorageError] = useState('');
   const sending = useRef(false), alive = useRef(true);
-  const awaited = useRef<string | null>(null), notified = useRef<string | null>(null);
+  const pressed = useRef<string | null>(null), awaited = useRef<string | null>(null), notified = useRef<string | null>(null);
   const callbacks = useRef({linkJob, succeeded, sessionLost});
   callbacks.current = {linkJob, succeeded, sessionLost};
 
@@ -66,13 +66,15 @@ export function useHypothesisLaunch({linkedJob, linkJob, succeeded, sessionLost}
       callbacks.current.succeeded(value.run_id, awaited.current === value.job_id);
     }
   };
-  const send = async (value: HypothesisIntent) => {
+  /** `press`: the user is waiting for this very answer. A reload or a return to the page sends without one. */
+  const send = async (value: HypothesisIntent, press = false) => {
     if (sending.current) return;
     sending.current = true;
     setAttempt({state: 'preparing', error: null});
     try {
       const started = await post(value);
       if (!alive.current) return;
+      if (press) pressed.current = started.job_id;
       setStored({intent: {...value, job_id: started.job_id}, damaged: false});
       setAttempt(null);
       callbacks.current.linkJob(started.job_id);
@@ -122,10 +124,12 @@ export function useHypothesisLaunch({linkedJob, linkJob, succeeded, sessionLost}
     try { saveHypothesisIntent(sessionStorage, value); setStorageError(''); }
     catch { setStorageError(unsaved); return false; }
     setStored({intent: value, damaged: false});
-    void send(value);
+    void send(value, true);
     return true;
   };
-  const repeat = () => { if (intent && intent.job_id === null) void send(intent); };
+  const repeat = () => { if (intent && intent.job_id === null) void send(intent, true); };
+  /** Once for a press: whether the launch on the screen is the one the user has just started. */
+  const takePress = () => { const mine = id !== null && pressed.current === id; pressed.current = null; return mine; };
   const cancel = async () => {
     if (!id || cancelling || !job || job.state !== 'running') return;
     setCancelling(true); setPollError(null);
@@ -150,6 +154,6 @@ export function useHypothesisLaunch({linkedJob, linkJob, succeeded, sessionLost}
     return true;
   };
   return {intent: own ? intent : null, attempt: id ? null : attempt, damaged: damaged && !id, id, job, missing: missing === id && id !== null,
-    pollError, cancelling, storageError, locked: !!intent || !!linkedJob || damaged, start, repeat, cancel, leave, refresh: () => read(n => n + 1)};
+    pollError, cancelling, storageError, locked: !!intent || !!linkedJob || damaged, start, repeat, takePress, cancel, leave, refresh: () => read(n => n + 1)};
 }
 export type HypothesisLaunch = ReturnType<typeof useHypothesisLaunch>;
