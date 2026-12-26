@@ -54,9 +54,11 @@ export function tradeReason(of: Priced): Reason | null {
 /** A Long is closed by the price of the chart, so its spread only costs. A Short is closed by Ask: its spread may change the exit itself. */
 function spreadText(long: boolean, entry: NonNullable<CaseRow['entry']>, gross: CaseSide, net: CaseSide): string[] {
   const other = gross.end !== net.end || gross.at.us !== net.at.us;
+  // Both results are parts of one risk, so equal ones are written with the same digits.
+  const same = gross.end === net.end && gross.r !== null && gross.r === net.r, later = BigInt(gross.at.us) > BigInt(net.at.us);
   if (!long && other) return [
-    `Без спреду угода завершилася б інакше: ${gross.end === 'unknown' ? 'невідомо' : `${endNames[gross.end].name.toLowerCase()}, ${serverTime(gross.at)}, ${told(gross.r!)}`}.`,
-    ...(net.end === 'stop' && BigInt(gross.at.us) > BigInt(net.at.us) ? ['На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.'] : [])];
+    `Без спреду ${same ? `було б те саме, лише ${later ? 'пізніше' : 'раніше'}` : 'угода завершилася б інакше'}: ${gross.end === 'unknown' ? 'невідомо' : `${endNames[gross.end].name.toLowerCase()}, ${serverTime(gross.at)}, ${told(gross.r!)}`}.`,
+    ...(net.end === 'stop' && later ? ['На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.'] : [])];
   if (gross.r === null || net.r === null || !long && (net.end === 'stop' || net.end === 'target')) return [];
   const paid = pointUnits(gross.r) - pointUnits(net.r);
   if (paid <= 0n) return [];

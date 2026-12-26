@@ -15,7 +15,7 @@ const WHY = 'Чому такий результат', OPENED = 'Хвилина �
 const BOTH = 'У цій хвилині ціна була і на стопі, і на цілі. Що раніше — з хвилинних даних не видно, тому рахуємо стоп.';
 const STOP = 'Ціна торкнулася стопа: це −1R.', TARGET = 'Ціна торкнулася цілі.', TIME = 'Ні стопа, ні цілі за відведений час. Вийшли за останньою ціною.';
 const CLOSED = 'Ринок закривався, тому вийшли за останньою ціною.', UNKNOWN = 'Немає котирувань понад 5 хв, або дані чи період закінчилися. Результат невідомий.';
-const PAID = 'Ще 0,30R забрав спред: стоп 1 піпс, спред 0,3.', OTHER = 'Без спреду угода завершилася б інакше:';
+const PAID = 'Ще 0,30R забрав спред: стоп 1 піпс, спред 0,3.', OTHER = 'Без спреду угода завершилася б інакше:', SAME = 'Без спреду було б те саме, лише';
 const NOT_YET = 'На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.';
 
 const long: [string, string | null, string, string][] = [
@@ -40,12 +40,13 @@ const short: [string, string | null, string, string][] = [
   ['market closed', '0.3000', WHY, `${CLOSED} Ще 0,30R забрав спред.`],
   ['unknown', '0.3000', WHY, UNKNOWN],
   ['target without the spread', '0.3000', WHY, `${STOP} ${OTHER} ціль, 21.03.2024, 14:06, +2R. ${NOT_YET}`],
-  ['stop without the spread, later', '0.3000', WHY, `${STOP} ${OTHER} стоп, 21.03.2024, 14:06, −1R. ${NOT_YET}`],
+  ['stop without the spread, later', '0.3000', WHY, `${STOP} ${SAME} пізніше: стоп, 21.03.2024, 14:06, −1R. ${NOT_YET}`],
   ['time without the spread', '0.3000', WHY, `${STOP} ${OTHER} час вийшов, 21.03.2024, 14:19, 0R. ${NOT_YET}`],
   ['unknown without the spread', '0.3000', WHY, `${STOP} ${OTHER} невідомо. ${NOT_YET}`],
   ['beyond the stop by Ask alone', '0.3000', 'Чому −1,10R, а не −1R', `${OPENED} за ціною купівлі (Ask): стоп 1,27910, а ціна 1,27911. ${MORE} ${OTHER} час вийшов, 21.03.2024, 14:19, 0R. ${NOT_YET}`],
   ['beyond the stop by Ask, the chart touched it', '0.3000', 'Чому −1,10R, а не −1R', `${OPENED} за ціною купівлі (Ask): стоп 1,27910, а ціна 1,27911. ${MORE}`],
-  ['target met later', '0.3000', WHY, `${TARGET} ${OTHER} ціль, 21.03.2024, 14:03, +2R.`],
+  ['beyond the stop by Ask, the chart touched it later', '0.3000', 'Чому −1,10R, а не −1R', `${OPENED} за ціною купівлі (Ask): стоп 1,27910, а ціна 1,27911. ${MORE} ${OTHER} стоп, 21.03.2024, 14:06, −1R. ${NOT_YET}`],
+  ['target met later', '0.3000', WHY, `${TARGET} ${SAME} раніше: ціль, 21.03.2024, 14:03, +2R.`],
   ['time in place of the target', '0.3000', WHY, `${TIME} ${OTHER} ціль, 21.03.2024, 14:03, +2R.`],
 ];
 /** A file without a spread: the same reasons, and not a word about it. */

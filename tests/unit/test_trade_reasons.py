@@ -58,6 +58,9 @@ CASES = {
     # The chart opened before the stop, and Ask beyond it.
     ("beyond the stop by Ask alone", "short", 3): one(3, 92, 96, 91, 95, spread=3),
     ("beyond the stop by Ask, the chart touched it", "short", 3): one(3, 92, 96, 90, 95, spread=3),
+    ("beyond the stop by Ask, the chart touched it later", "short", 3): {
+        "bars": one(3, 92, 96, 91, 95, spread=3)["bars"] | {6: (98, 99, 90, 97, 3)}
+    },
     # The spread kept a Short from its target.
     ("target met later", "short", 3): {
         "bars": one(3, 100, 121, 99, 110, spread=3)["bars"] | {6: (100, 125, 99, 120, 3)}

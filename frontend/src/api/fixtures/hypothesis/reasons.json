@@ -1456,6 +1456,46 @@
   }
  },
  {
+  "name": "beyond the stop by Ask, the chart touched it later",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022760000000",
+      "server": "2024-03-21T14:06:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27911",
+     "r": "-1.100000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
   "name": "target met later",
   "direction": "short",
   "row": {
