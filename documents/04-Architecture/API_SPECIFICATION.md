@@ -572,10 +572,11 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 Помилки 422: `body.plan.id` (невідомий або не пропонується сетапом), `body.plan.parameters.<назва>`.
 
 - `GET /setups` має ще `plans`: `id`, `name`, `short` (назва після формації, `{параметр}` — місце числа),
-  `description`, `through_close` (чи тримати через закриття ринку), `parameters` (`name`, `label`, `note`, `default`,
+  `choice` (назва у списку цілей, з такими самими місцями чисел), `description`, `through_close` (чи тримати через закриття ринку), `parameters` (`name`, `label`, `note`, `default`,
   `minimum`, `maximum`) і `reasons` — чому вхід може не стати угодою.
 - Рядок сетапу: `plans` — id планів, які він пропонує; `formation` — `name` і `description` без власної
-  цілі сетапу або `null`.
+  цілі сетапу, `entry_long` і `entry_short` — коли входимо в кожному напрямку, `stop` — де стоп (після слів
+  «Стоп — »), або `null`. Форма показує ці тексти, а не складає свої.
 - `uses` сетапу й плану: `setup_timeframe` і `swing` — чи можуть таймфрейм сетапу та свічки Swing змінити його входи
   (сетап) або рівні угоди (план) за тих самих чисел у параметрах. Для запуску поле діє, якщо `true` хоч в одного з них;
   без плану ціль — Swing сетапу, тож Swing діє завжди. Форма не показує поля, яке не діє: замість таймфрейму сетапу
@@ -614,7 +615,9 @@ Ask = Bid + спред тієї самої хвилини. Купівля піс
 рівнями, обома виходами в пунктах або причиною, чому угоди немає. Він входить у manifest, перевірку
 резервної копії та звіт.
 
-`GET /history`: рядок із планом має `plan` і `trades` (`trades`, `after_spread`, `mean_r`, `difference_r` з межами),
+`GET /history`: рядок із планом має `plan` і `trades` (`trades`, `after_spread`, `mean_r`, `mean_ci_low_r`
+і `mean_ci_high_r` — збережені межі середнього після спреду, `null` без спреду чи без інтервалу, `difference_r`
+з межами),
 а `reached` і `comparison` — `null`. План із параметрами — частина варіанта в `/trials` і правил фінальної перевірки.
 
 ##### `hours`, `context_required` · умови входу

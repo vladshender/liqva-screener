@@ -71,6 +71,7 @@ HOLD = Plan(
     id="hold-test-v1",
     name="Тримати через вихідні",
     short="стоп далі на {more} п.",
+    choice="Стоп далі на {more} п.",
     description="План лише для тестів.",
     levels=wide,
     uses=Uses(setup_timeframe=False, swing=False),

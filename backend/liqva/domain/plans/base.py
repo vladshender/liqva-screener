@@ -67,6 +67,7 @@ class Plan:
     id: str  # Ends with the version: a changed rule is a new plan.
     name: str
     short: str  # After the name of the setup; `{name of a parameter}` stands for its value.
+    choice: str  # In the list of targets, with the same places for values.
     description: str
     levels: Callable[[Opening, Mapping[str, int]], Levels | str]
     uses: Uses  # By its levels, whatever the setup is.

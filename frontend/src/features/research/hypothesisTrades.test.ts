@@ -3,7 +3,7 @@ import sameAnswers from '../../api/fixtures/hypothesis/answers.json';
 import sameNumbers from '../../api/fixtures/hypothesis/r.json';
 import recorded from '../../api/fixtures/hypothesis/trades.json';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody } from '../../api/hypotheses';
-import type { Trades } from '../../api/hypothesisTrades';
+import { parseTradesOverview, type Trades } from '../../api/hypothesisTrades';
 import { changedPlan, chosenPlanOf, fieldsFrom, newFields, offeredSetups, planProblem, sameRules } from './hypothesisForm';
 import { formationName, ruleName, setupName, stepsOf, versionName } from './hypothesisPresentation';
 import * as text from './hypothesisTradesText';
@@ -43,6 +43,23 @@ describe('the form with plans', () => {
     const other: HypothesisBody[] = [{...body, plan: {id: 'risk-multiple-v1', parameters: {multiple: 2}}}, {...body, plan: undefined}];
     expect(sameRules(body, one)).toBe(true);
     for (const wrong of other) expect(sameRules(wrong, one)).toBe(false);
+  });
+});
+
+describe('a row of the history', () => {
+  const [row] = recorded.history.data.runs.filter(run => run.trades), saved = row.trades!;
+  it('has the range of its result', () => {
+    const range = ({mean_ci_low_r, mean_ci_high_r}: {mean_ci_low_r: string | null; mean_ci_high_r: string | null}) => [mean_ci_low_r, mean_ci_high_r];
+    const net = [recorded.one, recorded.years].map(({data}) => data.trades.net).find(side => side.mean_r === saved.mean_r)!;
+    expect(range(net)).not.toContain(null);
+    expect(range(parseTradesOverview(saved))).toEqual(range(net));
+  });
+  it('is refused with half a range, a turned one or one without its mean', () => {
+    const {mean_ci_low_r: low, mean_ci_high_r: high} = saved;
+    for (const wrong of [{mean_ci_low_r: null}, {mean_ci_high_r: null}, {mean_ci_low_r: high, mean_ci_high_r: low}, {mean_r: null}, {after_spread: false, difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null}])
+      expect(() => parseTradesOverview({...saved, ...wrong})).toThrow();
+    const {mean_ci_low_r: _, ...without} = saved;
+    expect(() => parseTradesOverview(without)).toThrow();
   });
 });
 
@@ -153,7 +170,7 @@ describe('results in R', () => {
     expect(text.tradeYearsText([{...one.trades!, net: null}])).toBe('У файлі немає спреду, тому результату після спреду за роками немає.');
     expect(text.layerAnswer(one.tradesContext!.layers[0], one.trades!)).toContain('Замало днів для висновку: із виконаною умовою 3');
     expect(text.reasonText(sweep, body.plan!, 'spread')).toBe('Стоп не більший за спред');
-    const row = {trades: 66, after_spread: true, mean_r: r(-.426), difference_r: r(.1), difference_ci_low_r: null, difference_ci_high_r: null};
+    const row = {trades: 66, after_spread: true, mean_r: r(-.426), mean_ci_low_r: null, mean_ci_high_r: null, difference_r: r(.1), difference_ci_low_r: null, difference_ci_high_r: null};
     expect(text.tradesSummary(row)).toBe('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +0,10R (замало даних для інтервалу)');
     expect(text.tradesSummary({...row, after_spread: false, difference_r: null})).toContain('до витрат, спреду у файлі немає');
     expect(text.tradesSummary({...row, trades: 0})).toBe('Угод немає');

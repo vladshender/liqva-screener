@@ -162,6 +162,7 @@ def test_a_saved_run_is_shown_copied_restored_and_repeated(traded_run, tmp_path)
             "trades": told["trades"],
             "after_spread": True,
             "mean_r": told["net"]["mean_r"],
+            **{key: told["net"][key] for key in ("mean_ci_low_r", "mean_ci_high_r")},
             **{key: main[key] for key in history.TRADES},
         }
         assert http.get(f"{BASE}/history/{run}").json()["data"] == value

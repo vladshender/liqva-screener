@@ -80,7 +80,7 @@ const parseParameter = (value: unknown) => parameterFields({maximum_by_setup: {}
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const setupFields = shape({
   id: setupId, name: label, description: label, current: one(true, false), steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
-  plans: array(text, 200), formation: nullable(shape({name: label, description: label})), level_hours: nullable((v: unknown) => levelHours(v)), uses: parseUses,
+  plans: array(text, 200), formation: nullable(shape({name: label, description: label, entry_long: label, entry_short: label, stop: label})), level_hours: nullable((v: unknown) => levelHours(v)), uses: parseUses,
 });
 // ---- hours of a day whose high or low is the level of a setup
 export const levelCities = ['london', 'new_york', 'tokyo'] as const;

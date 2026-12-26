@@ -213,6 +213,10 @@ class Formation:
 
     name: str
     description: str
+    # What the form says in sight: what the price does before an entry, and where the stop is.
+    entry_long: str
+    entry_short: str
+    stop: str  # After «Стоп — ».
 
 
 @dataclass(frozen=True)

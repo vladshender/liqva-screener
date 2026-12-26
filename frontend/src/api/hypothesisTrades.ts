@@ -11,7 +11,7 @@ export const parseUses = shape({setup_timeframe: one(true, false), swing: one(tr
 export type Uses = ReturnType<typeof parseUses>;
 export const everyField: Uses = {setup_timeframe: true, swing: true};
 const planFields = shape({
-  id: planId, name: label, short: label, description: label, through_close: one(true, false), uses: parseUses,
+  id: planId, name: label, short: label, choice: label, description: label, through_close: one(true, false), uses: parseUses,
   parameters: array(shape({name: key, label, note: label, default: whole, minimum: whole, maximum: whole}), 20),
   reasons: (v: unknown) => Object.fromEntries(Object.entries(object(v)).map(([name, why]) => [key(name), label(why)])),
 });
@@ -20,9 +20,9 @@ export type Plan = ReturnType<typeof parsePlan>;
 export type PlanParameter = Plan['parameters'][number];
 export function parsePlans(value: unknown): Plan[] {
   const plans = array(parsePlan, 200)(value);
-  if (!unique(plans.map(p => p.id)) || plans.some(({parameters, short}) => !unique(parameters.map(p => p.name)) ||
+  if (!unique(plans.map(p => p.id)) || plans.some(({parameters, short, choice}) => !unique(parameters.map(p => p.name)) ||
     parameters.some(p => p.default < p.minimum || p.default > p.maximum) ||
-    [...short.matchAll(/\{([^}]*)\}/g)].some(([, name]) => !parameters.some(p => p.name === name)))) fail();
+    [...(short + choice).matchAll(/\{([^}]*)\}/g)].some(([, name]) => !parameters.some(p => p.name === name)))) fail();
   return plans;
 }
 
@@ -130,11 +130,13 @@ export function parseTradeDivision(value: unknown, whole: Trades) {
 export type TradeDivision = ReturnType<typeof parseTradeDivision>;
 
 // ---- one row of the history
-const overviewFields = shape({trades: count, after_spread: one(true, false), mean_r: nullable(inR),
+const overviewFields = shape({trades: count, after_spread: one(true, false), mean_r: nullable(inR), mean_ci_low_r: nullable(inR), mean_ci_high_r: nullable(inR),
   difference_r: nullable(inR), difference_ci_low_r: nullable(inR), difference_ci_high_r: nullable(inR)});
 export function parseTradesOverview(value: unknown) {
-  const t = overviewFields(value), {difference_ci_low_r: low, difference_ci_high_r: high} = t;
-  if ((low === null) !== (high === null) || low !== null && high !== null && pointUnits(low) > pointUnits(high) || !t.after_spread && t.difference_r !== null) fail();
+  const t = overviewFields(value);
+  for (const [middle, low, high] of [[t.mean_r, t.mean_ci_low_r, t.mean_ci_high_r], [t.difference_r, t.difference_ci_low_r, t.difference_ci_high_r]])
+    if ((low === null) !== (high === null) || low !== null && high !== null && (middle === null || pointUnits(low) > pointUnits(high))) fail();
+  if (!t.after_spread && (t.difference_r !== null || t.mean_ci_low_r !== null)) fail();
   return t;
 }
 export type TradesOverview = ReturnType<typeof parseTradesOverview>;
