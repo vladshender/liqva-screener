@@ -2,7 +2,7 @@ import { integer, request, text } from './client';
 import { contextStates, type LayerTimeframe } from './hypotheses';
 import { tradeEnds } from './hypothesisTrades';
 import { array, one, pattern, shape, uuid } from './native';
-import { between, count, fail, nullable, unique, type Parser } from './wire';
+import { between, count, fail, nullable, pointUnits, unique, type Parser } from './wire';
 
 /** Rows of one page, always the most that the server gives. */
 export const CASES_PAGE = 50;
@@ -40,7 +40,9 @@ const answer = shape({data: shape({
 export type CasesPage = ReturnType<typeof answer>['data'];
 
 /** What a page is asked by; without a group it is the first one of the run. */
-export interface CaseFilter { group: CaseGroup | null; step: string | null; reason: string | null; year: number | null }
+export interface CaseFilter { group: CaseGroup | null; step: string | null; reason: string | null; year: number | null; order?: CaseOrder }
+/** Trades by the result that the list shows; without it every list goes by time. */
+export type CaseOrder = 'worst' | 'best' | null;
 export const matches = (of: Pick<CaseCount, 'group' | 'step' | 'reason'>, filter: CaseFilter) =>
   (filter.group === null || of.group === filter.group) && (filter.step === null || of.step === filter.step) && (filter.reason === null || of.reason === filter.reason);
 
@@ -52,8 +54,15 @@ export function parseHypothesisCases(value: unknown, asked: CaseFilter): CasesPa
   // The number of rows, the pages and the counts of the filter are one thing.
   const found = counts.filter(c => matches(c, filter) && (filter.year === null || c.year === filter.year)).reduce((sum, c) => sum + c.cases, 0);
   if (total !== found || rows.length !== Math.min(CASES_PAGE, Math.max(0, total - offset)) || (data.next_cursor === null) !== (offset + rows.length >= total)) fail();
+  const shown = ({trade}: CaseRow) => (data.after_spread ? trade?.net : trade?.gross)?.r ?? null;
+  /** The next one may stand here: an unknown result is always after the known ones. */
+  const inOrder = (before: CaseRow, next: CaseRow) => {
+    if (!asked.order) return BigInt(before.at.us) <= BigInt(next.at.us);
+    const [a, b] = [shown(before), shown(next)];
+    return b === null || a !== null && (asked.order === 'worst' ? pointUnits(a) <= pointUnits(b) : pointUnits(a) >= pointUnits(b));
+  };
   rows.forEach((of, i) => {
-    if (!matches(of, filter) || i > 0 && BigInt(of.at.us) < BigInt(rows[i - 1].at.us) || (of.trade !== null) !== (of.group === 'trade') ||
+    if (!matches(of, filter) || i > 0 && !inOrder(rows[i - 1], of) || (of.trade !== null) !== (of.group === 'trade') ||
       (of.entry === null) !== (of.group === 'no_entry') || (of.step === null) === (of.group === 'no_entry') ||
       of.merged_into && of.merged_into.listed !== (of.merged_into.level !== null || of.merged_into.zone !== null) || of.trade && (data.after_spread ? of.trade.net : of.trade.gross)?.end !== of.reason) fail();
   });
@@ -61,7 +70,7 @@ export function parseHypothesisCases(value: unknown, asked: CaseFilter): CasesPa
 }
 export async function hypothesisCases(run: string, filter: CaseFilter, cursor: string | null, signal: AbortSignal): Promise<CasesPage> {
   const query = new URLSearchParams();
-  for (const [name, value] of Object.entries({...filter, cursor})) if (value !== null) query.set(name, String(value));
+  for (const [name, value] of Object.entries({...filter, cursor})) if (value != null) query.set(name, String(value));
   const asked = query.size ? `?${query}` : '';
   return parseHypothesisCases(await request(`/research/hypotheses/history/${uuid(run)}/cases${asked}`, signal, undefined, undefined, 'v2', TIMEOUT), filter);
 }

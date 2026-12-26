@@ -1,0 +1,1578 @@
+[
+ {
+  "name": "beyond the stop",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.500000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.800000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop, and the target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.500000000000",
+     "doubtful": true
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.800000000000",
+     "doubtful": true
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop and target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": true
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.300000000000",
+     "doubtful": true
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27120",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27120",
+     "r": "1.700000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27100",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27100",
+     "r": "-0.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "market closed",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27100",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27100",
+     "r": "-0.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "unknown",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "net": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27915",
+     "r": "-1.500000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27918",
+     "r": "-1.800000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop, and the target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27915",
+     "r": "-1.500000000000",
+     "doubtful": true
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27918",
+     "r": "-1.800000000000",
+     "doubtful": true
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop and target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": true
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": true
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27903",
+     "r": "-0.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "market closed",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27903",
+     "r": "-0.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "unknown",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "net": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.500000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop, and the target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27085",
+     "r": "-1.500000000000",
+     "doubtful": true
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop and target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": true
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27120",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27100",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "market closed",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27100",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "unknown",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27915",
+     "r": "-1.500000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop, and the target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27915",
+     "r": "-1.500000000000",
+     "doubtful": true
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop and target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": true
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "market closed",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "market_closed",
+     "at": {
+      "us": "1711023060000000",
+      "server": "2024-03-21T14:11:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "unknown",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": null
+   },
+   "trade": {
+    "gross": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "net": null,
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.0000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27090",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target",
+  "direction": "long",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27100",
+    "stop": "1.27090",
+    "target": "1.27120",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.0000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27120",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27120",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target without the spread",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022760000000",
+      "server": "2024-03-21T14:06:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "stop without the spread, later",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022760000000",
+      "server": "2024-03-21T14:06:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time without the spread",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "unknown without the spread",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "unknown",
+     "at": {
+      "us": "1711022820000000",
+      "server": "2024-03-21T14:07:00"
+     },
+     "price": null,
+     "r": null,
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop by Ask alone",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27900",
+     "r": "0.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27911",
+     "r": "-1.100000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop by Ask, the chart touched it",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27911",
+     "r": "-1.100000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "beyond the stop by Ask, the chart touched it later",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "stop",
+     "at": {
+      "us": "1711022760000000",
+      "server": "2024-03-21T14:06:00"
+     },
+     "price": "1.27910",
+     "r": "-1.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "stop",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27911",
+     "r": "-1.100000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "target met later",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "target",
+     "at": {
+      "us": "1711022760000000",
+      "server": "2024-03-21T14:06:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ },
+ {
+  "name": "time in place of the target",
+  "direction": "short",
+  "row": {
+   "entry": {
+    "at": {
+     "us": "1711022400000000",
+     "server": "2024-03-21T14:00:00"
+    },
+    "price": "1.27900",
+    "stop": "1.27910",
+    "target": "1.27880",
+    "stop_pips": "1.0000",
+    "spread_pips": "0.3000"
+   },
+   "trade": {
+    "gross": {
+     "end": "target",
+     "at": {
+      "us": "1711022580000000",
+      "server": "2024-03-21T14:03:00"
+     },
+     "price": "1.27880",
+     "r": "2.000000000000",
+     "doubtful": false
+    },
+    "net": {
+     "end": "time",
+     "at": {
+      "us": "1711023540000000",
+      "server": "2024-03-21T14:19:00"
+     },
+     "price": "1.27903",
+     "r": "-0.300000000000",
+     "doubtful": false
+    },
+    "nights": 0
+   }
+  }
+ }
+]

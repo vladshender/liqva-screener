@@ -9,7 +9,7 @@ import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin, planFacts } from './HypothesisFinal';
 import { TradeContext, TradeDetails, TradeEnds, TradeLimits, TradeParts, TradePath, TradesAnswer, TradeStops, TradeYears } from './HypothesisTrades';
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
-import { NOT_IN_R, pathShort, runLine, tradesText, warnings } from './hypothesisResultText';
+import { DISCLAIMER, NOT_IN_R, pathShort, runLine, tradesText, warnings } from './hypothesisResultText';
 import { endsShort, layerShort, tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { rulesFacts, rulesText, wayText } from './hypothesisEntry';
@@ -24,30 +24,40 @@ import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
-type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void;
+type Actions = {back: () => void; showCases: (open: boolean) => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void;
   repeat: (run: HypothesisDetail) => void; another: () => void; sessionLost: (error: unknown) => void};
-export function HypothesisResult({setups, id, visible, ...actions}: {setups: Setup[]; id: string; visible: boolean} & Actions) {
-  const {back, sessionLost} = actions;
+/** The result and the page of its trades. The result stays as it was left, so the way back is to the same place. */
+export function HypothesisResult({setups, id, visible, cases, ...actions}: {setups: Setup[]; id: string; visible: boolean; cases: boolean} & Actions) {
+  const {back, showCases, sessionLost} = actions;
   const result = useRead(signal => hypothesisDetail(setups, id, signal), id, sessionLost);
   // The result carries no save time; the run with the same id does. Without an answer the line is left out.
   const saved = useRead(signal => hypothesisJob(id, signal), result.data ? id : null, sessionLost).data;
-  const title = useRef<HTMLHeadingElement>(null);
-  const ready = !!result.data, failed = !!result.error;
-  useEffect(() => { if (visible && (ready || failed)) title.current?.focus(); }, [visible, ready, failed]);
+  const title = useRef<HTMLHeadingElement>(null), row = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null), left = useRef(false);
+  const ready = !!result.data, failed = !!result.error, listed = cases && ready;
+  // Focus goes back to the button that opened the trades, whatever brought the result back.
+  useEffect(() => {
+    if (listed) { left.current = true; return; }
+    if (!visible || !ready && !failed) return;
+    (left.current ? opener.current ?? row.current ?? title.current : title.current)?.focus();
+    left.current = false;
+  }, [visible, ready, failed, listed]);
+  const toCases = (from: HTMLElement) => { opener.current = from; showCases(true); };
   const savedAt = saved?.state === 'succeeded' ? <span className="hypothesis-saved">Збережено <time dateTime={utc(saved.updated_us)}>{historyTime(saved.updated_us)}</time> UTC</span> : null;
-  return <section className="research-result hypothesis-result" aria-label="Результат гіпотези" data-run-id={ready ? id : undefined}>
+  return <>{listed && <HypothesisCases id={id} value={result.data!} visible={visible} back={() => showCases(false)} history={back} sessionLost={sessionLost} />}
+    <section className="research-result hypothesis-result" aria-label="Результат гіпотези" data-run-id={ready ? id : undefined} hidden={listed}>
     <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> <strong>Гіпотеза</strong></span>{savedAt}
       <button onClick={back}>← До історії</button></div>
-    {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} /> :
+    {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} row={row} toCases={toCases} /> :
       result.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Результат гіпотези</h2>
         <HypothesisProblem problem={resultProblem(result.error)} act={action => action === 'history' ? back() : result.retry()} /></section> :
         <p role="status">Завантажуємо результат…</p>}
-  </section>;
+  </section></>;
 }
 
-function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
+function Details({setups, value, id, title, savedAt, row, toCases, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
-} & Actions) {
+  row: React.RefObject<HTMLButtonElement | null>; toCases: (from: HTMLElement) => void;
+} & Omit<Actions, 'showCases'>) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
   const {windows} = summary, empty = windows && noLevels(windows);
   const conditions = useContext(Conditions), rules = rulesText(request, conditions), evidence = context ?? tradesContext ?? requiredContext;
@@ -74,14 +84,13 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
   const nothing = !candidates && <div className="hypothesis-problem">
     <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
     <div className="study-actions"><button onClick={back}>До історії</button></div></div>;
-  const list = useRef<HTMLDetailsElement>(null);
-  const toCases = () => { if (list.current) { list.current.open = true; list.current.querySelector('summary')!.focus(); } };
   const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} comparable={!!plan} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
   const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
   const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;
   const tried = !final && <FinalCheck id={id} value={value} layers={divided} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;
-  const cases = candidates > 0 && <HypothesisCases key={id} block={list} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost}
-    gist={trades ? `${tradesText(trades.trades)} з ${casesGenitive(candidates)}` : casesText(candidates)} />;
+  const cases = candidates > 0 && <section className="research-panel hypothesis-cases-open"><h3>{trades ? 'Угоди' : 'Випадки'}</h3>
+    <span className="hypothesis-gist">{trades ? `${tradesText(trades.trades)} з ${casesGenitive(candidates)}` : casesText(candidates)}</span>
+    <button ref={row} onClick={event => toCases(event.currentTarget)}>{trades ? 'Усі угоди' : 'Усі випадки'} →</button></section>;
 
   if (trades && plan && !final) {
     const lives = years && yearLivesTitle(years), some = trades.trades > 0, facts = lifeFacts(summary);
@@ -167,7 +176,6 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
     <p className="hypothesis-hint">{DISCLAIMER}</p>
   </>;
 }
-const DISCLAIMER = 'Описовий результат на історичних даних. Не прогноз і не порада.';
 /** «день: допомагає · 4 год: різниці не видно»: the main question of such a run is answered before it is opened. */
 const layersShort = ({layers, both}: NonNullable<HypothesisDetail['tradesContext']>, whole: Trades, conditions: Condition[]) =>
   [...layers.map(layer => `${layerName(layer, conditions)} — ${layerShort(layer, whole)}`), ...(both ? [`обидва разом — ${layerShort(both, whole)}`] : [])].join(' · ');

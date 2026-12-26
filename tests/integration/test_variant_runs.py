@@ -1,5 +1,6 @@
 """Two saved runs compared, against a plain recount from their files; refusals and damage."""
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from fractions import Fraction
@@ -219,6 +220,9 @@ def recount(directory):
             key = event["decision_us"], Fraction(stop)
             at = int(event["event_time_us"])
             trades.append({"at": at, "key": key, "r": own, "more": more, "plan_stop": row["stop"]})
+            trades[-1]["results"] = tuple(
+                (row[side]["end"], row[side]["points"]) for side in ("gross", "net")
+            )
     assert not evidence
     return found
 
@@ -255,6 +259,8 @@ def test_every_number_equals_a_recount_from_the_files(scene, before, after):
     found = [recount(root / "hypotheses" / runs[name]) for name in (before, after)]
     was, became = ([trade for part in run.values() for trade in part] for run in found)
     assert min(sum(trade["r"] is not None for trade in run) for run in (was, became)) > 10
+    same = [Counter((t["key"], t["plan_stop"], t["results"]) for t in run) for run in (was, became)]
+    assert told["unchanged"] == (same[0] == same[1])
     unit = told["interval_unit"]
     # Two hundred candles of 15 minutes are longer than a day, and a held trade has no such limit.
     assert unit == ("weeks" if after in WEEKLY else "days")

@@ -15,7 +15,7 @@ from fractions import Fraction
 import json
 from pathlib import Path
 from threading import Lock
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from liqva import hypothesis_history as history
 from liqva.domain.hypothesis_comparison import _text
@@ -36,6 +36,7 @@ PLANNED = ("trade", "no_trade", "no_entry")
 UNPLANNED = ("entered", "no_entry")
 OPEN = "censored"  # The end of a case that the period did not see to its own end.
 PIP_POINTS = 10  # Of a run without a plan; one with a plan has its own number.
+Order = Literal["worst", "best"]  # Of trades by their result; without it by time.
 Path_ = list[dict[str, Any]]  # The events of one case.
 
 
@@ -64,6 +65,7 @@ class Case:
     year: int
     time_us: int
     row: bytes  # As it is sent: the largest run has tens of thousands of them.
+    r: Fraction | None = None  # Of the result that the list shows, not rounded.
 
 
 @dataclass(frozen=True)
@@ -270,6 +272,12 @@ class _Reader:
             "nights": int(line["nights"]),
         }
 
+    def _r(self, line: dict[str, Any] | None) -> Fraction | None:
+        if line is None or line["reason"] is not None:
+            return None
+        points = line["net" if self.after_spread else "gross"]["points"]
+        return None if points is None else Fraction(int(points), self.risk(line))
+
     def risk(self, line: dict[str, Any]) -> int:
         return self.sign * (int(line["price"]) - int(line["stop"]))
 
@@ -335,7 +343,7 @@ class _Reader:
             "repeated": repeated,
         }
         time_us = int(shown["us"])
-        return Case(kind, year_of(time_us), time_us, encoded(row))
+        return Case(kind, year_of(time_us), time_us, encoded(row), self._r(case.line))
 
     # ---- the numbers of the result
 
@@ -385,7 +393,7 @@ class _Reader:
             _require(_text(_mean(known), DIGITS) == side["mean_r"])
 
 
-def _order(groups: Sequence[str], kind: Kind) -> tuple[int, str, int, str]:
+def _place(groups: Sequence[str], kind: Kind) -> tuple[int, str, int, str]:
     """Of the filter: groups and endings as the result has them, the rest by id."""
     end = ENDS.index(kind.reason) if kind.group == "trade" else 0
     return groups.index(kind.group), kind.step or "", end, kind.reason
@@ -408,7 +416,7 @@ def read(root: Path, identifier: str, value: dict[str, Any]) -> Cases:
     counted = Counter((row.kind, row.year) for row in rows)
     counts = [
         {**kind._asdict(), "year": year, "cases": counted[kind, year]}
-        for kind, year in sorted(counted, key=lambda key: (_order(groups, key[0]), key[1]))
+        for kind, year in sorted(counted, key=lambda key: (_place(groups, key[0]), key[1]))
     ]
     return Cases(groups, reader.after_spread, reader.server, rows, counts)
 
@@ -435,6 +443,14 @@ class _Last:
 _last = _Last()
 
 
+def _by_result(rows: list[Case], order: Order) -> list[Case]:
+    """Equal results keep the order of time; trades with an unknown end are always the last."""
+    known = [(row.r, row) for row in rows if row.r is not None]
+    sign = 1 if order == "worst" else -1
+    known.sort(key=lambda found: sign * found[0])
+    return [row for _, row in known] + [row for row in rows if row.r is None]
+
+
 def page(
     jobs: HypothesisJobs,
     identifier: str,
@@ -444,6 +460,7 @@ def page(
     year: int | None = None,
     cursor: str | None = None,
     limit: int = PAGE,
+    order: Order | None = None,
 ) -> dict[str, Any]:
     value = jobs.read(identifier)
     try:
@@ -454,6 +471,7 @@ def page(
     kinds = [row for row in cases.counts if row["group"] == group]
     if (
         group not in cases.groups
+        or (order is not None and group != "trade")
         or (step is not None and all(row["step"] != step for row in kinds))
         or (reason is not None and all(row["reason"] != reason for row in kinds))
         or (year is not None and all(row["year"] != year for row in cases.counts))
@@ -467,8 +485,12 @@ def page(
         and reason in (None, row.kind.reason)
         and year in (None, row.year)
     ]
-    # A cursor belongs to one run and one filter.
+    if order is not None:
+        found = _by_result(found, order)
+    # A cursor belongs to one run, one filter and one order.
     binding = ":".join(str(part or "") for part in (identifier, group, step, reason, year))
+    if order is not None:
+        binding += f":{order}"
     offset = 0
     if cursor is not None:
         place = cursor.removeprefix(binding + ":")

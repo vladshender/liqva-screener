@@ -202,10 +202,11 @@ def cases(
     year: int | None = None,
     cursor: str | None = None,
     limit: int = Query(default=hypothesis_cases.PAGE, ge=1, le=hypothesis_cases.PAGE),
+    order: hypothesis_cases.Order | None = None,
 ) -> dict[str, object]:
-    query_fields(request, {"group", "step", "reason", "year", "cursor", "limit"})
+    query_fields(request, {"group", "step", "reason", "year", "cursor", "limit", "order"})
     jobs, identifier = service(request), require_uuid(run_id)
-    asked = group, step, reason, year, cursor, limit
+    asked = group, step, reason, year, cursor, limit, order
     return result(request, hypothesis_cases.page(jobs, identifier, *asked))
 
 

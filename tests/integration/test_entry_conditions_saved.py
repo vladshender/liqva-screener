@@ -300,7 +300,7 @@ def test_the_report_tells_the_way_of_the_entries(conditions):
     assert "Не виконано |" not in layers and "нічого не відсіює" not in layers
     assert "інший варіант" in section(text, "Скільки вже перевіряли")
     empty = section(texts["none"], "Головне")
-    assert "- Години входу не пропустили жодного входу." in empty and "→ угод 0" in empty
+    assert "Угод немає: години входу не пропустили жодного входу." in empty and "→ угод 0" in empty
     for name in ("free", "divided"):
         for word in ("Години входу", "Шлях: входів", "умова входу", "місцевої години"):
             assert word not in texts[name]

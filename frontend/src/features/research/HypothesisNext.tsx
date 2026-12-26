@@ -2,11 +2,11 @@ import { useId } from 'react';
 
 /** What to do with the result. Another launch keeps the form to itself, so only the list can be opened then. */
 export function HypothesisNext({cases, comparable, locked, toCases, repeat, another, toLaunch}: {
-  cases: 'trades' | 'cases' | null; comparable: boolean; locked: boolean; toCases: () => void; repeat: () => void; another: () => void; toLaunch: () => void;
+  cases: 'trades' | 'cases' | null; comparable: boolean; locked: boolean; toCases: (from: HTMLElement) => void; repeat: () => void; another: () => void; toLaunch: () => void;
 }) {
   const id = useId(), busy = `${id}-busy`;
-  const step = (name: string, text: string, label: string, act: () => void, off = false) => <li key={name}><div><strong>{name}</strong><p>{text}</p></div>
-    <button disabled={off} aria-describedby={off ? busy : undefined} onClick={act}>{label}</button></li>;
+  const step = (name: string, text: string, label: string, act: (from: HTMLElement) => void, off = false) => <li key={name}><div><strong>{name}</strong><p>{text}</p></div>
+    <button disabled={off} aria-describedby={off ? busy : undefined} onClick={event => act(event.currentTarget)}>{label}</button></li>;
   return <section className="research-panel hypothesis-next" aria-labelledby={id}><h3 id={id}>Що далі</h3>
     <ul>
       {cases === 'trades' ? step('Подивитися угоди', 'Звірте кілька з графіком MT5.', 'Відкрити угоди', toCases) :

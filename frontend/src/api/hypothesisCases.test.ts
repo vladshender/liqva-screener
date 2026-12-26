@@ -33,12 +33,23 @@ describe('the cases of a run', () => {
     expect(() => parseHypothesisCases(first, {...every, group: 'no_trade'})).toThrow('invalid_response');
     expect(() => parseHypothesisCases(targets, {...every, group: 'trade'})).toThrow('invalid_response');
   });
+  it('in the order of the result have the unknown ones last', () => {
+    const asked = {...every, group: 'trade' as const, order: 'worst' as const}, r = (row: typeof one) => Number(row.trade!.net!.r);
+    const told = (rows: unknown[]) => ({...first, data: {...first.data, rows}}), sorted = [...first.data.rows].sort((a, b) => r(a) - r(b));
+    const unknown = {...sorted[0], reason: 'unknown', trade: {...sorted[0].trade!, net: {...sorted[0].trade!.net!, end: 'unknown', r: null, price: null}}};
+    expect(parseHypothesisCases(told(sorted), asked).rows).toEqual(sorted);
+    expect(parseHypothesisCases(told([...sorted.slice(1), unknown]), asked).rows).toHaveLength(sorted.length);
+    expect(parseHypothesisCases(told([...sorted].reverse()), {...asked, order: 'best'}).rows).toHaveLength(sorted.length);
+    for (const [rows, order] of [[sorted, 'best'], [[...sorted].reverse(), 'worst'], [[unknown, ...sorted.slice(1)], 'worst'], [[unknown, ...sorted.slice(1).reverse()], 'best'], [first.data.rows, 'worst']] as const)
+      expect(() => parseHypothesisCases(told(rows as unknown[]), {...asked, order})).toThrow('invalid_response');
+  });
   it('are asked only by what was chosen', async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json(first)), {signal} = new AbortController();
     vi.stubGlobal('fetch', fetch);
     await hypothesisCases(run, every, null, signal);
     await hypothesisCases(run, {...every, group: 'trade'}, 'a:b', signal);
-    expect(fetch.mock.calls.map(([url]) => url.slice(url.indexOf('/cases')))).toEqual(['/cases', '/cases?group=trade&cursor=a%3Ab']);
+    await hypothesisCases(run, {...every, group: 'trade', order: null}, null, signal);
+    expect(fetch.mock.calls.map(([url]) => url.slice(url.indexOf('/cases')))).toEqual(['/cases', '/cases?group=trade&cursor=a%3Ab', '/cases?group=trade']);
     await expect(hypothesisCases('../jobs', every, null, signal)).rejects.toThrow('invalid_response');
   });
 });

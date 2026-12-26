@@ -1,17 +1,25 @@
-import type { Outcome, Setup } from '../../api/hypotheses';
-import { matches, type CaseCount, type CaseFilter, type CaseGroup, type CaseRow, type CaseSide, type Moment } from '../../api/hypothesisCases';
+import type { Condition, HypothesisDetail, Outcome, Setup } from '../../api/hypotheses';
+import { matches, type CaseCount, type CaseFilter, type CaseGroup, type CaseOrder, type CaseRow, type Moment } from '../../api/hypothesisCases';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
+import { timeframeLabel } from './hypothesisForm';
+import { groupNames, layerName } from './hypothesisLayers';
 import { outcomeLabels, outcomeNote } from './hypothesisPresentation';
+import { beyondStop, shownSide } from './hypothesisReason';
 import { endNames, inPips, inR, reasonText } from './hypothesisTradesText';
 import { readableUtc } from './presentation';
 
 export const caseGroups: Record<CaseGroup, {name: string; ending: string; every: string; empty: string}> = {
-  trade: {name: 'Угоди', ending: 'Завершення', every: 'Усі завершення', empty: 'Жоден випадок не став угодою.'},
-  no_trade: {name: 'Вхід без угоди', ending: 'Причина', every: 'Усі причини', empty: 'Входів, які не стали угодою, немає.'},
-  entered: {name: 'З входом', ending: 'Завершення', every: 'Усі завершення', empty: 'Жоден випадок не дійшов до входу.'},
-  no_entry: {name: 'Без входу', ending: 'Де зупинився', every: 'Усі кроки й причини', empty: 'Випадків, які зупинилися до входу, немає.'},
+  trade: {name: 'Угоди', ending: 'Чим завершилася', every: 'Усі', empty: 'Жоден випадок не став угодою.'},
+  no_trade: {name: 'Дійшли до входу, але не стали угодою', ending: 'Причина', every: 'Усі причини', empty: 'Входів, які не стали угодою, немає.'},
+  entered: {name: 'Випадки', ending: 'Чим завершився', every: 'Усі', empty: 'Жоден випадок не дійшов до входу.'},
+  no_entry: {name: 'Не дійшли до входу', ending: 'Де зупинився', every: 'Усі кроки й причини', empty: 'Випадків, які зупинилися до входу, немає.'},
 };
 export const CASES_NOTE = 'Список лише для перегляду. Вибирати окремі угоди після перегляду — це підгонка під минуле: на нових даних такий відбір не працює.';
+const ORDERS = {date: {name: 'Від найдавнішої', line: 'від найдавнішої', note: null},
+  worst: {name: 'Від найгіршої', line: 'від найгіршої', note: 'Лише щоб знайти угоду. Правило за найгіршими — теж підгонка.'},
+  best: {name: 'Від найкращої', line: 'від найкращої', note: 'Лише щоб знайти угоду. Правило за найкращими — теж підгонка.'}} as const;
+export type OrderKey = keyof typeof ORDERS;
+export const orderKeys = Object.keys(ORDERS) as OrderKey[], orderOf = (order: CaseOrder | undefined) => ORDERS[order ?? 'date'];
 export const REPEATED = 'Цей випадок є у списку двічі: він чекав крізь невибраний рік, і результат рахує його в обох роках.';
 export const WINNER_UNKNOWN = 'Його немає в цьому запуску: він з’явився до початку періоду або року, тому ціни не показуємо.';
 
@@ -34,7 +42,6 @@ export function endingName(setup: Setup, plan: ChosenPlan | undefined, group: Ca
   if (group === 'trade') return Object.hasOwn(endNames, reason) ? endNames[reason as keyof typeof endNames].name : reason;
   return group === 'no_trade' && plan ? reasonText(setup, plan, reason) : outcomeName(reason);
 }
-export const sideText = (side: CaseSide) => `${inR(side.r)} · ${endNames[side.end].name.toLowerCase()}`;
 
 // ---- the filter: every number is a sum of the counts of the answer, so they always agree with each other
 export type Option = {value: string; label: string; cases: number};
@@ -66,38 +73,62 @@ export const yearOptions = (counts: CaseCount[], filter: CaseFilter): Option[] =
   ({value: String(year), label: String(year), cases: sum(counts.filter(c => c.year === year && matches(c, filter)))}));
 
 // ---- one case
-export type CaseStep = {name: string; note: string; at: Moment | null; candle: Moment | null; price: string | null};
+/** `closing`: the price of a step of a setup is the close of its candle; an entry and an exit have the price of the trade. */
+export type CaseStep = {name: string; note: string; at: Moment | null; candle: Moment | null; price: string | null; closing: boolean};
 /** The whole way of a case. A trade ends by its plan: the steps of the setup go only up to its signal. */
-export function caseSteps(setup: Setup, plan: ChosenPlan | undefined, row: CaseRow, afterSpread: boolean | null): CaseStep[] {
+export function caseSteps(setup: Setup, plan: ChosenPlan | undefined, row: CaseRow, direction: HypothesisDetail['request']['direction']): CaseStep[] {
   const steps: CaseStep[] = row.steps.map(({state, candle, known, close}) => {
     const told = setup.steps.find(s => s.state === state);
-    return {name: stepName(setup, state), note: told?.note ?? (isOutcome(state) ? outcomeNote(setup, state) : ''), at: known, candle, price: close};
-  });
-  if (row.group === 'no_trade' && row.entry) steps.push({name: 'Вхід без угоди', note: endingName(setup, plan, row.group, row.reason), at: row.entry.at, candle: null, price: row.entry.price});
-  if (row.trade && row.entry) {
-    const side = afterSpread && row.trade.net || row.trade.gross, {name, note} = endNames[side.end];
-    steps.push({name: 'Вхід', note: 'Угоду відкрито', at: row.entry.at, candle: null, price: row.entry.price},
-      {name: `Вихід: ${name.toLowerCase()}`, note, at: side.at, candle: null, price: side.price});
+    return {name: stepName(setup, state), note: told?.note ?? (isOutcome(state) ? outcomeNote(setup, state) : ''), at: known, candle, price: close, closing: close !== null};
+  }), own = {candle: null, closing: false}, side = shownSide(row);
+  if (row.group === 'no_trade' && row.entry) steps.push({...own, name: 'Вхід без угоди', note: endingName(setup, plan, row.group, row.reason), at: row.entry.at, price: row.entry.price});
+  if (side && row.entry) {
+    const {name, note} = endNames[side.end];
+    steps.push({...own, name: 'Вхід', note: 'Угоду відкрито', at: row.entry.at, price: row.entry.price},
+      {...own, name: `Вихід: ${name.toLowerCase()}`, note: side.end !== 'stop' ? note : beyondStop({direction, row}) ? 'Хвилина відкрилася вже за стопом' : 'Ціна торкнулася стопа', at: side.at, price: side.price});
   }
   // The end of a period is not an event of the case: nothing happened to it.
-  if (row.reason === 'censored') steps.push({...outcomeLabels.censored, at: null, candle: null, price: null});
+  if (row.reason === 'censored') steps.push({...own, ...outcomeLabels.censored, at: null, price: null});
   return steps;
 }
+/** A candle of the same day needs no date of its own. */
+export function candleTime({at, candle}: CaseStep): string {
+  if (!candle) return '—';
+  const shown = serverTime(candle);
+  return at?.server.slice(0, 10) === candle.server.slice(0, 10) ? shown.slice(12) : shown;
+}
 /** Only what the case has. */
-export function caseFacts(row: CaseRow, afterSpread: boolean | null): [string, string][] {
+export function caseFacts(row: CaseRow, conditions: Condition[]): [string, string][] {
   const facts: [string, string][] = [], {entry, trade} = row, add = (name: string, text: string) => { facts.push([name, text]); };
   if (trade) {
-    if (trade.net) add('R після спреду', sideText(trade.net));
-    add(afterSpread ? 'R до витрат' : 'R до витрат, спреду в даних немає', sideText(trade.gross));
-    if (trade.net && (trade.net.end !== trade.gross.end || trade.net.at.us !== trade.gross.at.us)) add('Вихід, якби спреду не було', `${utcTime(trade.gross.at)} UTC · ${serverTime(trade.gross.at)} MT5`);
+    add(trade.net ? 'До витрат' : 'До витрат, спреду у файлі немає', inR(trade.gross.r));
+    if (trade.net) add('Після спреду', inR(trade.net.r));
   }
   if (entry?.spread_pips != null) add('Спред на вході, піпси', inPips(entry.spread_pips));
+  if (entry?.stop_pips != null) add('Стоп, піпси', inPips(entry.stop_pips));
   if (trade) {
     add('Ночей', String(trade.nights));
     if (trade.net?.doubtful || trade.gross.doubtful) add('Стоп і ціль в одній хвилині', 'Так, зараховано як стоп');
   }
-  if (row.window) add('Години рівня', `${utcTime(row.window.start)} – ${utcTime(row.window.end)} UTC · ${serverTime(row.window.start)} – ${serverTime(row.window.end)} MT5`);
-  if (row.pivot) add('Свічка рівня', `${utcTime(row.pivot)} UTC · ${serverTime(row.pivot)} MT5`);
+  if (row.level !== null || row.zone) add(row.zone ? 'Зона' : 'Рівень', originText(row));
+  if (row.window) add('Години рівня', `${serverTime(row.window.start)} – ${serverTime(row.window.end)}`);
+  if (row.pivot) add('Свічка рівня', serverTime(row.pivot));
   if (row.merged_into) add('Цей вхід узяв інший рівень', row.merged_into.listed ? originText(row.merged_into) : WINNER_UNKNOWN);
+  for (const layer of row.layers ?? []) add(layerName(layer, conditions), groupNames[layer.state]);
+  return facts;
+}
+/** Where to look at an entry; a case without one has nothing to check. */
+export function whereToFind({entry, steps, trade}: CaseRow, {request, source}: Pick<HypothesisDetail, 'request' | 'source'>): string | null {
+  const last = entry && steps.filter(step => BigInt(step.known.us) <= BigInt(entry.at.us)).at(-1);
+  if (!last) return null;
+  return `Відкрийте ${source.profile.symbol}, ${timeframeLabel(request.observation_tf_s)}, у MT5 цього самого сервера й перейдіть на ${serverTime(last.candle)}.` +
+    (request.direction === 'short' && trade?.net ? ' MT5 малює ціну продажу (Bid), а Short закривають за ціною купівлі (Ask), тому виходу на стопі на графіку може не бути видно.' : '');
+}
+/** The same moments in UTC, for whoever checks the files. */
+export function utcFacts(steps: CaseStep[], row: CaseRow): [string, string][] {
+  const {trade, window, pivot} = row, facts = steps.flatMap(({name, at}): [string, string][] => at ? [[name, utcTime(at)]] : []);
+  if (trade?.net && (trade.net.end !== trade.gross.end || trade.net.at.us !== trade.gross.at.us)) facts.push(['Вихід, якби спреду не було', utcTime(trade.gross.at)]);
+  if (window) facts.push(['Години рівня', `${utcTime(window.start)} – ${utcTime(window.end)}`]);
+  if (pivot) facts.push(['Свічка рівня', utcTime(pivot)]);
   return facts;
 }

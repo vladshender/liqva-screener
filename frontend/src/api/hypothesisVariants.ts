@@ -78,7 +78,7 @@ const apart = (was: string | null, became: string | null, difference: string | n
 const sideOf = (trades: Trades, after: boolean) => after ? trades.net ?? fail() : trades.gross;
 
 const answer = shape({
-  was: (v: unknown) => v, became: (v: unknown) => v, changes: array(parseChange, 200), after_spread: one(true, false), reason: nullable(code),
+  unchanged: one(true, false), was: (v: unknown) => v, became: (v: unknown) => v, changes: array(parseChange, 200), after_spread: one(true, false), reason: nullable(code),
   interval_unit: one('days', 'weeks'), verdict: nullable(one('better', 'worse', 'no_difference', 'not_enough')), difference: (v: unknown) => v,
   against_random: (v: unknown) => v, sum_r: shape({was: nullable(inR), became: nullable(inR)}), groups: parseGroups, years: nullable(parseYears),
   became_interval: nullable(one('above_zero', 'below_zero', 'includes_zero', 'no_interval')),
@@ -98,6 +98,9 @@ function parseComparison(value: unknown, setups: Setup[]) {
   if (common.trades + removed.trades !== first.known || common.trades + added.trades !== second.known ||
     [[common.was_mean_r, common.trades], [common.became_mean_r, common.trades], [removed.mean_r, removed.trades], [added.mean_r, added.trades],
       [sum_r.was, first.known], [sum_r.became, second.known]].some(([mean, trades]) => (mean === null) !== (trades === 0))) fail();
+  // The same trades with the same results have nothing apart in any number.
+  if (all.unchanged && (!was.trades.trades || was.trades.trades !== became.trades.trades || removed.trades || added.trades || common.was_mean_r !== common.became_mean_r ||
+    difference.difference_r !== null && pointUnits(difference.difference_r) !== 0n)) fail();
   if ((years === null) !== !(one.years && two.years)) fail();
   if (years) {
     const signs = years.rows.flatMap(({difference_r: d}) => d === null ? [] : [pointUnits(d) > 0n]);
@@ -108,7 +111,7 @@ function parseComparison(value: unknown, setups: Setup[]) {
   const {net} = became.trades;
   if (all.became_interval !== (net ? place(net.mean_ci_low_r, net.mean_ci_high_r) : null)) fail();
   if (tried.map(t => t.setup).join() !== [...new Set([one.setup.id, two.setup.id])].join()) fail();
-  return {was, became, changes, after, verdict, unit: all.interval_unit, difference, against, sum_r, groups, years, tried};
+  return {was, became, changes, after, verdict, unchanged: all.unchanged, unit: all.interval_unit, difference, against, sum_r, groups, years, tried};
 }
 export type VariantComparison = ReturnType<typeof parseComparison>;
 /** Either a comparison or the reason why there cannot be one. */

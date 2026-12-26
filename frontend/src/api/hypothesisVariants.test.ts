@@ -27,6 +27,10 @@ describe('two saved runs next to each other', () => {
     expect(parseVariants(recorded.setups, setups, pairs.setups).comparison).toMatchObject({verdict: 'not_enough', years: null, groups: {common: {trades: 0, was_mean_r: null}}});
     expect(parseVariants(recorded.bare, setups, pairs.bare).comparison).toMatchObject({verdict: null, after: false, difference: {difference_r: null}, sum_r: {was: '-4.035087719298'}});
   });
+  it('may have the same trades', () => {
+    const same = changed('bare', c => { c.unchanged = true; c.became.result = c.was.result; c.became.trades.mean_r = c.was.trades.mean_r; c.sum_r.became = c.sum_r.was; c.groups.common.became_mean_r = c.groups.common.was_mean_r; });
+    expect(same().comparison).toMatchObject({unchanged: true, verdict: null});
+  });
   it('are not compared, with a reason', () => {
     expect(parseVariants(recorded.refused, setups, [id(6), id(2)])).toEqual({reason: 'other_period', comparison: null});
     expect(() => parseVariants({...recorded.refused, data: {reason: null, comparison: null}}, setups, [id(6), id(2)])).toThrow('invalid_response');
@@ -47,6 +51,9 @@ describe('two saved runs next to each other', () => {
     ['a change to the same value', changed('years', c => { c.changes[0].became = 24; })],
     ['another setup among the attempts', changed('years', c => { c.tried[0].setup = 'swing-sweep-reclaim-v1'; })],
     ['one more field', changed('years', c => { c.winner = 'became'; })],
+    ['the same trades that are not the same', changed('years', c => { c.unchanged = true; })],
+    ['the same trades with another mean', changed('bare', c => { c.unchanged = true; })],
+    ['no word about the same trades', changed('years', c => { delete c.unchanged; })],
     ['another run than was asked for', () => parseVariants(recorded.years, setups, [id(4), id(3)])],
   ])('are refused with %s', (_name, read) => expect(read).toThrow('invalid_response'));
   it('say which setup the catalogue does not have', () => {

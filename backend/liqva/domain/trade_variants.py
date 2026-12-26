@@ -5,7 +5,7 @@ a number, is not known here. Trades that both have cannot decide alone: a change
 only refuses entries leaves them equal. So the main number compares all trades of each run.
 """
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -93,6 +93,7 @@ def compare(was: Variant, became: Variant, identity: str) -> dict[str, Any]:
         "reason": None if measure.spread else NO_SPREAD,
         "interval_unit": measure.unit,
         "verdict": VERDICTS[where] if measure.spread else None,
+        "unchanged": _unchanged(was, became),
         "difference": main,
         "against_random": against,
         "sum_r": {name: _total(known(part)) for name, part in zip(("was", "became"), both)},
@@ -104,6 +105,22 @@ def compare(was: Variant, became: Variant, identity: str) -> dict[str, Any]:
             {year: known(part) for year, part in became.years.items()},
         ),
     }
+
+
+def _unchanged(was: Variant, became: Variant) -> bool:
+    """Both runs have the same trades with the same results, also those with an unknown end.
+
+    Equal means could not say it. Both runs have the same prices, so trades of one moment enter
+    at one price, and an equal risk is an equal stop of the plan.
+    """
+
+    def told(variant: Variant) -> Counter[tuple[object, ...]]:
+        return Counter(
+            (key, row.risk, row.gross.end, row.gross.points, row.net.end, row.net.points)
+            for key, row in zip(variant.keys, variant.sample.rows, strict=True)
+        )
+
+    return bool(was.sample.rows) and told(was) == told(became)
 
 
 def _total(values: Known) -> str | None:
