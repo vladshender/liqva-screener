@@ -1693,27 +1693,36 @@ test('two saved runs with a plan: result, choice, comparison and reload @smoke',
     await screenshot(page, `choice-${width}`);
   }
 
+  const better = panel('Чи стало краще?'), answer = better.locator('dd > strong').first(), folded = (name: string) => screen.locator('details.hypothesis-more', {hasText:name});
   await choice.getByRole('link', {name:/^Порівняти з/}).first().click();
   const shown = async () => {
     await expect(screen.getByRole('heading', {level:2})).toBeFocused();
-    await expect(screen.locator('.hypothesis-verdict')).toHaveText('Різниці не видно');
-    await expect(screen.locator('.hypothesis-difference')).toContainText('−0,03R · 95% інтервал від −0,11R до +0,05R');
+    await expect(answer).toHaveText('Різниці не видно');
+    await expect(better).toContainText('«Стало» мінус «Було»: −0,03R на угоду. З урахуванням випадковості різниця лежить десь від −0,11R до +0,05R. Більше число саме по собі не робить варіант кращим.');
     expect([address().get('hypothesis_run'), address().get('hypothesis_compare')]).toEqual([WAS, newer.id]);
   };
   await shown();
   await expect(screen.getByRole('table', {name:'Що змінилося'}).locator('tbody tr')).toHaveText([/^Чекати зняття24 свічки.*8 свічок/, 'Ціль у ризиках, R23']);
   expect(first.name).toBe('sweep_bars');
-  await expect(screen.locator('.hypothesis-answers')).toContainText('Ні: у середньому −0,17R на угоду, 95% інтервал нижче нуля.');
-  await expect(panel('Висновок')).toContainText('Перевірено 3 варіанти цього сетапу. Що більше варіантів перебрано, то легше найкращому з них виграти випадково.');
-  await expect(panel('Було і стало').getByRole('row', {name:/^Сума R/})).toContainText('−160,80R−141,85R');
-  await expect(panel('Які угоди змінилися').locator('tbody tr')).toHaveText(['Спільні819−0,18R−0,17R', 'Прибрані283−0,04R—', 'Додані0——']);
-  await expect(panel('За роками')).toContainText('«Стало» краще у 1 з 3 років.');
-  await expect(screen.getByRole('heading', {level:3})).toHaveText(['Висновок', 'Було і стало', 'Які угоди змінилися', 'За роками']);
+  await expect(better.locator('dt')).toHaveText(['Чи стало краще?', 'Чи заробляє сам варіант «Стало»?', 'Перевага над випадковими входами']);
+  await expect(better.locator('dd').nth(1)).toContainText('Ні, втрачає');
+  await expect(better.locator('dd').nth(2)).toContainText('Зміни не видно');
+  await expect(better).toContainText('Перевірено 3 варіанти цього сетапу.');
+  await expect(better).toContainText('Що більше варіантів перебрано, то легше найкращому з них виграти випадково.');
+  await expect(panel('Було і стало').getByRole('rowheader')).toHaveText(['Угод', 'Середній результат після спреду', 'Проти випадкових входів', 'Прибуткових угод після спреду', 'Якщо додати 1 піпс витрат на угоду']);
+  await expect(screen.locator('details.hypothesis-more > summary')).toHaveText(['Які угоди змінилисяспільних 819 · прибрано 283 · додано 0', 'За роками«Стало» краще у 1 з 3', 'Інші числамедіана, стоп, решта витрат, сума R',
+    'Як пораховано', 'Технічні деталі']);
   for (const part of await screen.locator('details').all()) await expect(part).not.toHaveAttribute('open');
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `compare-not-seen-${width}`); }
+  // The folded parts open by the keyboard, and no number is lost.
+  for (const name of ['Які угоди змінилися', 'За роками', 'Інші числа', 'Як пораховано']) { await folded(name).locator('> summary').focus(); await page.keyboard.press('Enter'); }
+  await expect(folded('Інші числа').getByRole('row', {name:/^Сума R/})).toContainText('−160,80R−141,85R');
+  await expect(folded('Які угоди змінилися').locator('tbody tr')).toHaveText(['Спільні819−0,18R−0,17R', 'Прибрані283−0,04R—', 'Додані0——']);
+  await expect(folded('За роками')).toContainText('«Стало» краще у 1 з 3 років.');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
     expect(await fits(page), `comparison at ${width}`).toBeLessThanOrEqual(0);
-    for (const table of await panel('За роками').getByRole('table').all()) expect(await beyond(table), `years at ${width}`).toBeLessThan(0.5);
+    for (const table of await folded('За роками').getByRole('table').all()) expect(await beyond(table), `years at ${width}`).toBeLessThan(0.5);
     await screenshot(page, `comparison-${width}`);
   }
 
@@ -1733,17 +1742,43 @@ test('two saved runs with a plan: result, choice, comparison and reload @smoke',
   const open = async (answer: unknown, [one, two]: [string, string], name: string, verdict: string) => {
     api.comparison = () => ({status:200, json:answer});
     await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${one}&hypothesis_compare=${two}`);
-    await expect(screen.locator('.hypothesis-verdict, .hypothesis-note strong')).toHaveText(verdict);
+    await expect(screen.locator('.hypothesis-better > .hypothesis-answers dd > strong, .hypothesis-problem strong')).toHaveText(verdict);
     await page.setViewportSize({width:800, height:900});
     expect(await fits(page), `${name} at 800`).toBeLessThanOrEqual(0);
     await screenshot(page, `${name}-800`);
   };
   const ids = ({data:{comparison}}: {data: {comparison: {was: {id: string}; became: {id: string}}}}): [string, string] => [comparison.was.id, comparison.became.id];
-  await open(variants.setups, ids(variants.setups), 'few-days', 'Замало даних');
+  await open(variants.setups, ids(variants.setups), 'few-days', 'Ще не видно');
   await expect(screen).toContainText('FVG → повернення → відбиття: перевірено варіантів — 1.');
   await open(variants.bare, ids(variants.bare), 'no-spread', 'Висновку немає');
-  await expect(screen.locator('.hypothesis-difference')).toHaveCount(0);
-  await expect(panel('Було і стало').getByRole('row', {name:/^Середній R до витрат/})).toContainText('−0,17R−0,25R');
+  await expect(better.locator('dt')).toHaveCount(1);
+  await expect(panel('Було і стало').getByRole('row', {name:/^Середній результат до витрат/})).toContainText('−0,17R−0,25R');
+  // A range above zero, and a change that changed nothing.
+  // The recorded pair the other way round has a positive difference.
+  const above = structuredClone(variants.years), {comparison:up} = above.data, minus = (v: string) => v.startsWith('-') ? v.slice(1) : '-' + v;
+  const [one, two] = [up.was, up.became], swap = <T extends {was: unknown; became: unknown}>(of: T): T => ({...of, was:of.became, became:of.was});
+  up.was = {...two, id:one.id, created_us:one.created_us}; up.became = {...one, id:two.id, created_us:two.created_us};
+  up.changes = up.changes.map(swap); up.sum_r = swap(up.sum_r); up.verdict = 'better'; up.became_interval = 'below_zero';
+  up.groups = {common:{...up.groups.common, was_mean_r:up.groups.common.became_mean_r, became_mean_r:up.groups.common.was_mean_r}, removed:up.groups.added, added:up.groups.removed};
+  up.difference = {...up.difference, difference_r:minus(up.difference.difference_r), difference_ci_low_r:'0.008000000000', difference_ci_high_r:'0.047000000000'};
+  up.years = {...up.years, better:2, rows:up.years.rows.map(row => ({...swap(row), difference_r:minus(row.difference_r)}))};
+  await open(above, ids(above), 'compare-yes', 'Так, на цій історії');
+  await expect(answer).toHaveAttribute('data-tone', 'positive');
+  await expect(better).toContainText('різниця вище нуля: від +0,008R до +0,05R.');
+  await expect(better.locator('dd > strong').nth(1)).toHaveText('Ні, втрачає');
+  await page.setViewportSize({width:1440, height:900});
+  await screenshot(page, 'compare-yes-1440');
+  const same = structuredClone(variants.years), {comparison:still} = same.data, zero = '0.000000000000';
+  Object.assign(still, {unchanged:true, sum_r:{was:still.sum_r.was, became:still.sum_r.was}, verdict:'no_difference'});
+  still.became = {...still.was, id:still.became.id, created_us:still.became.created_us};
+  still.groups = {common:{trades:still.groups.common.trades + still.groups.removed.trades, was_mean_r:still.was.result.net.mean_r, became_mean_r:still.was.result.net.mean_r}, removed:{trades:0, mean_r:null}, added:{trades:0, mean_r:null}} as unknown as typeof still.groups;
+  for (const part of [still.difference, still.against_random]) Object.assign(part, {difference_r:zero, difference_ci_low_r:zero, difference_ci_high_r:zero, became_days:part.was_days});
+  still.years = {...still.years, better:0, rows:still.years.rows.map(row => ({...row, became:row.was, difference_r:zero}))};
+  await open(same, ids(same), 'compare-unchanged', 'Ця зміна нічого не змінила');
+  await expect(better).toContainText('угоди ті самі, з тим самим результатом. Кількість перевірених варіантів усе одно зросла.');
+  await expect(answer).toHaveAttribute('data-tone', 'neutral');
+  await page.setViewportSize({width:1440, height:900});
+  await screenshot(page, 'compare-unchanged-1440');
   await open(variants.refused, [WAS, newer.id], 'refused', 'Ці запуски не порівнюємо');
   await expect(screen).toContainText('Запуски за різні періоди.');
   api.comparison = () => ({status:409, json:{error:{...recorded.startBusy.json.error, code:'hypothesis_variants_mismatch'}}});
@@ -1827,7 +1862,8 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   await result(page).getByRole('link', {name:/^Порівняти з/}).click();
   await expect(screen.getByRole('table', {name:'Що змінилося'}).locator('tbody tr')).toHaveText(['Години входуВесь деньЛондон, 08:00–17:00',
     'Старший таймфрейм як умова входуне обов’язковий4 год: рух у бік входу, 20 св.']);
-  await expect(screen.getByRole('region', {name:'Які угоди змінилися'}).locator('tbody tr')).toHaveText([/^Спільні67/, /^Прибрані297/, 'Додані0——']);
+  await screen.getByText('Які угоди змінилися', {exact:true}).click();
+  await expect(screen.getByRole('table', {name:'Які угоди змінилися'}).locator('tbody tr')).toHaveText([/^Спільні67/, /^Прибрані297/, 'Додані0——']);
   await both('comparison');
 
   // The history names the rules; a run they left without trades says why.
@@ -2090,8 +2126,10 @@ test('why a Long lost more than its risk: the spread, an opening beyond the stop
   const examples = reasons.filter(({direction, row}) => direction === 'long' && row.entry.spread_pips === '0.3000');
   api.setups = () => ({status:200, json:sessions.catalogue});
   api.detail = () => ({status:200, json:sessions.london});
-  // As many trades as the run has, made of the examples of the rules.
-  api.cases = served(Array.from({length:271}, (_, i) => ({...like, ...examples[i % examples.length].row, reason:examples[i % examples.length].row.trade.net!.end})), true);
+  // As many trades as the run has, made of the examples of the rules; their steps stand just before the entry.
+  const before = (minutes: number) => ({us:String(BigInt(Date.parse('2024-03-21T12:00:00Z') - minutes * 60_000) * 1000n), server:new Date(Date.parse('2024-03-21T14:00:00Z') - minutes * 60_000).toISOString().slice(0, 19)});
+  const setup = {at:before(0), level:'1.27093', pivot:null, layers:null, steps:like.steps.map((step, i) => ({...step, candle:before(i ? 5 : 30), known:before(i ? 0 : 25), close:i ? '1.27099' : null}))};
+  api.cases = served(Array.from({length:271}, (_, i) => ({...like, ...setup, ...examples[i % examples.length].row, reason:examples[i % examples.length].row.trade.net!.end})), true);
   await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${JOB}&hypothesis_view=trades`);
   await expect(block).toContainText('Збиток більший за 1R буває, коли ціна відкрилася за стопом або коли спред великий порівняно зі стопом. Причину видно в кожній угоді.');
   for (const [reason, title, text] of [['Стоп', 'Чому −1,80R, а не −1R', 'Хвилина відкрилася вже за стопом: стоп 1,27090, а ціна 1,27085. Тому збиток більший за 1R. Ще 0,30R забрав спред: стоп 1 піпс, спред 0,3.'],
@@ -2100,6 +2138,7 @@ test('why a Long lost more than its risk: the spread, an opening beyond the stop
     await rows.first().getByRole('button').click();
     await expect(why.getByRole('heading')).toHaveText(title);
     await expect(why).toContainText(text);
+    await expect(block.locator('.hypothesis-case')).toContainText('Відкрийте EURUSD, 5 хв, у MT5 цього самого сервера й перейдіть на 21.03.2024, 13:55.');
     if (reason === 'Стоп') for (const width of [800, 1440]) {
       await page.setViewportSize({width, height:900});
       expect(await fits(page), `reasons at ${width}`).toBeLessThanOrEqual(0);

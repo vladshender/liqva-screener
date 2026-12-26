@@ -4,50 +4,86 @@ import traded from '../../api/fixtures/hypothesis/trades.json';
 import recorded from '../../api/fixtures/hypothesis/variants.json';
 import { parseCatalogue, UnknownSetup } from '../../api/hypotheses';
 import { parseVariants, type VariantComparison } from '../../api/hypothesisVariants';
-import { changeText, intervalText, ownAnswer, refusalText, tableRows, variantsProblem, verdictText, yearsBetter } from './hypothesisVariantsText';
+import { againstAnswer, betterAnswer, changeText, groupsShort, ownAnswer, refusalText, tableRows, variantsProblem, yearsBetter } from './hypothesisVariantsText';
+import { answers, inR } from './hypothesisTradesText';
 
 const {setups, conditions} = parseCatalogue(traded.catalogue), id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
 const years = parseVariants(recorded.years, setups, [id(2), id(4)]).comparison!, two = parseVariants(recorded.setups, setups, [id(6), id(7)]).comparison!;
 const bare = parseVariants(recorded.bare, setups, [id(2), id(3)]).comparison!;
 const changes = (value: VariantComparison) => value.changes.map(change => changeText(change, setups, value.was, value.became, conditions));
 
+type Answer = Exclude<ReturnType<typeof answers>, string>[number];
 describe('the comparison in words', () => {
   it('names only what was changed', () => {
     expect(changes(years)).toEqual([['Чекати зняття', '24 свічки · 24 год торгів', '8 свічок · 8 год торгів'], ['Ціль у ризиках, R', '2', '3']]);
     expect(changes(two)[0]).toEqual(['Сетап', 'Зняття ліквідності', 'FVG → повернення → відбиття']);
     expect(changes(two).slice(1).every(([, was, became]) => (was === 'немає') !== (became === 'немає'))).toBe(true);
   });
-  it('says no more than the interval allows', () => {
-    expect(verdictText(years)).toMatchObject({title: 'Різниці не видно'});
-    expect(verdictText({...years, verdict: 'better'}).title).toBe('Стало краще');
-    expect(verdictText({...years, verdict: 'worse'}).title).toBe('Стало гірше');
-    expect(verdictText(two)).toEqual({title: 'Замало даних', text: 'Інтервалу немає, тому сказати, який варіант кращий, не можна. Днів з угодами: було 8, стало 7; потрібно щонайменше по 30.'});
-    expect(verdictText({...two, unit: 'weeks'}).text).toContain('Тижнів з угодами: було 8, стало 7');
-    expect(verdictText(bare)).toEqual({title: 'Висновку немає', text: 'У файлі немає спреду. Результату після витрат порахувати не можна, тому нижче лише числа до витрат.'});
-    expect(intervalText(years, years.difference)).toBe('95% інтервал від −0,11R до +0,05R');
-    expect(intervalText(two, two.difference)).toBe('інтервалу немає');
-    expect(intervalText(two, {...two.against, became: 6})).toBe('інтервалу немає. Днів з угодами: було 8, стало 6; потрібно щонайменше по 30.');
+  /** The answer for a range with these ends; the parser asks the same verdict of the server. */
+  const ranged = (low: string, high: string) => {
+    const answer = structuredClone(recorded.years), {comparison} = answer.data, units = (v: string) => BigInt(v.replace('.', ''));
+    Object.assign(comparison.difference, {difference_ci_low_r: low, difference_ci_high_r: high});
+    comparison.verdict = units(low) > 0n ? 'better' : units(high) < 0n ? 'worse' : 'no_difference';
+    return betterAnswer(parseVariants(answer, setups, [id(2), id(4)]).comparison!);
+  };
+  const chance = '«Стало» мінус «Було»: −0,03R на угоду. З урахуванням випадковості різниця', more = 'Більше число саме по собі не робить варіант кращим.';
+  it.each<[string, string, string, string, string, string]>([
+    ['above zero', '0.010000000000', '0.030000000000', 'Так, на цій історії', 'positive', `${chance} вище нуля: від +0,01R до +0,03R.`],
+    ['a digit above zero', '0.000000000001', '0.030000000000', 'Так, на цій історії', 'positive', `${chance} вище нуля: від +0,000000000001R до +0,03R.`],
+    ['from zero itself', '0.000000000000', '0.030000000000', 'Різниці не видно', 'neutral', `${chance} лежить десь від 0R до +0,03R. ${more}`],
+    ['up to zero itself', '-0.030000000000', '0.000000000000', 'Різниці не видно', 'neutral', `${chance} лежить десь від −0,03R до 0R. ${more}`],
+    ['zero inside', '-0.010000000000', '0.030000000000', 'Різниці не видно', 'neutral', `${chance} лежить десь від −0,01R до +0,03R. ${more}`],
+    ['below zero', '-0.030000000000', '-0.010000000000', 'Ні, стало гірше', 'negative', `${chance} нижче нуля: від −0,03R до −0,01R.`],
+  ])('a range %s', (_name, low, high, answer, tone, text) => {
+    expect(ranged(low, high)).toEqual({question: 'Чи стало краще?', answer, tone, text, range: null});
   });
-  it('tells whether the later run is profitable apart from being better', () => {
-    expect(ownAnswer({...years, verdict: 'better'})).toMatchObject({answer: 'Ні', text: 'у середньому −0,17R на угоду, 95% інтервал нижче нуля.'});
-    expect(ownAnswer(two).answer).toBe('Ще не видно');
-    expect(ownAnswer(bare).answer).toBe('Невідомо');
+  it('without a range or a spread there is no conclusion, and the number stays', () => {
+    expect(betterAnswer(two)).toMatchObject({answer: 'Ще не видно', tone: 'neutral', text: '«Стало» мінус «Було»: +1,02R на угоду. Днів з угодами: було 8, стало 7; потрібно щонайменше по 30.'});
+    expect(betterAnswer({...two, unit: 'weeks'}).text).toContain('Тижнів з угодами: було 8, стало 7');
+    expect(betterAnswer(bare)).toMatchObject({answer: 'Висновку немає', tone: 'neutral', text: 'У файлі немає спреду. Результату після витрат порахувати не можна, тому нижче лише числа до витрат.'});
   });
-  it('has every number of the table for both runs', () => {
-    const rows = tableRows(years);
-    expect(rows.map(([name]) => name)).toEqual(['Угод', 'Із невідомим кінцем, після спреду', 'Середній R до витрат', 'Середній R після спреду', 'Ще +0,5 піпса', 'Ще +1 піпс', 'Ще +1,5 піпса',
-      'Запас на витрати понад спред, піпси', 'Медіана R після спреду', 'Прибуткових після спреду', 'Медіана стопа, піпси', 'Сума R після спреду']);
-    expect(rows[0].slice(1).map(text => text.replace(/\s/g, ' '))).toEqual(['1 102', '819']);
-    expect(rows[3]).toEqual(['Середній R після спреду', '−0,15R', '−0,17R']);
-    expect(rows[7].slice(1)).toEqual(['немає', 'немає']);
-    expect(rows.at(-1)).toEqual(['Сума R після спреду', '−160,80R', '−141,85R']);
+  it('the same trades are told whatever else is missing', () => {
+    for (const value of [years, two, bare]) expect(betterAnswer({...value, unchanged: true, became: {...value.became, trades: {...value.became.trades, trades: 436}}})).toEqual({question: 'Чи стало краще?', answer: 'Ця зміна нічого не змінила',
+      tone: 'neutral', range: null, text: 'Усі 436 угод ті самі, з тим самим результатом. Кількість перевірених варіантів усе одно зросла.'});
+  });
+  it('tells whether the later run is profitable in the words of its result', () => {
+    expect(ownAnswer({...years, verdict: 'better'})).toEqual({...answers(years.became.trades)[0] as Answer, question: 'Чи заробляє сам варіант «Стало»?', range: null});
+    expect(ownAnswer(years)).toMatchObject({answer: 'Ні, втрачає', tone: 'negative'});
+    expect(ownAnswer(two)!.answer).toBe('Ще не видно');
+    expect(ownAnswer(bare)).toBeNull();
+  });
+  it('tells how the edge over random entries changed', () => {
+    const at = (low: string | null, high: string | null) => { const told = againstAnswer({...years, against: {...years.against, difference_r: '-0.010000000000', difference_ci_low_r: low, difference_ci_high_r: high}})!; return `${told.answer}: ${told.text}`; };
+    expect(at('-0.050000000000', '0.030000000000')).toBe('Зміни не видно: −0,01R, десь від −0,05R до +0,03R.');
+    expect(at('0.000000000000', '0.030000000000')).toMatch(/^Зміни не видно/);
+    expect(at('0.010000000000', '0.030000000000')).toBe('Зросла: −0,01R, від +0,01R до +0,03R.');
+    expect(at('-0.050000000000', '-0.030000000000')).toBe('Зменшилася: −0,01R, від −0,05R до −0,03R.');
+    expect(at(null, null)).toMatch(/^Ще не видно: −0,01R\. Днів з угодами: було \d+, стало \d+; потрібно щонайменше по 30\.$/);
+    expect(againstAnswer(bare)).toBeNull();
+  });
+  it('has five numbers first and every other one below them', () => {
+    const {main, others} = tableRows(years);
+    expect(main.map(([name]) => name)).toEqual(['Угод', 'Середній результат після спреду', 'Проти випадкових входів', 'Прибуткових угод після спреду', 'Якщо додати 1 піпс витрат на угоду']);
+    expect(others.map(([name]) => name)).toEqual(['Із невідомим кінцем, після спреду', 'Середній R до витрат', 'Ще +0,5 піпса', 'Ще +1,5 піпса', 'Запас на витрати понад спред, піпси', 'Медіана R після спреду',
+      'Медіана стопа, піпси', 'Сума R після спреду']);
+    expect(main[0].slice(1).map(text => text.replace(/\s/g, ' '))).toEqual(['1 102', '819']);
+    expect(main[1].slice(1)).toEqual(['−0,15R', '−0,17R']);
+    expect(main[2].slice(1)).toEqual([years.was, years.became].map(run => inR(run.trades.net!.against.difference_r)));
+    expect(others[4].slice(1)).toEqual(['немає', 'немає']);
+    expect(others.at(-1)).toEqual(['Сума R після спреду', '−160,80R', '−141,85R']);
+    expect(groupsShort(years.groups)).toBe('спільних 819 · прибрано 283 · додано 0');
   });
   it('shows the numbers before the costs when there is no spread', () => {
-    const rows = Object.fromEntries(tableRows(bare).map(([name, ...values]) => [name, values]));
-    expect(rows['Середній R до витрат']).toEqual(['−0,17R', '−0,25R']);
-    expect(rows['Середній R після спреду']).toEqual(['немає спреду', 'немає спреду']);
-    expect(rows['Сума R до витрат']).toEqual(['−4,04R', '−6,04R']);
-    expect(rows).toHaveProperty('Медіана R до витрат');
+    const {main, others} = tableRows(bare);
+    expect(main.map(([name]) => name)).toEqual(['Угод', 'Середній результат до витрат', 'Прибуткових угод до витрат']);
+    expect(main[1].slice(1)).toEqual(['−0,17R', '−0,25R']);
+    expect(others.map(([name]) => name)).toEqual(['Із невідомим кінцем, до витрат', 'Запас на всі витрати, піпси', 'Медіана R до витрат', 'Медіана стопа, піпси', 'Сума R до витрат']);
+    expect(others.at(-1)!.slice(1)).toEqual(['−4,04R', '−6,04R']);
+    // One run has a spread: its own numbers stay.
+    const one = tableRows({...years, after: false, was: {...years.was, trades: {...years.was.trades, net: null}}});
+    expect(one.main).toHaveLength(3);
+    expect(one.others).toContainEqual(['Середній R після спреду', 'немає спреду', '−0,17R']);
+    expect(one.others.map(([name]) => name)).toEqual(expect.arrayContaining(['Ще +0,5 піпса', 'Ще +1 піпс', 'Ще +1,5 піпса']));
   });
   it('counts the years that can be compared', () => {
     expect(yearsBetter(years.years!)).toBe('«Стало» краще у 1 з 3 років.');

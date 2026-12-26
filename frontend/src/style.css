@@ -297,7 +297,8 @@
 .hypothesis-changes :is(thead th, td) { width: 32%; }
 .hypothesis-table.hypothesis-changes tfoot > tr + tr > * { border-top-color: var(--grid); }
 .hypothesis-table.hypothesis-changes td:not([aria-hidden]) { white-space: normal; }
-.hypothesis-variants .hypothesis-verdict + p { margin-bottom: 10px; }
+.hypothesis-better > .hypothesis-answers dd > strong { font-size: 24px; letter-spacing: -.025em; }
+.hypothesis-beside { padding-top: 6px; border-top: 1px solid var(--border); } .hypothesis-beside > .hypothesis-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 .hypothesis-result-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0; }
 .hypothesis .hypothesis-verdict { margin: 12px 0 8px; font-size: var(--type-16); font-weight: 650; }
 .hypothesis .hypothesis-verdict ~ p + p { margin-top: 4px; }
@@ -411,7 +412,7 @@
 @media (max-width: 1099px) {
   .hypothesis-result .research-hero .hypothesis-saved { display: block; margin-top: 4px; }
   .hypothesis-result .research-result-top > .hypothesis-saved { display: none; }
-  .hypothesis-pair, .hypothesis-two { grid-template-columns: minmax(0, 1fr); }
+  .hypothesis-pair, .hypothesis-two, .hypothesis-beside > .hypothesis-answers { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .hypothesis-parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

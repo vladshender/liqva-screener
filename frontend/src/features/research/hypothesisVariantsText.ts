@@ -1,13 +1,13 @@
 import type { Condition, Setup } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
-import type { Change, Variant, VariantComparison, Verdict } from '../../api/hypothesisVariants';
+import type { Change, Variant, VariantComparison } from '../../api/hypothesisVariants';
 import { pointUnits } from '../../api/wire';
 import { hoursText, requiredText, WHOLE_DAY } from './hypothesisEntry';
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
 import { formationName, parameterText, planText, share, type HypothesisProblem } from './hypothesisPresentation';
-import { answers, between, extraLabel, inPips, inR, place, unitsOf } from './hypothesisTradesText';
+import { answers, between, extraLabel, inPips, inR, place, type Answer } from './hypothesisTradesText';
 import { requestFailure } from './LoadFailure';
-import { count } from './presentation';
+import { count, plural } from './presentation';
 
 const NEEDED = 30;
 
@@ -72,60 +72,73 @@ export function changeText(change: Change, setups: Setup[], one: Variant, two: V
 }
 
 // ---- the conclusion
-const verdicts: Record<Verdict, {title: string; text: string}> = {
-  better: {title: 'Стало краще', text: 'Увесь 95% інтервал різниці вище нуля.'},
-  worse: {title: 'Стало гірше', text: 'Увесь 95% інтервал різниці нижче нуля.'},
-  no_difference: {title: 'Різниці не видно', text: '95% інтервал різниці містить нуль. Більше число саме по собі не робить варіант кращим.'},
-  not_enough: {title: 'Замало даних', text: 'Інтервалу немає, тому сказати, який варіант кращий, не можна.'},
-};
 const needed = ({unit}: VariantComparison, was: number, became: number) =>
   `${unit === 'weeks' ? 'Тижнів' : 'Днів'} з угодами: було ${count(was)}, стало ${count(became)}; потрібно щонайменше по ${NEEDED}.`;
-export function verdictText(value: VariantComparison): {title: string; text: string} {
-  if (value.verdict === null) {
+const plain = {tone: 'neutral', range: null} as const;
+/** The range decides, as the server saved it: an end that is exactly zero has zero inside. */
+export function betterAnswer(value: VariantComparison): Answer {
+  const question = 'Чи стало краще?', {verdict, difference: {difference_r, difference_ci_low_r: low, difference_ci_high_r: high, was, became}} = value;
+  // Trades that are the same are known without a spread and without enough days.
+  if (value.unchanged) return {...plain, question, answer: 'Ця зміна нічого не змінила', text: `${tradesAll(value.became.trades.trades)}, з тим самим результатом. Кількість перевірених варіантів усе одно зросла.`};
+  if (verdict === null) {
     const years = [...new Set([value.was, value.became].flatMap(run => run.trades.yearsWithoutSpread))].sort((a, b) => a - b);
-    return {title: 'Висновку немає', text: `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат порахувати не можна, тому нижче лише числа до витрат.`};
+    return {...plain, question, answer: 'Висновку немає', text: `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат порахувати не можна, тому нижче лише числа до витрат.`};
   }
-  const {title, text} = verdicts[value.verdict];
-  return {title, text: value.verdict === 'not_enough' ? `${text} ${needed(value, value.difference.was, value.difference.became)}` : text};
+  const apart = difference_r === null ? '' : `«Стало» мінус «Було»: ${inR(difference_r)} на угоду. `, by = `${apart}З урахуванням випадковості різниця`, range = between(low, high);
+  return {question, range: null, ...{
+    better: {answer: 'Так, на цій історії', tone: 'positive', text: `${by} вище нуля: ${range}.`},
+    worse: {answer: 'Ні, стало гірше', tone: 'negative', text: `${by} нижче нуля: ${range}.`},
+    no_difference: {answer: 'Різниці не видно', tone: 'neutral', text: `${by} лежить десь ${range}. Більше число саме по собі не робить варіант кращим.`},
+    not_enough: {answer: 'Ще не видно', tone: 'neutral', text: `${apart}${needed(value, was, became)}`},
+  }[verdict] as Pick<Answer, 'answer' | 'tone' | 'text'>};
 }
-/** The interval, or why there is none unless the conclusion above has just said the same. */
-export const intervalText = (value: VariantComparison, {difference_ci_low_r: low, difference_ci_high_r: high, was, became}: VariantComparison['difference']) => {
-  const text = between(low, high), {difference, verdict} = value;
-  return text ? `95% інтервал ${text}` : verdict === 'not_enough' && was === difference.was && became === difference.became ? 'інтервалу немає' :
-    `інтервалу немає. ${needed(value, was, became)}`;
-};
-/** Better is not yet profitable: what the later run is alone. */
-export function ownAnswer({became: {trades}}: VariantComparison): {answer: string; text: string} {
-  const told = answers(trades), {net} = trades;
-  if (typeof told === 'string' || !net) return {answer: 'Невідомо', text: String(told)};
-  const mean = `у середньому ${inR(net.mean_r)} на угоду`;
-  const [answer, text] = {
-    above: ['Так', `${mean}, 95% інтервал вище нуля.`], below: ['Ні', `${mean}, 95% інтервал нижче нуля.`], zero: ['Не видно', `${mean}, але 95% інтервал містить нуль.`],
-    none: ['Ще не видно', `${mean}. Для висновку замало ${unitsOf(trades)}: ${count(net.units)}, потрібно щонайменше ${NEEDED}.`],
-  }[place(net.mean_ci_low_r, net.mean_ci_high_r)];
-  return {answer, text};
+const tradesAll = (n: number) => n === 1 ? 'Єдина угода та сама' : `Усі ${count(n)} ${plural(n, 'угода', 'угоди', 'угод')} ті самі`;
+/** Better is not yet profitable: what the later run is alone, in the words of its own result. */
+export function ownAnswer({became: {trades}}: VariantComparison): Answer | null {
+  const told = answers(trades);
+  return typeof told === 'string' ? trades.net && {...plain, question: OWN, answer: 'Невідомо', text: told} : {...told[0], question: OWN, range: null};
+}
+const OWN = 'Чи заробляє сам варіант «Стало»?';
+export function againstAnswer(value: VariantComparison): Answer | null {
+  const {difference_r: mean, difference_ci_low_r: low, difference_ci_high_r: high, was, became} = value.against, range = between(low, high);
+  if (mean === null) return null;
+  return {...plain, question: 'Перевага над випадковими входами', ...{
+    above: {answer: 'Зросла', text: `${inR(mean)}, ${range}.`}, below: {answer: 'Зменшилася', text: `${inR(mean)}, ${range}.`},
+    zero: {answer: 'Зміни не видно', text: low === high ? `${inR(mean)}.` : `${inR(mean)}, десь ${range}.`}, none: {answer: 'Ще не видно', text: `${inR(mean)}. ${needed(value, was, became)}`},
+  }[place(low, high)]};
 }
 export const triedText = 'Що більше варіантів перебрано, то легше найкращому з них виграти випадково.';
 
 // ---- the table
 const noSpread = 'немає спреду';
-type Line = [string, (trades: Trades) => string];
-/** The numbers of each run without intervals; `after` is false when one of them has no spread. */
-export function tableRows({after, was, became, sum_r}: VariantComparison): [string, string, string][] {
+type Row = [string, string, string];
+/** The five numbers to look at first, and the others; no interval is in either. `after` is false when one of the runs has no spread. */
+export function tableRows({after, was, became, sum_r}: VariantComparison): {main: Row[]; others: Row[]} {
+  type Side = NonNullable<Trades['net']>;
   const side = (t: Trades) => after ? t.net! : t.gross, when = after ? 'після спреду' : 'до витрат';
-  const net = (t: Trades, text: (side: NonNullable<Trades['net']>) => string) => t.net ? text(t.net) : noSpread;
+  const line = (name: string, text: (trades: Trades) => string): Row => [name, text(was.trades), text(became.trades)];
+  const net = (name: string, text: (side: Side) => string) => line(name, t => t.net ? text(t.net) : noSpread);
   const reserve = (t: Trades) => { const v = side(t).break_even_pips; return v === null ? '—' : pointUnits(v) <= 0n ? NONE : inPips(v); };
-  const extra = (was.trades.net ?? became.trades.net)?.extra_costs.slice(1) ?? [];
-  const lines: Line[] = [
-    ['Угод', t => count(t.trades)], [`Із невідомим кінцем, ${when}`, t => count(side(t).ends.unknown)],
-    ['Середній R до витрат', t => inR(t.gross.mean_r)], ['Середній R після спреду', t => net(t, s => inR(s.mean_r))],
-    ...extra.map(({pips}): Line => [extraLabel(pips), t => net(t, s => inR(s.extra_costs.find(cost => cost.pips === pips)?.mean_r ?? null))]),
-    [after ? 'Запас на витрати понад спред, піпси' : 'Запас на всі витрати, піпси', reserve],
-    [`Медіана R ${when}`, t => inR(side(t).median_r)], [`Прибуткових ${when}`, t => share(side(t).profitable.numerator, side(t).profitable.denominator)],
-    ['Медіана стопа, піпси', t => inPips(t.median_stop_pips)],
-  ];
-  return [...lines.map(([name, text]): [string, string, string] => [name, text(was.trades), text(became.trades)]), [`Сума R ${when}`, inR(sum_r.was), inR(sum_r.became)]];
+  const extra = (name: string, pips: string) => net(name, s => inR(s.extra_costs.find(cost => cost.pips === pips)?.mean_r ?? null));
+  const costs = (was.trades.net ?? became.trades.net)?.extra_costs.slice(1).map(({pips}) => pips) ?? [], one = after ? costs.find(pips => Number(pips) === 1) : undefined;
+  return {
+    main: [
+      line('Угод', t => count(t.trades)), line(`Середній результат ${when}`, t => inR(side(t).mean_r)),
+      ...(after ? [net('Проти випадкових входів', s => inR(s.against.difference_r))] : []),
+      line(`Прибуткових угод ${when}`, t => share(side(t).profitable.numerator, side(t).profitable.denominator)),
+      ...(one ? [extra('Якщо додати 1 піпс витрат на угоду', one)] : []),
+    ],
+    others: [
+      line(`Із невідомим кінцем, ${when}`, t => count(side(t).ends.unknown)),
+      ...(after ? [line('Середній R до витрат', t => inR(t.gross.mean_r))] : costs.length ? [net('Середній R після спреду', s => inR(s.mean_r))] : []),
+      ...costs.filter(pips => pips !== one).map(pips => extra(extraLabel(pips), pips)),
+      line(after ? 'Запас на витрати понад спред, піпси' : 'Запас на всі витрати, піпси', reserve),
+      line(`Медіана R ${when}`, t => inR(side(t).median_r)), line('Медіана стопа, піпси', t => inPips(t.median_stop_pips)),
+      [`Сума R ${when}`, inR(sum_r.was), inR(sum_r.became)],
+    ],
+  };
 }
+export const groupsShort = ({common, removed, added}: VariantComparison['groups']) => `спільних ${count(common.trades)} · прибрано ${count(removed.trades)} · додано ${count(added.trades)}`;
 export function yearsBetter({rows, compared, better}: NonNullable<VariantComparison['years']>): string {
   return `«Стало» краще у ${count(better)} з ${count(compared)} років.` + (compared < rows.length ? ' Решту порівняти не можна: немає угод із відомим кінцем.' : '');
 }
