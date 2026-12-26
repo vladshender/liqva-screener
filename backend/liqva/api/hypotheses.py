@@ -21,6 +21,7 @@ from liqva.hypothesis_report import run_report
 from liqva.hypothesis_run import HypothesisRequest, catalogue, conditions
 from liqva.hypothesis_years import compute_any
 from liqva.hypothesis_trades import catalogue as plans
+from liqva.hypothesis_trials import Told
 from liqva.hypothesis_variants import comparable, comparison
 from liqva.ingest import contained_open
 from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs, YearsRefused
@@ -112,9 +113,15 @@ def cancel(request: Request, job_id: str, body: Empty) -> dict[str, object]:
 
 @router.get("/history")
 def history(
-    request: Request, after: str | None = None, limit: int = Query(default=25, ge=1, le=100)
+    request: Request,
+    after: str | None = None,
+    limit: int = Query(default=25, ge=1, le=100),
+    setup: str | None = None,
+    symbol: str | None = None,
+    told: Told | None = Query(default=None, alias="result"),
 ) -> dict[str, object]:
-    query_fields(request, {"after", "limit"})
+    query_fields(request, {"after", "limit", "setup", "symbol", "result"})
+    filtered = (setup, symbol, told) != (None, None, None)
     jobs = service(request)
     with jobs.store.db() as db:
         params: tuple[Any, ...] = ()
@@ -131,8 +138,12 @@ def history(
             "SELECT id,created_us,manifest_sha256 FROM hypothesis_runs "
             + where
             + " ORDER BY created_us DESC,id DESC LIMIT ?",
-            (*params, limit + 1),
+            (*params, -1 if filtered else limit + 1),
         ).fetchall()
+    if filtered:
+        # Read after the rows, so every one of them is already known here.
+        chosen = jobs.attempts.chosen(setup, symbol, told)
+        rows = [row for row in rows if row["id"] in chosen][: limit + 1]
     return result(
         request,
         {
@@ -147,6 +158,14 @@ def history(
             "next_after": rows[limit - 1]["id"] if len(rows) > limit else None,
         },
     )
+
+
+@router.get("/history-groups")
+def history_groups(
+    request: Request, setup: str | None = None, symbol: str | None = None
+) -> dict[str, object]:
+    query_fields(request, {"setup", "symbol"})
+    return result(request, service(request).attempts.groups(setup, symbol))
 
 
 @router.get("/trials")
