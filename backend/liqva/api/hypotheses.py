@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, Query, Request
 
-from liqva import fx_study
+from liqva import fx_study, hypothesis_cases
 from starlette.responses import JSONResponse
 
 from liqva.api import error_response, query_fields, require_uuid
@@ -190,6 +190,23 @@ def compared_runs(request: Request, run_id: str, other_id: str) -> dict[str, obj
     query_fields(request, set())
     pair = require_uuid(run_id), require_uuid(other_id)
     return result(request, comparison(service(request), *pair))
+
+
+@router.get("/history/{run_id}/cases")
+def cases(
+    request: Request,
+    run_id: str,
+    group: str | None = None,
+    step: str | None = None,
+    reason: str | None = None,
+    year: int | None = None,
+    cursor: str | None = None,
+    limit: int = Query(default=hypothesis_cases.PAGE, ge=1, le=hypothesis_cases.PAGE),
+) -> dict[str, object]:
+    query_fields(request, {"group", "step", "reason", "year", "cursor", "limit"})
+    jobs, identifier = service(request), require_uuid(run_id)
+    asked = group, step, reason, year, cursor, limit
+    return result(request, hypothesis_cases.page(jobs, identifier, *asked))
 
 
 @router.get("/history/{run_id}/transitions")

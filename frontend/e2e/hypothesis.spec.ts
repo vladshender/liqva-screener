@@ -13,6 +13,7 @@ import reported from '../src/api/fixtures/hypothesis/report.json' with {type:'js
 import calendar from '../src/api/fixtures/hypothesis/calendar.json' with {type:'json'};
 import ruled from '../src/api/fixtures/hypothesis/conditions.json' with {type:'json'};
 import topdown from '../src/api/fixtures/hypothesis/topdown.json' with {type:'json'};
+import cases from '../src/api/fixtures/hypothesis/cases.json' with {type:'json'};
 import sessions from '../src/api/fixtures/hypothesis/sessions.json' with {type:'json'};
 import traded from '../src/api/fixtures/hypothesis/trades.json' with {type:'json'};
 import variants from '../src/api/fixtures/hypothesis/variants.json' with {type:'json'};
@@ -94,6 +95,8 @@ async function shell(page: Page) {
     history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
     trials: () => ok({setups:[], total:{...nothing, unreadable:0}}), final: (_id: string): Answer => refusedFinal('final_data_incomplete'),
     report: (): Answer | Promise<Answer> => ({status:200, json:reported.report}),
+    // Without a query of its own every run answers that it has no trades.
+    cases: (_query: URLSearchParams): Answer => ok({groups:['trade', 'no_trade', 'no_entry'], after_spread:true, server:'Test', counts:[], group:'trade', total:0, offset:0, rows:[], next_cursor:null}),
     comparable: (): Answer => ok({reason:null, runs:[]}), comparison: (_id: string, _other: string): Answer => ({status:200, json:variants.years}),
   };
   const send = (route: Route, answer: Answer) => route.fulfill({status:answer.status, json:answer.json});
@@ -109,6 +112,7 @@ async function shell(page: Page) {
       if (path.startsWith('/jobs/')) return send(route, await api.job());
       if (path === '/trials') return send(route, api.trials());
       if (path.endsWith('/report')) return send(route, await api.report());
+      if (path.endsWith('/cases')) return send(route, api.cases(url.searchParams));
       if (path.endsWith('/comparable')) return send(route, api.comparable());
       if (path.includes('/comparison/')) return send(route, api.comparison(path.split('/')[2], path.split('/')[4]));
       if (path.endsWith('/final')) return send(route, api.final(path.split('/')[2]));
@@ -1588,7 +1592,7 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   // The target the setup has without a plan is nowhere, and the rest is folded.
   await expect(result(page).getByText(/Ціль досягнуто|Ціль визначено|в\. п\./)).toHaveCount(0);
   const folded = result(page).locator('details.hypothesis-more');
-  await expect(folded.locator('> summary')).toHaveText(['Старший таймфрейм', 'Шлях випадків', 'Параметри запуску', 'Технічні деталі']);
+  await expect(folded.locator('> summary')).toHaveText(['Старший таймфрейм', 'Шлях випадків', 'Список випадків', 'Параметри запуску', 'Технічні деталі']);
   for (const part of await folded.all()) await expect(part).not.toHaveAttribute('open');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
@@ -1784,7 +1788,7 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   const main = result(page).getByRole('region', {name:'Результат угод'});
   await expect(result(page).locator('.research-hero')).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
   await expect(main).toContainText('Входів 414 → поза годинами 262 → умову не виконано 72 → умова невідома 0 → немає угоди за планом 13 → угод 67');
-  await expect(result(page).locator('details.hypothesis-more > summary')).toHaveText(['Переходи між роками та пропуски', 'Шлях випадків', 'Параметри запуску', 'Технічні деталі']);
+  await expect(result(page).locator('details.hypothesis-more > summary')).toHaveText(['Переходи між роками та пропуски', 'Шлях випадків', 'Список випадків', 'Параметри запуску', 'Технічні деталі']);
   await expect(result(page).getByText(/Чи допомагає старший таймфрейм/)).toHaveCount(0);
   await both('result');
   await section(page, 'Шлях випадків').click();
@@ -1906,4 +1910,95 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await expect(hero).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
   await expect(hero).toContainText('Жодні з цих годин не дали рівня, тому нових випадків немає.');
   await both('no-levels');
+});
+
+test('the list of cases: a filter, an opened row and the next page @smoke', async ({page}) => {
+  const api = await shell(page), asked: string[] = [], {groups, after_spread, server} = cases.first.data;
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.detail = () => ({status:200, json:cases.detail});
+  // Rows recorded from the real API, filtered here as the server does it; every count is that of these rows.
+  const all = [cases.first, cases.second, cases.no_trade, cases.no_entry].flatMap(({data}) => data.rows.map(row => ({...row, year:new Date(Number(row.at.us) / 1000).getUTCFullYear()})));
+  // The longest reason there is, and a shared entry whose winner is in no journal of the run.
+  for (const row of all) if (row.group === 'no_trade') row.reason = 'condition_unknown';
+  Object.assign(all.filter(row => row.reason === 'merged')[1], {merged_into:{listed:false, level:null, zone:null}});
+  const kind = (row: typeof all[number]) => JSON.stringify({group:row.group, step:row.step, reason:row.reason, year:row.year});
+  const counts = [...new Set(all.map(kind))].map(key => ({...JSON.parse(key), cases:all.filter(row => kind(row) === key).length}));
+  api.cases = query => {
+    asked.push(query.toString());
+    const wanted = {group:'trade', ...Object.fromEntries(query)} as Record<string, string>, offset = Number(query.get('cursor') ?? 0);
+    const found = all.filter(row => (['group', 'step', 'reason', 'year'] as const).every(name => !(name in wanted) || String(row[name]) === wanted[name]));
+    return ok({groups, after_spread, server, counts, group:wanted.group, total:found.length, offset, rows:found.slice(offset, offset + 50).map(({year: _, ...row}) => row),
+      next_cursor:offset + 50 < found.length ? String(offset + 50) : null});
+  };
+  await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${JOB}`);
+  const block = result(page).locator('details.hypothesis-cases'), rows = block.locator('.hypothesis-cases-rows > tbody > tr'), range = block.locator('.hypothesis-cases-range');
+  const group = block.getByRole('group', {name:'Група випадків'}), year = block.getByLabel('Рік');
+  await expect(block).toBeVisible();
+  expect(asked).toEqual([]);  // Nothing is read before the section is opened.
+  await block.locator('> summary').click();
+  await expect(rows).toHaveCount(50);
+  await expect(block).toContainText('це підгонка під минуле');
+  await expect(group.getByRole('button')).toHaveText(['Угоди · 61', 'Вхід без угоди · 1', 'Без входу · 13']);
+  await expect(range).toContainText('1–50 з 61');
+  await expect(block.locator('.hypothesis-cases-rows > thead th')).toHaveText(['Вхід', 'Рівень', 'Ціна входу', 'Стоп', 'Ціль', 'Стоп, піпси', 'Завершення', 'R після спреду']);
+
+  const open = rows.first().getByRole('button'), told = block.locator('.hypothesis-case');
+  await open.click();
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  await expect(told.locator('tbody th')).toHaveText([/^Рівень Swing/, /^Рівень знято/, /^Повернення/, /^Вхід/, /^Вихід: /]);
+  for (const text of ['4 год: рух у бік входу', 'Спред на вході, піпси', 'R до витрат', 'годинник сервера MetaQuotes-Demo']) await expect(told).toContainText(text);
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `cases at ${width}`).toBeLessThanOrEqual(0);
+    expect(await beyond(block.locator('.hypothesis-cases-rows')), `rows at ${width}`).toBeLessThan(0.5);
+    await screenshot(page, `trades-${width}`);
+  }
+
+  await block.getByRole('button', {name:'Наступні 50 →'}).click();
+  await expect(rows).toHaveCount(11);
+  await expect(range).toContainText('51–61 з 61');
+  await expect(range).toBeFocused();
+  await expect(told).toHaveCount(0);
+  await expect(block.getByRole('button', {name:'Наступні 50 →'})).toBeDisabled();
+  await block.getByRole('button', {name:'← Попередні 50'}).click();
+  await expect(rows).toHaveCount(50);
+
+  // The numbers of the filter follow the year, and a new group forgets the ending of the old one.
+  const ending = block.getByLabel('Завершення', {exact:true});
+  await expect(ending.locator('option')).toHaveText(['Усі завершення · 61', 'Ціль · 9', 'Стоп · 52']);
+  await year.selectOption('2025');
+  await expect(ending.locator('option')).toHaveText(['Усі завершення · 31', 'Ціль · 3', 'Стоп · 28']);
+  await ending.selectOption('Ціль · 3');
+  await expect(rows).toHaveCount(3);
+  await expect(year).toHaveValue('2025');
+  await group.getByRole('button', {name:/^Без входу/}).click();
+  await expect(block).toContainText('За цим фільтром випадків немає.');
+  await year.selectOption('');
+  await expect(rows).toHaveCount(13);
+  await expect(rows.first()).toContainText('Повернення');
+  await expect(rows.first()).toContainText('Об’єднано');
+  await rows.first().getByRole('button').click();
+  await expect(told).toContainText('Цей вхід узяв інший рівень');
+  // An opened row takes one more row of the table.
+  await rows.nth(2).getByRole('button').click();
+  await expect(told.nth(1)).toContainText('Його немає в цьому запуску: він з’явився до початку періоду або року');
+  /** Nothing is cut: the table, the opened rows and the tables in them stay inside the card. */
+  const whole = async (name: string) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      for (const table of await block.locator('table, .hypothesis-case').all()) expect(await beyond(table), `${name} at ${width}`).toBeLessThan(0.5);
+      await screenshot(page, `${name}-${width}`);
+    }
+  };
+  await whole('no-entry');
+  await group.getByRole('button', {name:/^Вхід без угоди/}).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('умова старшого таймфрейму невідома: замало даних');
+  await rows.first().getByRole('button').click();
+  await expect(told).toContainText('Вхід без угоди');
+  await whole('no-trade');
+  api.cases = () => ({status:409, json:{error:{code:'study_unavailable'}}});
+  await block.getByLabel('Причина').selectOption({index:1});
+  await expect(block.getByRole('alert')).toContainText('Файли цього запуску відсутні або пошкоджені');
 });

@@ -2,6 +2,7 @@ import { Fragment, useContext, useEffect, useRef } from 'react';
 import { hypothesisDetail, hypothesisJob, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
+import { HypothesisCases } from './HypothesisCases';
 import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin, planFacts } from './HypothesisFinal';
@@ -87,6 +88,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
           <tfoot><tr><th scope="row" colSpan={2}>Усього</th><td>{count(candidates)}</td><td>{share(candidates, candidates)}</td></tr></tfoot></table>
         <p className="hypothesis-hint">Випадки можуть перетинатися в часі, тож це не окремі незалежні події.</p></Section>
       {candidates > 0 && <Section title="Час до цілі"><Bars summary={summary} entry={request.observation_tf_s} /></Section>}</>}
+      {candidates > 0 && <HypothesisCases key={id} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost} />}
       <Section title="Параметри запуску">
         {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
         <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
