@@ -256,7 +256,7 @@ export function hypothesisPeriodProblems(period: FxPeriod, pair: Timeframes, bou
       fix: {label: 'Поставити початок даних', start}}];
   }
   const limit = yearEnd(period.start);
-  return period.end <= limit ? [] : [{field: 'end', title: 'Період довший за рік', text: 'Гіпотеза рахується щонайбільше за один рік.',
+  return period.end <= limit ? [] : [{field: 'end', title: 'Період довший за рік', text: 'Свій період може тривати щонайбільше один рік.',
     fix: {label: 'Скоротити до року', end: limit}}];
 }
 

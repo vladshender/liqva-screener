@@ -48,6 +48,22 @@ describe('query navigation boundary', () => {
   });
 });
 
+describe('the section an address opens', () => {
+  const id = '6e269b75-c5c6-475b-8d83-0c38d0f05dc7';
+  it.each([
+    ['', 'research', 'hypothesis'], ['?', 'research', 'hypothesis'],
+    // Everything below was in use before the menu had changed.
+    ['?view=data', 'data', 'events'], ['?view=research', 'research', 'events'], [`?view=research&run=${id}`, 'research', 'events'],
+    [`?view=research&run=${id}&run_format=streamed`, 'research', 'events'], [`?view=research&job=${id}`, 'research', 'events'],
+    ['?view=research&tab=events', 'research', 'events'], ['?view=research&tab=hypothesis', 'research', 'hypothesis'],
+    [`?view=research&tab=hypothesis&hypothesis_run=${id}`, 'research', 'hypothesis'], [`?view=research&tab=hypothesis&hypothesis_job=${id}`, 'research', 'hypothesis'],
+    ['?view=lab', 'inspector', 'events'], ['?view=inspector', 'inspector', 'events'], ['?view=journal', 'data', 'events'], ['?spot=spot-id', 'data', 'events'],
+  ])('%s → %s, %s', (search, view, tab) => {
+    const route = readNavigation(search, datasets);
+    expect([route.view, route.tab, route.hypothesis.invalid]).toEqual([view, tab, false]);
+  });
+});
+
 describe('native chart history', () => {
   const start = nativeInputUs('2018-07-21T00:00'), end = nativeInputUs('2018-07-21T00:30');
   const ref = { series_id: 's2_' + 'a'.repeat(64), revision_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8' };

@@ -52,8 +52,10 @@ export function readNavigation(search: string, datasets: Series[]): Navigation {
   const format = params.getAll('run_format');
   const runId = rawRun && uuidPattern.test(rawRun) && params.getAll('run').length === 1 &&
     (format.length === 0 || (format.length === 1 && format[0] === 'streamed')) ? rawRun : null;
-  const view = params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data';
-  return { view, ...readHypothesis(params), native: view === 'inspector' ? readNative(params) : null,
+  // The bare address is where the work starts; any other one opens what it always did.
+  const start = !params.size;
+  const view = start || params.get('view') === 'research' ? 'research' : ['lab', 'inspector'].includes(params.get('view') ?? '') ? 'inspector' : 'data';
+  return { view, ...(start ? { tab: 'hypothesis' as const, hypothesis: noHypothesis } : readHypothesis(params)), native: view === 'inspector' ? readNative(params) : null,
     runId, runFormat: format[0] === 'streamed' ? 'streamed' : 'legacy',
     invalidRun: (params.has('run') || params.has('run_format')) && runId === null, selection,
     query: inspectorQuery(params.get('from_us') ?? fallback.start, params.get('to_us') ?? fallback.end, params.get('tf') ?? '1m') ?? fallback };

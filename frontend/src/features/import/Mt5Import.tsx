@@ -98,7 +98,7 @@ export function Mt5Import({visible, sessionLost}: {visible: boolean; sessionLost
 
   return <section className="data-card mt5-import" aria-labelledby="mt5-title">
     <h3 id="mt5-title">Хвилинні бари MT5</h3>
-    <p className="muted">Історія валютних пар для гіпотез і досліджень</p>
+    <p className="muted">Історія валютних пар, на якій перевіряємо сетапи</p>
 
     <h4>Уже завантажено</h4>
     {loadedError ? <p role="alert" className="error">Не вдалося показати завантажені роки. {loadedError}</p> : !loaded ? <p role="status">Завантажуємо…</p> :

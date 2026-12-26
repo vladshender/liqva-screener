@@ -293,7 +293,7 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
     case 'study_unavailable': return changedData(code, ['catalog', 'form']);
     case 'years_not_loaded': return problem('Вибраних років немає в даних', `${note ? `Немає даних за ${note}. ` : ''}Оновіть список даних і виберіть роки ще раз.`,
       code, ['catalog', 'years'], 'warning');
-    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків гіпотез. ' +
+    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків. ' +
       'Нові недоступні, збережені результати відкриваються як раніше.', code, ['form']);
     case 'disk_capacity': case 'disk_free_floor':
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['repeat', 'form']);
@@ -315,7 +315,7 @@ export function rejectedFinal(error: unknown): HypothesisProblem {
 export const conflictingLaunch = problem('Збережений запит не збігається', 'Збережений запит не збігається з тим, що отримав сервер. ' +
   'Другий запуск не створено.', 'idempotency_conflict', ['refresh-history', 'form']);
 export const damagedRequest = problem('Збережений запит пошкоджено', 'Стан запуску відновити не вдалося. Нічого не надіслано. ' +
-  'Якщо запуск був створений, його результат з’явиться в історії.', null, ['form']);
+  'Якщо запуск був створений, його результат з’явиться в «Усіх запусках».', null, ['form']);
 export const unknownLaunch = (error: unknown) => problem('Невідомо, чи запуск створено',
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
@@ -338,7 +338,7 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
       'Результат не збережено.', code, ['form'], 'warning');
     case 'disk_capacity': case 'disk_free_floor':
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['form']);
-    default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
+    default: return problem('Запуск не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
 }
 export function endedFinal(code: string | null, message: string | null, pair: Timeframes = usualPair): HypothesisProblem {
@@ -350,7 +350,7 @@ export function resultProblem(error: unknown): HypothesisProblem {
   if (error instanceof UnknownSetup) return problem(unknownSetup, 'Без його опису чисел не показуємо.', error.id, ['history'], 'warning');
   const {code, message} = codeOf(error);
   if (code === 'study_unavailable') return problem('Результат недоступний', 'Файли цього запуску відсутні або пошкоджені, тому чисел не ' +
-    'показуємо. Гіпотезу можна запустити ще раз.', code, ['history', 'reload']);
+    'показуємо. Перевірку можна запустити ще раз.', code, ['history', 'reload']);
   if (code === 'not_found') return problem('Результат не знайдено', 'Збережений запуск не знайдено.', code, ['history']);
   return problem('Не вдалося показати результат', code === 'invalid_response' ? message + ' Чисел не показуємо.' : message, code, ['history', 'reload']);
 }
@@ -360,7 +360,7 @@ export function setupsProblem(error: unknown): HypothesisProblem {
 }
 export function historyProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
-  if (code === 'invalid_cursor') return problem('Не вдалося завантажити історію', 'Сторінка історії застаріла.', code, ['first-page'], 'warning');
-  return problem('Не вдалося завантажити історію', code === 'invalid_response' || code === 'study_unavailable' || code === 'internal_error'
+  if (code === 'invalid_cursor') return problem('Не вдалося завантажити запуски', 'Сторінка списку застаріла.', code, ['first-page'], 'warning');
+  return problem('Не вдалося завантажити запуски', code === 'invalid_response' || code === 'study_unavailable' || code === 'internal_error'
     ? 'Збережені результати не змінено. Повторіть запит.' : message, code, ['reload']);
 }

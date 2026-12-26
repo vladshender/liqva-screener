@@ -43,18 +43,18 @@ export function HypothesisProgress({setups, launch, m1, act, open}: {
     final ? endedFinal(job.error_code, job.message, intent.body) :
       endedRun(job.error_code, job.message, m1, several, intent?.body) : null;
   const title = missing ? 'Запуск не знайдено' : !job ? 'Відновлюємо стан запуску…' : ended ? null :
-    job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Гіпотеза рахується';
-  return <section ref={section} tabIndex={title ? undefined : -1} className="research-panel hypothesis-progress" aria-label="Стан запуску гіпотези">
+    job.state === 'succeeded' ? 'Результат збережено' : stopping ? 'Скасовуємо запуск…' : place?.step === 'computing' ? yearPlace(place) : 'Рахуємо';
+  return <section ref={section} tabIndex={title ? undefined : -1} className="research-panel hypothesis-progress" aria-label="Стан запуску">
     {/* Only a change of the stage is announced, not every poll. */}
     <p className="sr-only" role="status">{current && several ? yearStatus(place) : current ? stageLabel(current) : title ?? ''}</p>
     {title && <h3 ref={heading} tabIndex={-1}>{title}</h3>}
     {about && <p className="hypothesis-about">{about}</p>}
-    {missing && <><p>Сервер не знає цього запуску. Збережені результати є в історії.</p>
-      <div className="study-actions"><button onClick={() => act('form')}>Нова гіпотеза</button></div></>}
+    {missing && <><p>Сервер не знає цього запуску. Збережені результати — в «Усіх запусках».</p>
+      <div className="study-actions"><button onClick={() => act('form')}>Нова перевірка</button></div></>}
     {!missing && !job && <div className="study-actions"><button onClick={launch.refresh}>Оновити стан</button></div>}
     {!missing && job?.state === 'succeeded' && <div className="study-actions">
       <button className="primary" onClick={() => open(job.run_id!)}>Відкрити результат</button>
-      <button onClick={() => act('form')}>Нова гіпотеза</button></div>}
+      <button onClick={() => act('form')}>Нова перевірка</button></div>}
     {ended && <HypothesisProblem problem={{...ended, code: null}} act={act} />}
     {running && <>
       {current && several ? <YearStages place={place} stage={current} /> : current ? <Stages job={job} current={current} pair={intent?.body} planned={!!intent?.body.plan} end={intent?.body.end_us} /> :

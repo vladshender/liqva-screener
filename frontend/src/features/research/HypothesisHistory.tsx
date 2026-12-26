@@ -29,12 +29,12 @@ export function HypothesisHistory({setups, visible, version, returnTo, open, ses
     list.current?.querySelector<HTMLElement>(`[data-run-id="${returnTo}"] a`)?.focus();
   }, [history.data, returnTo]);
   const runs = history.data?.runs;
-  return <section className="research-panel research-history hypothesis-history" aria-label="Історія гіпотез">
-    <div className="section-heading"><h3>Історія гіпотез</h3><button onClick={first}>Оновити</button></div>
+  return <section className="research-panel research-history hypothesis-history" aria-label="Останні перевірки">
+    <div className="section-heading"><h3>Останні перевірки</h3><button onClick={first}>Оновити</button></div>
     {trials.error ? <p className="hypothesis-hint">Кількість перевірок прочитати не вдалося.</p> : trials.data && <Tried setups={setups} value={trials.data} />}
     {history.error ? <HypothesisProblem problem={historyProblem(history.error)} act={action => action === 'first-page' ? first() : history.retry()} /> :
-      !runs ? <p role="status">Завантажуємо історію…</p> : runs.length === 0 ? after === null ?
-        <p><strong>Збережених гіпотез ще немає.</strong><br />Тут з’являться лише завершені запуски.</p> :
+      !runs ? <p role="status">Завантажуємо запуски…</p> : runs.length === 0 ? after === null ?
+        <p><strong>Збережених запусків ще немає.</strong><br />Тут з’являться лише завершені запуски.</p> :
         <p>Більше записів немає.</p> :
         <ul ref={list}>{runs.map(row => <Row key={row.id} row={row} open={open} />)}</ul>}
     {(cursors.length > 1 || history.data?.next_after) && <div className="native-pages">

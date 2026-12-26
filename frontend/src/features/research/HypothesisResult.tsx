@@ -17,7 +17,7 @@ import { candlesText, Conditions, layerName } from './hypothesisLayers';
 import { CompareWith } from './HypothesisCompareWith';
 import { LongLives, YearLives, yearLivesTitle, YearsTable } from './HypothesisYears';
 import { HypothesisNext } from './HypothesisNext';
-import { HypothesisProblem } from './HypothesisProblem';
+import { BackTo, HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
 import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
   share, shortHistory, timeframesLabel, windowsText, yearsText } from './hypothesisPresentation';
@@ -44,11 +44,11 @@ export function HypothesisResult({setups, id, visible, cases, ...actions}: {setu
   const toCases = (from: HTMLElement) => { opener.current = from; showCases(true); };
   const savedAt = saved?.state === 'succeeded' ? <span className="hypothesis-saved">Збережено <time dateTime={utc(saved.updated_us)}>{historyTime(saved.updated_us)}</time> UTC</span> : null;
   return <>{listed && <HypothesisCases id={id} value={result.data!} visible={visible} back={() => showCases(false)} history={back} sessionLost={sessionLost} />}
-    <section className="research-result hypothesis-result" aria-label="Результат гіпотези" data-run-id={ready ? id : undefined} hidden={listed}>
-    <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> <strong>Гіпотеза</strong></span>{savedAt}
-      <button onClick={back}>← До історії</button></div>
+    <section className="research-result hypothesis-result" aria-label="Результат перевірки" data-run-id={ready ? id : undefined} hidden={listed}>
+    <div className="research-result-top"><span>Перевірка сетапів <span aria-hidden="true">/</span> <strong>Результат</strong></span>{savedAt}
+      <button onClick={back}>← {useContext(BackTo)}</button></div>
     {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} row={row} toCases={toCases} /> :
-      result.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Результат гіпотези</h2>
+      result.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Результат перевірки</h2>
         <HypothesisProblem problem={resultProblem(result.error)} act={action => action === 'history' ? back() : result.retry()} /></section> :
         <p role="status">Завантажуємо результат…</p>}
   </section></>;
@@ -83,7 +83,7 @@ function Details({setups, value, id, title, savedAt, row, toCases, back, compare
     <p>Сервер {source.profile.server}</p></>;
   const nothing = !candidates && <div className="hypothesis-problem">
     <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
-    <div className="study-actions"><button onClick={back}>До історії</button></div></div>;
+    <div className="study-actions"><button onClick={back}>{useContext(BackTo)}</button></div></div>;
   const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} comparable={!!plan} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
   const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
   const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;

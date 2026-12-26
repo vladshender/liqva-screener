@@ -60,7 +60,7 @@ function StreamedDetails({detail, href, select, back, sessionLost}: Omit<ResultP
   const openDetails = () => dialog.current?.showModal();
   return <>
     <header className="research-hero">
-      <div className="research-result-top"><span>Дослідження / <strong>Event Study</strong></span>
+      <div className="research-result-top"><span>Події / <strong>Event Study</strong></span>
         <span className="muted">Збережено <time dateTime={utc(record.created_us)}>{readableUtc(record.created_us)}</time> UTC</span>
         <button onClick={back}>← До історії</button></div>
       <div className="research-context">

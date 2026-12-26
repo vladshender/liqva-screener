@@ -103,7 +103,7 @@ describe('attempts and the final check', () => {
     ['final_data_incomplete', 'Немає даних за весь 2026 рік.', ['origin']], ['final_no_interval', 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.', ['origin']],
     ['final_origin_unavailable', 'Цей запуск не підходить для фінальної перевірки.', ['origin']], ['study_unavailable', 'Дані цього запуску змінилися або недоступні.', ['origin']],
     ['final_exists', 'Для цих правил її вже виконано. Новий запуск не створено.', ['origin']], ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'origin']],
-    ['study_job_limit', 'Досягнуто 1 000 запусків гіпотез. Нові недоступні, збережені результати відкриваються як раніше.', ['origin']],
+    ['study_job_limit', 'Досягнуто 1 000 запусків. Нові недоступні, збережені результати відкриваються як раніше.', ['origin']],
     ['fx_study_insufficient_coverage', 'Недостатньо повних даних за період.', ['origin']], ['invalid_parameters', 'Сервер не прийняв параметри.', ['origin']],
   ])('a refused final check has nothing to correct: %s', (code, text, actions) => expect(view.rejectedFinal(refused(code))).toMatchObject({text, actions, code}));
   it('leads to the check that already exists', () => {
@@ -125,7 +125,7 @@ describe('hypothesis problems', () => {
   it.each<[string, string, view.HypothesisAction[]]>([
     ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'form']],
     ['study_unavailable', 'Оновіть список даних і перевірте період ще раз.', ['catalog', 'form']],
-    ['study_job_limit', 'Досягнуто 1 000 запусків гіпотез. Нові недоступні, збережені результати відкриваються як раніше.', ['form']],
+    ['study_job_limit', 'Досягнуто 1 000 запусків. Нові недоступні, збережені результати відкриваються як раніше.', ['form']],
     ['disk_capacity', 'Звільніть місце й повторіть запуск.', ['repeat', 'form']], ['disk_free_floor', 'Звільніть місце й повторіть запуск.', ['repeat', 'form']],
     ['invalid_parameters', 'Сервер не прийняв параметри. Перевірте період і додаткові параметри.', ['form']],
   ])('explains a refused launch: %s', (code, text, actions) => {
@@ -137,7 +137,7 @@ describe('hypothesis problems', () => {
     expect(view.conflictingLaunch.text).toBe('Збережений запит не збігається з тим, що отримав сервер. Другий запуск не створено.');
   });
   it.each<[string, string, string]>([
-    ['study_unavailable', 'Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.'],
+    ['study_unavailable', 'Запуск не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.'],
     ['study_timeout', 'Розрахунок зупинено', 'Він тривав понад хвилину, тому сервер його зупинив. Виберіть коротший період.'],
     ['process_interrupted', 'Запуск перервано', 'Застосунок закрили під час розрахунку. Результат не збережено.'],
     ['restored_interrupted', 'Запуск перервано', 'Дані відновлено з копії, зробленої під час розрахунку. Результат не збережено.'],
@@ -152,12 +152,12 @@ describe('hypothesis problems', () => {
   });
   it('explains a result and a history that cannot be shown', () => {
     expect(words(view.resultProblem(refused('study_unavailable')))).toEqual(['Результат недоступний',
-      'Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо. Гіпотезу можна запустити ще раз.', ['history', 'reload']]);
+      'Файли цього запуску відсутні або пошкоджені, тому чисел не показуємо. Перевірку можна запустити ще раз.', ['history', 'reload']]);
     expect(view.resultProblem(refused('not_found', 404))).toMatchObject({text: 'Збережений запуск не знайдено.', actions: ['history']});
     expect(view.resultProblem(Error('invalid_response')).text).toContain('Чисел не показуємо.');
     expect(view.resultProblem(new UnknownSetup('old-idea-v1'))).toMatchObject({title: 'Цей сетап невідомий застосунку', code: 'old-idea-v1', actions: ['history']});
     expect(view.setupsProblem(refused('internal_error', 500)).actions).toEqual(['reload']);
-    expect(view.historyProblem(refused('invalid_cursor', 400))).toMatchObject({text: 'Сторінка історії застаріла.', actions: ['first-page']});
+    expect(view.historyProblem(refused('invalid_cursor', 400))).toMatchObject({text: 'Сторінка списку застаріла.', actions: ['first-page']});
     expect(view.historyProblem(refused('internal_error', 500)).text).toBe('Збережені результати не змінено. Повторіть запит.');
   });
 });

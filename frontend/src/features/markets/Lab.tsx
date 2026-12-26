@@ -121,7 +121,7 @@ export function Lab({ datasets, selection, choose, refresh, goData, query, setQu
   return <section aria-labelledby="lab-title" className="lab" data-loading={Object.values(currentPanels).some(p => p.loading) || pairLoading} tabIndex={0} onKeyDown={e => {
     if (cursorKeyTarget(e.target) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); moveCursor(e.key === 'ArrowLeft' ? -1 : 1); }
-  }}><header className="inspector-heading"><div><h2 id="lab-title">Графіки ринку</h2><p>Незалежні серії Spot і USD-M Perpetual</p></div>
+  }}><header className="inspector-heading"><div><h2 id="lab-title">Графіки ринку</h2><p>Зараз лише криптовалюта, валютних пар немає.</p><p>Незалежні серії Spot і USD-M Perpetual</p></div>
     {profiles.length > 0 && <span className="inspector-profile">{profiles.join(' · ')}</span>}</header>
     <div className="inspector-query"><div className="toolbar">
       <span className="inspector-instrument" aria-label="Інструмент">{instruments.length ? `${instruments.join(' / ')} · Crypto` : 'Серію не вибрано'}</span>

@@ -47,8 +47,8 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
   const toForm = (next: Asked) => { setReturnTo(null); setAsked(next); show({run: null, compare: null, cases: false}, true); };
   const back = () => { setReturnTo(route.run); show({run: null, compare: null, cases: false}, true); };
 
-  return <Conditions value={catalogue.data?.conditions ?? []}><section className="research hypothesis" aria-label="Гіпотеза">
-    {route.invalid && <p className="error research-message" role="alert">Посилання на гіпотезу некоректне. Виберіть запис з історії.</p>}
+  return <Conditions value={catalogue.data?.conditions ?? []}><section className="research hypothesis" aria-label="Перевірка сетапів">
+    {route.invalid && <p className="error research-message" role="alert">Посилання на запуск некоректне. Виберіть його в «Усіх запусках».</p>}
     {visited && !setups && <section className="research-panel">{catalogue.error ? <HypothesisProblem problem={setupsProblem(catalogue.error)} act={catalogue.retry} /> :
       <p role="status">Завантажуємо сетапи…</p>}</section>}
     {setups && route.run && (route.compare ? <HypothesisVariants key={route.run + route.compare} setups={setups} id={route.run} other={route.compare} visible={visible}

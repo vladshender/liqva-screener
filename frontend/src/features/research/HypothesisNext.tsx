@@ -13,7 +13,7 @@ export function HypothesisNext({cases, comparable, locked, toCases, repeat, anot
         cases && step('Подивитися випадки', 'Звірте кілька з графіком MT5.', 'Відкрити список', toCases)}
       {comparable ? step('Змінити одне й порівняти', 'Форма відкриється з цими налаштуваннями.', 'Змінити одне', repeat, locked) :
         step('Змінити налаштування', 'Форма відкриється з цими налаштуваннями. Порівнювати можна лише запуски з ціллю.', 'Змінити одне', repeat, locked)}
-      {step('Взяти інший сетап', 'Цей запуск лишиться в історії.', 'Інший сетап', another, locked)}
+      {step('Взяти інший сетап', 'Цей запуск лишиться в «Усіх запусках».', 'Інший сетап', another, locked)}
     </ul>
     {locked && <div className="hypothesis-next-busy"><p id={busy} role="status">Спершу завершіть або закрийте попередній запуск: форма зайнята ним.</p><button onClick={toLaunch}>До запуску</button></div>}
     <p className="hypothesis-hint">Кожна нова спроба збільшує шанс випадкової удачі.</p></section>;

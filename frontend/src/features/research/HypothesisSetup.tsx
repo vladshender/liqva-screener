@@ -192,8 +192,8 @@ export function HypothesisSetup({setups, launch, asked, taken, history, refreshH
   return <div className="study-layout hypothesis-layout">
     {inProgress && <HypothesisProgress setups={setups} launch={launch} m1={!!m1} act={act} open={open} />}
     {final && !inProgress && <FinalLaunch setups={setups} intent={final} problem={problem} act={act} storageError={launch.storageError} />}
-    <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress || !!final}>
-      <h3 ref={heading} tabIndex={-1} aria-describedby={repeated ? 'hypothesis-repeated' : undefined}>Нова гіпотеза</h3>
+    <section className="research-panel study-form hypothesis-form" aria-label="Нова перевірка" hidden={inProgress || !!final}>
+      <h3 ref={heading} tabIndex={-1} aria-describedby={repeated ? 'hypothesis-repeated' : undefined}>Нова перевірка</h3>
       {repeated && <p id="hypothesis-repeated" className="hypothesis-hint">Тут налаштування відкритого запуску. Змініть одне й запустіть.{
         base && goneYears.length > 0 && ` Цих років у даних уже немає: ${goneYears.join(', ')}.`}</p>}
       <fieldset disabled={frozen}><legend className="sr-only">Сетап, дані й період</legend>

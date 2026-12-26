@@ -199,8 +199,6 @@
 .research-message { padding: 14px; background: var(--raised); border-radius: 8px; margin: 12px 0; }
 .research-message button { margin: 5px 8px 0 0; }
 /* Hypothesis: form, launch, history, result */
-.research-sections { margin-bottom: 16px; }
-.app-content:has(.research-sections:not([hidden])) .page-heading { margin-bottom: 0; padding-bottom: 4px; border-bottom: 0; }
 .hypothesis p { margin: 0; }
 .hypothesis .research-panel h3 + p { margin-top: 6px; }
 .hypothesis .research-panel h3:focus { outline: none; }
@@ -459,10 +457,11 @@ button.primary:hover { background: var(--hover); }
 .app-shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
 .app-sidebar { position: sticky; top: 0; height: 100vh; background: var(--surface); border-right: 1px solid var(--border); padding: 28px 16px; display: flex; flex-direction: column; gap: 20px; }
 .brand { display: flex; align-items: flex-start; gap: 9px; padding-inline: 4px; } .brand h1 { font-size: var(--type-32); line-height: 1.1; font-weight: 600; letter-spacing: -1.5px; }
-.brand span, .nav-label, .eyebrow, .workspace-name { font: var(--type-12)/1.6 var(--font-mono); color: var(--muted); }
+.brand span, .eyebrow, .workspace-name { font: var(--type-12)/1.6 var(--font-mono); color: var(--muted); }
 .brand > span { display: block; margin-top: var(--space-8); }
 .app-sidebar nav { display: flex; flex-direction: column; gap: var(--space-8); }
- .nav-label { padding: 8px 4px 4px; }
+.nav-group { display: flex; flex-direction: column; gap: var(--space-8); padding-left: 12px; }
+.app-sidebar nav .nav-more { color: var(--muted); }
 .nav-symbol { font-size: 18px; margin-right: 7px; }
 .brand-mark { display: flex; gap: 4px; align-items: center; justify-content: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--accent); }
 .brand-mark i { width: 4px; height: 12px; background: white; position: relative; }
@@ -607,7 +606,8 @@ footer { border-top: 1px solid var(--grid); margin-top: var(--space-24); padding
   .app-shell { grid-template-columns: minmax(0, 1fr); }
   .app-sidebar { position: static; height: auto; padding: 12px 24px; flex-direction: row; align-items: center; gap: 24px; border-right: 0; border-bottom: 1px solid var(--border); }
   .brand h1 { font-size: var(--type-28); } .brand > span { margin-top: 0; }
-  .app-sidebar nav { flex-direction: row; align-items: center; } .nav-label, .sidebar-note { display: none; }
+  .app-sidebar nav { flex-direction: row; align-items: center; } .sidebar-note { display: none; }
+  .app-sidebar nav { flex-wrap: wrap; } .nav-group { flex-direction: row; padding-left: 0; }
   .app-sidebar nav { padding-top: 0; border-top: 0; }
   .app-content { padding-inline: var(--space-24); }
   .app-header { min-height: 56px; }
