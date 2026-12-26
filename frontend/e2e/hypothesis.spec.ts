@@ -2083,6 +2083,9 @@ test('what to do next: the trades, the same settings in the form and another set
   api.detail = () => ({status:200, json:ruled.ruled});
   await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + own.id);
   await expect(next.locator('li strong')).toHaveText(['Подивитися угоди', 'Змінити одне й порівняти', 'Взяти інший сетап']);
+  await expect(next.getByRole('listitem').nth(1)).toContainText('Форма відкриється з цими налаштуваннями.');
+  await expect(next).not.toContainText('Порівнювати можна лише');
+  await expect(next.getByRole('listitem').nth(2)).toContainText('Цей запуск лишиться в історії.');
   await expect(next).toContainText('Кожна нова спроба збільшує шанс випадкової удачі.');
 
   // The list opens under the focus.
@@ -2146,4 +2149,26 @@ test('settings over data that are gone say so', async ({page}) => {
   await page.reload();
   await result(page).getByRole('button', {name:'Змінити одне'}).click();
   await expect(tab(page).getByText('Вибрані дані більше недоступні')).toBeVisible();
+});
+
+test('the time of saving is told once at every width, and a run without R offers no comparison', async ({page}) => {
+  const api = await shell(page), told = result(page).locator('.hypothesis-saved:visible'), next = result(page).getByRole('region', {name:'Що далі'});
+  api.job = () => jobAnswer('job_succeeded');
+  for (const [name, catalogue, answer] of [['r', sessions.catalogue, sessions.london], ['old', saved.setups, null]] as const) {
+    api.setups = () => ({status:200, json:catalogue});
+    api.detail = () => answer ? {status:200, json:answer} : poundResult();
+    await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + JOB);
+    for (const width of [1440, 1100, 1099, 800]) {
+      await page.setViewportSize({width, height:900});
+      await expect(told, `${name} at ${width}`).toHaveCount(1);
+      await expect(told).toHaveText(/^Збережено .+ UTC$/);
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      await screenshot(page, `saved-${name}-${width}`);
+    }
+    if (answer) await expect(result(page).locator('.hypothesis-warnings')).toContainText('Випадків із пропуском котирувань понад 5 хв: 3 із 516 (роки 2023–2024).');
+  }
+  const [, change] = await next.getByRole('listitem').all();
+  await expect(change.locator('strong')).toHaveText('Змінити налаштування');
+  await expect(change.locator('p')).toHaveText('Форма відкриється з цими налаштуваннями. Порівнювати можна лише запуски з ціллю.');
+  await expect(change.getByRole('button')).toBeEnabled();
 });

@@ -23,7 +23,7 @@ describe('the first screen of a result', () => {
     const long = (cases: number) => ({carried_in: 0, long_gaps: {cases, entries: 0}}), rows = years.years!;
     expect(warnings({...quiet, summary: {...quiet.summary, long: long(4)}, years: rows.map((row, i) =>
       ({...row, historyFrom: i ? null : quiet.request.start_us, summary: {...row.summary, long: long(i ? 4 : 0)}}))})).toEqual([
-      `Даних до початку періоду бракує (рік ${rows[0].year}): випадки, що почалися раніше, сюди не ввійшли.`, `Випадків із пропуском котирувань понад 5 хв: 4 (рік ${rows[1].year}).`]);
+      `Даних до початку періоду бракує (рік ${rows[0].year}): випадки, що почалися раніше, сюди не ввійшли.`, `Випадків із пропуском котирувань понад 5 хв: 4 із 131 (рік ${rows[1].year}).`]);
   });
   it('counts the variants of a run that divides its entries as the server does', () => {
     expect(dividedText(1)).toContain('за два варіанти');

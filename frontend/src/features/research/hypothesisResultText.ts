@@ -28,7 +28,7 @@ export function warnings({summary, years, historyFrom, request, trades}: Pick<Hy
   if (side && side.ends.unknown) said.push(`Угод із невідомим кінцем: ${count(side.ends.unknown)}. У середнє їх не враховано${
     side.unknown_as_loss_r === null ? '.' : `; якби кожна була −1R, середнє було б ${inR(side.unknown_as_loss_r)}.`}`);
   const gaps = summary.long?.long_gaps.cases ?? 0, where = (years ?? []).filter(row => row.summary.long?.long_gaps.cases).map(row => row.year);
-  if (gaps) said.push(`Випадків із пропуском котирувань понад 5 хв: ${count(gaps)}${where.length ? ` (${inYears(where)})` : ''}.`);
+  if (gaps) said.push(`Випадків із пропуском котирувань понад 5 хв: ${count(gaps)} із ${count(summary.candidates)}${where.length ? ` (${inYears(where)})` : ''}.`);
   return said;
 }
 /** A run that divides its entries shows, and counts as, one variant for the whole and one for every division. */

@@ -76,7 +76,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
     <div className="study-actions"><button onClick={back}>До історії</button></div></div>;
   const list = useRef<HTMLDetailsElement>(null);
   const toCases = () => { if (list.current) { list.current.open = true; list.current.querySelector('summary')!.focus(); } };
-  const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
+  const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} comparable={!!plan} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
   const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
   const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;
   const tried = !final && <FinalCheck id={id} value={value} layers={divided} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;

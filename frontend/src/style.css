@@ -288,7 +288,7 @@
 .hypothesis-result .research-context { font-size: var(--type-14); }
 .hypothesis-result .research-panel > h2 { font-weight: 650; letter-spacing: -.025em; }
 .hypothesis-headline { font-size: var(--type-16); }
-.hypothesis-result .research-hero > .hypothesis-saved { display: none; }
+.hypothesis-result .research-hero .hypothesis-saved { display: none; }
 .hypothesis-saved { color: var(--muted); }
 .hypothesis-report { margin-top: 12px; }
 .hypothesis-compare { margin-top: 8px; }
@@ -401,7 +401,7 @@
 .hypothesis-facts dt { color: var(--muted); }
 .hypothesis-facts dd { padding-left: 14px; font-family: var(--font-body); font-weight: 600; text-align: right; }
 @media (max-width: 1099px) {
-  .hypothesis-result .research-hero > .hypothesis-saved { display: block; margin-top: 4px; }
+  .hypothesis-result .research-hero .hypothesis-saved { display: block; margin-top: 4px; }
   .hypothesis-result .research-result-top > .hypothesis-saved { display: none; }
   .hypothesis-pair, .hypothesis-two { grid-template-columns: minmax(0, 1fr); }
 }
