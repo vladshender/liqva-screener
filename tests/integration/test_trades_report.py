@@ -2,6 +2,8 @@
 
 import copy
 from decimal import Decimal
+import json
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
@@ -12,6 +14,9 @@ from liqva.hypothesis_report_trades import LIMITS, Plan, in_pips, in_r, main, qu
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_report import section, tables
 from tests.integration.test_trades_saved import BASE
+
+# The screen is tested on the same numbers.
+R_VECTOR = Path("frontend/src/api/fixtures/hypothesis/r.json")
 
 pytest_plugins = ["tests.integration.test_trades_saved"]
 
@@ -130,14 +135,9 @@ def test_missing_numbers_are_told_in_words(traded_run):
 
 
 def test_numbers_are_rounded_as_on_the_screen():
-    assert [in_r(v) for v in ("0.125", "-0.125", "0.0049", "-0.001", "0.000000000000", None)] == [
-        "+0,13R",
-        "−0,13R",
-        "+менше 0,01R",
-        "−менше 0,01R",
-        "0R",
-        "—",
-    ]
+    for value, shown in json.loads(R_VECTOR.read_text(encoding="utf-8")):
+        assert in_r(value) == shown
+    assert in_r(None) == "—"
     assert [in_pips(v) for v in ("2.1500", "0.5000", "12.0000", "-0.751", None)] == [
         "2,15",
         "0,5",

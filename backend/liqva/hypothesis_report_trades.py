@@ -55,15 +55,18 @@ def hours_text(hours: dict[str, Any]) -> str:
 
 
 def in_r(value: str | None) -> str:
-    """R as the screen shows it: two decimals, half-up; what rounds to zero keeps its sign."""
+    """R as the screen shows it, half-up: two decimals, three below 0.01, and the first digit that is
+    not zero when three would show none. The sign is always there, except for an exact zero."""
     if value is None:
         return "—"
     number = Decimal(value)
     if number == 0:
         return "0R"
-    sign = "−" if number < 0 else "+"
-    cents = int(abs(number) * 100 + Decimal("0.5"))
-    return f"{sign}{cents // 100},{cents % 100:02}R" if cents else f"{sign}менше 0,01R"
+    size, digits = abs(number), 2 if abs(number) >= Decimal("0.01") else 3
+    while (rounded := int(size.scaleb(digits) + Decimal("0.5"))) == 0:
+        digits += 1
+    whole, part = divmod(rounded, 10**digits)
+    return f"{'−' if number < 0 else '+'}{whole},{part:0{digits}}R"
 
 
 def in_pips(value: str | None) -> str:

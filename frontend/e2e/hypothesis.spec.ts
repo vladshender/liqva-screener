@@ -1584,7 +1584,7 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await expect(result(page).locator('.hypothesis-headline')).toHaveText('З 131 випадку до входу дійшли 77, угод — 66');
   const main = result(page).getByRole('region', {name:'Результат угод'}), costs = main.getByRole('table');
   await expect(main.locator('.hypothesis-answers dd')).toHaveText(['Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.',
-    'Не видно: різниця +менше 0,01R на угоду, але 95% інтервал містить нуль.']);
+    'Не видно: різниця +0,00002R на угоду, але 95% інтервал містить нуль.']);
   await expect(costs.getByRole('rowheader')).toHaveText(['До витрат', 'Після спреду', 'Ще +0,5 піпса', 'Ще +1 піпс', 'Ще +1,5 піпса']);
   await expect(costs.locator('tbody tr td:nth-child(2)')).toHaveText(['+0,03R', '−0,43R', '−0,78R', '−1,13R', '−1,48R']);
   await expect(main).toContainText('тому справжні витрати більші');
@@ -1616,7 +1616,7 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await byName(page, '← До історії').click();
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('FVG → повернення → відбиття · ціль — Swing таймфрейму сетапу');
-  await expect(items.nth(1)).toContainText('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +менше 0,01R (від −0,30R до +0,33R)');
+  await expect(items.nth(1)).toContainText('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +0,00002R (від −0,30R до +0,33R)');
   await expect(items.nth(2)).toContainText('Входів 76 · різниця з випадковими −5,9 в. п.');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});

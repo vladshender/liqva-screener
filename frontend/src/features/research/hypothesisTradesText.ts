@@ -6,13 +6,20 @@ import { planOf } from './hypothesisForm';
 import { casesGenitive, exact } from './hypothesisPresentation';
 import { count, plural } from './presentation';
 
-/** R with two decimals, half-up; what only looks like zero keeps its sign: «−менше 0,01R». The report rounds the same way. */
+/**
+ * R, half-up: two decimals, three below 0.01, and the first digit that is not zero when three would show none: «−0,0003R».
+ * The sign is always there, except for an exact zero. The report rounds the same way.
+ */
 export function inR(value: string | null): string {
   if (value === null) return '—';
   const units = pointUnits(value), size = units < 0n ? -units : units;
   if (units === 0n) return '0R';
-  const cents = (size + 5_000_000_000n) / 10_000_000_000n, sign = units < 0n ? '−' : '+';
-  return cents ? `${sign}${count(Number(cents / 100n))},${String(cents % 100n).padStart(2, '0')}R` : `${sign}менше 0,01R`;
+  // The units are twelve decimals.
+  const rounded = (digits: number) => { const step = 10n ** BigInt(12 - digits); return (2n * size + step) / (2n * step); };
+  let digits = size >= 10_000_000_000n ? 2 : 3;
+  while (rounded(digits) === 0n) digits++;
+  const shown = rounded(digits), scale = 10n ** BigInt(digits);
+  return `${units < 0n ? '−' : '+'}${count(Number(shown / scale))},${String(shown % scale).padStart(digits, '0')}R`;
 }
 /** Pips with two decimals at most, half-up, whatever the scale of the answer is. */
 export function inPips(value: string | null): string {

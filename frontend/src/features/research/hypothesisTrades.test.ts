@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import sameNumbers from '../../api/fixtures/hypothesis/r.json';
 import recorded from '../../api/fixtures/hypothesis/trades.json';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
@@ -62,8 +63,9 @@ describe('names', () => {
 
 describe('results in R', () => {
   it('are rounded as in the report', () => {
-    expect(['0.125000000000', '-0.125000000000', '0.004900000000', '-0.001000000000', '0.000000000000', '1234.500000000000', null].map(text.inR))
-      .toEqual(['+0,13R', '−0,13R', '+менше 0,01R', '−менше 0,01R', '0R', `+1${String.fromCharCode(160)}234,50R`, '—']);
+    // The report is tested on the same file, so a number looks the same in both.
+    expect(sameNumbers.map(([value]) => text.inR(value))).toEqual(sameNumbers.map(([, shown]) => shown));
+    expect(['1234.500000000000', null].map(text.inR)).toEqual([`+1${String.fromCharCode(160)}234,50R`, '—']);
     expect(['2.1500', '0.5000', '12.0000', '-0.751000000000', null].map(text.inPips)).toEqual(['2,15', '0,5', '12', '−0,75', '—']);
   });
   const told = (mean: (string | null)[], chance: (string | null)[]) => {
@@ -81,7 +83,7 @@ describe('results in R', () => {
     expect(told([r(.1), r(0), r(.3)], [r(.1), r(0), r(.2)])).toEqual(['Не видно', 'Не видно']);
     expect(told([r(.1), null, null], [r(.1), null, null])).toEqual(['Ще не видно', 'Ще не видно']);
     expect((text.answers(one.trades!) as text.Answer[]).map(a => `${a.answer}: ${a.text}`)).toEqual([
-      'Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.', 'Не видно: різниця +менше 0,01R на угоду, але 95% інтервал містить нуль.']);
+      'Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.', 'Не видно: різниця +0,00002R на угоду, але 95% інтервал містить нуль.']);
   });
   it('say why there is no answer', () => {
     const none = (changes: Partial<Trades>) => text.answers({...one.trades!, ...changes});
