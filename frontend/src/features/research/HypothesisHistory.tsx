@@ -112,7 +112,7 @@ function Folded({title, total, pages, unfolded, unfold, open, children}: {
 function InR({pages, total, nothing, open}: {pages: Pages; total: number | undefined; nothing: ReactNode; open: (id: string) => void}) {
   const top = useRef<HTMLHeadingElement>(null), id = useId();
   return <section className="research-panel" aria-labelledby={id}><h3 id={id} ref={top} tabIndex={-1}>{titled('Запуски з результатом у R', total)}</h3>
-    <p className="hypothesis-hint">R — ризик на угоду: від входу до стопа.</p>
+    <p className="hypothesis-hint">R — ризик на угоду: від входу до стопа. Числа після спреду, якщо не написано «до витрат».</p>
     <Listed pages={pages} nothing={nothing} top={top}>{runs => <table className="hypothesis-table hypothesis-runs-table" aria-labelledby={id}>
       <thead><tr><th scope="col">Сетап і умови</th><th scope="col">Пара, напрям, таймфрейм</th><th scope="col">Роки · запущено</th><th scope="col">Угод</th><th scope="col">На угоду</th>
         <th scope="col">Проти випадкових</th><th scope="col">Заробляє?</th><td aria-hidden="true" /></tr></thead>

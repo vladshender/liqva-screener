@@ -188,6 +188,15 @@ const beyond = (table: Locator) => table.evaluate(node => {
   return node.getBoundingClientRect().right - (card.getBoundingClientRect().right - parseFloat(paddingRight) - parseFloat(borderRightWidth));
 });
 
+/** In how many lines the text of each cell stands. */
+const lines = (row: Locator) => row.locator(':scope > *').evaluateAll(cells => cells.map(cell => {
+  const range = document.createRange(), tops: number[] = [];
+  range.selectNodeContents(cell);
+  for (const {top, width} of range.getClientRects()) if (width > 0 && !tops.some(known => Math.abs(known - top) < 8)) tops.push(top);
+  return tops.length;
+}));
+const menuHeight = (page: Page) => page.locator('.app-sidebar').evaluate(node => node.getBoundingClientRect().height);
+
 test('1 starts the default year once from a double click @smoke', async ({page}) => {
   const api = await shell(page), starting = gate();
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
@@ -2549,7 +2558,10 @@ function manyRuns() {
   const other = runs.find(run => run.trades && run.setup !== planned.setup) ?? planned;
   const special: Record<number, object> = {60:{trades:{...r, trades:4659, mean_r:'-0.160000000000', mean_ci_low_r:'-0.200000000000', mean_ci_high_r:'-0.120000000000'}}, 58:{trades:{...r, mean_r:'0.100000000000', mean_ci_low_r:'0.000000000000', mean_ci_high_r:'0.200000000000'}},
     56:{trades:{...r, ...no, after_spread:false, mean_r:'0.150000000000'}}, 54:{trades:{...r, ...no, trades:0, mean_r:null}}, 52:{trades:{...r, trades:12, mean_ci_low_r:null, mean_ci_high_r:null, difference_ci_low_r:null, difference_ci_high_r:null}},
-    50:{years:undefined, start_us:us('2026-01-01'), end_us:String(BigInt(us('2027-01-01')) - 7_200_000_000n), final_of:id(48)}};
+    50:{years:undefined, start_us:us('2026-01-01'), end_us:String(BigInt(us('2027-01-01')) - 7_200_000_000n), final_of:id(48)},
+    // The longest a row can be: its own period, two layers and hours of entry.
+    46:{candidates:20000, years:undefined, start_us:us('2023-03-15'), end_us:us('2024-03-10'), hours:{city:'new_york', start:'08:00', end:'17:00'}, context_required:true, context:[{bars:20, condition:'trend', timeframe_s:86400}, {bars:20, condition:'fvg_zone', timeframe_s:14400}],
+      trades:{...r, trades:12345, mean_r:'-0.250000000000', mean_ci_low_r:'-0.340000000000', mean_ci_high_r:'-0.160000000000'}}};
   const all = Array.from({length:60}, (_, i) => 60 - i).map(n => n % 2 === 0 ? {...(n % 8 === 0 ? other : planned), candidates:5000, trades:r, symbol:n % 6 === 0 ? 'GBPUSD' : 'EURUSD', ...special[n], ...at(n)} :
     {...row(id(n), '2026-12-22T21:30:00', n === 31 ? empty : {symbol:n < 20 ? 'EURUSD' : 'GBPUSD'}), ...at(n)}).map(run => JSON.parse(JSON.stringify(run)) as Run & {id: string});
   return {id, all, planned:planned.setup!, page(query: URLSearchParams) {
@@ -2587,8 +2599,16 @@ test('all runs: a table with ranges, filters over every page, and a return to th
   await expect(old.locator(':scope > summary')).toHaveText('Запуски без результату в R · 29');
   await expect(folded(page, 'Пошкоджені результати · 1')).toBeVisible();
   expect(asked.every(query => query.includes('result=r'))).toBe(true);
-  for (const width of [1440, 800]) {
+  await expect(main).toContainText('R — ризик на угоду: від входу до стопа. Числа після спреду, якщо не написано «до витрат».');
+  // Two lines for a run told shortly; long conditions wrap in their own column only.
+  expect(Math.max(...await lines(line(1)))).toBe(2);
+  const [conditions, ...facts] = await lines(line(7));
+  expect(conditions).toBeGreaterThan(2);
+  expect(Math.max(...facts)).toBe(2);
+  let menu = 0;
+  for (const width of [1440, 1280, 1279, 1100, 800]) {
     await page.setViewportSize({width, height:900});
+    menu = await menuHeight(page);
     expect(await fits(page), `table at ${width}`).toBeLessThanOrEqual(0);
     expect(await beyond(main.getByRole('table'))).toBeLessThan(0.5);
     await screenshot(page, `runs-table-${width}`);
@@ -2643,7 +2663,7 @@ test('all runs: a table with ranges, filters over every page, and a return to th
   await expect(main).toContainText('Таких запусків немає.');
   await expect(main.getByRole('heading')).toHaveText('Запуски з результатом у R · 0');
   await expect(old).toHaveCount(0);
-  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `empty at ${width}`).toBeLessThanOrEqual(0); await screenshot(page, `runs-empty-${width}`); }
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `empty at ${width}`).toBeLessThanOrEqual(0); if (width === 800) expect(await menuHeight(page)).toBe(menu); await screenshot(page, `runs-empty-${width}`); }
   await byName(page, 'Показати всі').click();
   await expect(setup).toBeFocused();
   await expect(pair).toHaveValue('');
