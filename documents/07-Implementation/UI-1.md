@@ -31,12 +31,12 @@ Penpot file `e7ca6b81-c0d3-8029-8009-003ba4fb8f8e`, page `8f6bbfb6-f3e1-8036-800
 
 | Frame | Реалізовано | Evidence |
 |---|---|---|
-| 11 Lab1440 `8f6bbfb6-f3e1-8036-8009-01b119236eec` | Compact shell/UTC controls, independent panels, actual four-pane charts, paired row | [1440 DPR1](ui-1/ui-1-lab-1440-dpr1.png), [DPR2](ui-1/ui-1-lab-1440-dpr2.png) |
-| 12 Data1440 `8f6bbfb6-f3e1-8036-8009-01b119ac269a` | Registered sources/details, import stages/activity/cancel, committed datasets/Open Lab/diagnostics | [Data](ui-1/ui-1-data-1440-dpr1.png), [cancel requested](ui-1/ui-1-import-cancel-requested.png), [committing](ui-1/ui-1-import-committing.png) |
-| 13 Lab1024 `8f6bbfb6-f3e1-8036-8009-01b119b4b0f9` | Stacked, усі controls/panes/details доступні зі scroll | [1024 DPR1](ui-1/ui-1-lab-1024-dpr1.png), [DPR2](ui-1/ui-1-lab-1024-dpr2.png) |
-| 14 Lab1280 `8f6bbfb6-f3e1-8036-8009-01b119baa649` | Рівні adjacent panels, aligned chart starts/scales | [1280 DPR1](ui-1/ui-1-lab-1280-dpr1.png), [DPR2](ui-1/ui-1-lab-1280-dpr2.png) |
-| 15 States `8f6bbfb6-f3e1-8036-8009-01b119c0877d` | Empty/loading/not-selected/zero/unknown/excluded/both; 410/422/429/5xx; import lifecycle/cause-specific retry | [empty](ui-1/ui-1-empty.png), [loading](ui-1/ui-1-loading.png), [zero](ui-1/ui-1-zero.png), [both reasons](ui-1/ui-1-excluded-unknown.png), [422](ui-1/ui-1-numeric-422.png), [5xx](ui-1/ui-1-request-error.png), [410](ui-1/unavailable-recovery-guidance.png) |
-| 16 Handoff `8f6bbfb6-f3e1-8036-8009-01b119c7759d`, 10 Anatomy `8f6bbfb6-f3e1-8036-8009-019e5b24fd69` | Collapsed exact/table/source, keyboard copy, source/revision/config/anchor, actual attribution | [expanded1440](ui-1/ui-1-expanded-1440-dpr1.png), [long exact/fallback](ui-1/precision-fallback.png) |
+| 11 Lab1440 `8f6bbfb6-f3e1-8036-8009-01b119236eec` | Compact shell/UTC controls, independent panels, actual four-pane charts, paired row | 1440 DPR1 (знімок прибрано), DPR2 (знімок прибрано) |
+| 12 Data1440 `8f6bbfb6-f3e1-8036-8009-01b119ac269a` | Registered sources/details, import stages/activity/cancel, committed datasets/Open Lab/diagnostics | Data (знімок прибрано), cancel requested (знімок прибрано), committing (знімок прибрано) |
+| 13 Lab1024 `8f6bbfb6-f3e1-8036-8009-01b119b4b0f9` | Stacked, усі controls/panes/details доступні зі scroll | 1024 DPR1 (знімок прибрано), DPR2 (знімок прибрано) |
+| 14 Lab1280 `8f6bbfb6-f3e1-8036-8009-01b119baa649` | Рівні adjacent panels, aligned chart starts/scales | 1280 DPR1 (знімок прибрано), DPR2 (знімок прибрано) |
+| 15 States `8f6bbfb6-f3e1-8036-8009-01b119c0877d` | Empty/loading/not-selected/zero/unknown/excluded/both; 410/422/429/5xx; import lifecycle/cause-specific retry | empty (знімок прибрано), loading (знімок прибрано), zero (знімок прибрано), both reasons (знімок прибрано), 422 (знімок прибрано), 5xx (знімок прибрано), 410 (знімок прибрано) |
+| 16 Handoff `8f6bbfb6-f3e1-8036-8009-01b119c7759d`, 10 Anatomy `8f6bbfb6-f3e1-8036-8009-019e5b24fd69` | Collapsed exact/table/source, keyboard copy, source/revision/config/anchor, actual attribution | expanded1440 (знімок прибрано), long exact/fallback (знімок прибрано) |
 
 ##### Реалізація та self-review
 

@@ -45,10 +45,10 @@ readiness probe, targeted Playwright invocation, EOF shutdown + wait, scratch cl
 Reference: versioned Paper v1.1 package `research/eventResults/eventDetails/lineage`, states та responsive sheets;
 existing Paper tokens/components/system-font fallback reused. No new Penpot edits.
 
-- [Saved result 1440](PR10A-evidence/research-result-1440.png), [1280](PR10A-evidence/research-result-1280.png),
-  [1024 stacked](PR10A-evidence/research-result-1024.png), [1280 DPR2](PR10A-evidence/research-result-1280-dpr2.png).
-- [Empty / unconfigured](PR10A-evidence/research-empty-1440.png), [missing](PR10A-evidence/research-error-not_found.png),
-  [corrupt/unavailable](PR10A-evidence/research-error-study_unavailable.png), [invalid response](PR10A-evidence/research-error-invalid.png).
+- Saved result 1440 (знімок прибрано), 1280 (знімок прибрано),
+  1024 stacked (знімок прибрано), 1280 DPR2 (знімок прибрано).
+- Empty / unconfigured (знімок прибрано), missing (знімок прибрано),
+  corrupt/unavailable (знімок прибрано), invalid response (знімок прибрано).
 
 Це actual browser screenshots **test-only synthetic capture / mock HTTP**, не real-source qualification.
 No page horizontal overflow у golden widths; exact long values wrap або лишаються у scrollable tables.

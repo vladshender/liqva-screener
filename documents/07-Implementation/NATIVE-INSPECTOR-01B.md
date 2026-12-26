@@ -27,8 +27,8 @@ BTCUSDT Spot `45a6f41b-044e-4c4c-9141-1f9d5582ecc8`, 21.07.2018
 00:00–00:30 UTC. Відображено 30/30 перевірених свічок. Перше значення
 close `7331.51000000`; копіювання вибраного слота збіглося з API.
 Видимий UTC-діапазон збережено під час resize. Байти вихідного Store
-звірено до та після. [1440 px](native-inspector-01b/pilot-1440.png) ·
-[1024 px](native-inspector-01b/pilot-1024.png)
+звірено до та після. 1440 px (знімок прибрано) ·
+1024 px (знімок прибрано)
 
 **STOP для focused independent R2/R1 review і PO visual acceptance.**
 Точний delivery HEAD і одноразовий стан required Windows/Linux CI
