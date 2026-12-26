@@ -4,7 +4,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from liqva import hypothesis_trades, hypothesis_trials, hypothesis_history as history
+from liqva import hypothesis_trades, hypothesis_history as history
 from liqva.domain.study_statistics import MIN_EVIDENCE
 from liqva.domain.trade_statistics import difference, place
 from liqva.hypothesis_context import CONDITION, OUTSIDE_HOURS, divisions
@@ -40,6 +40,7 @@ LIMITS = (
     "Групи й чверті не є окремими висновками: їх багато, і якась виглядатиме вдалою випадково.",
     "2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.",
 )
+NEAR_ZERO = Decimal("0.05")  # Below it a mean is told as near zero; the answer is the same.
 GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
 CITIES = {"london": "Лондон", "new_york": "Нью-Йорк", "tokyo": "Токіо"}
 SUMMER = "Час місцевий, перехід на літній і зимовий враховано."
@@ -134,45 +135,93 @@ def _unit(trades: dict[str, Any]) -> tuple[str, str]:
     return ("тижнів", "Тижнів") if trades["interval_unit"] == "weeks" else ("днів", "Днів")
 
 
-def _verdicts(trades: dict[str, Any]) -> list[str]:
-    """Two different questions: whether anything is left after the spread, and whether more than by
-    chance."""
-    net, (unit, _) = trades["net"], _unit(trades)
+def _no_trades(trades: dict[str, Any]) -> str:
+    """Why there is no trade at all, when the rules of an entry have a part in it."""
+    count, asked = trades["no_trade"], {**OUTSIDE_HOURS, **CONDITION}
+    refused = sum(count.get(name, 0) for name in asked)
+    if not refused:
+        return "Угод немає, тому результату немає."
+    if refused < trades["entries"]:
+        return "Угод немає: частину входів не пропустили умови, решта не стали угодами за планом."
+    if "condition_not_met" not in count:
+        who = "години входу не пропустили"
+    elif "outside_hours" in count:
+        who = "години входу й умова старшого таймфрейму не пропустили"
+    else:
+        who = "умова старшого таймфрейму не пропустила"
+    return f"Угод немає: {who} жодного входу."
+
+
+def verdicts(trades: dict[str, Any]) -> str | list[tuple[str, str, str]]:
+    """Whether anything is left after the spread, and whether more than by chance: a question, its
+    answer and the explanation. The screen says the same words, and both are tested on one file."""
+    net, unit = trades["net"], trades["interval_unit"]
     if trades["trades"] == 0:
-        return ["Угод немає, тому результату немає."]
+        return _no_trades(trades)
     if net is None:
         years = trades.get("years_without_spread")
         where = f" за роки: {', '.join(map(str, years))}" if years else ""
-        return [
+        return (
             f"У файлі немає спреду{where}. Результату після витрат і порівняння з випадковими "
             "входами порахувати не можна."
-        ]
+        )
     if net["known"] == 0:
-        return ["Завершення жодної угоди не відоме, тому результату немає."]
-    mean, many = in_r(net["mean_r"]), net[trades["interval_unit"]]
-    few = f"замало {unit} для висновку ({{}}, потрібно щонайменше {MIN_EVIDENCE})"
+        return "Завершення жодної угоди не відоме, тому результату немає."
+
+    def few(many: int, what: str) -> tuple[str, str]:
+        told = f"Для висновку замало {_unit(trades)[0]} з {what}: {many}, "
+        return "Ще не видно", f"{told}потрібно щонайменше {MIN_EVIDENCE}."
+
+    yes, unseen = "Так, на цій історії", "Не видно"
+    mean, wide = in_r(net["mean_r"]), between(net, "mean")
+    if abs(Decimal(net["mean_r"])) < NEAR_ZERO:
+        words = (
+            f"Середнє біля нуля: {mean} на угоду. З урахуванням випадковості воно лежить "
+            f"десь {wide}."
+        )
+    else:
+        words = (
+            f"Поки в {'мінусі' if Decimal(net['mean_r']) < 0 else 'плюсі'}: у середньому {mean} "
+            "на угоду. Але за цими угодами це не відрізнити від випадковості: середнє лежить "
+            f"десь {wide}."
+        )
     own = {
-        "above_zero": f"так, у середньому {mean} на угоду, і 95% інтервал вище нуля",
-        "below_zero": f"ні, у середньому {mean} на угоду, і 95% інтервал нижче нуля",
-        "includes_zero": f"не видно, у середньому {mean} на угоду, але 95% інтервал містить нуль",
-        "no_interval": f"у середньому {mean} на угоду, але {few.format(many)}",
+        "above_zero": (
+            yes,
+            f"У середньому {mean} на угоду. З урахуванням випадковості середнє вище нуля: {wide}. "
+            "Комісію, своп і прослизання не враховано.",
+        ),
+        "below_zero": (
+            "Ні, втрачає",
+            f"У середньому {mean} на угоду. Навіть з урахуванням випадковості середнє нижче "
+            f"нуля: {wide}.",
+        ),
+        "includes_zero": (unseen, words),
+        "no_interval": few(net[unit], "угодами"),
     }[place(net["mean_ci_low_r"], net["mean_ci_high_r"])]
     against = net["against_random"]
     if against["pairs"] == 0:
-        chance = "жодну угоду немає з чим порівняти"
+        chance = "Невідомо", "Жодну угоду немає з чим порівняти."
     else:
-        apart = in_r(against["difference_r"])
+        apart, wide = in_r(against["difference_r"]), between(against, "difference")
         chance = {
-            "above_zero": f"так, на {apart} на угоду, і 95% інтервал вище нуля",
-            "below_zero": f"ні, гірший: різниця {apart} на угоду, і 95% інтервал нижче нуля",
-            "includes_zero": f"не видно, різниця {apart} на угоду, але 95% інтервал містить нуль",
-            "no_interval": f"різниця {apart} на угоду, але "
-            + few.format(against[trades["interval_unit"]]),
-        }[hypothesis_trials.main_interval(trades)]
-    return [
-        f"Чи прибутковий після спреду: {own}.",
-        f"Чи кращий за випадкові входи: {chance}.",
-    ]
+            "above_zero": (
+                yes,
+                f"У середньому на {apart} на угоду. З урахуванням випадковості різниця вище "
+                f"нуля: {wide}.",
+            ),
+            "below_zero": (
+                "Ні, гірший",
+                f"Різниця {apart} на угоду, увесь діапазон нижче нуля: {wide}.",
+            ),
+            "includes_zero": (
+                unseen,
+                f"Різниця {apart} на угоду, але її може дати й випадковість: вона лежить "
+                f"десь {wide}.",
+            ),
+            "no_interval": few(against[unit], "порівняними угодами"),
+        }[place(against["difference_ci_low_r"], against["difference_ci_high_r"])]
+    return [("Чи заробляє після спреду?", *own), ("Чи кращий за випадкові входи?", *chance)]
 
 
 def _table(trades: dict[str, Any]) -> list[str]:
@@ -244,19 +293,7 @@ def _way(trades: dict[str, Any]) -> list[str]:
         ]
     rest = sum(number for name, number in count.items() if name not in asked)
     steps += [f"немає угоди за планом {rest}", f"угод {trades['trades']}"]
-    lines = [f"- Шлях: {' → '.join(steps)}"]
-    refused = sum(count.get(name, 0) for name in asked)
-    if trades["trades"] == 0 and refused:
-        one = "Години входу" if "outside_hours" in count else "Умова старшого таймфрейму"
-        both = len(count.keys() & asked.keys()) == len(asked)
-        who = "Години входу й умова старшого таймфрейму" if both else one
-        passed = "не пропустили" if "outside_hours" in count else "не пропустила"
-        lines += [
-            f"- {who} {passed} жодного входу."
-            if refused == trades["entries"]
-            else "- Решта входів не стали угодами за планом."
-        ]
-    return lines
+    return [f"- Шлях: {' → '.join(steps)}"]
 
 
 def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
@@ -278,7 +315,12 @@ def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
 
 def main(trades: dict[str, Any], plan: Plan, request: dict[str, Any] | None = None) -> list[str]:
     net, (unit, _) = trades["net"], _unit(trades)
-    lines = [f"- **{line}**" for line in _verdicts(trades)]
+    told = verdicts(trades)
+    lines = (
+        [f"- **{told}**"]
+        if isinstance(told, str)
+        else [f"- **{question} {answer}.** {words}" for question, answer, words in told]
+    )
     lines += [f"- Входів: {trades['entries']}, із них угод: {trades['trades']}"]
     lines += [
         f"- Угоди немає, {plan.reason(name)[:1].lower()}{plan.reason(name)[1:]}: {count}"

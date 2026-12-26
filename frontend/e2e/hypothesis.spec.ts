@@ -2121,7 +2121,7 @@ test('the trades of a run: from the result to the worst one, its reason and back
   await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
 });
 
-test('why a Long lost more than its risk: the spread, an opening beyond the stop and both levels in a minute', async ({page}) => {
+test('why a Long lost more than its risk, and how the spread alone closed a Short', async ({page}) => {
   const api = await shell(page), block = trades(page), rows = rowsOf(block), why = block.locator('.hypothesis-why'), [like] = cases.first.data.rows;
   const examples = reasons.filter(({direction, row}) => direction === 'long' && row.entry.spread_pips === '0.3000');
   api.setups = () => ({status:200, json:sessions.catalogue});
@@ -2145,6 +2145,14 @@ test('why a Long lost more than its risk: the spread, an opening beyond the stop
       await screenshot(page, `reasons-long-${width}`);
     }
   }
+  const shorts = reasons.filter(({direction, name}) => direction === 'short' && name.includes('the spread'));
+  api.detail = () => ({status:200, json:cases.detail});
+  api.cases = served(Array.from({length:61}, (_, i) => ({...like, ...setup, ...shorts[i % shorts.length].row, reason:shorts[i % shorts.length].row.trade.net!.end})), true);
+  await page.reload();
+  await rows.first().getByRole('button').click();
+  await expect(why).toContainText('Ціна торкнулася стопа: це −1R. Без спреду угода завершилася б інакше: ціль, 21.03.2024, 14:06, +2R. На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.');
+  await expect(block.locator('.hypothesis-case')).toContainText('тому виходу на стопі на графіку може не бути видно');
+  for (const width of [800, 1440]) { await page.setViewportSize({width, height:900}); await screenshot(page, `reasons-short-${width}`); }
 });
 
 test('the list of cases: a year for every group, reasons and steps of their own @smoke', async ({page}) => {

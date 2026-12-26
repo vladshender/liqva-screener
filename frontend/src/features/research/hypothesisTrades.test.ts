@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import sameAnswers from '../../api/fixtures/hypothesis/answers.json';
 import sameNumbers from '../../api/fixtures/hypothesis/r.json';
 import recorded from '../../api/fixtures/hypothesis/trades.json';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody } from '../../api/hypotheses';
@@ -79,6 +80,23 @@ describe('results in R', () => {
   const r = (n: number) => n.toFixed(12), any = [r(-.1), r(.1), r(.3)], none = [null, r(.1), null];
   const own = (low: number, mean: number, high: number) => { const [{answer, text, tone}] = told([low, mean, high].map(r), any); return [answer, text, tone]; };
   const chance = (low: number, mean: number, high: number) => { const [, {answer, text, tone}] = told(any, [low, mean, high].map(r)); return [answer, text, tone]; };
+  // The report is tested on the same examples, so both say the same words.
+  type Example = {name: string; told: string | string[][]; unit?: 'days' | 'weeks'; units?: number[]; mean?: (string | null)[]; chance?: (string | null)[]; pairs?: number; known?: number; no_spread?: number[]; no_trade?: Record<string, number>};
+  it.each(sameAnswers as unknown as Example[])('are told as in the report: $name', ({told, unit, units, mean, chance, pairs, known, no_spread, no_trade}) => {
+    const trades = structuredClone(one.trades!), net = trades.net!;
+    if (no_trade) Object.assign(trades, {trades: 0, entries: Object.values(no_trade).reduce((sum, n) => sum + n, 0), no_trade});
+    else if (no_spread) Object.assign(trades, {net: null, yearsWithoutSpread: no_spread});
+    else if (known === 0) net.known = 0;
+    else {
+      trades.interval_unit = unit!;
+      [net.mean_ci_low_r, net.mean_r, net.mean_ci_high_r] = mean!;
+      [net.against.difference_ci_low_r, net.against.difference_r, net.against.difference_ci_high_r] = chance!;
+      [net.units, net.against.units] = units!;
+      if (pairs !== undefined) net.against.pairs = pairs;
+    }
+    const found = text.answers(trades);
+    expect(typeof found === 'string' ? found : found.map(({question, answer, text}) => [question, answer, text])).toEqual(told);
+  });
   it('tell whether anything is left after the spread', () => {
     expect(own(-.22, -.16, -.11)).toEqual(['Ні, втрачає', 'У середньому −0,16R на угоду. Навіть з урахуванням випадковості середнє нижче нуля: від −0,22R до −0,11R.', 'negative']);
     expect(own(.05, .16, .27)).toEqual(['Так, на цій історії',

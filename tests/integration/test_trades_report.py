@@ -10,13 +10,25 @@ import pytest
 
 from liqva.api import ORIGIN, create_app
 from liqva.domain.trade import ENDS
-from liqva.hypothesis_report_trades import LIMITS, Plan, in_pips, in_r, main, quarters, years
+from liqva.hypothesis_report_trades import (
+    LIMITS,
+    Plan,
+    in_pips,
+    in_r,
+    main,
+    quarters,
+    verdicts,
+    years,
+)
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_report import section, tables
 from tests.integration.test_trades_saved import BASE
 
 # The screen is tested on the same numbers.
 R_VECTOR = Path("frontend/src/api/fixtures/hypothesis/r.json")
+ANSWERS = json.loads(
+    Path("frontend/src/api/fixtures/hypothesis/answers.json").read_text(encoding="utf-8")
+)
 
 pytest_plugins = ["tests.integration.test_trades_saved"]
 
@@ -88,31 +100,39 @@ def test_the_report_has_the_plan_and_the_same_numbers(traded_run):
     assert "а також план угоди" in section(text, "Скільки вже перевіряли")
 
 
-@pytest.mark.parametrize(
-    "mean, chance, words",
-    [
-        (
-            ("0.2", "0.1", "0.3"),
-            ("0.3", "0.1", "0.4"),
-            ("так, у середньому +0,20R", "так, на +0,30R"),
-        ),
-        # Better than by chance and still a loss.
-        (("-0.1", "-0.2", "-0.05"), ("0.1", "0.01", "0.2"), ("ні, у середньому", "так, на +0,10R")),
-        (("0.1", "-0.1", "0.3"), ("-0.1", "-0.2", "-0.01"), ("не видно", "ні, гірший")),
-        (("0.1", "0.000000000000", "0.3"), ("0.1", "0", "0.2"), ("не видно", "не видно")),
-        (("0.1", None, None), ("0.1", None, None), ("замало днів", "замало днів")),
-    ],
-)
-def test_two_questions_have_their_own_answers(traded_run, mean, chance, words):
-    *_, value = traded_run
-    trades = copy.deepcopy(value["trades"])
+def like(trades, case):
+    """The result of an example: only what the answers are made of is changed."""
+    trades = copy.deepcopy(trades)
+    if (refused := case.get("no_trade")) is not None:
+        return trades | {"trades": 0, "entries": sum(refused.values()), "no_trade": refused}
+    if (years := case.get("no_spread")) is not None:
+        return trades | {"net": None, "years_without_spread": years}
     net = trades["net"]
-    net["mean_r"], net["mean_ci_low_r"], net["mean_ci_high_r"] = mean
-    names = ("difference_r", "difference_ci_low_r", "difference_ci_high_r")
-    net["against_random"].update(zip(names, chance))
-    first, second, *_ = main(trades, Plan(value["request"]["plan"]))
-    assert "Чи прибутковий після спреду" in first and words[0] in first
-    assert "Чи кращий за випадкові" in second and words[1] in second
+    if case.get("known") == 0:
+        net["known"] = 0
+        return trades
+    trades["interval_unit"] = unit = case["unit"]
+    net["mean_ci_low_r"], net["mean_r"], net["mean_ci_high_r"] = case["mean"]
+    names = ("difference_ci_low_r", "difference_r", "difference_ci_high_r")
+    against = net["against_random"]
+    against.update(zip(names, case["chance"], strict=True))
+    against["pairs"] = case.get("pairs", against["pairs"])
+    net[unit], against[unit] = case["units"]
+    return trades
+
+
+@pytest.mark.parametrize("case", ANSWERS, ids=[case["name"] for case in ANSWERS])
+def test_the_answers_are_those_of_the_screen(traded_run, case):
+    *_, value = traded_run
+    trades, told = like(value["trades"], case), case["told"]
+    found = verdicts(trades)
+    lines = main(trades, Plan(value["request"]["plan"]))
+    if isinstance(told, str):
+        assert found == told and lines[0] == f"- **{told}**"
+        assert sum(told in line for line in lines) == 1
+    else:
+        assert [list(row) for row in found] == told
+        assert lines[:2] == [f"- **{asked} {answer}.** {why}" for asked, answer, why in told]
 
 
 def test_missing_numbers_are_told_in_words(traded_run):
