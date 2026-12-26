@@ -3,6 +3,8 @@ import { TICKS, seriesBounds, type FxPeriod, type FxSeries } from '../../api/fxS
 import { utc } from './presentation';
 
 export const fxLimitations = 'Лише ціни Bid · обсяг угод недоступний · спред і Ask у дослідженні не враховуються';
+/** For a run with a plan: its trades are counted before and after the spread of the file. */
+export const tradeLimitations = 'Ціни Bid · обсяг угод недоступний · спред — із файлу MT5, найменший за хвилину: його віднято від результату угоди, а без спреду у файлі результат лише до витрат · комісію, прослизання й своп не враховано';
 export const fxSourceLabel = (family: FxSeries['series_family']) =>
   family === TICKS ? 'Тіки (Bid)' : 'Хвилинні бари MT5 (Bid)';
 export const timeframeLabels: Record<string, string> = {

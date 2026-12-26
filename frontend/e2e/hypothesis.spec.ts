@@ -313,7 +313,7 @@ test('names a problem hidden in the collapsed parameters and leads to its field'
   const title = section(page, 'Додаткові параметри');
   const line = tab(page).locator('details.hypothesis-parameters > summary'), check = tab(page).locator('.hypothesis-start');
   const target = tab(page).getByLabel('Чекати цілі'), wick = tab(page).getByLabel('Тінь'), from = tab(page).getByLabel('Від (UTC)');
-  await expect(line).toHaveText('Додаткові параметриТипові');
+  await expect(line).toHaveText('Додаткові параметриТипові · чекати повернення 48 свічок по 5 хв (4 год)');
   await expect(check).not.toContainText('Спершу виправте');
   await title.click();
   await target.fill('');
@@ -345,7 +345,7 @@ test('names a problem hidden in the collapsed parameters and leads to its field'
   await expect(byName(page, 'Перейти до поля')).toHaveCount(0);
   await target.fill('48');
   await title.click();
-  await expect(line).toHaveText('Додаткові параметриЧекати цілі 48');
+  await expect(line).toHaveText('Додаткові параметриЧекати цілі 48 · решта типові · чекати повернення 48 свічок по 5 хв (4 год)');
   await expect(launch(page)).toBeEnabled();
   expect(api.made('/jobs')).toHaveLength(0);
 });
@@ -1055,7 +1055,8 @@ test('a setup of 4 hours with an entry of 15 minutes: form, run, result and hist
   await expect(tab(page).getByText('Таймфрейм входу зменшено до 15 хв: він не може бути більшим за таймфрейм сетапу.')).toBeVisible();
   await setupTf(page).selectOption('4 год');
   await expect(entryTf(page)).toHaveValue('900');
-  await expect(entryTf(page)).toHaveAccessibleDescription('Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.');
+  await expect(entryTf(page)).toHaveAccessibleDescription('Типові значення тепер інші: чекати зняття — 384 свічки по 15 хв (96 год), було 96 свічок по 15 хв (24 год); ' +
+    'чекати повернення — 16 свічок по 15 хв (4 год), було 3 свічки по 15 хв (45 хв). Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.');
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByLabel('Чекати зняття')).toHaveValue('384');
   await expect(tab(page).getByLabel('Чекати зняття')).toHaveAccessibleDescription('= 96 год · Скільки свічок 15 хв рівень чекає на ціну');
@@ -1101,7 +1102,8 @@ test('zones that live through closures: form, result with carried cases and an e
   // Only the current versions are offered, under the names the user knows.
   await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття → Swing', 'Зняття ліквідності']);
   await setupTf(page).selectOption('1 год');
-  await expect(entryTf(page)).toHaveAccessibleDescription('До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.');
+  await expect(entryTf(page)).toHaveAccessibleDescription('Типове «Чекати повернення» тепер 24 свічки по 1 год (24 год торгів), було 48 свічок по 5 хв (4 год торгів). ' +
+    'До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.');
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByLabel('Чекати повернення')).toHaveAccessibleDescription('24 свічки · 24 год торгів. Скільки свічок 1 год зона чекає на повернення ціни');
   for (const width of [1440, 800]) {
@@ -1839,15 +1841,14 @@ test('a level from hours of a city: form, run, result and comparison with other 
     }
   };
 
-  // The hours belong to this setup alone; a day is given up for the longest timeframe it has.
+  // The hours belong to this setup alone; nothing in it reads the setup timeframe, so there is no such field and nothing to say about days.
   await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
   await setupTf(page).selectOption('день');
   await expect(level).toHaveCount(0);
   await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
-  await expect(setupTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год']);
-  await expect(tab(page)).toContainText('День, тиждень і місяць для цього сетапу недоступні');
-  await setupTf(page).selectOption('1 год');
-  await entryTf(page).selectOption('5 хв');
+  await expect(setupTf(page)).toHaveCount(0);
+  await expect(tab(page)).not.toContainText('День, тиждень і місяць');
+  await expect(entryTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год']);
   await expect(level.getByRole('button', {name:'Лондон'})).toHaveAttribute('aria-pressed', 'true');
   await expect(from).toHaveValue('00:00');
   await expect(to).toHaveValue('08:00');
@@ -1872,7 +1873,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await section(page, 'Додаткові параметри').click();
   await both('form');
   await launch(page).click();
-  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, level_hours:request.level_hours, years:[2023, 2024]}]);
+  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, zone_tf_s:300, observation_tf_s:300, level_hours:request.level_hours, years:[2023, 2024]}]);
   expect(api.made('/jobs')[0].body).not.toHaveProperty('hours');
   await expect(tab(page).locator('.hypothesis-about')).toContainText('Години рівня: Лондон, 00:00–08:00');
   starting.release();

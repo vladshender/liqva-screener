@@ -2,7 +2,7 @@ import { contiguous, covers, M1, seriesBounds, TICKS, type FxPeriod, type FxSeri
 import { byTimeframe, denominatorOf, entriesOf, FIRST_SETUP, hypothesisBody, MAX_YEARS, maximumOf, periodStep, RESERVED_START, usualValue, yearEnd, yearRange, zonesOf, type Direction,
   type City, type Condition, type LevelHours, type EntryTimeframe, type HypothesisBody, type HypothesisDetail, type LoadedYear, type SeriesYears, type Setup, type SetupParameter, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import { fxDate, fxInput, timeframeLabels } from './fxPresentation';
-import type { ChosenPlan, Plan, PlanParameter } from '../../api/hypothesisTrades';
+import { everyField, type ChosenPlan, type Plan, type PlanParameter, type Uses } from '../../api/hypothesisTrades';
 import { hoursField, hoursProblem, levelProblem, requestHours, sameTrades } from './hypothesisEntry';
 import { layerFields, requestLayers, type LayerField } from './hypothesisLayers';
 import { count, readableUtc } from './presentation';
@@ -89,10 +89,49 @@ export function entryFor(setup: Setup, zone: ZoneTimeframe, entry: EntryTimefram
 }
 /** The timeframes of the form that another setup can have: only the current versions know days, weeks and months. */
 export function pairFor(setup: Setup, {zone_tf_s: zone, observation_tf_s: entry}: Timeframes): Timeframes {
-  const zones = zonesOf(setup.parameters[0]), next = zones.includes(zone) ? zone : zones.at(-1)!;
+  const zones = zonesOf(setup.parameters[0]), known = zones.includes(zone) ? zone : zones.at(-1)!;
+  // While nobody asked for the setup timeframe, the entry could become longer than the remembered one.
+  const next = known >= entry ? known : zones.find(tf => entriesOf(setup.parameters[0], tf).includes(entry)) ?? known;
   return {zone_tf_s: next, observation_tf_s: entryFor(setup, next, entry)};
 }
-const usualText = ({whole, denominator}: ParameterField, pair: Timeframes) =>
+
+// ---- which fields there are: the setup and the plan say what they read, and the form never asks who they are
+/** The parameters that say what a Swing is: every setup has the same two. */
+const SWING = ['swing_left', 'swing_right'];
+/** A field counts when the setup or the plan reads it. Without a plan the target is a Swing. */
+export function usesOf(setup: Setup | undefined, id: string | null): Uses {
+  const plan = planOf(setup, id);
+  if (!setup || id !== null && !plan) return everyField;
+  return {setup_timeframe: setup.uses.setup_timeframe || !!plan?.uses.setup_timeframe, swing: setup.uses.swing || !plan || plan.uses.swing};
+}
+/**
+ * The form as it is shown and sent: the entry timeframe stands for a setup timeframe that nothing reads, and the usual Swing
+ * for one that nothing reads. The fields themselves keep what was chosen, for the setup or the plan that reads it again.
+ */
+export function shownFields(fields: HypothesisFields, setup: Setup | undefined): HypothesisFields {
+  const uses = usesOf(setup, fields.plan);
+  return {...fields, zone_tf_s: uses.setup_timeframe ? fields.zone_tf_s : fields.observation_tf_s,
+    parameters: uses.swing ? fields.parameters : Object.fromEntries(Object.entries(fields.parameters).filter(([key]) => !SWING.includes(key)))};
+}
+export const shownParameters = (setup: Setup, plan: string | null) => {
+  const {swing} = usesOf(setup, plan);
+  return parameterFields(setup).filter(({key}) => swing || !SWING.includes(key));
+};
+/** Without a setup timeframe an entry may be any that a setup can be found on as well. */
+export function entriesFor(setup: Setup, plan: string | null, zone: ZoneTimeframe): EntryTimeframe[] {
+  const [pairs] = setup.parameters;
+  return usesOf(setup, plan).setup_timeframe ? entriesOf(pairs, zone) : zonesOf(pairs).flatMap(tf => entriesOf(pairs, tf).filter(entry => entry === tf));
+}
+/** The timeframes after a choice of a setup or a plan; a setup timeframe that it does not read is only remembered. */
+export function nextPair(setup: Setup, plan: string | null, {zone_tf_s, observation_tf_s: entry}: Timeframes): Timeframes {
+  if (usesOf(setup, plan).setup_timeframe) return pairFor(setup, {zone_tf_s, observation_tf_s: entry});
+  const entries = entriesFor(setup, plan, zone_tf_s);
+  return {zone_tf_s, observation_tf_s: entries.includes(entry) ? entry : entries.at(-1)!};
+}
+/** Whether the usual value depends on the timeframes, so it changes without a touch of the field. */
+export const followsTimeframe = ({whole, denominator}: ParameterField) =>
+  [whole, denominator].some(p => p && new Set(Object.values(p.default).flatMap(row => Object.values(row!))).size > 1);
+export const usualText = ({whole, denominator}: ParameterField, pair: Timeframes) =>
   denominator ? `${usualValue(whole, pair)}/${usualValue(denominator, pair)}` : String(usualValue(whole, pair));
 /** The value shown in the field, whether or not it goes into the request. */
 export const parameterValue = (fields: Pick<HypothesisFields, keyof Timeframes | 'parameters'>, field: ParameterField) =>
@@ -108,11 +147,17 @@ export function fieldsFrom(body: HypothesisBody, setups: Setup[]): HypothesisFie
   }
   const planParameters = Object.fromEntries((planOf(setup, body.plan?.id ?? null)?.parameters ?? [])
     .filter(p => body.plan!.parameters[p.name] !== p.default).map(p => [p.name, String(body.plan!.parameters[p.name] ?? p.default)]));
+  // A run saved with a setup timeframe that is not asked for any more keeps the numbers it had, not the usual ones of the entry timeframe.
+  const plan = body.plan?.id ?? null, shown = usesOf(setup, plan).setup_timeframe ? body : {...body, zone_tf_s: body.observation_tf_s};
+  for (const field of setup ? parameterFields(setup) : []) {
+    const text = parameters[field.key] ?? usualText(field, body);
+    if (text !== usualText(field, shown)) parameters[field.key] = text;
+  }
   // Years need no dates of their own: the form offers its usual period when the user asks for one.
   const period = body.years ? {by: 'years', years: body.years, start: '', end: ''} as const :
     {by: 'period', years: null, start: fxInput(BigInt(body.start_us)), end: fxInput(BigInt(body.end_us))} as const;
   return {setup: id, ...period, direction: body.direction, zone_tf_s: body.zone_tf_s, observation_tf_s: body.observation_tf_s, parameters,
-    layers: layerFields(body.context), plan: body.plan?.id ?? null, planParameters, hours: hoursField(body.hours), required: !!body.context_required, level: body.level_hours ?? null};
+    layers: layerFields(body.context), plan, planParameters, hours: hoursField(body.hours), required: !!body.context_required, level: body.level_hours ?? null};
 }
 
 const yearStart = (year: number) => yearRange(year).start;
@@ -258,7 +303,8 @@ export function sameRules(body: HypothesisBody, {setup, request, spec}: Pick<Hyp
     (['direction', 'zone_tf_s', 'observation_tf_s', 'series_family', 'series_id'] as const).every(name => body[name] === request[name]);
 }
 /** Null while any field is wrong: an invalid form is never a request. */
-export function hypothesisRequest(fields: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
+export function hypothesisRequest(chosen: HypothesisFields, setup: Setup, source: FxSeries, period: FxPeriod, years?: number[], conditions: Condition[] = []): HypothesisBody | null {
+  const fields = shownFields(chosen, setup);
   const parameters = parameterNumbers(fields, setup), layers = requestLayers(fields.layers, conditions);
   const plan = chosenPlanOf(fields, setup);
   if (!parameters || !layers || fields.plan !== null && !plan || plan && hoursProblem(fields.hours, fields.observation_tf_s) ||

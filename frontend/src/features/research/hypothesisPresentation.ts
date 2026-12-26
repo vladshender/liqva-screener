@@ -5,7 +5,8 @@ import { ApiError } from '../../api/client';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { calendarCandles, isWindow, planOf, timeframeLabel, type ParameterField } from './hypothesisForm';
+import { calendarCandles, followsTimeframe, isWindow, parameterValue, planOf, planValue, quoted, shownFields, shownParameters, timeframeLabel, usesOf, usualText,
+  type HypothesisFields, type ParameterField } from './hypothesisForm';
 import { count, horizon, plural, readableUtc } from './presentation';
 
 /** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
@@ -146,6 +147,42 @@ export const parameterHint = (field: ParameterField, value: string, pair: Timefr
   return !isWindow(field) ? note : field.whole.unit === 'setup' ? `${waitText(field, Number(value), pair)}. ${note}` :
     `= ${barsDuration(Number(value), pair.observation_tf_s)} · ${note}`;
 };
+/** «48 свічок по 5 хв (4 год)»: a usual value outside its field, where nothing else tells the candle. */
+function usualPhrase(field: ParameterField, pair: Timeframes): string {
+  const text = usualText(field, pair), bars = Number(text), setup = field.whole.unit === 'setup', tf = setup ? pair.zone_tf_s : pair.observation_tf_s;
+  if (!isWindow(field)) return text;
+  const candles = `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')}`, calendar = setup && calendarUnits[tf];
+  return calendar ? `${candles} (${count(bars)} ${plural(bars, ...calendar)})` : `${candles} по ${timeframeLabel(tf)} (${barsDuration(bars, tf)}${setup ? ' торгів' : ''})`;
+}
+const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
+/** «чекати повернення 48 свічок по 5 хв (4 год)»: the usual values that follow the timeframes, for the collapsed line; null without any. */
+export const followingUsual = (setup: Setup, fields: HypothesisFields): string | null => {
+  const shown = shownFields(fields, setup);
+  return shownParameters(setup, fields.plan).filter(field => followsTimeframe(field) && parameterValue(shown, field) === usualText(field, shown))
+    .map(field => `${lowerFirst(field.label)} ${usualPhrase(field, shown)}`).join(' · ') || null;
+};
+/** Everything a choice moved besides itself, in one line: nothing in the form changes silently. `chosen` is the timeframe the user chose. */
+export function movedText(setups: Setup[], before: HypothesisFields, next: HypothesisFields, chosen?: keyof Timeframes): string {
+  const find = (id: string) => setups.find(s => s.id === id), old = find(before.setup), setup = find(next.setup), lines: string[] = [];
+  if (!old || !setup) return '';
+  const was = shownFields(before, old), now = shownFields(next, setup), entry = timeframeLabel(next.observation_tf_s), zone = timeframeLabel(next.zone_tf_s);
+  if (chosen !== 'observation_tf_s' && next.observation_tf_s !== before.observation_tf_s) lines.push(before.observation_tf_s > now.zone_tf_s ?
+    `Таймфрейм входу зменшено до ${entry}: він не може бути більшим за таймфрейм сетапу.` : `Таймфрейм входу тепер ${entry}: ${timeframeLabel(before.observation_tf_s)} тут недоступний.`);
+  if (chosen !== 'zone_tf_s' && usesOf(setup, next.plan).setup_timeframe && next.zone_tf_s !== before.zone_tf_s) lines.push(before.zone_tf_s < next.observation_tf_s ?
+    `Таймфрейм сетапу збільшено до ${zone}: він не може бути меншим за таймфрейм входу.` : `Таймфрейм сетапу зменшено до ${zone}: більший для цього сетапу недоступний.`);
+  // The numbers of another setup are its own; what the user typed for the last one does not go with it.
+  const moved = old !== setup ? [] : shownParameters(setup, next.plan).filter(({key}) => now.parameters[key] === undefined)
+    .filter(field => usualText(field, was) !== usualText(field, now)).map(field => [field.label, `${usualPhrase(field, now)}, було ${usualPhrase(field, was)}`]);
+  if (moved.length === 1) lines.push(`Типове ${quoted([moved[0][0]])} тепер ${moved[0][1]}.`);
+  else if (moved.length) lines.push(`Типові значення тепер інші: ${moved.map(([label, text]) => `${lowerFirst(label)} — ${text}`).join('; ')}.`);
+  const reset = [
+    ...old === setup ? [] : shownParameters(old, before.plan).filter(field => parameterValue(was, field) !== usualText(field, was)).map(field => field.label),
+    ...old !== setup && old.level_hours && JSON.stringify(before.level) !== JSON.stringify(old.level_hours) ? ['Години рівня'] : [],
+    ...(planOf(old, before.plan)?.parameters ?? []).filter(p => next.planParameters !== before.planParameters && planValue(before, p) !== String(p.default)).map(p => p.label),
+  ];
+  if (reset.length) lines.push(`Змінені вами значення скинуто: ${quoted(reset)}.`);
+  return lines.join(' ');
+}
 export const barsDuration = (bars: number, entry: ZoneTimeframe) => horizon(String(BigInt(bars) * BigInt(entry) * 1_000_000n));
 
 export const outcomeLabels: Record<Outcome, {name: string; note: string}> = {

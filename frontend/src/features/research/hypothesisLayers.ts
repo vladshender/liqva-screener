@@ -38,8 +38,9 @@ export function nextLayer(conditions: Condition[], zone: ZoneTimeframe, layers: 
 /** What a new setup timeframe leaves, and what it takes away. */
 export const keptLayers = (layers: LayerField[], zone: ZoneTimeframe) =>
   ({kept: layers.filter(l => l.timeframe_s > zone), dropped: layers.filter(l => l.timeframe_s <= zone)});
-export const droppedText = (dropped: LayerField[], zone: ZoneTimeframe) => !dropped.length ? '' :
-  `Прибрано ${dropped.map(l => timeframeLabel(l.timeframe_s)).join(' і ')}: старший таймфрейм має бути більшим за таймфрейм сетапу, ${timeframeLabel(zone)}.`;
+/** `entry`: nothing reads the setup timeframe, so the layers are larger than the entry one. */
+export const droppedText = (dropped: LayerField[], zone: ZoneTimeframe, of: 'setup' | 'entry' = 'setup') => !dropped.length ? '' :
+  `Прибрано ${dropped.map(l => timeframeLabel(l.timeframe_s)).join(' і ')}: старший таймфрейм має бути більшим за таймфрейм ${of === 'setup' ? 'сетапу' : 'входу'}, ${timeframeLabel(zone)}.`;
 export const layerBars = ({timeframe_s, condition, bars}: LayerField, conditions: Condition[]) =>
   bars ?? String(conditionOf(conditions, condition)?.bars.default[timeframe_s] ?? '');
 function parsedBars(layer: LayerField, conditions: Condition[]): number | null {

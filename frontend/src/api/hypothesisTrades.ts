@@ -6,11 +6,16 @@ import { between, checkInterval, count, fail, nullable, pointUnits, share, tally
 const planId = pattern(/^[a-z][a-z0-9-]{0,63}-v[1-9][0-9]{0,3}$/), key = pattern(/^[a-z][a-z0-9_]{0,63}$/);
 const label = (v: unknown) => { const s = text(v); return s.trim() ? s : fail(); };
 const whole = between(-1_000_000_000, 1_000_000_000);
-const parsePlan = shape({
-  id: planId, name: label, short: label, description: label, through_close: one(true, false),
+/** Which shared fields of the form a setup or a plan reads; a catalogue that does not say gets all of them. */
+export const parseUses = shape({setup_timeframe: one(true, false), swing: one(true, false)});
+export type Uses = ReturnType<typeof parseUses>;
+export const everyField: Uses = {setup_timeframe: true, swing: true};
+const planFields = shape({
+  id: planId, name: label, short: label, description: label, through_close: one(true, false), uses: parseUses,
   parameters: array(shape({name: key, label, note: label, default: whole, minimum: whole, maximum: whole}), 20),
   reasons: (v: unknown) => Object.fromEntries(Object.entries(object(v)).map(([name, why]) => [key(name), label(why)])),
 });
+const parsePlan = (value: unknown) => planFields({uses: everyField, ...object(value)});
 export type Plan = ReturnType<typeof parsePlan>;
 export type PlanParameter = Plan['parameters'][number];
 export function parsePlans(value: unknown): Plan[] {

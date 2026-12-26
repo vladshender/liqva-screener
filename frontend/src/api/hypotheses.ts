@@ -1,6 +1,6 @@
 import { ApiError, integer, object, request, text } from './client';
 import { fxFamily, fxSeriesRef, parseFxProfile } from './fxSeries';
-import { chosenPlan, parsePlans, parseTradeDivision, parseTrades, parseTradesOverview, savedPlan, tradeSums, type Plan, type Trades } from './hypothesisTrades';
+import { chosenPlan, everyField, parsePlans, parseTradeDivision, parseTrades, parseTradesOverview, parseUses, savedPlan, tradeSums, type Plan, type Trades } from './hypothesisTrades';
 import { array, hash, one, pattern, shape, uuid } from './native';
 import { between, count, fail, nullable, pointUnits, share, tally, unique, type Parser } from './wire';
 
@@ -80,7 +80,7 @@ const parseParameter = (value: unknown) => parameterFields({maximum_by_setup: {}
 export type SetupParameter = ReturnType<typeof parseParameter>;
 const setupFields = shape({
   id: setupId, name: label, description: label, current: one(true, false), steps: array(shape({state: key, name: label, note: label}), 20), parameters: array(parseParameter, 50),
-  plans: array(text, 200), formation: nullable(shape({name: label, description: label})), level_hours: nullable((v: unknown) => levelHours(v)),
+  plans: array(text, 200), formation: nullable(shape({name: label, description: label})), level_hours: nullable((v: unknown) => levelHours(v)), uses: parseUses,
 });
 // ---- hours of a day whose high or low is the level of a setup
 export const levelCities = ['london', 'new_york', 'tokyo'] as const;
@@ -96,7 +96,7 @@ const levelOf = (value: unknown, setup: Setup): {level_hours?: LevelHours} =>
 
 /** A setup with the plans it offers. `known` has every plan of the catalogue: a saved run may have one that is offered no more. */
 const parseSetup = (known: Plan[]) => (value: unknown) => {
-  const setup = setupFields({plans: [], formation: null, level_hours: null, ...object(value)});
+  const setup = setupFields({plans: [], formation: null, level_hours: null, uses: everyField, ...object(value)});
   if (!unique(setup.plans)) fail();
   return {...setup, plans: setup.plans.map(id => known.find(p => p.id === id) ?? fail()), known};
 };
