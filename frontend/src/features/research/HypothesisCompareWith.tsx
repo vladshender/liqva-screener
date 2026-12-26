@@ -4,7 +4,7 @@ import { comparableRuns } from '../../api/hypothesisVariants';
 import { Row } from './HypothesisHistory';
 import { HypothesisProblem } from './HypothesisProblem';
 import { comparableProblem, nothingToCompare, refusalText } from './hypothesisVariantsText';
-import { count } from './presentation';
+import { count, LOCAL_CLOCK } from './presentation';
 import { useRead } from './read';
 
 const PAGE = 25;
@@ -22,6 +22,6 @@ export function CompareWith({setups, id, compare, sessionLost}: {
           <p>{found.data.reason === null ? nothingToCompare : refusalText(found.data.reason)}</p></div> : <>
           <ul>{runs.slice(0, shown).map(row => <Row key={row.id} row={row} open={compare} compared={id} />)}</ul>
           {runs.length > shown && <button onClick={() => setShown(n => n + PAGE)}>Показати ще · лишилося {count(runs.length - shown)}</button>}
-          <p className="hypothesis-hint">Спершу запуски того самого сетапу, нові згори · час UTC</p></>}
+          <p className="hypothesis-hint">Спершу запуски того самого сетапу, нові згори. {LOCAL_CLOCK}</p></>}
     </section></div>;
 }

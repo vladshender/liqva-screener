@@ -26,7 +26,8 @@ import sync from '../src/api/sync.fixture.json' with {type:'json'};
 import research from '../src/api/research.fixture.json' with {type:'json'};
 import instruments from './native-catalog.fixture.json' with {type:'json'};
 
-test.use({locale:'uk-UA', viewport:{width:1440,height:900}});
+// Another clock than UTC, so a time by the computer is never taken for the time of the market.
+test.use({locale:'uk-UA', timezoneId:'Europe/Kyiv', viewport:{width:1440,height:900}});
 
 const base = '/api/v2/research/hypotheses', stream = '/api/v2/research/streamed';
 type Answer = {status: number; json: unknown};
@@ -66,6 +67,21 @@ const nothing = {variants:0, checks:0, above_zero:0, below_zero:0, includes_zero
 const refusedFinal = (reason: string, run_id: string | null = null) => ok({holdout:'fx-holdout-2026-v1', reason, run_id, request:null});
 const history = (runs: unknown[], next_after: string | null = null) => ok({runs, next_after});
 
+/** The filter of the server over the rows of a test: what a row is, it says itself. */
+type Run = {symbol: string | null; setup?: string; plan?: unknown};
+const kindOf = (run: Run) => run.symbol === null ? 'damaged' : run.plan ? 'r' : 'other', setupIdOf = (run: Run) => run.setup ?? saved.setups.data.setups[0].id;
+const fitsFilter = (run: Run, query: URLSearchParams) => ['setup', 'symbol'].every(name => !query.has(name) || run.symbol !== null && query.get(name) === (name === 'setup' ? setupIdOf(run) : run.symbol));
+function filteredRuns(answer: Answer, query: URLSearchParams): Answer {
+  if (answer.status !== 200 || !query.has('result')) return answer;
+  const {data} = answer.json as {data: {runs: Run[]; next_after: string | null}}, runs = data.runs.filter(run => kindOf(run) === query.get('result') && fitsFilter(run, query));
+  return history(runs, runs.length === 25 ? data.next_after : null);
+}
+function groupsOf(answer: Answer, query: URLSearchParams): Answer {
+  if (answer.status !== 200) return ok({setups:[], symbols:[], counts:{r:0, other:0, damaged:0}});
+  const {runs} = (answer.json as {data: {runs: Run[]}}).data, known = runs.filter(run => run.symbol !== null), number = (kind: string) => runs.filter(run => kindOf(run) === kind && (kind === 'damaged' || fitsFilter(run, query))).length;
+  return ok({setups:[...new Set(known.map(setupIdOf))], symbols:[...new Set(known.map(run => run.symbol))].sort(), counts:{r:number('r'), other:number('other'), damaged:number('damaged')}});
+}
+
 const byName = (page: Page, name: string) => tab(page).getByRole('button', {name, exact:true});
 const tab = (page: Page) => page.getByRole('region', {name:'Перевірка сетапів', exact:true});
 const launch = (page: Page) => byName(page, 'Запустити');
@@ -76,6 +92,10 @@ const section = (page: Page, name: string) => tab(page).getByText(name, {exact:t
 const latest = (page: Page) => tab(page).getByRole('region', {name:'Останні перевірки', exact:true});
 const list = (page: Page) => tab(page).getByRole('region', {name:'Усі запуски', exact:true});
 const allRuns = (page: Page) => latest(page).getByRole('link', {name:'Усі запуски →'}).click();
+/** The runs in R are a table; the others, told by shares, and the damaged ones are folded. */
+const inTable = (page: Page) => list(page).locator('.hypothesis-runs-table tbody tr');
+const folded = (page: Page, name: string) => list(page).locator('details.hypothesis-more').filter({has:page.locator('summary', {hasText:name})});
+const unfold = async (page: Page, name = 'Запуски без результату в R') => { const block = folded(page, name); if (await block.getAttribute('open') === null) await block.locator(':scope > summary').click(); };
 const pairField = (page: Page) => tab(page).getByRole('combobox', {name:'Валютна пара', exact:true});
 const targetField = (page: Page) => tab(page).getByRole('combobox', {name:'Ціль', exact:true});
 const result = (page: Page) => tab(page).getByRole('region', {name:'Результат перевірки', exact:true});
@@ -100,7 +120,8 @@ async function shell(page: Page) {
     series: [pound, M1] as unknown[], study: null as Answer | null, mt5: emptyMt5Card,
     years: (): Answer => yearsOf(api.series), setups: (): Answer => ({status:200, json:saved.setups}), start: (): Answer | Promise<Answer> | null => jobAnswer('started'),
     job: (): Answer | Promise<Answer> => jobAnswer('evaluating'), cancel: (): Answer => jobAnswer('cancelRequested'),
-    history: (_after: string | null): Answer => history([]), detail: (_id: string): Answer => poundResult(),
+    history: (_after: string | null): Answer => history([]),
+    runs: (query: URLSearchParams): Answer | Promise<Answer> => filteredRuns(api.history(query.get('after')), query), groups: (query: URLSearchParams): Answer | Promise<Answer> => groupsOf(api.history(null), query), detail: (_id: string): Answer => poundResult(),
     trials: () => ok({setups:[], total:{...nothing, unreadable:0}}), final: (_id: string): Answer => refusedFinal('final_data_incomplete'),
     report: (): Answer | Promise<Answer> => ({status:200, json:reported.report}),
     // Without a query of its own every run answers that it has no trades.
@@ -118,13 +139,14 @@ async function shell(page: Page) {
       if (path === '/jobs') { const answer = await api.start(); return answer ? send(route, answer) : route.abort('connectionreset'); }
       if (path.endsWith('/cancel')) return send(route, api.cancel());
       if (path.startsWith('/jobs/')) return send(route, await api.job());
+      if (path === '/history-groups') return send(route, await api.groups(url.searchParams));
       if (path === '/trials') return send(route, api.trials());
       if (path.endsWith('/report')) return send(route, await api.report());
       if (path.endsWith('/cases')) return send(route, api.cases(url.searchParams));
       if (path.endsWith('/comparable')) return send(route, api.comparable());
       if (path.includes('/comparison/')) return send(route, api.comparison(path.split('/')[2], path.split('/')[4]));
       if (path.endsWith('/final')) return send(route, api.final(path.split('/')[2]));
-      return send(route, path === '/history' ? api.history(url.searchParams.get('after')) : api.detail(path.slice('/history/'.length)));
+      return send(route, path === '/history' ? await api.runs(url.searchParams) : api.detail(path.slice('/history/'.length)));
     }
     if (p.startsWith(stream+'/jobs/') && api.study) return send(route, api.study);
     const wire = (data: unknown) => ({data, meta:tickSeries.meta});
@@ -165,6 +187,15 @@ const beyond = (table: Locator) => table.evaluate(node => {
   const card = node.closest('.research-panel')!, {paddingRight, borderRightWidth} = getComputedStyle(card);
   return node.getBoundingClientRect().right - (card.getBoundingClientRect().right - parseFloat(paddingRight) - parseFloat(borderRightWidth));
 });
+
+/** In how many lines the text of each cell stands. */
+const lines = (row: Locator) => row.locator(':scope > *').evaluateAll(cells => cells.map(cell => {
+  const range = document.createRange(), tops: number[] = [];
+  range.selectNodeContents(cell);
+  for (const {top, width} of range.getClientRects()) if (width > 0 && !tops.some(known => Math.abs(known - top) < 8)) tops.push(top);
+  return tops.length;
+}));
+const menuHeight = (page: Page) => page.locator('.app-sidebar').evaluate(node => node.getBoundingClientRect().height);
 
 test('1 starts the default year once from a double click @smoke', async ({page}) => {
   const api = await shell(page), starting = gate();
@@ -264,13 +295,14 @@ test('a setup added on the server only has its form, result and history', async 
   await expect(tab(page).getByRole('textbox', {name:'Чекати виходу'})).toHaveValue('10');
   await expect(latest(page).getByRole('listitem')).toHaveText(/^Вихід з діапазону.*Доходила до цілі: \d+ з \d+ випад.* · не в R$/);
   await allRuns(page);
+  await unfold(page);
   await expect(list(page).getByRole('listitem')).toContainText('Вихід з діапазонуGBPUSD · Short · 5 хв');
   await expect(list(page).getByRole('listitem')).toContainText('Змінено: Чекати виходу 15');
   await list(page).getByRole('link').click();
   await expect(result(page).getByRole('heading', {level:2})).toHaveText(third.name);
   await expect(result(page).getByRole('row', {name:/^Діапазон 9 100% 4$/})).toBeVisible();
   await page.goBack();
-  await byName(page, '← До нової перевірки').click();
+  await byName(page, 'Нова перевірка').click();
   await start(page);
   await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:third.id, parameters:rules}]);
 });
@@ -379,6 +411,8 @@ test('history tells runs of every setup apart', async ({page}) => {
     row(other(1), '2026-12-22T14:12:40', {setup:'old-idea-v1', parameters:{x:1}})]);
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   const rows = list(page).getByRole('listitem');
+  await expect(rows).toHaveCount(0);
+  await unfold(page);
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).toContainText(/^Зняття ліквідностіGBPUSD · Short · 5 хв01\.01–31\.12\.2025 · хвилинні бари MT5Входів 1.107 · різниця з випадковими 1,0 в\. п\. \(від −1,5 до 3,8\)/);
   await expect(rows.nth(1)).toContainText(/^FVG → повернення → відбиття → Swing.*Входів 276 · різниця з випадковими −1,1 в\. п\. \(від −8,3 до 5,6\)/);
@@ -690,7 +724,7 @@ test('2 opens the finished run by itself and returns to its row', async ({page})
   await expect(page).not.toHaveURL(/hypothesis_job/);
   await expect(result(page)).toContainText(/З 1.913 випадків до входу дійшли 277/);
   await expect(result(page).getByRole('row', {name:/^Ціль досягнуто 136 7,1% —$/})).toBeVisible();
-  await expect(result(page).getByText('Збережено 22.12.2026, 14:55:07 UTC').first()).toBeVisible();
+  await expect(result(page).getByText('Збережено 22.12.2026, 16:55:07').first()).toBeVisible();
   await byName(page, '← До нової перевірки').click();
   const opened = latest(page).getByRole('link', {name:/GBPUSD · Short/});
   await expect(opened).toBeFocused();
@@ -735,35 +769,49 @@ test('5 shows the result when the cancel came too late', async ({page}) => {
 });
 
 test('7 shows damaged and empty results without numbers it cannot vouch for', async ({page}) => {
-  const api = await shell(page);
-  const first = Array.from({length:25}, (_, i) => row(`30000000-0000-4000-8000-0000000000${String(99-i)}`, '2026-12-22T14:42:19', i === 1 ? empty : {}));
+  const api = await shell(page), alert = list(page).getByRole('alert'), rows = list(page).getByRole('listitem');
+  const first = Array.from({length:25}, (_, i) => row(`30000000-0000-4000-8000-0000000000${String(99-i)}`, '2026-12-22T14:42:19'));
   api.history = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
-  await expect(list(page).getByRole('alert')).toContainText('Не вдалося завантажити запуски');
-  api.history = after => after ? recorded.cursor : history(first, first[24].id);
+  await expect(alert).toContainText('Не вдалося завантажити запуски');
+  api.runs = query => query.get('result') !== 'other' ? history([]) : query.has('after') ? recorded.cursor : history(first, first[24].id);
+  api.groups = () => ok({setups:['fvg-retest-rejection-swing-v1'], symbols:['GBPUSD'], counts:{r:0, other:27, damaged:0}});
   await byName(page, 'Повторити запит').click();
-  await expect(list(page).getByRole('listitem')).toHaveCount(25);
-  const damaged = list(page).getByRole('listitem').nth(1);
-  await expect(damaged).toContainText('Результат пошкодженоПараметри цього запуску прочитати не вдалося.');
-  await expect(damaged.getByRole('link')).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  await byName(page, 'Оновити').click();
+  await unfold(page);
+  await expect(rows).toHaveCount(25);
   await byName(page, 'Наступні →').click();
-  await expect(list(page).getByRole('alert')).toContainText('Сторінка списку застаріла.');
+  await expect(alert).toContainText('Сторінка списку застаріла.');
   await byName(page, 'До початку списку').click();
-  await expect(list(page).getByRole('listitem')).toHaveCount(25);
-  api.history = after => after ? history([row(other(6), '2026-12-22T14:12:40'), row(other(5), '2026-12-22T14:05:11', {direction:'long'})]) : history(first, first[24].id);
+  await expect(rows).toHaveCount(25);
+  api.runs = query => query.get('result') !== 'other' ? history([]) : query.has('after') ? history([row(other(6), '2026-12-22T14:12:40'), row(other(5), '2026-12-22T14:05:11', {direction:'long'})]) : history(first, first[24].id);
   await byName(page, 'Наступні →').click();
   await expect(list(page).getByText('Стор. 2')).toBeVisible();
-  await expect(list(page).getByRole('listitem')).toHaveCount(2);
+  await expect(rows).toHaveCount(2);
+  await expect(folded(page, 'Запуски без результату в R').locator(':scope > summary')).toBeFocused();
   await expect(byName(page, 'Наступні →')).toBeDisabled();
   await byName(page, '← Попередні').click();
-  await expect(list(page).getByRole('listitem')).toHaveCount(25);
-  api.history = () => history([row(other(4), '2026-12-22T14:55:07'), row(other(3), '2026-12-22T14:42:19', empty),
+  await expect(rows).toHaveCount(25);
+  const mixed = history([row(other(4), '2026-12-22T14:55:07'), row(other(3), '2026-12-22T14:42:19', empty),
     row(other(2), '2026-12-22T14:31:00', {symbol:'EURUSD', direction:'long', series_family:'fx-ticks-bid-v1', end_us:us('2025-02-01'), candidates:770, reached:51}),
     row(other(1), '2026-12-22T14:12:40', {zone_tf_s:3600, candidates:564, reached:39})]);
+  api.runs = query => filteredRuns(mixed, query);
+  api.groups = query => groupsOf(mixed, query);
   await byName(page, 'Оновити').click();
-  await expect(list(page).getByRole('listitem')).toHaveCount(4);
+  await expect(rows).toHaveCount(3);
+  // The damaged one breaks nothing and stands apart, whatever the filters are.
+  const damaged = folded(page, 'Пошкоджені результати · 1');
+  await list(page).getByLabel('Валютна пара').selectOption('EURUSD');
+  await expect(rows).toHaveCount(1);
+  await expect(damaged).toBeVisible();
+  await unfold(page, 'Пошкоджені результати');
+  await expect(damaged.getByRole('listitem')).toContainText('Результат пошкодженоПараметри цього запуску прочитати не вдалося.');
+  await expect(damaged.getByRole('listitem').getByRole('link')).toHaveCount(0);
   await damaged.getByText('Точні дані').click();
   await expect(damaged.getByText(other(3))).toBeVisible();
+  await list(page).getByLabel('Валютна пара').selectOption({label:'Усі'});
+  await expect(rows).toHaveCount(4);
 
   api.detail = () => recorded.corrupt;
   await list(page).getByRole('link').first().click();
@@ -851,6 +899,7 @@ test('runs with twenty and with a hundred random candles open side by side', asy
   const api = await shell(page), block = result(page).getByRole('region', {name:'Сетап і випадкові входи'});
   api.history = () => ({status:200, json:hundred.history});
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await unfold(page);
   await expect(list(page).getByRole('listitem')).toHaveCount(5);
   for (const [answer, each, difference] of [[ok(fvg), 20, 'Різниця −1,1 в. п. · 95% інтервал від −8,3 до 5,6'], [{status:200, json:hundred.year}, 100, 'Різниця +менше 0,1 в. п. · 95% інтервал від −1,6 до 1,6']] as const) {
     api.detail = () => answer;
@@ -1024,21 +1073,25 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
 });
 
 test('the history counts attempts and marks final checks', async ({page}) => {
-  const api = await finalShell(page), line = 'Перевірено 12 варіантів, 30 перевірок. Інтервал вище нуля — 2, нижче — 1.';
+  const api = await finalShell(page), line = 'Перевірено 12 варіантів, 30 перевірок. Інтервал вище нуля — 2, нижче — 1.', all = 'Разом перевірено 12 варіантів усіх сетапів. Що більше спроб, то легше найкращій виграти випадково.';
   const first = {setup:'fvg-retest-rejection-swing-v1', variants:4, checks:10, above_zero:0, below_zero:1, includes_zero:8, no_interval:1, finals:0};
   const second = {setup:SWEEP, variants:8, checks:20, above_zero:2, below_zero:0, includes_zero:15, no_interval:3, finals:1};
   api.trials = () => ok({setups:[first, second], total:{variants:12, checks:30, above_zero:2, below_zero:1, includes_zero:23, no_interval:4, finals:1, unreadable:1}});
   for (const width of [800, 1024, 1440]) {
     await page.setViewportSize({width, height:900});
     await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
-    await expect(list(page).getByText(line, {exact:true})).toBeVisible();
+    await expect(list(page).getByText(all, {exact:true})).toBeVisible();
+    await expect(list(page).getByText(line, {exact:true})).toBeHidden();
     await expect(list(page).getByText('Навіть якщо сетап нічого не дає')).toBeHidden();
     await list(page).getByText('За сетапами').click();
+    await expect(list(page).getByText(line, {exact:true})).toBeVisible();
     expect(await fits(page)).toBeLessThanOrEqual(0);
   }
   await expect(list(page)).toContainText('Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.');
   await expect(list(page)).toContainText('Зняття ліквідності8 варіантів, 20 перевірок · вище нуля — 2, нижче — 0, нуль усередині — 15, без інтервалу — 3 · фінальних — 1');
   await expect(list(page)).toContainText('Пошкоджені результати не враховано: 1');
+  await expect(list(page)).toContainText('Якщо старший таймфрейм лише ділить входи, запуск рахується за кілька варіантів: сам сетап, кожна умова окремо, а якщо умов дві, то й обидві разом.');
+  await unfold(page);
   await screenshot(page, 'history-attempts');
   const rows = list(page).getByRole('listitem');
   await expect(rows.nth(0)).toContainText('Зняття ліквідності Фінальна');
@@ -1097,6 +1150,7 @@ test('a setup of 4 hours with an entry of 15 minutes: form, run, result and hist
   await expect(result(page)).toContainText('384 свічки · 96 год');
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
+  await unfold(page);
   await expect(list(page).getByRole('listitem').first()).toContainText('Зняття ліквідностіEURUSD · Long · 4 год → 15 хв');
   await expect(list(page).getByRole('listitem').nth(1)).toContainText('GBPUSD · Short · 5 хв01.01');
   await expect(list(page).getByRole('listitem').first()).not.toContainText('Змінено');
@@ -1146,6 +1200,7 @@ test('zones that live through closures: form, result with carried cases and an e
   }
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
+  await unfold(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).not.toContainText('попередні правила');
   await expect(items.nth(2)).toContainText('попередні правила');
@@ -1220,6 +1275,7 @@ test('a setup of days and of weeks: form, run, result and history @smoke', async
   }
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
+  await unfold(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('день → 1 год');
   await expect(items.nth(1)).toContainText('тиждень → 15 хв');
@@ -1415,6 +1471,7 @@ test('years: the history names them and keeps a long list short', async ({page})
   const odd = [2006, 2008, 2010, 2012, 2014, 2025];
   api.history = () => ({status:200, json:{...several.history, data:{next_after:null, runs:[{...first, id:other(9), created_us:String(BigInt(first.created_us) + 1n), years:odd, start_us:us('2006-01-01'), end_us:newYear}, ...runs]}}});
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await unfold(page);
   const items = list(page).getByRole('listitem');
   for (const [i, text] of ['2006, 2008 … 2025 (6 років)', '2006, 2010, 2025', '2023–2025'].entries()) await expect(items.nth(i)).toContainText(text);
   await expect(items.last()).toContainText('2006–2025');
@@ -1567,6 +1624,7 @@ test('larger timeframes as a context: form, run, result and history @smoke', asy
   }
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
+  await unfold(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
   await expect(items.nth(1)).not.toContainText('рух у бік входу');
@@ -1665,16 +1723,21 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
 
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
+  await unfold(page);
   const items = list(page).getByRole('listitem');
-  await expect(items.nth(0)).toContainText('FVG → повернення → відбиття · ціль — Swing таймфрейму сетапу');
-  await expect(items.nth(1)).toContainText('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +0,00002R (від −0,30R до +0,33R)');
-  await expect(items.nth(2)).toContainText('Входів 76 · різниця з випадковими −5,9 в. п.');
+  await expect(inTable(page)).toHaveCount(2);
+  await expect(inTable(page).nth(0)).toContainText('FVG → повернення → відбиття · ціль — Swing таймфрейму сетапу');
+  await expect(inTable(page).nth(1).getByRole('cell').nth(2)).toHaveText('66');
+  await expect(inTable(page).nth(1).getByRole('cell').nth(3)).toHaveText(/^−0,43Rвід −.+R до .+R$/);
+  await expect(inTable(page).nth(1).getByRole('cell').nth(4)).toHaveText('+0,00002Rвід −0,30R до +0,33R');
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText('Входів 76 · різниця з випадковими −5,9 в. п.');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
     expect(await fits(page), `history at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `history-${width}`);
   }
-  await items.nth(0).getByRole('link').click();
+  await inTable(page).nth(0).getByRole('link').click();
   await expect(table(page).getByRole('table', {name:'За роками', exact:true}).getByRole('rowheader')).toHaveText(['2023', '2024']);
   await table(page).getByText('Діапазони за роками').click();
   await expect(table(page).getByRole('table', {name:'Діапазони за роками'}).getByRole('rowheader')).toHaveText(['2023', '2024']);
@@ -1698,7 +1761,8 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   // A run saved without a plan is as it was. After a direct link «Назад» leads to the form.
   await byName(page, '← До нової перевірки').click();
   await allRuns(page);
-  await items.nth(2).getByRole('link').click();
+  await unfold(page);
+  await items.first().getByRole('link').click();
   await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
   await expect(result(page).locator('.research-hero')).toContainText('Цей запуск рахує, як часто ціна доходила до цілі, без спреду. З результатами в R не порівнювати.');
   for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `old-${width}`); }
@@ -1905,10 +1969,11 @@ test('hours of a city and a required larger timeframe: form, run, result and com
 
   // The history names the rules; a run they left without trades says why.
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
-  await expect(list(page).getByRole('listitem').nth(1)).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
-  await expect(list(page).getByRole('listitem').nth(2)).not.toContainText('Години входу');
+  await expect(inTable(page).nth(1)).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
+  await expect(inTable(page).nth(2)).not.toContainText('Години входу');
+  await expect(inTable(page).nth(0)).toContainText('0Угод немає');
   await both('history');
-  await list(page).getByRole('listitem').nth(0).getByRole('link').click();
+  await inTable(page).nth(0).getByRole('link').click();
   await expect(main.locator('.hypothesis-verdict')).toHaveText('Угод немає: частину входів не пропустили умови, решта не стали угодами за планом.');
   await expect(main.locator('table')).toHaveCount(0);
   await expect(result(page).getByRole('region', {name:'За роками'})).toHaveCount(0);
@@ -1998,7 +2063,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
 
   // The history names the hours; a run whose hours gave no level says so.
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
-  await expect(list(page).getByRole('listitem').filter({hasText:'Години рівня: Токіо, 09:00–17:00'})).toHaveCount(1);
+  await expect(inTable(page).filter({hasText:'Години рівня: Токіо, 09:00–17:00'})).toHaveCount(1);
   await both('history');
   await list(page).getByRole('link', {name:/Години рівня: Лондон, 21:00–23:00/}).click();
   await expect(result(page).locator('details.hypothesis-more', {hasText:'Кроки: від появи'})).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
@@ -2352,7 +2417,7 @@ test('the time of saving is told once at every width, and a run without R offers
     for (const width of [1440, 1100, 1099, 800]) {
       await page.setViewportSize({width, height:900});
       await expect(told, `${name} at ${width}`).toHaveCount(1);
-      await expect(told).toHaveText(/^Збережено .+ UTC$/);
+      await expect(told).toHaveText(/^Збережено \d\d\.\d\d\.\d{4}, \d\d:\d\d:\d\d$/);
       expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
       await screenshot(page, `saved-${name}-${width}`);
     }
@@ -2385,12 +2450,12 @@ test('the last runs say how each ended, and «Назад» leads where the run w
   await expect(shown.nth(2).getByRole('link')).toBeFocused();
   await allRuns(page);
   await expect(page).toHaveURL(/hypothesis_view=runs/);
-  await expect(list(page).getByRole('heading', {name:'Збережені запуски'})).toBeFocused();
+  await expect(list(page).getByRole('heading', {name:'Усі запуски'})).toBeFocused();
   // A run that is not among the last four: back on its own row of the page of all of them.
-  await list(page).getByRole('listitem').nth(5).getByRole('link').first().press('Enter');
+  await inTable(page).nth(5).getByRole('link').press('Enter');
   await expect(result(page)).toBeVisible();
   await back('До всіх запусків').click();
-  await expect(list(page).getByRole('listitem').nth(5).getByRole('link').first()).toBeFocused();
+  await expect(inTable(page).nth(5).getByRole('link')).toBeFocused();
   // The buttons of the browser go through the same pages.
   await page.goBack();
   await expect(result(page)).toBeVisible();
@@ -2399,7 +2464,7 @@ test('the last runs say how each ended, and «Назад» leads where the run w
   await page.goBack();
   await expect(launch(page)).toBeVisible();
   await page.goForward();
-  await list(page).getByRole('listitem').first().getByRole('link').first().click();
+  await inTable(page).first().getByRole('link').click();
   await expect(back('До всіх запусків')).toBeVisible();
   // After a reload nobody knows where the run was opened from.
   await page.reload();
@@ -2410,7 +2475,7 @@ test('the last runs say how each ended, and «Назад» leads where the run w
     expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
     await allRuns(page);
     expect(await fits(page), `all runs at ${width}`).toBeLessThanOrEqual(0);
-    await byName(page, '← До нової перевірки').click();
+    await byName(page, 'Нова перевірка').click();
     await expect(latest(page).getByRole('link', {name:'Усі запуски →'})).toBeFocused();
   }
 });
@@ -2426,7 +2491,7 @@ test('a result opens by itself only where its progress is in sight', async ({pag
   await page.waitForResponse(async response => response.url().includes('/hypotheses/jobs/') && (await response.text()).includes('succeeded'));
   await expect(list(page)).toBeVisible();
   await expect(page).not.toHaveURL(/hypothesis_run/);
-  await byName(page, '← До нової перевірки').click();
+  await byName(page, 'Нова перевірка').click();
   await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
 });
 
@@ -2482,4 +2547,160 @@ test('«Дані»: two blocks in sight, the rest is closed unless charts or eve
   await screenshot(page, 'data-800');
   await openChartData(page);
   await expect(crypto).toBeVisible();
+});
+
+/** Thirty runs in R and thirty others, of two setups and two pairs, one of them damaged: enough for two pages of each list. */
+function manyRuns() {
+  const {runs} = sessions.history.data, planned = runs.find(run => run.trades?.after_spread && run.trades.mean_r !== null)!, start = BigInt(Date.parse('2026-12-22T21:30:00Z')) * 1000n;
+  const id = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`, at = (n: number) => ({id:id(n), created_us:String(start + BigInt(n) * 60_000_000n)});
+  const no = {mean_ci_low_r:null, mean_ci_high_r:null, difference_r:null, difference_ci_low_r:null, difference_ci_high_r:null}, r = {trades:436, after_spread:true, mean_r:'-0.002000000000', mean_ci_low_r:'-0.120000000000', mean_ci_high_r:'0.116000000000',
+    difference_r:'0.110000000000', difference_ci_low_r:'-0.020000000000', difference_ci_high_r:'0.240000000000'};
+  const other = runs.find(run => run.trades && run.setup !== planned.setup) ?? planned;
+  const special: Record<number, object> = {60:{trades:{...r, trades:4659, mean_r:'-0.160000000000', mean_ci_low_r:'-0.200000000000', mean_ci_high_r:'-0.120000000000'}}, 58:{trades:{...r, mean_r:'0.100000000000', mean_ci_low_r:'0.000000000000', mean_ci_high_r:'0.200000000000'}},
+    56:{trades:{...r, ...no, after_spread:false, mean_r:'0.150000000000'}}, 54:{trades:{...r, ...no, trades:0, mean_r:null}}, 52:{trades:{...r, trades:12, mean_ci_low_r:null, mean_ci_high_r:null, difference_ci_low_r:null, difference_ci_high_r:null}},
+    50:{years:undefined, start_us:us('2026-01-01'), end_us:String(BigInt(us('2027-01-01')) - 7_200_000_000n), final_of:id(48)},
+    // The longest a row can be: its own period, two layers and hours of entry.
+    46:{candidates:20000, years:undefined, start_us:us('2023-03-15'), end_us:us('2024-03-10'), hours:{city:'new_york', start:'08:00', end:'17:00'}, context_required:true, context:[{bars:20, condition:'trend', timeframe_s:86400}, {bars:20, condition:'fvg_zone', timeframe_s:14400}],
+      trades:{...r, trades:12345, mean_r:'-0.250000000000', mean_ci_low_r:'-0.340000000000', mean_ci_high_r:'-0.160000000000'}}};
+  const all = Array.from({length:60}, (_, i) => 60 - i).map(n => n % 2 === 0 ? {...(n % 8 === 0 ? other : planned), candidates:5000, trades:r, symbol:n % 6 === 0 ? 'GBPUSD' : 'EURUSD', ...special[n], ...at(n)} :
+    {...row(id(n), '2026-12-22T21:30:00', n === 31 ? empty : {symbol:n < 20 ? 'EURUSD' : 'GBPUSD'}), ...at(n)}).map(run => JSON.parse(JSON.stringify(run)) as Run & {id: string});
+  return {id, all, planned:planned.setup!, page(query: URLSearchParams) {
+    const kept = this.all.filter(run => !query.has('result') || kindOf(run) === query.get('result') && fitsFilter(run, query)), from = query.has('after') ? kept.findIndex(run => run.id === query.get('after')) + 1 : 0;
+    return history(kept.slice(from, from + 25), kept.length > from + 25 ? kept[from + 24].id : null);
+  }};
+}
+test('all runs: a table with ranges, filters over every page, and a return to the same place @smoke', async ({page}) => {
+  const api = await shell(page), runs = manyRuns(), pair = list(page).getByLabel('Валютна пара'), setup = list(page).getByLabel('Сетап'), asked: string[] = [];
+  const main = list(page).getByRole('region', {name:/^Запуски з результатом у R/}), old = folded(page, 'Запуски без результату в R'), next = main.getByRole('button', {name:'Наступні →'});
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.runs = query => { asked.push(String(query)); return runs.page(query); };
+  api.groups = query => groupsOf(history(runs.all), query);
+  api.history = () => runs.page(new URLSearchParams());
+  api.trials = () => ok({setups:[{...nothing, setup:runs.planned, variants:52, checks:60, includes_zero:60}], total:{...nothing, variants:52, checks:60, includes_zero:60, unreadable:1}});
+  api.detail = () => ({status:200, json:sessions.london});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(list(page).getByRole('heading', {name:'Усі запуски'})).toBeFocused();
+  await expect(list(page).getByText('Разом перевірено 52 варіанти усіх сетапів. Що більше спроб, то легше найкращій виграти випадково.')).toBeVisible();
+  await expect(main.getByRole('heading')).toHaveText('Запуски з результатом у R · 30');
+  await expect(inTable(page)).toHaveCount(25);
+  await expect(main.getByRole('columnheader')).toHaveText(['Сетап і умови', 'Пара, напрям, таймфрейм', 'Роки · запущено', 'Угод', 'На угоду', 'Проти випадкових', 'Заробляє?']);
+  const line = (i: number) => inTable(page).nth(i);
+  await expect(line(0)).toContainText(/4.659−0,16Rвід −0,20R до −0,12R\+0,11Rвід −0,02R до \+0,24RВтрачає/);
+  // Saved at 22:30 UTC, which is the next day in Kyiv.
+  await expect(line(0)).toContainText('23.12.2026, 00:30:00');
+  await expect(line(1)).toContainText('+0,10Rвід 0R до +0,20R+0,11Rвід −0,02R до +0,24RНе видно');
+  await expect(line(2)).toContainText('+0,15Rдо витрат——');
+  await expect(line(3)).toContainText('0Угод немає');
+  await expect(line(4)).toContainText('замало даних+0,11Rзамало данихЩе не видно');
+  await expect(line(5)).toContainText('Фінальна');
+  await expect(line(5).getByRole('link')).toHaveAccessibleName(/^Відкрити результат: фінальна перевірка, .*23\.12\.2026, 00:20:00$/);
+  await expect(list(page).getByText('Час запуску — за годинником цього комп’ютера.')).toHaveCount(1);
+  // Nothing folded is read before it is opened.
+  await expect(old.locator(':scope > summary')).toHaveText('Запуски без результату в R · 29');
+  await expect(folded(page, 'Пошкоджені результати · 1')).toBeVisible();
+  expect(asked.every(query => query.includes('result=r'))).toBe(true);
+  await expect(main).toContainText('R — ризик на угоду: від входу до стопа. Числа після спреду, якщо не написано «до витрат».');
+  // Two lines for a run told shortly; long conditions wrap in their own column only.
+  expect(Math.max(...await lines(line(1)))).toBe(2);
+  const [conditions, ...facts] = await lines(line(7));
+  expect(conditions).toBeGreaterThan(2);
+  expect(Math.max(...facts)).toBe(2);
+  let menu = 0;
+  for (const width of [1440, 1280, 1279, 1100, 800]) {
+    await page.setViewportSize({width, height:900});
+    menu = await menuHeight(page);
+    expect(await fits(page), `table at ${width}`).toBeLessThanOrEqual(0);
+    expect(await beyond(main.getByRole('table'))).toBeLessThan(0.5);
+    await screenshot(page, `runs-table-${width}`);
+  }
+  await page.setViewportSize({width:1440, height:900});
+
+  // A run saved between two pages moves nothing; another filter starts from the first page.
+  const before = runs.all;
+  runs.all = [{...before[0], id:runs.id(99), created_us:String(BigInt((before[0] as unknown as {created_us: string}).created_us) + 1n)} as typeof before[number], ...before];
+  await next.press('Enter');
+  await expect(main.getByRole('heading')).toBeFocused();
+  await expect(inTable(page)).toHaveCount(5);
+  await expect(inTable(page).first()).toHaveAttribute('data-run-id', runs.id(10));
+  runs.all = before;
+  await pair.selectOption('GBPUSD');
+  await expect(main.getByRole('heading')).toHaveText('Запуски з результатом у R · 10');
+  await expect(inTable(page)).toHaveCount(10);
+  await expect(main.getByText('Стор.')).toHaveCount(0);
+  await expect(folded(page, 'Пошкоджені результати · 1')).toBeVisible();
+  await expect(list(page).getByText('Разом перевірено 52 варіанти')).toBeVisible();
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `filter at ${width}`).toBeLessThanOrEqual(0); await screenshot(page, `runs-filter-${width}`); }
+  await page.setViewportSize({width:1440, height:900});
+
+  // Back from a result of a folded list: the filter, the page, the open block and the row.
+  await pair.selectOption('EURUSD');
+  await unfold(page);
+  await expect(old.getByRole('listitem')).toHaveCount(10);
+  await pair.selectOption({label:'Усі'});
+  await old.getByRole('button', {name:'Наступні →'}).click();
+  await expect(old.getByRole('listitem')).toHaveCount(4);
+  await expect(old).toContainText('Тут інша міра: як часто ціна доходила до цілі, без спреду. З таблицею вище не порівнювати. Щоб отримати результат у R, запустіть чинний сетап із ціллю.');
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `others at ${width}`).toBeLessThanOrEqual(0); await screenshot(page, `runs-others-${width}`); }
+  await page.setViewportSize({width:1440, height:900});
+  const opened = old.locator(`[data-run-id="${runs.id(3)}"]`).getByRole('link');
+  await opened.press('Enter');
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await byName(page, '← До всіх запусків').click();
+  await expect(opened).toBeFocused();
+  await expect(old.getByText('Стор. 2')).toBeVisible();
+  await pair.selectOption('GBPUSD');
+  await inTable(page).nth(2).getByRole('link').press('Enter');
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await result(page).getByText('Параметри, звіт для агента й технічні деталі').click();
+  await page.goBack();
+  await expect(inTable(page).nth(2).getByRole('link')).toBeFocused();
+  await expect(pair).toHaveValue('GBPUSD');
+  await expect(old).toHaveAttribute('open', '');
+
+  // Each choice exists, but not the two together.
+  runs.all = before.filter(run => !(run.symbol === 'GBPUSD' && setupIdOf(run) === runs.planned));
+  await setup.selectOption(runs.planned);
+  await expect(main).toContainText('Таких запусків немає.');
+  await expect(main.getByRole('heading')).toHaveText('Запуски з результатом у R · 0');
+  await expect(old).toHaveCount(0);
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `empty at ${width}`).toBeLessThanOrEqual(0); if (width === 800) expect(await menuHeight(page)).toBe(menu); await screenshot(page, `runs-empty-${width}`); }
+  await byName(page, 'Показати всі').click();
+  await expect(setup).toBeFocused();
+  await expect(pair).toHaveValue('');
+  await expect(inTable(page).first()).toBeVisible();
+  await pair.selectOption('EURUSD');
+  await page.reload();
+  await expect(inTable(page).first()).toBeVisible();
+  await expect(pair).toHaveValue('');
+});
+
+test('all runs: every block waits and fails apart, and a damaged run in the table keeps its number', async ({page}) => {
+  const api = await shell(page), runs = manyRuns(), numbers = gate(), alert = list(page).getByRole('alert');
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  runs.all = [{...empty, id:runs.id(61), created_us:String(BigInt((runs.all[0] as unknown as {created_us: string}).created_us) + 1n)} as unknown as typeof runs.all[number], ...runs.all];
+  // The server had read this file before it was damaged, so its row comes among the runs in R.
+  api.runs = query => query.get('result') === 'r' ? history([runs.all[0], ...runs.all.filter(run => run.plan).slice(0, 3)]) : {status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}};
+  api.groups = async () => { await numbers.opened; return groupsOf(history(runs.all), new URLSearchParams()); };
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(inTable(page)).toHaveCount(4);
+  await expect(list(page).getByRole('heading', {level:3})).toHaveText('Запуски з результатом у R');
+  numbers.release();
+  await expect(list(page).getByRole('heading', {level:3})).toHaveText('Запуски з результатом у R · 30');
+  await expect(inTable(page).first()).toContainText('Результат пошкоджено');
+  await inTable(page).first().getByText('Точні дані').click();
+  await expect(inTable(page).first().getByText(runs.id(61))).toBeVisible();
+  await unfold(page);
+  await expect(alert).toHaveCount(1);
+  await expect(inTable(page)).toHaveCount(4);
+  api.groups = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
+  await byName(page, 'Оновити').click();
+  await expect(alert.filter({hasText:'Не вдалося прочитати кількість запусків'})).toBeVisible();
+  await expect(inTable(page)).toHaveCount(4);
+});
+
+test('all runs: nothing saved yet', async ({page}) => {
+  await shell(page);
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(list(page)).toContainText('Збережених запусків ще немає.');
+  await expect(list(page).locator('details')).toHaveCount(0);
 });

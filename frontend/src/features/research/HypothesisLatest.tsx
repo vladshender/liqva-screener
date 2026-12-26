@@ -6,7 +6,7 @@ import { conditionsShort } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
 import { damagedRun, directionName, EARLIER, historyProblem, ruleName, runPeriod, unknownSetup } from './hypothesisPresentation';
 import { resultShort } from './hypothesisTradesText';
-import { historyTime } from './presentation';
+import { localTime } from './presentation';
 import { useRead } from './read';
 
 const SHOWN = 4;
@@ -36,7 +36,7 @@ function Latest({row: {id, created_us, overview, unknown}, open}: {row: Hypothes
   const conditions = useContext(Conditions);
   if (!overview) return <li data-run-id={id}><strong>{unknown ?? damagedRun.name}</strong><p className="hypothesis-damaged">{unknown ? unknownSetup : damagedRun.text}.</p></li>;
   const {text, mark} = resultShort(overview), rules = conditionsShort(overview, conditions);
-  return <li data-run-id={id}><a href={hypothesisHref(id)} title={historyTime(created_us) + ' UTC'} onClick={plainClick(() => open(id))}>
+  return <li data-run-id={id}><a href={hypothesisHref(id)} title={localTime(created_us)} onClick={plainClick(() => open(id))}>
     <strong>{ruleName(overview.setup, overview.plan)}</strong>{overview.final && <> <span className="research-chip">Фінальна</span></>}
     {!overview.setup.current && <span className="hypothesis-hint">{EARLIER}</span>}
     <span className="hypothesis-hint">{[overview.symbol, directionName(overview.direction), runPeriod(overview), rules].filter(Boolean).join(' · ')}</span>

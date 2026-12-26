@@ -21,7 +21,7 @@ import { BackTo, HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
 import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
   share, shortHistory, timeframesLabel, windowsText, yearsText } from './hypothesisPresentation';
-import { count, historyTime, plural, utc } from './presentation';
+import { count, LOCAL_CLOCK, localTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
 type Actions = {back: () => void; showCases: (open: boolean) => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void;
@@ -42,20 +42,20 @@ export function HypothesisResult({setups, id, visible, cases, ...actions}: {setu
     left.current = false;
   }, [visible, ready, failed, listed]);
   const toCases = (from: HTMLElement) => { opener.current = from; showCases(true); };
-  const savedAt = saved?.state === 'succeeded' ? <span className="hypothesis-saved">Збережено <time dateTime={utc(saved.updated_us)}>{historyTime(saved.updated_us)}</time> UTC</span> : null;
+  const savedAt = saved?.state === 'succeeded' ? <span className="hypothesis-saved" title={LOCAL_CLOCK}>Збережено <time dateTime={utc(saved.updated_us)}>{localTime(saved.updated_us)}</time></span> : null;
   return <>{listed && <HypothesisCases id={id} value={result.data!} visible={visible} back={() => showCases(false)} history={back} sessionLost={sessionLost} />}
     <section className="research-result hypothesis-result" aria-label="Результат перевірки" data-run-id={ready ? id : undefined} hidden={listed}>
     <div className="research-result-top"><span>Перевірка сетапів <span aria-hidden="true">/</span> <strong>Результат</strong></span>{savedAt}
       <button onClick={back}>← {place}</button></div>
-    {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} row={row} toCases={toCases} /> :
+    {result.data ? <Details {...actions} setups={setups} value={result.data} id={id} title={title} savedAt={savedAt} savedUs={saved?.state === 'succeeded' ? saved.updated_us : null} row={row} toCases={toCases} /> :
       result.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Результат перевірки</h2>
         <HypothesisProblem problem={resultProblem(result.error)} act={action => action === 'history' ? back() : result.retry()} /></section> :
         <p role="status">Завантажуємо результат…</p>}
   </section></>;
 }
 
-function Details({setups, value, id, title, savedAt, row, toCases, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
-  setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
+function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
+  setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode; savedUs: string | null;
   row: React.RefObject<HTMLButtonElement | null>; toCases: (from: HTMLElement) => void;
 } & Omit<Actions, 'showCases'>) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
@@ -68,7 +68,7 @@ function Details({setups, value, id, title, savedAt, row, toCases, back, compare
       {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
       {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></>;
   const technical = <>
-    <Copy label="Номер запуску" value={id} /><Copy label="Сетап" value={setup.id} />
+    <Copy label="Номер запуску" value={id} />{savedUs !== null && <Copy label="Створено, UTC µs" value={savedUs} />}<Copy label="Сетап" value={setup.id} />
     {plan && <Copy label="План" value={plan.id} />}
     {trades && <><Copy label="Правила угоди" value={trades.rules} /><Copy label="Профіль порівняння" value={trades.profile} /></>}
     {(['series_id', 'revision_id', 'manifest_sha256'] as const).map(key => <Copy key={key} label={key} value={source.dataset[key]} />)}

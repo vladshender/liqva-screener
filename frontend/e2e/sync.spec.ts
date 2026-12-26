@@ -108,12 +108,17 @@ test('malformed mutation success remains uncertain after reload; no implicit POS
   const {state,panel}=await setup(page);state.malformed=true;
   await panel.getByRole('button',{name:'Переглянути план'}).click();await panel.getByRole('button',{name:'Підтвердити й запустити один цикл'}).click();
   const retry=panel.getByRole('button',{name:'Повторити той самий запит'});await expect(retry).toBeEnabled();
-  await page.reload();await openChartData(page);await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
+  // The request without an answer opens its block; whoever closes the block keeps it closed.
+  await page.reload();await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
+  const block=page.locator('details.data-more');await expect(block).toHaveAttribute('open','');
+  expect(await block.locator(':scope > summary').evaluate(node=>[getComputedStyle(node,'::after').content,getComputedStyle(node.firstElementChild!,'::before').content])).toEqual(['none','"▾ "']);
+  await block.locator(':scope > summary').click();await expect(retry).toBeHidden();await openChartData(page);await expect(retry).toBeEnabled();
   state.malformed=false;await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();expect(state.posts[1]).toEqual(state.posts[0]);
 });
 test('known current ID, visible polling, cancel requested and late publication terminal',async({page})=>{
   const running={...f.succeeded.data,state:'running',receipt:null,error_code:null};
   const {state,panel}=await setup(page,{job:running});await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();
+  await page.reload();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();
   expect(state.posts).toHaveLength(0);await screenshots(page,'running');
   await panel.getByRole('button',{name:'Скасувати оновлення'}).click();
   await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();expect(state.cancels).toEqual([id]);
@@ -122,7 +127,9 @@ test('known current ID, visible polling, cancel requested and late publication t
   await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
   await expect(panel.getByRole('button',{name:'Скасувати оновлення'})).toHaveCount(0);
   await panel.getByText('Звіт, точні значення та причини').click();await screenshots(page,'terminal');
-  await page.reload();await openChartData(page);await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
+  // A finished work has nothing to say by itself.
+  const read=state.gets;await page.reload();await expect.poll(()=>state.gets).toBeGreaterThan(read);await expect(panel).toBeHidden();
+  await openChartData(page);await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
   expect(state.posts).toHaveLength(0);expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!).operation_id)).toBe(id);
   await page.clock.install();const before=state.gets;await page.clock.fastForward(20000);expect(state.gets).toBe(before);
 });

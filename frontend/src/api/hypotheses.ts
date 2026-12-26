@@ -605,6 +605,26 @@ export function parseHypothesisHistory(value: unknown, setups: Setup[], after: s
   return page;
 }
 
+/** What the page of all runs asks for: a setup, a pair and one kind of result. */
+export type RunsFilter = {setup: string | null; symbol: string | null};
+/** `r` is told by the trades of a plan, `other` in any other way, `damaged` cannot be read. */
+export type RunsResult = 'r' | 'other' | 'damaged';
+/** A row says itself whether it belongs to the filter; one without numbers cannot. */
+export function checkFiltered<T extends {runs: HypothesisRow[]}>(page: T, {setup, symbol}: RunsFilter, result: RunsResult): T {
+  for (const {overview} of page.runs) if (overview && (setup !== null && overview.setup.id !== setup || symbol !== null && overview.symbol !== symbol ||
+    result !== 'damaged' && (result === 'r') !== !!overview.plan)) fail();
+  return page;
+}
+const symbolName = pattern(/^[A-Z]{6}$/);
+const groupsFields = shape({setups: array(setupId, 1200), symbols: array(symbolName, 1200), counts: shape({r: count, other: count, damaged: count})});
+/** What the runs may be filtered by, and how many of each kind the chosen filter has. */
+export function parseRunsGroups(value: unknown) {
+  const groups = groupsFields(unwrap(value));
+  if (!unique(groups.setups) || !unique(groups.symbols) || !groups.setups.length !== !groups.symbols.length) fail();
+  return groups;
+}
+export type RunsGroups = ReturnType<typeof parseRunsGroups>;
+
 // ---- how much was tried: ordinary checks by what their intervals said, final checks apart
 const tried = {variants: count, checks: count, above_zero: count, below_zero: count, includes_zero: count, no_interval: count, finals: count};
 type Tried = Record<keyof typeof tried, number>;
@@ -663,6 +683,15 @@ export async function hypothesisCancel(id: string) {
 export async function hypothesisHistory(setups: Setup[], after: string | null, signal: AbortSignal) {
   return parseHypothesisHistory(await get('/history?' + new URLSearchParams({
     limit: String(HISTORY_PAGE), ...(after === null ? {} : {after: uuid(after)})}), signal), setups, after);
+}
+const chosen = ({setup, symbol}: RunsFilter) => ({...(setup === null ? {} : {setup: setupId(setup)}), ...(symbol === null ? {} : {symbol: symbolName(symbol)})});
+export async function hypothesisRuns(setups: Setup[], filter: RunsFilter, result: RunsResult, after: string | null, signal: AbortSignal) {
+  return checkFiltered(parseHypothesisHistory(await get('/history?' + new URLSearchParams({
+    limit: String(HISTORY_PAGE), result, ...chosen(filter), ...(after === null ? {} : {after: uuid(after)})}), signal), setups, after), filter, result);
+}
+export async function hypothesisRunsGroups(filter: RunsFilter, signal: AbortSignal) {
+  const asked = String(new URLSearchParams(chosen(filter)));
+  return parseRunsGroups(await get('/history-groups' + (asked && '?' + asked), signal));
 }
 export async function hypothesisDetail(setups: Setup[], id: string, signal: AbortSignal) {
   return parseHypothesisDetail(await get('/history/' + uuid(id), signal), setups);

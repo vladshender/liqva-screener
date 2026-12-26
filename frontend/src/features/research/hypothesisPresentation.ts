@@ -250,6 +250,10 @@ export const triedVariants = (variants: number) => `Перевірено ${varia
 /** Under «Запустити»: every new variant is one more chance for luck. */
 export const triedBefore = (variants: number) => variants === 0 ? 'Цей сетап ще не перевіряли.' :
   `Уже перевірено ${variantsText(variants)} цього сетапу. Кожен новий варіант збільшує шанс випадкової удачі.`;
+/** Above the list of all runs, whatever is chosen in it. */
+export const triedAtAll = ({variants}: Pick<Tried, 'variants'>) =>
+  `Разом перевірено ${variantsText(variants)} усіх сетапів. Що більше спроб, то легше найкращій виграти випадково.`;
+export const LAYERS_COUNT = 'Якщо старший таймфрейм лише ділить входи, запуск рахується за кілька варіантів: сам сетап, кожна умова окремо, а якщо умов дві, то й обидві разом.';
 export const trialsLine = (total: Tried) =>
   `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;
 export const setupTrials = (tried: Tried) => tried.checks + tried.finals === 0 ? 'Ще не перевіряли' :
@@ -369,6 +373,10 @@ export function setupsProblem(error: unknown): HypothesisProblem {
   return problem('Не вдалося завантажити сетапи', `${message} Без них не показуємо ні форми, ні чисел.`, code, ['reload']);
 }
 export const damagedRun = {name: 'Результат пошкоджено', text: 'Параметри цього запуску прочитати не вдалося'};
+/** The numbers of runs and the choices of the filters; the lists are read apart from them. */
+export function groupsProblem(error: unknown): HypothesisProblem {
+  return problem('Не вдалося прочитати кількість запусків', 'Списки можуть бути неповними. Збережені результати не змінено.', codeOf(error).code, ['reload']);
+}
 export function historyProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
   if (code === 'invalid_cursor') return problem('Не вдалося завантажити запуски', 'Сторінка списку застаріла.', code, ['first-page'], 'warning');

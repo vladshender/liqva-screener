@@ -105,7 +105,7 @@ export function Data({ onImported, datasets, selection, openLab, openNative, ref
         <details><summary>Незмінний · джерело та версії</summary><p className="mono break">Series {s.series_id}<br />Revision {s.revision_id}<br />UTC [{utc(s.from_us)}, {utc(s.to_us)})<br />{s.source_profile} · {s.metadata_version} · {s.normalizer_version}</p><p>Критерій: {s.validation_methods.join(', ')}</p></details></div>
         <button className="primary" onClick={() => openLab(s)}>Відкрити графік →</button></article>)}
     </section>} />
-    <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} headingRef={syncHeading} />
+    <ManualSync visible={visible} refreshNative={()=>setNativeRefresh(n=>n+1)} headingRef={syncHeading} working={()=>setMore(true)} />
     <section className="data-card local-import" aria-labelledby="import-title">
       <h3 id="import-title">Локальний імпорт</h3>
       <p className="muted">Окремо від оновлення архіву.</p>

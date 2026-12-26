@@ -6,7 +6,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Any
+from typing import Any, Literal
 
 from liqva import fx_m1
 from liqva import hypothesis_history as history
@@ -61,6 +61,8 @@ def loaded_years(profile: fx_m1.Profile, loaded: list[TimeRange]) -> dict[int, b
 
 
 READERS = 8
+# Told in R by the trades of a plan, told any other way, or not readable at all.
+Told = Literal["r", "other", "damaged"]
 INTERVALS = ("above_zero", "below_zero", "includes_zero", "no_interval")
 
 
@@ -96,6 +98,10 @@ class Attempt:
     direction: str
     planned: bool  # Whether it is told by trades of a plan.
     data: tuple[str, ...]  # The series and its revision.
+
+    @property
+    def symbol(self) -> str:
+        return self.variant[0]
 
     @classmethod
     def of(cls, value: dict[str, Any]) -> tuple["Attempt", ...]:
@@ -135,6 +141,16 @@ class Attempt:
         )
 
 
+def _told(shown: tuple[Attempt, ...] | None) -> Told:
+    return "damaged" if not shown else "r" if shown[0].planned else "other"
+
+
+def _fits(shown: tuple[Attempt, ...] | None, setup: str | None, symbol: str | None) -> bool:
+    if not shown:
+        return setup is None and symbol is None
+    return setup in (None, shown[0].setup) and symbol in (None, shown[0].symbol)
+
+
 class Attempts:
     """Every saved run, read once: a verified file never changes."""
 
@@ -163,6 +179,28 @@ class Attempts:
             except (KeyError, OSError, TypeError, ValueError):
                 return None
         return self.known[key]
+
+    def chosen(self, setup: str | None, symbol: str | None, told: Told | None) -> set[str]:
+        """The runs that fit everything asked for; the setup and the pair of a damaged one are unknown."""
+        return {
+            identifier
+            for identifier, shown in self.saved()
+            if told in (None, _told(shown)) and _fits(shown, setup, symbol)
+        }
+
+    def groups(self, setup: str | None, symbol: str | None) -> dict[str, Any]:
+        """What the history may be filtered by, and how many runs every result has under the filter."""
+        shown = [found for _, found in self.saved()]
+        readable = [found[0] for found in shown if found]
+        setups, counts = {one.setup for one in readable}, {"r": 0, "other": 0, "damaged": 0}
+        for found in shown:
+            # Whose a damaged run is nobody knows, so no filter hides it.
+            counts[_told(found)] += not found or _fits(found, setup, symbol)
+        return {
+            "setups": [key for key in SETUPS if key in setups] + sorted(setups - SETUPS.keys()),
+            "symbols": sorted({one.symbol for one in readable}),
+            "counts": counts,
+        }
 
     def final_run(self, wanted: tuple[Attempt, ...]) -> str | None:
         """The final check that already showed everything a run asks for, maybe with more layers."""

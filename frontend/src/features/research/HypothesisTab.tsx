@@ -57,6 +57,7 @@ export function HypothesisTab({visible, route, fromRuns, show, sessionLost}: {
 
   return <Conditions value={catalogue.data?.conditions ?? []}><BackTo value={fromRuns ? 'До всіх запусків' : 'До нової перевірки'}><section className="research hypothesis" aria-label="Перевірка сетапів">
     {route.invalid && <p className="error research-message" role="alert">Посилання на запуск некоректне. Виберіть його в «Усіх запусках».</p>}
+    {onRuns && !setups && <div className="page-heading"><h2>Усі запуски</h2></div>}
     {visited && !setups && <section className="research-panel">{catalogue.error ? <HypothesisProblem problem={setupsProblem(catalogue.error)} act={catalogue.retry} /> :
       <p role="status">Завантажуємо сетапи…</p>}</section>}
     {setups && route.run && (route.compare ? <HypothesisVariants key={route.run + route.compare} setups={setups} id={route.run} other={route.compare} visible={visible}

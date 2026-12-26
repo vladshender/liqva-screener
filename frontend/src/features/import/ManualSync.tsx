@@ -40,7 +40,7 @@ function Job({job,canCancel,cancelling,cancel,refreshNative}:{job:sync.Operation
     </div>}</details>
   </article>;
 }
-export function ManualSync({visible,refreshNative,headingRef}:{visible:boolean;refreshNative:()=>void;headingRef:Ref<HTMLHeadingElement>}) {
+export function ManualSync({visible,refreshNative,headingRef,working}:{visible:boolean;refreshNative:()=>void;headingRef:Ref<HTMLHeadingElement>;/** A cycle goes on or its request has no answer yet: the block around must not hide it. */working:()=>void}) {
   const [summary,setSummary]=useState<sync.Summary|null>(null),[plan,setPlan]=useState<sync.Plan|null>(null),[after,setAfter]=useState('0');
   const [intent,setIntent]=useState<Intent|null>(null),[job,setJob]=useState<sync.Operation|null>(null),[storageError,setStorageError]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[cancelBusy,setCancelBusy]=useState(false),[ready,setReady]=useState(false);
@@ -55,6 +55,9 @@ export function ManualSync({visible,refreshNative,headingRef}:{visible:boolean;r
     const change=()=>setTabVisible(document.visibilityState==='visible');document.addEventListener('visibilitychange',change);
     return()=>{generation.current++;controller.current?.abort();cancelController.current?.abort();document.removeEventListener('visibilitychange',change);};
   },[]);
+  const unfinished=nonterminal||unresolved&&!intent.operation_id;
+  // Once for each of them, so whoever closes the block afterwards keeps it closed.
+  useEffect(()=>{if(unfinished)working();},[unfinished]);
   const begin=()=>{if(gate.current)return null;gate.current=true;const c=new AbortController();controller.current?.abort();controller.current=c;setBusy(true);setError('');return {c,g:++generation.current};};
   const valid=(t:{c:AbortController;g:number})=>!t.c.signal.aborted&&t.g===generation.current;
   const finish=(t:{c:AbortController;g:number})=>{if(valid(t)){gate.current=false;setBusy(false);}};
