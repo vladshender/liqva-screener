@@ -253,6 +253,10 @@ export const triedBefore = (variants: number) => variants === 0 ? 'Цей сет
 /** Above the list of all runs, whatever is chosen in it. */
 export const triedAtAll = ({variants}: Pick<Tried, 'variants'>) =>
   `Разом перевірено ${variantsText(variants)} усіх сетапів. Що більше спроб, то легше найкращій виграти випадково.`;
+/** Without a word on how many checks there were: one in twenty is wrong by the way an interval is made. */
+export const CHANCE = 'Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.';
+/** Which interval the counter speaks of; the report says the same. */
+export const COUNTED_INTERVAL = 'Інтервал запусків із планом угоди — різниця з випадковими входами в R. Інтервал решти — різниця в тому, як часто ціна доходила до цілі.';
 export const LAYERS_COUNT = 'Якщо старший таймфрейм лише ділить входи, запуск рахується за кілька варіантів: сам сетап, кожна умова окремо, а якщо умов дві, то й обидві разом.';
 export const trialsLine = (total: Tried) =>
   `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;

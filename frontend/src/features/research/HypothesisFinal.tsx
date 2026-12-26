@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
-import { hypothesisDetail, hypothesisFinalCheck, hypothesisTrials, type FinalCheck as Check, type HypothesisBody, type HypothesisDetail,
+import { hypothesisDetail, hypothesisFinalCheck, type FinalCheck as Check, type HypothesisBody, type HypothesisDetail,
   type Setup } from '../../api/hypotheses';
 import { HypothesisComparison } from './HypothesisComparison';
 import { parameterFields, planOf, resolvedParameters, sameRules } from './hypothesisForm';
@@ -25,9 +25,9 @@ export function RunLink({id, open, children, ...rest}: {id: string; open: (id: s
   return <a {...rest} className="research-action-link" href={hypothesisHref(id)} onClick={plainClick(() => open(id))}>{children}</a>;
 }
 
-/** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run. */
-export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLost}: {
-  id: string; value: HypothesisDetail; layers: number; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
+/** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run; `variants` are not known until they are read. */
+export function FinalCheck({id, value, layers, variants, launch, open, toLaunch, sessionLost}: {
+  id: string; value: HypothesisDetail; layers: number; variants: number | undefined; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
 }) {
   const check = useRead(async signal => {
     const answer = await hypothesisFinalCheck(id, signal);
@@ -35,7 +35,6 @@ export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLo
     if (answer.request && !sameRules(answer.request, value)) throw Error('invalid_response');
     return answer;
   }, id, sessionLost);
-  const variants = useRead(hypothesisTrials, 'trials', sessionLost).data?.setups.find(s => s.setup === value.setup.id)?.variants;
   const dialog = useRef<HTMLDialogElement>(null), title = useId(), note = useId();
   const {reason, request, run_id} = check.data ?? {reason: null, request: null, run_id: null} satisfies Partial<Check>;
   const confirm = (body: HypothesisBody) => (e: MouseEvent) => {

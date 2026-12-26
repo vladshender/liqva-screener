@@ -1088,6 +1088,7 @@ test('the history counts attempts and marks final checks', async ({page}) => {
     expect(await fits(page)).toBeLessThanOrEqual(0);
   }
   await expect(list(page)).toContainText('Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.');
+  await expect(list(page)).toContainText('Інтервал запусків із планом угоди — різниця з випадковими входами в R.');
   await expect(list(page)).toContainText('Зняття ліквідності8 варіантів, 20 перевірок · вище нуля — 2, нижче — 0, нуль усередині — 15, без інтервалу — 3 · фінальних — 1');
   await expect(list(page)).toContainText('Пошкоджені результати не враховано: 1');
   await expect(list(page)).toContainText('Якщо старший таймфрейм лише ділить входи, запуск рахується за кілька варіантів: сам сетап, кожна умова окремо, а якщо умов дві, то й обидві разом.');
@@ -2703,4 +2704,52 @@ test('all runs: nothing saved yet', async ({page}) => {
   await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   await expect(list(page)).toContainText('Збережених запусків ще немає.');
   await expect(list(page).locator('details')).toHaveCount(0);
+});
+
+test('a «Так» is explained by luck, with the counter read once, and is green about chance only after the spread @smoke', async ({page}) => {
+  const api = await shell(page), counted = {...nothing, variants:19, checks:21, above_zero:1, includes_zero:20}, reading = gate();
+  const yes = ['0.050000000000', '0.300000000000'], unseen = ['-0.050000000000', '0.300000000000'];
+  let sides = [yes, yes], wait = false, asked = 0;
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.detail = () => {
+    const json = structuredClone(sessions.london), {net} = json.data.trades, against = net.against_random;
+    [net.mean_ci_low_r, net.mean_ci_high_r] = sides[0]; net.mean_r = net.extra_costs[0].mean_r = '0.150000000000'; net.break_even_pips = '0.200000000000';
+    [against.difference_ci_low_r, against.difference_ci_high_r] = sides[1]; against.difference_r = '0.150000000000';
+    return {status:200, json};
+  };
+  await page.route('**' + base + '/trials', async route => {
+    asked++;
+    if (wait) await reading.opened;
+    const answer = api.trials();
+    return route.fulfill({status:answer.status, json:answer.json});
+  });
+  api.trials = () => ok({setups:[{setup:sessions.london.data.request.setup, ...counted}], total:{...counted, unreadable:0}});
+  const main = result(page).getByRole('region', {name:'Що показала історія'}), answers = main.locator('.hypothesis-answers strong'), chance = 'приблизно 1 перевірка з 20 випадково покаже різницю.';
+  const open = async () => { await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${JOB}`); await expect(answers).toHaveCount(2); };
+  await open();
+  await expect(main.getByText('Перевірок цього сетапу вже 21. Навіть якщо сетап нічого не дає, приблизно 1 з 20 випадково покаже різницю.', {exact:true})).toHaveCount(1);
+  await expect(answers.nth(1)).toHaveAttribute('data-tone', 'positive');
+  await expect(result(page).getByRole('region', {name:'Скільки разів уже пробували'})).toContainText('Перевірено 19 варіантів цього сетапу.');
+  // The form behind the result reads the counter for itself; the result adds one read, not two.
+  const reads = asked;
+  sides = [unseen, unseen];
+  await open();
+  await expect(main).not.toContainText('Навіть якщо сетап нічого не дає');
+  expect(asked).toBe(2 * reads);
+  sides = [unseen, yes];
+  await open();
+  await expect(answers).toHaveText(['Не видно', 'Так, на цій історії']);
+  await expect(answers.nth(1)).toHaveAttribute('data-tone', 'neutral');
+  await expect(main).toContainText('Перевірок цього сетапу вже 21.');
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); expect(await fits(page), `luck at ${width}`).toBeLessThanOrEqual(0); }
+  // While the counter is read, and when it could not be, there is no number.
+  sides = [yes, yes]; wait = true;
+  await open();
+  await expect(main).toContainText(chance);
+  await expect(main).not.toContainText('Перевірок цього сетапу');
+  api.trials = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
+  reading.release();
+  await expect(main).toContainText(chance);
+  await expect(main).not.toContainText('Перевірок цього сетапу');
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `luck-${width}`); }
 });

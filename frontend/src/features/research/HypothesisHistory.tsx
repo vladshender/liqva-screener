@@ -6,7 +6,7 @@ import { changedParameters, changedPlan } from './hypothesisForm';
 import { resultCells, tradesSummary } from './hypothesisTradesText';
 import { rulesText } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
-import { damagedRun, directionName, EARLIER, groupsProblem, historyProblem, LAYERS_COUNT, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, timeframesLabel, trialsLine, triedAtAll,
+import { damagedRun, directionName, EARLIER, groupsProblem, historyProblem, CHANCE, COUNTED_INTERVAL, LAYERS_COUNT, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, timeframesLabel, trialsLine, triedAtAll,
   unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { count, LOCAL_CLOCK, localTime, utc } from './presentation';
 import { useRead } from './read';
@@ -142,10 +142,11 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
   return <div className="hypothesis-trials"><p>{triedAtAll(total)}</p>
     <details className="hypothesis-details"><summary>За сетапами</summary>
       <p>{trialsLine(total)}</p>
+      <p>{COUNTED_INTERVAL}</p>
       <dl>{each.filter(tried => tried.checks + tried.finals > 0 || setups.find(s => s.id === tried.setup)?.current).map(tried => <div key={tried.setup}><dt>{formationName(setups, tried.setup)}</dt><dd>{setupTrials(tried)}</dd></div>)}</dl>
       {total.unreadable > 0 && <p>Пошкоджені результати не враховано: {total.unreadable}</p>}
       <p>{LAYERS_COUNT}</p>
-      <p>Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.</p>
+      <p>{CHANCE}</p>
       <p className="hypothesis-hint">Враховано лише запуски, збережені в цьому застосунку.</p></details></div>;
 }
 

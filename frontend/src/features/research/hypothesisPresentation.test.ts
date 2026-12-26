@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
+import attempts from '../../api/fixtures/hypothesis/attempts.json';
 import compared from '../../api/fixtures/hypothesis/comparison.json';
 import saved from '../../api/fixtures/hypothesis/setups.json';
 import several from '../../api/fixtures/hypothesis/years.json';
@@ -89,6 +90,7 @@ describe('hypothesis numbers', () => {
 describe('attempts and the final check', () => {
   const tried = {variants: 12, checks: 30, above_zero: 2, below_zero: 1, includes_zero: 20, no_interval: 7, finals: 1};
   it('counts variants and checks in one line', () => {
+    expect(view.COUNTED_INTERVAL).toBe(attempts.interval);
     expect(view.trialsLine(tried)).toBe('Перевірено 12 варіантів, 30 перевірок. Інтервал вище нуля — 2, нижче — 1.');
     expect(view.trialsLine({...tried, variants: 1, checks: 1, above_zero: 0, below_zero: 0})).toBe('Перевірено 1 варіант, 1 перевірка. Інтервал вище нуля — 0, нижче — 0.');
     expect(view.setupTrials(tried)).toBe('12 варіантів, 30 перевірок · вище нуля — 2, нижче — 1, нуль усередині — 20, без інтервалу — 7 · фінальних — 1');

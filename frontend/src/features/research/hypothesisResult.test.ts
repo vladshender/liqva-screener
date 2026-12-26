@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import attempts from '../../api/fixtures/hypothesis/attempts.json';
 import sessions from '../../api/fixtures/hypothesis/sessions.json';
 import recorded from '../../api/fixtures/hypothesis/trades.json';
 import { parseCatalogue, parseHypothesisDetail } from '../../api/hypotheses';
@@ -28,6 +29,7 @@ describe('the first screen of a result', () => {
   it('counts the variants of a run that divides its entries as the server does', () => {
     expect(dividedText(1)).toContain('за два варіанти');
     expect(dividedText(2)).toContain('за чотири варіанти');
+    expect([1, 2].map(dividedText).map((text, i) => text.endsWith(attempts.added[i]))).toEqual([true, true]);
     expect(pathShort(772, {...one.trades!, trades: 462})).toBe('772 випадки → 462 угоди');
   });
 });

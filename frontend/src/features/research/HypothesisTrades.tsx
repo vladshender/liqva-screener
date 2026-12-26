@@ -6,19 +6,20 @@ import { Bar } from './HypothesisComparison';
 import { gateSteps, randomText, wayText } from './hypothesisEntry';
 import { candlesText, Conditions, groupNames, layerName } from './hypothesisLayers';
 import { casesGenitive, share, stepsOf } from './hypothesisPresentation';
-import { answers, between, endNames, extraLabel, inPips, inR, layerAnswer, onePip, reasonText, reserve, tradeYearsText, unitsOf, yearsAgainstText } from './hypothesisTradesText';
+import { answers, between, endNames, extraLabel, inPips, inR, layerAnswer, luckText, onePip, reasonText, reserve, tradeYearsText, unitsOf, yearsAgainstText } from './hypothesisTradesText';
 import { count } from './presentation';
 
 const FEW = 30;
 const Facts = ({rows}: {rows: [string, string][]}) =>
   <dl className="hypothesis-facts">{rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 
-/** The first block of a result: two answers in plain words and what they are made of. */
-export function TradesAnswer({value, rules, notes}: {value: Trades; rules: EntryRules; notes: string[]}) {
-  const id = useId(), told = answers(value), way = wayText(value);
+/** The first block of a result: two answers in plain words and what they are made of. `checks`: how many the setup has, null while it is not known. */
+export function TradesAnswer({value, rules, notes, checks}: {value: Trades; rules: EntryRules; notes: string[]; checks: number | null}) {
+  const id = useId(), told = answers(value), luck = luckText(told, checks), way = wayText(value);
   return <section className="research-panel hypothesis-trades" aria-labelledby={id}><h3 id={id}>Що показала історія</h3>
     {value.trades > 0 && <Meaning range={!!value.net} />}
     <Answers told={told} />
+    {luck && <p>{luck}</p>}
     {typeof told === 'string' && way && <p>{way}</p>}
     {notes.length > 0 && <ul className="hypothesis-warnings">{notes.map(text => <li key={text}>{text}</li>)}</ul>}
     {value.net && value.trades > 0 && <p className="hypothesis-hint">{randomText(rules)}</p>}
@@ -42,9 +43,10 @@ export function TradeLimits({value}: {value: Trades}) {
 
 /** One of two results side by side: a final check and the run it came from. */
 export function HypothesisTrades({value, setup, plan, rules, title}: {value: Trades; setup: Setup; plan: ChosenPlan; rules: EntryRules; title: string}) {
-  const id = useId(), way = wayText(value), left = reserve(value);
+  const id = useId(), told = answers(value), luck = luckText(told, null), way = wayText(value), left = reserve(value);
   return <section className="research-panel hypothesis-trades" aria-labelledby={id}><h3 id={id}>{title}</h3>
-    <Answers told={answers(value)} />
+    <Answers told={told} />
+    {luck && <p>{luck}</p>}
     {way && <p>{way}</p>}
     {value.trades > 0 && <><CostsTable value={value} brief />{left && <p>{left}</p>}</>}
     <details className="hypothesis-details"><summary>Деталі розрахунку</summary><TradeDetails value={value} setup={setup} plan={plan} />

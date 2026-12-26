@@ -34,8 +34,8 @@ export function warnings({summary, years, historyFrom, request, trades}: Pick<Hy
 }
 /** A run that divides its entries shows, and counts as, one variant for the whole and one for every division. */
 export function dividedText(layers: number): string {
-  return layers > 1 ? 'Тут чотири результати: увесь сетап, сетап за кожною з двох умов і за обома разом. Тому запуск рахується за чотири варіанти, а не за один.' :
-    'Тут два результати: увесь сетап і сетап за умови. Тому запуск рахується за два варіанти, а не за один.';
+  return layers > 1 ? 'Тут чотири результати: увесь сетап, сетап за кожною з двох умов і за обома разом. Тому запуск рахується за чотири варіанти, а не за один. Якщо сетап без умов уже рахувався, додаються лише три варіанти з умовами.' :
+    'Тут два результати: увесь сетап і сетап за умови. Тому запуск рахується за два варіанти, а не за один. Якщо сетап без умови вже рахувався, додається лише умова.';
 }
 /** «772 випадки → 462 угоди». */
 export const pathShort = (candidates: number, {trades}: Trades) => `${casesText(candidates)} → ${tradesText(trades)}`;
