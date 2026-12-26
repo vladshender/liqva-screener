@@ -265,7 +265,7 @@ def test_workflow_parts_run_every_check_exactly_once(
     for k in range(1, count + 1):
         [(command, cwd)] = check.command_list(portable, windows_pr=windows_pr, part=f"{k}/{count}")
         assert cwd == check.ROOT and command[: len(options)] == options
-        assert check.timeout_seconds(command, platform) == 600
+        assert check.timeout_seconds(command, platform) == 900
         tests = command[len(options) :]
         ran += tests
         files += {test.partition("::")[0] for test in tests}
@@ -278,12 +278,12 @@ def test_every_machine_deals_the_same_files_and_a_new_one_needs_no_weight():
     new = "tests/unit/test_brand_new.py"
     files = [*check.main_test_files(), new]
     assert new not in check.FILE_WEIGHTS
-    parts = check.split_tests(files, 3)
+    parts = check.split_tests(files, 4)
     assert [new in part for part in parts].count(True) == 1
     for seed in range(5):
         shuffled = random.Random(seed).sample(files, len(files))
-        assert check.split_tests(shuffled, 3) == parts
-    heaviest = sorted(check.FILE_WEIGHTS, key=lambda file: -check.FILE_WEIGHTS[file])[:3]
+        assert check.split_tests(shuffled, 4) == parts
+    heaviest = sorted(check.FILE_WEIGHTS, key=lambda file: -check.FILE_WEIGHTS[file])[:4]
     assert all(len(set(part) & set(heaviest)) == 1 for part in parts)
 
 
