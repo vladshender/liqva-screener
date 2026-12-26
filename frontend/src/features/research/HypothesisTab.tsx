@@ -7,7 +7,8 @@ import { useHypothesisLaunch } from './hypothesisLaunch';
 import { Conditions } from './hypothesisLayers';
 import { HypothesisProblem } from './HypothesisProblem';
 import { setupsProblem } from './hypothesisPresentation';
-import { HypothesisSetup } from './HypothesisSetup';
+import { savedBody } from './hypothesisForm';
+import { HypothesisSetup, type Asked } from './HypothesisSetup';
 import { HypothesisVariants } from './HypothesisVariants';
 import { useRead } from './read';
 
@@ -41,6 +42,9 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
     setReturnTo(id);
     show({run: id, compare: null}, true);
   };
+  // The form takes it once the result is gone from the screen, and moves the focus.
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const toForm = (next: Asked) => { setReturnTo(null); setAsked(next); show({run: null, compare: null}, true); };
   const back = () => { setReturnTo(route.run); show({run: null, compare: null}, true); };
 
   return <Conditions value={catalogue.data?.conditions ?? []}><section className="research hypothesis" aria-label="Гіпотеза">
@@ -50,9 +54,10 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
     {setups && route.run && (route.compare ? <HypothesisVariants key={route.run + route.compare} setups={setups} id={route.run} other={route.compare} visible={visible}
       back={() => show({compare: null}, true)} history={back} open={open} sessionLost={sessionLost} /> :
       <HypothesisResult key={route.run} setups={setups} id={route.run} visible={visible} back={back} sessionLost={sessionLost}
-        launch={launch} open={open} compare={id => show({compare: id}, true)} toLaunch={() => show({run: null}, true)} />)}
+        launch={launch} open={open} compare={id => show({compare: id}, true)} toLaunch={() => show({run: null}, true)}
+        repeat={run => toForm({body: savedBody(run), symbol: run.source.profile.symbol})} another={() => toForm({body: null})} />)}
     {setups && <div className="research-workbench" hidden={!!route.run}>
-      <HypothesisSetup setups={setups} launch={launch} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
+      <HypothesisSetup setups={setups} launch={launch} asked={route.run ? null : asked} taken={() => setAsked(null)} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
         history={<HypothesisHistory setups={setups} visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />
     </div>}
   </section></Conditions>;

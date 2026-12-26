@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { Setup } from '../../api/hypotheses';
 import { CASES_PAGE, hypothesisCases, type CaseFilter, type CaseGroup, type CaseRow, type CasesPage } from '../../api/hypothesisCases';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
@@ -13,9 +13,9 @@ import { useRead } from './read';
 
 type Props = {id: string; setup: Setup; plan: ChosenPlan | undefined; back: () => void; sessionLost: (error: unknown) => void};
 /** Every case of a run, one row each. Nothing is read until the section is opened. */
-export function HypothesisCases({gist, ...props}: Props & {gist: string}) {
+export function HypothesisCases({gist, block, ...props}: Props & {gist: string; block: RefObject<HTMLDetailsElement | null>}) {
   const [opened, setOpened] = useState(false);
-  return <details className="research-panel hypothesis-more hypothesis-cases" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+  return <details ref={block} className="research-panel hypothesis-more hypothesis-cases" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
     <summary><span>Список випадків</span><span className="hypothesis-gist">{gist}</span></summary><div>{opened && <Cases {...props} />}</div></details>;
 }
 

@@ -16,6 +16,7 @@ import { rulesFacts, rulesText, wayText } from './hypothesisEntry';
 import { candlesText, Conditions, layerName } from './hypothesisLayers';
 import { CompareWith } from './HypothesisCompareWith';
 import { LongLives, YearLives, yearLivesTitle, YearsTable } from './HypothesisYears';
+import { HypothesisNext } from './HypothesisNext';
 import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisReport } from './HypothesisReport';
 import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_MARK, funnel, gridText, headline, lifeFacts, noCases, noLevels, outcomeLabels, outcomeNote, parameterText, planText, resultProblem, ruleName, runPeriod,
@@ -23,7 +24,8 @@ import { barsToTarget, casesGenitive, casesText, directionLabel, EARLIER, FINAL_
 import { count, historyTime, plural, utc } from './presentation';
 import { useRead } from './read';
 
-type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void};
+type Actions = {back: () => void; compare: (id: string) => void; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void;
+  repeat: (run: HypothesisDetail) => void; another: () => void; sessionLost: (error: unknown) => void};
 export function HypothesisResult({setups, id, visible, ...actions}: {setups: Setup[]; id: string; visible: boolean} & Actions) {
   const {back, sessionLost} = actions;
   const result = useRead(signal => hypothesisDetail(setups, id, signal), id, sessionLost);
@@ -43,7 +45,7 @@ export function HypothesisResult({setups, id, visible, ...actions}: {setups: Set
   </section>;
 }
 
-function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, sessionLost}: {
+function Details({setups, value, id, title, savedAt, back, compare, launch, open, toLaunch, repeat, another, sessionLost}: {
   setups: Setup[]; value: HypothesisDetail; id: string; title: React.RefObject<HTMLHeadingElement | null>; savedAt: React.ReactNode;
 } & Actions) {
   const {setup, request, spec, summary, source, comparison, trades, final, years, context, tradesContext, requiredContext} = value, plan = request.plan, {candidates, terminal} = summary;
@@ -72,10 +74,13 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
   const nothing = !candidates && <div className="hypothesis-problem">
     <div className="hypothesis-note neutral"><strong>{noCases}</strong><p>{empty ?? 'За цей період сетап не трапився жодного разу.'}</p></div>
     <div className="study-actions"><button onClick={back}>До історії</button></div></div>;
+  const list = useRef<HTMLDetailsElement>(null);
+  const toCases = () => { if (list.current) { list.current.open = true; list.current.querySelector('summary')!.focus(); } };
+  const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
   const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
   const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;
   const tried = !final && <FinalCheck id={id} value={value} layers={divided} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;
-  const cases = candidates > 0 && <HypothesisCases key={id} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost}
+  const cases = candidates > 0 && <HypothesisCases key={id} block={list} id={id} setup={setup} plan={plan} back={back} sessionLost={sessionLost}
     gist={trades ? `${tradesText(trades.trades)} з ${casesGenitive(candidates)}` : casesText(candidates)} />;
 
   if (trades && plan && !final) {
@@ -83,7 +88,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
     return <>
       <header className="research-hero hypothesis-hero"><div>
         <h2 ref={title} tabIndex={-1}>{ruleName(setup, plan)}</h2>
-        <p>{[runLine(value), rules].filter(Boolean).join(' · ')}</p>
+        <p>{[runLine(value), rules?.replace(/(^| · )\+ /, '$1старший таймфрейм: ')].filter(Boolean).join(' · ')}</p>
         {!setup.current && <p><span className="research-chip">{EARLIER}</span></p>}
         {nothing}
         {empty && candidates > 0 && <p>{empty}</p>}
@@ -93,7 +98,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
       <div className="hypothesis-result-blocks">
         {candidates > 0 && <TradesAnswer value={trades} rules={request} notes={warnings(value)} />}
         <div className="hypothesis-two">{some && <TradeLimits value={trades} />}{tried}</div>
-        {some && years && <div className="hypothesis-two"><TradeYears rows={years} /></div>}
+        <div className="hypothesis-two">{some && years && <TradeYears rows={years} />}{next}</div>
         {candidates > 0 && tradesContext && <Section title="Старший таймфрейм" gist={layersShort(tradesContext, trades, conditions)}><TradeContext value={tradesContext} whole={trades} /></Section>}
         {some && <Section title="Чим завершилися угоди" gist={endsShort(trades)}><TradeEnds value={trades} /></Section>}
         <Section title="Кроки: від появи сетапу до угоди" gist={pathShort(candidates, trades)}>
@@ -143,7 +148,7 @@ function Details({setups, value, id, title, savedAt, back, compare, launch, open
         {candidates > 0 && context && comparison && <HypothesisContext value={context} whole={comparison} />}
         {candidates > 0 && years && <YearsTable rows={years} />}
         {years && <LongLives rows={years} />}
-        {tried}</>}
+        {tried}{next}</>}
       {trades ? <>
         {tradesContext && candidates > 0 && <Section title="Старший таймфрейм" gist={layersShort(tradesContext, trades, conditions)}><TradeContext value={tradesContext} whole={trades} /></Section>}
         {candidates > 0 && <Section title="Шлях випадків"><TradePath setup={setup} value={value} trades={trades} /></Section>}</> : <>

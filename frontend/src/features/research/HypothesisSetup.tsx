@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { autoSource, candidates, covers, seriesBounds, streamedFxSeries, TICKS, type FxPeriod } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
-import { hypothesisYears, longLife, RESERVED_START, zonesOf, type EntryTimeframe, type SeriesYears, type Setup, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
+import { hypothesisYears, longLife, RESERVED_START, zonesOf, type EntryTimeframe, type HypothesisBody, type SeriesYears, type Setup, type Timeframes, type ZoneTimeframe } from '../../api/hypotheses';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
 import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel, tradeLimitations } from './fxPresentation';
@@ -35,19 +35,22 @@ async function readData(signal: AbortSignal) {
   return {series, listed};
 }
 
-export function HypothesisSetup({setups, launch, history, refreshHistory, open, sessionLost}: {
-  setups: Setup[]; launch: HypothesisLaunch; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
+/** What a result asks of the form: the settings of its run, or only the choice of a setup. */
+export type Asked = {body: HypothesisBody; symbol: string} | {body: null};
+export function HypothesisSetup({setups, launch, asked, taken, history, refreshHistory, open, sessionLost}: {
+  setups: Setup[]; launch: HypothesisLaunch; asked: Asked | null; taken: () => void; history: ReactNode; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const [catalogVersion, reloadCatalog] = useState(0);
   const catalog = useRead(readData, String(catalogVersion), sessionLost);
   const [fields, setFields] = useState<HypothesisFields>(() => newFields(setups));
   const [chosenSymbol, setSymbol] = useState(''), [mode, setMode] = useState('auto');
   const [missingSource, setMissingSource] = useState(false), [moved, setMoved] = useState(''), [dropped, setDropped] = useState('');
-  const [focus, setFocus] = useState<{target: 'period' | 'form'} | null>(null);
+  const [focus, setFocus] = useState<{target: 'period' | 'form' | 'setup'} | null>(null);
+  const [repeated, setRepeated] = useState<number[] | null>(null);
   const heading = useRef<HTMLHeadingElement>(null), advanced = useRef<HTMLDetailsElement>(null), larger = useRef<HTMLDetailsElement>(null), window = useRef<HTMLDetailsElement>(null);
   const conditions = useContext(Conditions);
   const inputs = useRef<Record<string, HTMLElement | null>>({});
-  useEffect(() => { if (focus) (focus.target === 'period' ? inputs.current[byYears ? 'years' : 'start'] : heading.current)?.focus(); }, [focus]);
+  useEffect(() => { if (focus) (focus.target === 'setup' ? inputs.current.setup : focus.target === 'period' ? inputs.current[byYears ? 'years' : 'start'] : heading.current)?.focus(); }, [focus]);
 
   const setup = setups.find(s => s.id === fields.setup), parameters = setup ? shownParameters(setup, fields.plan) : [];
   // Everything below reads the form as it is sent: a field that nothing uses has its usual value there.
@@ -67,6 +70,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   const offered = byYears && listed ? yearSources(manual ? [manual] : options, listed) : [], base = yearBase(offered);
   const years = base ? chosenYears(fields.years, base) : [], wrongYears = base ? yearsProblem(years) : null;
   const ofYears = base && years.length ? yearSource(offered, base, years).series : null;
+  const goneYears = base ? (repeated ?? []).filter(year => !years.includes(year)) : [];
   const source = byYears ? ofYears : period && manual ? (covers(manual, period) ? manual : null) : auto?.source ?? null;
   const issues = !byYears && period && bounds ? hypothesisPeriodProblems(period, shown, bounds, symbol) : [];
   const uncovered = !!(!byYears && period && bounds && !issues.length && !source);
@@ -77,7 +81,7 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
 
   // Only the server's own refusal opens the form again, and the first change lets the refused request go.
   const attempt = launch.attempt, frozen = launch.locked && attempt?.state !== 'rejected';
-  const edit = (apply: () => void) => { if (!launch.locked || launch.leave()) apply(); };
+  const edit = (apply: () => void) => { if (!launch.locked || launch.leave()) { setRepeated(null); apply(); } };
   const setPeriod = (next: FxPeriod | null) =>
     setFields(f => ({...f, start: next ? fxInput(next.start) : '', end: next ? fxInput(next.end) : ''}));
   const change = (next: Partial<HypothesisFields>) => edit(() => setFields(f => ({...f, ...next})));
@@ -118,10 +122,23 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
   };
   // A request restored from this tab is shown exactly as it was sent; a final check never enters the form.
   const final = launch.intent?.body.final_of ? launch.intent : null, request = final ? null : launch.intent;
+  const fill = (sent: HypothesisBody, symbol: string) => {
+    setFields(fieldsFrom(sent, setups)); setMoved(''); setDropped(''); setSymbol(symbol); setMode(sent.series_id); setMissingSource(false);
+  };
   useEffect(() => {
     if (!request || body && JSON.stringify(body) === JSON.stringify(request.body)) return;
-    setFields(fieldsFrom(request.body, setups)); setMoved(''); setDropped(''); setSymbol(request.symbol); setMode(request.body.series_id);
+    fill(request.body, request.symbol); setRepeated(null);
   }, [request?.key]);
+  // A saved run lends its settings; the same data stay chosen, so that only the user's change makes a difference.
+  useEffect(() => {
+    if (!asked) return;
+    if (asked.body) {
+      fill(asked.body, asked.symbol); setRepeated(asked.body.years ?? []);
+      if (series && !series.some(s => s.series_id === asked.body.series_id)) { setMode('auto'); setMissingSource(true); }
+    }
+    setFocus({target: asked.body ? 'form' : 'setup'});
+    taken();
+  }, [asked]);
   // These corrections follow the data, not the user, so they never touch a stored request.
   useEffect(() => {
     if (!series) return;
@@ -176,9 +193,11 @@ export function HypothesisSetup({setups, launch, history, refreshHistory, open, 
     {inProgress && <HypothesisProgress setups={setups} launch={launch} m1={!!m1} act={act} open={open} />}
     {final && !inProgress && <FinalLaunch setups={setups} intent={final} problem={problem} act={act} storageError={launch.storageError} />}
     <section className="research-panel study-form hypothesis-form" aria-label="Нова гіпотеза" hidden={inProgress || !!final}>
-      <h3 ref={heading} tabIndex={-1}>Нова гіпотеза</h3>
+      <h3 ref={heading} tabIndex={-1} aria-describedby={repeated ? 'hypothesis-repeated' : undefined}>Нова гіпотеза</h3>
+      {repeated && <p id="hypothesis-repeated" className="hypothesis-hint">Тут налаштування відкритого запуску. Змініть одне й запустіть.{
+        base && goneYears.length > 0 && ` Цих років у даних уже немає: ${goneYears.join(', ')}.`}</p>}
       <fieldset disabled={frozen}><legend className="sr-only">Сетап, дані й період</legend>
-        <label>Сетап <select value={choiceKey(fields.setup, fields.plan)} aria-describedby="hypothesis-setup-note" onChange={e => chooseSetup(e.target.value)}>
+        <label>Сетап <select ref={node => { inputs.current.setup = node; }} value={choiceKey(fields.setup, fields.plan)} aria-describedby="hypothesis-setup-note" onChange={e => chooseSetup(e.target.value)}>
           {!setup && <option value={choiceKey(fields.setup, fields.plan)}>{fields.setup}</option>}
           {offeredSetups(setups, fields).map(({key, setup: item, plan: id}) => <option key={key} value={key}>{choiceName(item, id, item === setup && id === fields.plan ? planNumbers : null)}</option>)}</select></label>
         <p id="hypothesis-setup-note" className={setup ? undefined : 'study-field-error'}>{about ? about.description : unknownSetup + '.'}</p>

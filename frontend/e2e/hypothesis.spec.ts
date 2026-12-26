@@ -972,7 +972,7 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
   await list(page).getByRole('link').last().click();
   await expect(finalButton(page)).toBeDisabled();
   await expect(finalBlock(page)).toContainText('Спершу завершіть або закрийте попередній запуск.');
-  await byName(page, 'До запуску').click();
+  await finalBlock(page).getByRole('button', {name:'До запуску'}).click();
   api.start = () => finals.refused;
   await byName(page, 'Повторити той самий запит').click();
   await expect(alert).toContainText('Фінальна перевірка вже єДля цих правил її вже виконано. Новий запуск не створено.');
@@ -1662,7 +1662,7 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await items.nth(2).getByRole('link').click();
   await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
   await expect(result(page).locator('.research-hero')).toContainText('Цей запуск рахує, як часто ціна доходила до цілі, без спреду. З результатами в R не порівнювати.');
-  await screenshot(page, 'old-1440');
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `old-${width}`); }
 });
 
 test('two saved runs with a plan: result, choice, comparison and reload @smoke', async ({page}) => {
@@ -2070,4 +2070,80 @@ test('the list of cases: a filter, an opened row and the next page @smoke', asyn
   api.cases = () => ({status:409, json:{error:{code:'study_unavailable'}}});
   await block.getByLabel('Причина').selectOption({index:1});
   await expect(block.getByRole('alert')).toContainText('Файли цього запуску відсутні або пошкоджені');
+});
+
+test('what to do next: the trades, the same settings in the form and another setup @smoke', async ({page}) => {
+  const api = await shell(page), {request} = ruled.ruled.data, [, own] = ruled.history.data.runs, next = result(page).getByRole('region', {name:'Що далі'});
+  const form = tab(page).getByRole('region', {name:'Нова гіпотеза'}), press = async (name: string) => { await next.getByRole('button', {name}).focus(); await page.keyboard.press('Enter'); };
+  const series = {...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2023-01-01'), end_us:us('2025-01-01')}};
+  // Another series comes first in the list, so the form has to keep the data of the run.
+  api.series = [pound, series];
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.history = () => history([own]);
+  api.detail = () => ({status:200, json:ruled.ruled});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + own.id);
+  await expect(next.locator('li strong')).toHaveText(['Подивитися угоди', 'Змінити одне й порівняти', 'Взяти інший сетап']);
+  await expect(next).toContainText('Кожна нова спроба збільшує шанс випадкової удачі.');
+
+  // The list opens under the focus.
+  const cases = result(page).locator('details.hypothesis-cases');
+  await press('Відкрити угоди');
+  await expect(cases).toHaveAttribute('open', '');
+  await expect(cases.locator('> summary')).toBeFocused();
+  await expect(cases.locator('> summary')).toBeInViewport();
+  await expect.poll(() => api.made(`/history/${own.id}/cases`).length).toBe(1);
+
+  // The form has every setting of the run, and sent untouched it is the same request.
+  await press('Змінити одне');
+  await expect(form.getByRole('heading', {name:'Нова гіпотеза'})).toBeFocused();
+  await expect(form.getByRole('heading', {name:'Нова гіпотеза'})).toHaveAccessibleDescription('Тут налаштування відкритого запуску. Змініть одне й запустіть.');
+  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('EURUSD');
+  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності · ціль 3R');
+  await expect(setupTf(page)).toHaveValue('3600');
+  await expect(tab(page).locator('.hypothesis-hours > summary')).toContainText('Лондон, 08:00–17:00');
+  await expect(tab(page).locator('.hypothesis-layers > summary')).toContainText('Умова входу: 4 год: рух у бік входу');
+  await expect(form.getByRole('group', {name:'Роки'}).getByRole('button', {pressed:true})).toHaveText(['2024']);
+  for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `repeat-form-${width}`); }
+  await page.setViewportSize({width:1440, height:900});
+  api.job = () => jobAnswer('evaluating');
+  await launch(page).press('Enter');
+  await expect.poll(() => api.made('/jobs').length).toBe(1);
+  const {parameters, ...rules} = request, [{body}] = api.made('/jobs');
+  expect(body).toEqual({...rules, parameters:Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== null))});
+
+  // While a launch has the form, the result leaves it alone and leads there.
+  await page.goBack();
+  await expect(next.getByRole('button', {name:'Змінити одне'})).toBeDisabled();
+  await expect(next.getByRole('button', {name:'Змінити одне'})).toHaveAccessibleDescription('Спершу завершіть або закрийте попередній запуск: форма зайнята ним.');
+  await expect(next.getByRole('button', {name:'Інший сетап'})).toBeDisabled();
+  await expect(next.getByRole('button', {name:'Відкрити угоди'})).toBeEnabled();
+  await next.getByRole('button', {name:'До запуску'}).click();
+  await expect(tab(page).locator('.hypothesis-about')).toBeVisible();
+});
+
+test('another setup: the focus is on the choice and the form stays as it was', async ({page}) => {
+  const api = await shell(page);
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.detail = () => ({status:200, json:traded.one});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + other(1));
+  await result(page).getByRole('button', {name:'Інший сетап'}).click();
+  await expect(setupField(page)).toBeFocused();
+  await expect(tab(page).locator('#hypothesis-repeated')).toHaveCount(0);
+  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('EURUSD');
+  await expect(tab(page).locator('.hypothesis-hours > summary')).toContainText('Весь день');
+});
+
+test('settings over data that are gone say so', async ({page}) => {
+  const api = await shell(page), {request} = traded.years.data;
+  api.series = [{...euro, series_id:request.series_id, coverage:{...year, start_us:us('2024-01-01'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:traded.catalogue});
+  api.detail = () => ({status:200, json:traded.years});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_run=' + other(1));
+  await result(page).getByRole('button', {name:'Змінити одне'}).click();
+  await expect(tab(page).locator('#hypothesis-repeated')).toContainText('Цих років у даних уже немає: 2023.');
+  await page.goBack();
+  api.series = [pound];
+  await page.reload();
+  await result(page).getByRole('button', {name:'Змінити одне'}).click();
+  await expect(tab(page).getByText('Вибрані дані більше недоступні')).toBeVisible();
 });

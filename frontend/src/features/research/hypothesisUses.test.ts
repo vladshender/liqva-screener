@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import recorded from '../../api/fixtures/hypothesis/sessions.json';
+import ruled from '../../api/fixtures/hypothesis/conditions.json';
+import traded from '../../api/fixtures/hypothesis/trades.json';
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import { parseFxSeries } from '../../api/fxSeries';
-import { hypothesisBody, parseCatalogue, type HypothesisBody, type Setup, type Timeframes } from '../../api/hypotheses';
-import { entriesFor, fieldsFrom, hypothesisRequest, newFields, nextPair, parameterFields, parameterValue, shownFields, shownParameters, usesOf, type HypothesisFields } from './hypothesisForm';
+import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody, type Setup, type Timeframes } from '../../api/hypotheses';
+import { entriesFor, fieldsFrom, hypothesisRequest, newFields, nextPair, parameterFields, parameterValue, sameRules, savedBody, shownFields, shownParameters, usesOf, type HypothesisFields } from './hypothesisForm';
 import { followingUsual, movedText } from './hypothesisPresentation';
 
 const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ') ?? null;
@@ -141,5 +143,52 @@ describe('an earlier run in the form', () => {
       const body = send(form(setup, plan, on(14400)))!;
       expect(JSON.stringify(send(fieldsFrom(body, setups)))).toBe(JSON.stringify(body));
     }
+  });
+  it('leaves out again what the server had chosen itself', () => {
+    const body = send(form(SWEEP, R, on(14400)))!, setup = find(SWEEP), reclaim = setup.parameters.find(p => p.name === 'reclaim_bars')!;
+    expect(body.parameters).not.toHaveProperty(reclaim.name);
+    const {setup: _, ...request} = body, saved = {setup, request: {...request, parameters: {...body.parameters, [reclaim.name]: null}}};
+    expect(savedBody(saved as unknown as Parameters<typeof savedBody>[0])).toEqual(body);
+  });
+});
+
+describe('«Змінити одне» sends the rules of the saved run', () => {
+  const read = (catalogue: unknown, answer: unknown) => { const list = parseCatalogue(catalogue); return {list, run: parseHypothesisDetail(answer, list.setups)}; };
+  /** Fields of the run, sent again over the same data without a touch. */
+  const again = ({list, run}: ReturnType<typeof read>) => {
+    const body = savedBody(run), data = {...source, series_family: body.series_family, series_id: body.series_id, revision_id: body.revision_id, manifest_sha256: body.manifest_sha256} as typeof source;
+    return {body, sent: hypothesisRequest(fieldsFrom(body, list.setups), run.setup, data, {start: BigInt(body.start_us), end: BigInt(body.end_us)}, body.years, list.conditions)!};
+  };
+  it.each([
+    ['hours and a required larger timeframe', read(traded.catalogue, ruled.ruled)], ['two larger timeframes to compare', read(traded.catalogue, traded.one)],
+    ['many years', read(traded.catalogue, traded.years)],
+  ] as const)('%s', (_, run) => {
+    const {body, sent} = again(run);
+    expect(sent).toEqual(body);
+    expect(sameRules(sent, run.run)).toBe(true);
+  });
+  it('has something to repeat in every one of them', () => {
+    expect(savedBody(read(traded.catalogue, ruled.ruled).run)).toMatchObject({hours: {city: 'london'}, context_required: true});
+    expect(savedBody(read(traded.catalogue, traded.one).run).context).toHaveLength(2);
+    expect(savedBody(read(traded.catalogue, traded.years).run).years).toEqual([2023, 2024]);
+    expect(savedBody(read(recorded.catalogue, recorded.london).run).level_hours).toBeTruthy();
+  });
+  it('a setup timeframe that is not asked for any more: the number stays, and a second repeat changes nothing', () => {
+    const {list, run} = read(recorded.catalogue, recorded.london), {body, sent} = again({list, run});
+    expect(body).toMatchObject(on(3600));
+    expect(body.parameters).not.toHaveProperty('reclaim_bars');
+    expect(sent).toEqual({...body, zone_tf_s: 300, parameters: {...body.parameters, reclaim_bars: run.spec.parameters.reclaim_bars}});
+    expect(hypothesisRequest(fieldsFrom(sent, list.setups), run.setup, {...source, series_family: body.series_family, series_id: body.series_id, revision_id: body.revision_id, manifest_sha256: body.manifest_sha256} as typeof source,
+      {start: BigInt(body.start_us), end: BigInt(body.end_us)}, body.years, list.conditions)).toEqual(sent);
+  });
+  it('changed parameters and earlier rules', () => {
+    const {list, run} = read(traded.catalogue, traded.one), setup = run.setup;
+    const spec = {...run.spec, parameters: {...run.spec.parameters, target_bars: 48}}, changed = {...run, request: {...run.request, parameters: {...run.request.parameters, target_bars: 48}}, spec};
+    const {body, sent} = again({list, run: changed});
+    expect(sent).toEqual(body);
+    expect(sent.parameters.target_bars).toBe(48);
+    expect(sameRules(sent, changed)).toBe(true);
+    const old = {...list, setups: list.setups.map(s => s.id === setup.id ? {...s, current: false} : s)}, was = {...run, setup: old.setups.find(s => s.id === setup.id)!};
+    expect(again({list: old, run: was}).sent).toEqual(savedBody(run));
   });
 });
