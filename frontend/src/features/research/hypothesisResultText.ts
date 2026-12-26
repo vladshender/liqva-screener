@@ -12,6 +12,7 @@ export const NOT_IN_R = 'Цей запуск рахує, як часто цін�
 
 export const tradesText = (n: number) => `${count(n)} ${plural(n, 'угода', 'угоди', 'угод')}`;
 /** Under the title: what was run, and how many trades came of it. */
+export const DISCLAIMER = 'Описовий результат на історичних даних. Не прогноз і не порада.';
 export function runLine({setup, request, source, trades}: HypothesisDetail): string {
   const entry = `вхід ${timeframeLabel(request.observation_tf_s)}`;
   return [source.profile.symbol, directionName(request.direction),

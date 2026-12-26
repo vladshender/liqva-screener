@@ -6,9 +6,9 @@ import type { StudyFormat } from '../features/research/studyIntent';
 export type InspectorQuery = { start: string; end: string; tf: TF };
 export type NativeInspectorRoute = { kind: 'native'; ref: NativeReference; range: NativeRange } | { kind: 'invalid' };
 export type ResearchTab = 'events' | 'hypothesis';
-/** `compare` is the second saved run: it is shown next to `run` and means nothing without it. */
-export type HypothesisRoute = { run: string | null; compare: string | null; job: string | null; invalid: boolean };
-export const noHypothesis: HypothesisRoute = { run: null, compare: null, job: null, invalid: false };
+/** `compare` is the second saved run: it is shown next to `run` and means nothing without it. `cases` is the list of the one run. */
+export type HypothesisRoute = { run: string | null; compare: string | null; cases: boolean; job: string | null; invalid: boolean };
+export const noHypothesis: HypothesisRoute = { run: null, compare: null, cases: false, job: null, invalid: false };
 export type Navigation = { view: 'data' | 'inspector' | 'research'; runId: string | null; runFormat: StudyFormat; invalidRun: boolean; selection: Record<Market, string>; query: InspectorQuery; native: NativeInspectorRoute | null; tab: ResearchTab; hypothesis: HypothesisRoute };
 
 const nativeKeys = ['mode', 'native_series', 'native_revision', 'native_from_us', 'native_to_us', 'native_tf'] as const;
@@ -26,11 +26,11 @@ function readNative(params: URLSearchParams): NativeInspectorRoute | null {
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** One unusable parameter invalidates the whole link: the page must not guess which run was meant. */
 function readHypothesis(params: URLSearchParams): { tab: ResearchTab; hypothesis: HypothesisRoute } {
-  const tab = params.getAll('tab'), run = params.getAll('hypothesis_run'), compare = params.getAll('hypothesis_compare'), job = params.getAll('hypothesis_job');
-  if (!run.length && !compare.length && !job.length && (!tab.length || tab.length === 1 && tab[0] === 'events')) return { tab: 'events', hypothesis: noHypothesis };
+  const tab = params.getAll('tab'), run = params.getAll('hypothesis_run'), compare = params.getAll('hypothesis_compare'), job = params.getAll('hypothesis_job'), view = params.getAll('hypothesis_view');
+  if (!run.length && !compare.length && !job.length && !view.length && (!tab.length || tab.length === 1 && tab[0] === 'events')) return { tab: 'events', hypothesis: noHypothesis };
   const valid = tab.length === 1 && tab[0] === 'hypothesis' && [run, compare, job].every(ids => !ids.length || ids.length === 1 && uuidPattern.test(ids[0])) &&
-    (!compare.length || run.length === 1 && run[0] !== compare[0]);
-  return { tab: 'hypothesis', hypothesis: valid ? { run: run[0] ?? null, compare: compare[0] ?? null, job: job[0] ?? null, invalid: false } : { ...noHypothesis, invalid: true } };
+    (!compare.length || run.length === 1 && run[0] !== compare[0]) && (!view.length || view.length === 1 && view[0] === 'trades' && run.length === 1 && !compare.length);
+  return { tab: 'hypothesis', hypothesis: valid ? { run: run[0] ?? null, compare: compare[0] ?? null, cases: view.length > 0, job: job[0] ?? null, invalid: false } : { ...noHypothesis, invalid: true } };
 }
 
 export function inspectorQuery(start: string, end: string, tf: string): InspectorQuery | null {
@@ -73,9 +73,9 @@ export function navigationSearch(state: Navigation): string {
   const route = state.view === 'inspector' ? state.native : null;
   const native: Record<string, string> = route?.kind === 'native' ? nativeInspectorParams(route.ref, route.range)
     : route?.kind === 'invalid' ? { mode: 'native' } : {};
-  const { run, compare, job } = state.hypothesis;
+  const { run, compare, cases, job } = state.hypothesis;
   const research: Record<string, string> = state.view !== 'research' ? {} : state.tab === 'hypothesis' ?
-    { tab: 'hypothesis', ...(run ? { hypothesis_run: run, ...(compare ? { hypothesis_compare: compare } : {}) } : {}), ...(job ? { hypothesis_job: job } : {}) } : state.runId ?
+    { tab: 'hypothesis', ...(run ? { hypothesis_run: run, ...(compare ? { hypothesis_compare: compare } : cases ? { hypothesis_view: 'trades' } : {}) } : {}), ...(job ? { hypothesis_job: job } : {}) } : state.runId ?
     { run: state.runId, ...(state.runFormat === 'streamed' ? {run_format: 'streamed'} : {}) } : {};
   return '?' + new URLSearchParams({ view: state.view, ...native, ...research, spot: state.selection.spot, perp: state.selection.usd_m_perpetual,
     from_us: state.query.start, to_us: state.query.end, tf: state.query.tf });

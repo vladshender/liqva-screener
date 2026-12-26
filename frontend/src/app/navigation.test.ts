@@ -77,9 +77,10 @@ describe('hypothesis tab', () => {
   it('opens on events and roundtrips the tab, the result and the run in progress', () => {
     expect(readNavigation('?view=research', datasets)).toMatchObject({tab: 'events', hypothesis: {run: null, compare: null, job: null, invalid: false}});
     for (const query of ['', '&hypothesis_run=' + run, '&hypothesis_job=' + job, `&hypothesis_run=${run}&hypothesis_job=${job}`,
+      `&hypothesis_run=${run}&hypothesis_view=trades`, `&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_job=${job}`,
       `&hypothesis_run=${run}&hypothesis_compare=${compare}`, `&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_job=${job}`]) {
       const route = readNavigation('?view=research&tab=hypothesis' + query, datasets);
-      expect(route).toMatchObject({tab: 'hypothesis', hypothesis: {run: query.includes('_run') ? run : null, compare: query.includes('_compare') ? compare : null, job: query.includes('_job') ? job : null, invalid: false}});
+      expect(route).toMatchObject({tab: 'hypothesis', hypothesis: {run: query.includes('_run') ? run : null, compare: query.includes('_compare') ? compare : null, cases: query.includes('_view'), job: query.includes('_job') ? job : null, invalid: false}});
       expect(navigationSearch(route)).toContain('?view=research&tab=hypothesis' + query + '&spot=');
       expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
     }
@@ -87,6 +88,8 @@ describe('hypothesis tab', () => {
   it.each(['tab=hypothesis&hypothesis_run=x', `tab=hypothesis&hypothesis_run=${run}&hypothesis_run=${run}`, 'tab=hypothesis&hypothesis_job=', `tab=hypothesis&hypothesis_run=${run}&hypothesis_job=x`,
     'tab=hypothesis&tab=hypothesis', 'tab=zones', `hypothesis_run=${run}`, `tab=events&hypothesis_job=${job}`,
     `tab=hypothesis&hypothesis_compare=${compare}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${run}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=x`,
+    'tab=hypothesis&hypothesis_view=trades', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=list`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_view=trades`,
+    `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_view=trades`, 'hypothesis_view=trades',
     `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_compare=${compare}`])('refuses the whole link %s', query => {
     const route = readNavigation('?view=research&' + query, datasets);
     expect(route).toMatchObject({tab: 'hypothesis', hypothesis: {run: null, compare: null, job: null, invalid: true}});
