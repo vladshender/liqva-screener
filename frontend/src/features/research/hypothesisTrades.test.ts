@@ -204,7 +204,7 @@ describe('results in R', () => {
     expect(text.onePip({...one.trades!, net: null})).toBeNull();
     expect(text.endsShort(one.trades!)).toMatch(/^стоп 56 · ціль \d+/);
     expect(text.layerShort(one.tradesContext!.layers[0], one.trades!)).toBe('замало днів для висновку');
-    expect(text.tradesHeadline(one.summary.candidates, one.trades!)).toBe('З 131 випадку до входу дійшли 77, угод — 66');
+    expect(text.tradesHeadline(one.summary.candidates, one.trades!)).toBe('Із 131 випадку до входу дійшли 77, угод — 66');
     expect(text.tradeYearsText(years.years!.map(y => y.trades!))).toMatch(/^Після спреду в плюсі \d з 2 років\. Окремий рік — ще не висновок\.$/);
     expect(text.yearsAgainstText(years.years!.map(y => y.trades!))).toMatch(/^Кращий за випадкові входи в \d з 2 років\.$/);
     expect(text.tradeYearsText([one.trades!])).toContain('0 з 1 року');

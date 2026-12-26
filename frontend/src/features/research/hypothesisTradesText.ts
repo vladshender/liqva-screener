@@ -100,7 +100,7 @@ export const endNames: Record<TradeEnd, {name: string; note: string}> = {
 export const reasonText = (setup: Setup, plan: ChosenPlan, reason: string) => gateText(reason) ?? planOf(setup, plan.id)?.reasons[reason] ?? reason;
 export const extraLabel = (pips: string) => `Ще +${exact(pips)} ${Number(pips) === 1 ? 'піпс' : 'піпса'}`;
 export function tradesHeadline(candidates: number, {entries, trades}: Trades): string {
-  return `З ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;
+  return `Із ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;
 }
 const positiveYears = (rows: Trades[], of: (net: NonNullable<Trades['net']>) => string | null) => {
   const known = rows.flatMap(({net}) => net ? [of(net)] : []);

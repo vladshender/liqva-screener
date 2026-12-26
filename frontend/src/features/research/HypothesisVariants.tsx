@@ -40,7 +40,7 @@ function Comparison({setups, value, title, open}: {
   const beside = [ownAnswer(value), againstAnswer(value)].filter(told => told !== null), rows = tableRows(value), {common, removed, added} = groups;
   const saved = ({created_us}: Variant) => <time dateTime={utc(created_us)}>{localTime(created_us)}</time>;
   const link = (variant: Variant, name: string) => <RunLink id={variant.id} open={open}
-    aria-label={`Відкрити запуск «${name}»: ${ruleName(variant.overview.setup, variant.plan)}, ${timeframesLabel(variant.overview)}, ${localTime(variant.created_us)}`}>Відкрити →</RunLink>;
+    aria-label={`Відкрити запуск «${name}»: ${ruleName(variant.overview.setup, variant.plan)}, ${timeframesLabel(variant.overview.setup, variant.plan, variant.overview)}, ${localTime(variant.created_us)}`}>Відкрити →</RunLink>;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{run.symbol}</strong><span className="research-chip">FX</span><span className="research-chip">{directionLabel(run.direction)}</span>

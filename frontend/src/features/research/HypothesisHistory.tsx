@@ -1,12 +1,11 @@
 import { useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { HISTORY_PAGE, hypothesisRuns, hypothesisRunsGroups, hypothesisTrials, type Condition, type HypothesisOverview, type HypothesisRow, type RunsFilter, type RunsGroups, type RunsResult, type Setup, type Trials } from '../../api/hypotheses';
+import { HISTORY_PAGE, hypothesisRuns, hypothesisRunsGroups, hypothesisTrials, type Condition, type HypothesisRow, type RunsFilter, type RunsGroups, type RunsResult, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { changedParameters, changedPlan } from './hypothesisForm';
 import { resultCells, tradesSummary } from './hypothesisTradesText';
 import { rulesText } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
-import { damagedRun, directionName, EARLIER, groupsProblem, historyProblem, CHANCE, COUNTED_INTERVAL, LAYERS_COUNT, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, timeframesLabel, trialsLine, triedAtAll,
+import { changedText, damagedRun, directionName, EARLIER, groupsProblem, historyProblem, CHANCE, COUNTED_INTERVAL, LAYERS_COUNT, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, timeframesLabel, trialsLine, triedAtAll,
   unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { count, LOCAL_CLOCK, localTime, utc } from './presentation';
 import { useRead } from './read';
@@ -124,11 +123,11 @@ function RunLine({row, open}: {row: HypothesisRow; open: (id: string) => void}) 
   const {id, created_us, overview} = row, conditions = useContext(Conditions);
   // Nothing opens without the numbers, so what is known about such a run stands here.
   if (!overview) return <tr data-run-id={id}><td colSpan={8}><strong>{runName(row)}</strong> <span className="hypothesis-damaged">{unreadable(row)}</span> · <time dateTime={utc(created_us)}>{localTime(created_us)}</time><Exact row={row} /></td></tr>;
-  const cells = resultCells(overview), {setup, final} = overview, changed = changedText(overview);
+  const cells = resultCells(overview), {setup, final} = overview, changed = changedText(overview, conditions);
   return <tr data-run-id={id}>
     <th scope="row"><a href={hypothesisHref(id)} aria-label={`Відкрити результат: ${runLabel(row, conditions)}`} onClick={plainClick(() => open(id))}>{ruleName(setup, overview.plan)}</a>{final && <> <span className="research-chip">Фінальна</span></>}
       {!setup.current && <small>{EARLIER}</small>}<small>{[rulesText(overview, conditions), changed && `Змінено: ${changed}`].filter(Boolean).join(' · ') || 'Типові параметри'}</small></th>
-    <td>{overview.symbol} · {directionName(overview.direction)}<small>{timeframesLabel(overview)}</small></td>
+    <td>{overview.symbol} · {directionName(overview.direction)}<small>{timeframesLabel(setup, overview.plan, overview)}</small></td>
     <td>{runPeriod(overview)}<small><time dateTime={utc(created_us)}>{localTime(created_us)}</time></small></td>
     <td>{cells.trades}</td>
     {cells.told !== undefined ? <td colSpan={3}>{cells.told}</td> : <><td><Two value={cells.mean} /></td><td>{cells.against ? <Two value={cells.against} /> : '—'}</td>
@@ -152,11 +151,10 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
 
 const runName = ({overview, unknown}: HypothesisRow) => overview ? ruleName(overview.setup, overview.plan) : unknown ?? damagedRun.name;
 const unreadable = ({unknown}: HypothesisRow) => `${unknown ? unknownSetup : damagedRun.text}.`;
-const changedText = (run: HypothesisOverview) => [changedParameters(run.setup, run, run.parameters), changedPlan(run.setup, run.plan)].filter(Boolean).join(' · ');
 /** Everything that tells a run from the others, for the name of its link. */
 function runLabel(row: HypothesisRow, conditions: Condition[]): string {
-  const run = row.overview!, changed = changedText(run);
-  return [run.final && 'фінальна перевірка', runName(row), !run.setup.current && EARLIER, runTitle(run.symbol, run), rulesText(run, conditions), runPeriod(run), changed && `змінено: ${changed}`, localTime(row.created_us)].filter(Boolean).join(', ');
+  const run = row.overview!, changed = changedText(run, conditions);
+  return [run.final && 'фінальна перевірка', runName(row), !run.setup.current && EARLIER, runTitle(run.symbol, run.setup, run), rulesText(run, conditions), runPeriod(run), changed && `змінено: ${changed}`, localTime(row.created_us)].filter(Boolean).join(', ');
 }
 const Exact = ({row: {id, created_us, overview}}: {row: HypothesisRow}) => <details className="hypothesis-details"><summary>Точні дані</summary><div>
   <Copy label="Номер запуску" value={id} /><Copy label="Створено, UTC µs" value={created_us} />
@@ -165,11 +163,11 @@ const Exact = ({row: {id, created_us, overview}}: {row: HypothesisRow}) => <deta
 
 /** `compared` is the open run this row is offered to be compared with; without it the row opens its own result. */
 export function Row({row, open, compared}: {row: HypothesisRow; open: (id: string) => void; compared?: string}) {
-  const {id, created_us, overview} = row, conditions = useContext(Conditions), rules = rulesText(overview ?? {}, conditions), changed = overview && changedText(overview);
+  const {id, created_us, overview} = row, conditions = useContext(Conditions), rules = rulesText(overview ?? {}, conditions), changed = overview && changedText(overview, conditions);
   return <li data-run-id={id}>
     <strong>{runName(row)}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
-    {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{rules && <p>{rules}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
+    {overview ? <><p>{runTitle(overview.symbol, overview.setup, overview)}</p>{rules && <p>{rules}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
       <p className="hypothesis-damaged">{unreadable(row)}</p>}
     {changed && <p>Змінено: {changed}</p>}
     {overview && <p className="hypothesis-saved-summary">{overview.trades ? tradesSummary(overview.trades) : savedSummary(overview)}</p>}

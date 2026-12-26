@@ -6,7 +6,7 @@ import { parseFxSeries } from '../../api/fxSeries';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, parseRow, type EntryHours, type HypothesisBody } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
 import { parseVariants } from '../../api/hypothesisVariants';
-import { gateSteps, hoursHint, hoursProblem, hoursText, noTradesText, randomText, rulesFacts, rulesText, wayText } from './hypothesisEntry';
+import { gateSteps, hoursHint, hoursProblem, hoursText, noTradesText, randomText, rulesFacts, rulesShort, rulesText, wayText } from './hypothesisEntry';
 import { fieldsFrom, hypothesisRequest, newFields, sameRules, usualHours, type HypothesisFields } from './hypothesisForm';
 import { answers, reasonText } from './hypothesisTradesText';
 import { changeText } from './hypothesisVariantsText';
@@ -75,15 +75,16 @@ describe('the form', () => {
 
 describe('the rules in words', () => {
   it('name the window and the condition', () => {
-    expect([hoursText(london), hoursText(night), hoursText({...night, end: '00:00'})]).toEqual(['Лондон, 08:00–17:00', 'Нью-Йорк, 19:00–03:00 наступного дня', 'Нью-Йорк, 19:00–00:00']);
-    expect(rulesText(ruled.request, conditions)).toBe('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
+    expect([hoursText(london), hoursText(night), hoursText({...night, end: '00:00'})]).toEqual(['08:00–17:00, час Лондона', '19:00–03:00 наступного дня, час Нью-Йорка', '19:00–00:00, час Нью-Йорка']);
+    expect(rulesText(ruled.request, conditions)).toBe('Години входу: 08:00–17:00, час Лондона · Умова входу: 4 год: рух у бік входу');
     expect(rulesText({context: ruled.request.context}, conditions)).toBe('+ 4 год: рух у бік входу');
+    expect(rulesShort(ruled.request, conditions)).toBe('вхід 08:00–17:00, час Лондона · умова входу: 4 год: рух у бік входу');
     expect(rulesText({}, conditions)).toBeNull();
     expect(rulesFacts(ruled.request, conditions).map(([name]) => name)).toEqual(['Години входу', 'Старший таймфрейм: 4 год', 'Старший таймфрейм']);
     expect(hoursHint({...usualHours, city: 'london'})).toBe('Це місцевий час Лондона: літній час ураховується сам.');
     expect(hoursHint(night)).toContain('наступного дня');
     expect(randomText({})).toBe('Випадковий вхід — інша свічка тієї самої години UTC, той самий бік, план і відстані до стопа й цілі, спред її власної хвилини.');
-    expect(randomText(ruled.request)).toMatch(/місцевої години \(Лондон\).*години входу і старший таймфрейм\.$/);
+    expect(randomText(ruled.request)).toMatch(/тієї самої години за часом Лондона, .*години входу і старший таймфрейм\.$/);
   });
   it('lead from the entries to the trades and lose none', () => {
     const value = ruled.trades!, steps = gateSteps(value);
@@ -103,7 +104,7 @@ describe('the rules in words', () => {
   it('name what differs between two runs', () => {
     const {was, became} = recorded.comparison.data.comparison, parse = (value: unknown) => parseVariants(value, setups, [was.id, became.id]).comparison!, value = parse(recorded.comparison);
     expect(value.changes.map(change => changeText(change, setups, value.was, value.became, conditions))).toEqual([
-      ['Години входу', 'Весь день', 'Лондон, 08:00–17:00'], ['Старший таймфрейм як умова входу', 'не обов’язковий', '4 год: рух у бік входу, 20 св.']]);
+      ['Години входу', 'Весь день', '08:00–17:00, час Лондона'], ['Старший таймфрейм як умова входу', 'не обов’язковий', '4 год: рух у бік входу, 20 св.']]);
     for (const change of [(c: any) => { c.changes[0].became = null; }, (c: any) => { c.changes[1].became = []; }, (c: any) => { c.changes[0].name = 'city'; }])
       expect(() => parse(copy(recorded.comparison, next => change(next.data.comparison)))).toThrow();
   });

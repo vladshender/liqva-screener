@@ -44,17 +44,15 @@ YES = "Так, на цій історії"
 CHANCE = "Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю."
 NEAR_ZERO = Decimal("0.05")  # Below it a mean is told as near zero; the answer is the same.
 GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
-CITIES = {"london": "Лондон", "new_york": "Нью-Йорк", "tokyo": "Токіо"}
+CITIES = {"london": "Лондона", "new_york": "Нью-Йорка", "tokyo": "Токіо"}  # After «час».
 SUMMER = "Час місцевий, перехід на літній і зимовий враховано."
 SAME_CLOCK = {"tokyo": "Час місцевий, у Токіо годинник не переводять."}
 
 
 def hours_text(hours: dict[str, Any]) -> str:
-    """The window of a request: «Лондон, 08:00–11:00»."""
+    """The window of a request: «08:00–11:00, час Лондона». A city is a clock, not a session."""
     over = " наступного дня" if "00:00" != hours["end"] < hours["start"] else ""
-    return (
-        f"{CITIES.get(hours['city'], code(hours['city']))}, {hours['start']}–{hours['end']}{over}"
-    )
+    return f"{hours['start']}–{hours['end']}{over}, час {CITIES.get(hours['city'], code(hours['city']))}"
 
 
 def in_r(value: str | None) -> str:
@@ -316,7 +314,7 @@ def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
     hours = None if request is None else request.get("hours")
     hour = "години UTC"
     if hours is not None:
-        hour = f"місцевої години ({CITIES.get(hours['city'], code(hours['city']))})"
+        hour = f"години за часом {CITIES.get(hours['city'], code(hours['city']))}"
     more = [
         *(["момент входу в тих самих годинах"] if hours is not None else []),
         *(

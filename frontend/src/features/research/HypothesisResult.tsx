@@ -8,7 +8,7 @@ import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin, planFacts } from './HypothesisFinal';
 import { TradeContext, TradeDetails, TradeEnds, TradeLimits, TradeParts, TradePath, TradesAnswer, TradeStops, TradeYears } from './HypothesisTrades';
-import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
+import { planOf, shownParameters, timeframeLabel } from './hypothesisForm';
 import { DISCLAIMER, NOT_IN_R, pathShort, runLine, tradesText, warnings } from './hypothesisResultText';
 import { endsShort, layerShort, tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
@@ -66,7 +66,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
   const attempts = useRead(hypothesisTrials, final ? null : 'trials', sessionLost).data?.setups.find(s => s.setup === setup.id);
   const parameters = <>
     {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
-    <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
+    <dl className="hypothesis-facts">{shownParameters(setup, plan?.id ?? null).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
       {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
       {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></>;
   const technical = <>
@@ -125,7 +125,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
         <Section title="Параметри, звіт для агента й технічні деталі">
           {report}
           <h4>Параметри запуску</h4>{parameters}
-          <dl className="hypothesis-facts"><dt>Таймфрейм</dt><dd>{timeframesLabel(request)}</dd><dt>Дані</dt><dd>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'}, час UTC</dd></dl>
+          <dl className="hypothesis-facts"><dt>Таймфрейм</dt><dd>{timeframesLabel(setup, plan, request)}</dd><dt>Дані</dt><dd>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'}, час UTC</dd></dl>
           <h4>Технічні деталі</h4>{technical}</Section>
       </div>
       <p className="hypothesis-hint">{DISCLAIMER}</p>
@@ -134,7 +134,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
-        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{timeframesLabel(request)}</span>
+        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{timeframesLabel(setup, plan, request)}</span>
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{ruleName(setup, plan)}</h2>

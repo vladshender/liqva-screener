@@ -297,9 +297,9 @@ export const parameterProblem = (field: ParameterField, value: string, pair: Tim
   ? 'Введіть частку від 0/1 до 1/1, наприклад 1/2.' : `Введіть ціле число від ${count(field.whole.minimum)} до ${count(maximumOf(field.whole, pair.zone_tf_s))}.`;
 export const quoted = (labels: string[]) => labels.map(label => `«${label}»`).join(', ');
 
-/** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. */
-export function changedParameters(setup: Setup, pair: Timeframes, values: Record<string, number | null>): string | null {
-  const changed = parameterFields(setup).flatMap(({label, whole, denominator}) => {
+/** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. A field that nothing reads changes nothing. */
+export function changedParameters(setup: Setup, pair: Timeframes, values: Record<string, number | null>, plan: string | null = null): string | null {
+  const changed = shownParameters(setup, plan).flatMap(({label, whole, denominator}) => {
     const usual = usualValue(whole, pair), value = values[whole.name] ?? usual;
     if (!denominator) return value === usual ? [] : [`${label} ${count(value)}`];
     const usualBelow = usualValue(denominator, pair), below = values[denominator.name] ?? usualBelow;

@@ -680,4 +680,4 @@ def test_names_of_files_and_words_from_the_data():
     shown = ["0%", "100%", "33,3%", "0,1%", "< 0,1%", "> 99,9%", "0,1%", "—"]
     assert [share(*pair) for pair in shares] == shown
     values = ["0.000000000000", "0.049999999999", "-0.010000000000", "-1.050000000000", "12.34"]
-    assert [points(v) for v in values] == ["0", "+менше 0,1", "−менше 0,1", "−1,1", "12,3"]
+    assert [points(v) for v in values] == ["0", "+0,05", "−0,01", "−1,1", "12,3"]

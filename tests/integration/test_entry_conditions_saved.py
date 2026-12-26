@@ -292,9 +292,9 @@ def test_the_report_tells_the_way_of_the_entries(conditions):
         f"виконано {count['condition_not_met']} → умова невідома {count['condition_unknown']} → "
         f"немає угоди за планом {rest} → угод {told['trades']}\n"
     ) in section(text, "Головне")
-    assert "- Години входу: Нью-Йорк, 19:00–14:00 наступного дня\n" in section(text, "Що це")
+    assert "- Години входу: 19:00–14:00 наступного дня, час Нью-Йорка\n" in section(text, "Що це")
     assert "- Старший таймфрейм як умова входу: 4 год: свічка в бік входу\n" in text
-    assert "місцевої години (Нью-Йорк)" in text and "години UTC, той самий бік" not in text
+    assert "години за часом Нью-Йорка" in text and "години UTC, той самий бік" not in text
     layers = section(text, "Старший таймфрейм")
     assert "обов’язкова умова" in layers
     assert "Не виконано |" not in layers and "нічого не відсіює" not in layers
@@ -302,13 +302,13 @@ def test_the_report_tells_the_way_of_the_entries(conditions):
     empty = section(texts["none"], "Головне")
     assert "Угод немає: години входу не пропустили жодного входу." in empty and "→ угод 0" in empty
     for name in ("free", "divided"):
-        for word in ("Години входу", "Шлях: входів", "умова входу", "місцевої години"):
+        for word in ("Години входу", "Шлях: входів", "умова входу", "за часом"):
             assert word not in texts[name]
 
 
 def test_words_of_a_window():
-    assert hours_text(MORNING) == "Лондон, 08:00–11:00"
-    assert hours_text({**YORK, "start": "19:00", "end": "00:00"}) == "Нью-Йорк, 19:00–00:00"
+    assert hours_text(MORNING) == "08:00–11:00, час Лондона"
+    assert hours_text({**YORK, "start": "19:00", "end": "00:00"}) == "19:00–00:00, час Нью-Йорка"
 
 
 def test_a_fault_names_its_field(conditions):

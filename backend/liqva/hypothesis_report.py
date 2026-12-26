@@ -113,6 +113,16 @@ def _layer_name(layer: dict[str, Any], known: dict[str, dict[str, Any]]) -> str:
     return f"{timeframe(layer['timeframe_s'])}: {said}"
 
 
+def _reads(setup: dict[str, Any] | None, request: dict[str, Any], what: str) -> bool:
+    """Whether the setup or the target reads this setting; without their description it may."""
+    plan = traded.Plan(request["plan"]).known if "plan" in request else None
+    if setup is None or "plan" in request and plan is None:
+        return True
+    # Without a plan the target is a Swing the setup chooses.
+    own = what == "swing" and plan is None
+    return own or setup["uses"][what] or (plan is not None and plan["uses"][what])
+
+
 def _level(request: dict[str, Any]) -> str:
     """The hours that give the level, and which of their prices it is."""
     side = "низ" if request["direction"] == "long" else "верх"
@@ -163,7 +173,11 @@ def _what(
         f"- Сетап: {text(setup['name']) if setup else code(name)}, версія {code(name)}",
         f"- Правила сетапу: {rules}",
         f"- Бік: {SIDES.get(request['direction'], text(request['direction']))}",
-        f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
+        *(
+            [f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}"]
+            if _reads(setup, request, "setup_timeframe")
+            else []
+        ),
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
         *([f"- Години рівня: {_level(request)}"] if "level_hours" in request else []),
         *([f"- План угоди: {traded.Plan(request['plan']).short}"] if "plan" in request else []),
@@ -223,6 +237,7 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
                     note(item["note"]),
                 ]
                 for item in setup["parameters"]
+                if not item["name"].startswith("swing_") or _reads(setup, value["request"], "swing")
             ],
         )
     if "level_hours" in value["request"]:

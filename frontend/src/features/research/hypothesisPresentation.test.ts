@@ -28,9 +28,9 @@ describe('hypothesis numbers', () => {
     [1, 8, '12,5%'], [1, 3, '33,3%'], [2, 3, '66,7%']])('share of %i in %i is %s', (part, all, text) => expect(view.share(part, all)).toBe(text));
   it('says in one line how many cases became entries', () => {
     const line = (candidates: number, tracking: number) => plain(view.headline({...first.summary, candidates, reached_state: {...first.summary.reached_state, tracking}}));
-    expect(line(4300, 712)).toBe('З 4 300 випадків до входу дійшли 712');
-    expect(line(21, 1)).toBe('З 21 випадку до входу дійшов 1');
-    expect(line(5, 0)).toBe('З 5 випадків до входу не дійшов жоден');
+    expect(line(4300, 712)).toBe('Із 4 300 випадків до входу дійшли 712');
+    expect(line(21, 1)).toBe('Із 21 випадку до входу дійшов 1');
+    expect(line(5, 0)).toBe('Із 5 випадків до входу не дійшов жоден');
   });
   it.each([['1', '1 бар · 5 хв'], ['3', '3 бари · 15 хв'], ['6', '6 барів · 30 хв'], ['1.75', '1,75 бара · 8,75 хв'], ['2.5', '2,5 бара · 12,5 хв'],
     ['21', '21 бар · 105 хв'], ['11', '11 барів · 55 хв'], ['3.00', '3 бари · 15 хв']])('time %s', (value, text) => expect(view.barsToTarget(value, 300)).toBe(text));
@@ -46,8 +46,8 @@ describe('hypothesis numbers', () => {
     ['few days', {candidates: 90, reached: 9, comparison: {compared: 12, difference_pp: '5.000000000000', difference_ci_low_pp: null, difference_ci_high_pp: null}}, 'Входів 12 · замало днів'],
     ['nothing to compare', {candidates: 90, reached: 0, comparison: {compared: 0, difference_pp: null, difference_ci_low_pp: null, difference_ci_high_pp: null}}, 'Немає входів для порівняння'],
   ])('a history line for %s', (_name, value, text) => expect(plain(view.savedSummary(value))).toBe(text));
-  it.each([['0.000000000000', '0'], ['0.049999999999', '+менше 0,1'], ['-0.049999999999', '−менше 0,1'], ['0.050000000000', '0,1'], ['-0.050000000000', '−0,1'],
-    ['0.000000000001', '+менше 0,1'], ['-1.123188405797', '−1,1'], ['9.950000000000', '10,0'], ['100.000000000000', '100,0'], ['-12.340000000000', '−12,3']])(
+  it.each([['0.000000000000', '0'], ['0.049999999999', '+0,05'], ['-0.049999999999', '−0,05'], ['0.004000000000', '+0,004'], ['0.050000000000', '0,1'], ['-0.050000000000', '−0,1'],
+    ['0.000000000001', '+0,000000000001'], ['-1.123188405797', '−1,1'], ['9.950000000000', '10,0'], ['100.000000000000', '100,0'], ['-12.340000000000', '−12,3']])(
     'percentage points %s', (value, text) => expect(view.points(value)).toBe(text));
   it.each([['0.000220000', '0,00022'], ['1.5590', '1,559'], ['0.000000000', '0'], ['10.0', '10'], ['120.500', '120,5']])('exact decimal %s', (value, text) => expect(view.exact(value)).toBe(text));
 
@@ -79,9 +79,9 @@ describe('hypothesis numbers', () => {
     expect(view.windowText(48, 60)).toBe('48 свічок · 48 хв');
     expect(view.barsDuration(288, 300)).toBe('24 год');
   });
-  it('names the entry only when it could have been another one', () => {
-    const name = (zone_tf_s: Timeframes['zone_tf_s'], observation_tf_s: Timeframes['observation_tf_s']) => view.timeframesLabel({zone_tf_s, observation_tf_s});
-    expect([name(300, 300), name(3600, 300)]).toEqual(['5 хв', '1 год']);
+  it('names both timeframes, also of a setup the catalogue no longer has', () => {
+    const name = (zone_tf_s: Timeframes['zone_tf_s'], observation_tf_s: Timeframes['observation_tf_s']) => view.timeframesLabel(undefined, null, {zone_tf_s, observation_tf_s});
+    expect([name(300, 300), name(3600, 300), name(3600, 3600)]).toEqual(['5 хв → 5 хв', '1 год → 5 хв', '1 год → 1 год']);
     expect([name(14400, 900), name(900, 300), name(60, 60), name(3600, 900), name(28800, 3600), name(86400, 300), name(2592000, 3600)]).toEqual(
       ['4 год → 15 хв', '15 хв → 5 хв', '1 хв → 1 хв', '1 год → 15 хв', '8 год → 1 год', 'день → 5 хв', 'місяць → 1 год']);
   });
