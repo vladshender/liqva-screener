@@ -5,7 +5,7 @@ import { pointUnits } from '../../api/wire';
 import { hoursText, requiredText, WHOLE_DAY } from './hypothesisEntry';
 import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
 import { formationName, parameterText, planText, share, type HypothesisProblem } from './hypothesisPresentation';
-import { answers, between, extraLabel, inPips, inR, type Answer } from './hypothesisTradesText';
+import { answers, between, extraLabel, inPips, inR, place, unitsOf } from './hypothesisTradesText';
 import { requestFailure } from './LoadFailure';
 import { count } from './presentation';
 
@@ -94,10 +94,16 @@ export const intervalText = (value: VariantComparison, {difference_ci_low_r: low
   return text ? `95% інтервал ${text}` : verdict === 'not_enough' && was === difference.was && became === difference.became ? 'інтервалу немає' :
     `інтервалу немає. ${needed(value, was, became)}`;
 };
-/** Better is not yet profitable: the later run alone, as its own result says it. */
-export function ownAnswer({became: {trades}}: VariantComparison): Pick<Answer, 'answer' | 'text'> {
-  const told = answers(trades);
-  return typeof told === 'string' ? {answer: 'Невідомо', text: told} : told[0];
+/** Better is not yet profitable: what the later run is alone. */
+export function ownAnswer({became: {trades}}: VariantComparison): {answer: string; text: string} {
+  const told = answers(trades), {net} = trades;
+  if (typeof told === 'string' || !net) return {answer: 'Невідомо', text: String(told)};
+  const mean = `у середньому ${inR(net.mean_r)} на угоду`;
+  const [answer, text] = {
+    above: ['Так', `${mean}, 95% інтервал вище нуля.`], below: ['Ні', `${mean}, 95% інтервал нижче нуля.`], zero: ['Не видно', `${mean}, але 95% інтервал містить нуль.`],
+    none: ['Ще не видно', `${mean}. Для висновку замало ${unitsOf(trades)}: ${count(net.units)}, потрібно щонайменше ${NEEDED}.`],
+  }[place(net.mean_ci_low_r, net.mean_ci_high_r)];
+  return {answer, text};
 }
 export const triedText = 'Що більше варіантів перебрано, то легше найкращому з них виграти випадково.';
 

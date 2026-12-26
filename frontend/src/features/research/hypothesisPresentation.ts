@@ -61,6 +61,7 @@ export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) :
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
 export const noCases = 'Випадків не знайдено';
+export const casesText = (n: number) => `${count(n)} ${plural(n, 'випадок', 'випадки', 'випадків')}`;
 /** After «з», «від» and «для». */
 export const casesGenitive = (n: number) => `${count(n)} ${plural(n, 'випадку', 'випадків', 'випадків')}`;
 export const entriesGenitive = (n: number) => `${count(n)} ${plural(n, 'порівняного входу', 'порівняних входів', 'порівняних входів')}`;

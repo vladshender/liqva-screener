@@ -849,7 +849,7 @@ test('runs with twenty and with a hundred random candles open side by side', asy
 
 const ORIGIN = finals.available.data.request.final_of, FINAL = finals.exists.data.run_id;
 const finalButton = (page: Page) => byName(page, 'Фінальна перевірка на 2026 році');
-const finalBlock = (page: Page) => result(page).getByRole('region', {name:'Фінальна перевірка', exact:true});
+const finalBlock = (page: Page) => result(page).getByRole('region', {name:'Скільки разів уже пробували', exact:true});
 const ask = (page: Page) => page.getByRole('dialog', {name:'Запустити фінальну перевірку?'});
 /** The first run and its final check as the real API answered them. */
 async function finalShell(page: Page) {
@@ -865,15 +865,14 @@ const openOrigin = (page: Page) => page.goto('/?view=research&tab=hypothesis&hyp
 
 test('the final check says why it is unavailable', async ({page}) => {
   const api = await finalShell(page);
-  for (const [answer, text] of [[refusedFinal('final_data_incomplete'), 'Немає даних за весь 2026 рік.'],
+  for (const [answer, text] of [[refusedFinal('final_data_incomplete'), '2026 рік відкладеноЖодна перевірка його не бачить. Він для однієї фінальної перевірки, коли будуть дані за весь рік.'],
     [refusedFinal('final_no_interval'), 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.'],
     [refusedFinal('study_unavailable'), 'Дані цього запуску змінилися або недоступні.'],
     [refusedFinal('final_exists', FINAL), 'Для цих правил фінальна перевірка вже є.']] as const) {
     api.final = () => answer;
     await openOrigin(page);
     await expect(finalBlock(page)).toContainText(text);
-    await expect(finalButton(page)).toBeDisabled();
-    await expect(finalButton(page)).toHaveAccessibleDescription(text);
+    await expect(finalButton(page)).toHaveCount(0);
     await expect(finalBlock(page).getByRole('link')).toHaveCount(text.includes('вже є') ? 1 : 0);
   }
   await expect(finalBlock(page)).toContainText('Перевірено 1 варіант цього сетапу.');
@@ -883,12 +882,12 @@ test('the final check says why it is unavailable', async ({page}) => {
   api.final = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
   await openOrigin(page);
   await expect(finalBlock(page)).toContainText('Не вдалося дізнатися, чи доступна перевірка.');
-  await expect(finalButton(page)).toBeDisabled();
+  await expect(finalButton(page)).toHaveCount(0);
   const {request} = finals.available.data;
   api.final = () => ok({...finals.available.data, request:{...request, parameters:{...request.parameters, target_bars:95}}});
   await byName(page, 'Повторити запит').click();
   await expect(finalBlock(page)).toContainText('Відповідь сервера має неправильний формат.');
-  await expect(finalButton(page)).toBeDisabled();
+  await expect(finalButton(page)).toHaveCount(0);
   api.final = () => ({status:200, json:finals.available});
   await byName(page, 'Повторити запит').click();
   await expect(finalButton(page)).toBeEnabled();
@@ -1581,20 +1580,30 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   starting.release();
 
   await expect(result(page).getByRole('heading', {level:2})).toHaveText('Зняття ліквідності · ціль 3R');
-  await expect(result(page).locator('.hypothesis-headline')).toHaveText('З 131 випадку до входу дійшли 77, угод — 66');
-  const main = result(page).getByRole('region', {name:'Результат угод'}), costs = main.getByRole('table');
-  await expect(main.locator('.hypothesis-answers dd')).toHaveText(['Ні: у середньому −0,43R на угоду, 95% інтервал нижче нуля.',
-    'Не видно: різниця +0,00002R на угоду, але 95% інтервал містить нуль.']);
+  await expect(result(page).locator('.research-hero')).toContainText('сетап 1 год, вхід 5 хв · 01.04–31.05.2024 · 66 угод');
+  const main = result(page).getByRole('region', {name:'Що показала історія'}), limits = result(page).getByRole('region', {name:'Межі цього результату'}), costs = limits.getByRole('table');
+  // What R and the range are stands before the first number.
+  await expect(main.locator('h3 + .hypothesis-meaning')).toContainText('R — ризик на угоду, відстань від входу до стопа.');
+  await expect(main.locator('.hypothesis-meaning')).toContainText('Це 95% інтервал. Він про середнє, а не про окремі угоди.');
+  await expect(main.getByRole('term')).toHaveText(['Чи заробляє після спреду?', 'Чи кращий за випадкові входи?']);
+  await expect(main.locator('.hypothesis-answers strong')).toHaveText(['Ні, втрачає', 'Не видно']);
+  await expect(main.locator('.hypothesis-answers p')).toHaveText([/^У середньому −0,43R на угоду\. Навіть з урахуванням випадковості середнє нижче нуля: від −/,
+    'Різниця +0,00002R на угоду, але її може дати й випадковість: вона лежить десь від −0,30R до +0,33R.']);
+  await expect(main.locator('.hypothesis-ruler')).toHaveCount(2);
+  await expect(limits).toContainText('Комісія й прослизання разом 1 піпс на угоду — і середній результат стає −1,13R. Запасу на комісію немає: після спреду сетап уже не в плюсі.');
+  await expect(limits).toContainText('Це не рахунок.');
+  await expect(costs).toBeHidden();
+  await limits.getByText('Таблиця витрат').click();
   await expect(costs.getByRole('rowheader')).toHaveText(['До витрат', 'Після спреду', 'Ще +0,5 піпса', 'Ще +1 піпс', 'Ще +1,5 піпса']);
   await expect(costs.locator('tbody tr td:nth-child(2)')).toHaveText(['+0,03R', '−0,43R', '−0,78R', '−1,13R', '−1,48R']);
-  await expect(main).toContainText('тому справжні витрати більші');
-  await expect(main).toContainText('Своп не враховано.');
-  await expect(result(page).getByRole('region', {name:'Чим завершилися угоди'}).getByRole('row', {name:/^Стоп/})).toContainText('49 · 74,2%56 · 84,8%');
-  await expect(result(page).getByRole('region', {name:'За розміром стопа'}).locator('tbody tr')).toHaveCount(4);
+  await expect(limits).toContainText('тому справжні витрати більші');
+  await expect(result(page).getByRole('region', {name:'Скільки разів уже пробували'})).toContainText('Тому запуск рахується за чотири варіанти, а не за один.');
   // The target the setup has without a plan is nowhere, and the rest is folded.
   await expect(result(page).getByText(/Ціль досягнуто|Ціль визначено|в\. п\./)).toHaveCount(0);
   const folded = result(page).locator('details.hypothesis-more');
-  await expect(folded.locator('> summary')).toHaveText(['Старший таймфрейм', 'Шлях випадків', 'Список випадків', 'Параметри запуску', 'Технічні деталі']);
+  await expect(folded.locator('> summary > :first-child')).toHaveText(['Старший таймфрейм', 'Чим завершилися угоди', 'Кроки: від появи сетапу до угоди', 'Докладні числа', 'Список випадків', 'Параметри, звіт для агента й технічні деталі']);
+  await expect(folded.locator('.hypothesis-gist')).toHaveText([/^8 год: у зоні FVG — замало днів для висновку · 4 год: рух у бік входу — .* · обидва разом — /, /^стоп 56 · ціль \d+/,
+    '131 випадок → 66 угод', /^склад угод, розмір стопа/, '66 угод з 131 випадку']);
   for (const part of await folded.all()) await expect(part).not.toHaveAttribute('open');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
@@ -1607,7 +1616,11 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   expect(await beyond(costs), 'costs at 761').toBeLessThan(0.5);
   await page.setViewportSize({width:800, height:900});
   for (const part of await folded.all()) await part.locator('> summary').click();
-  await expect(result(page).getByRole('heading', {level:4})).toHaveText(['8 год: у зоні FVG', '4 год: рух у бік входу', 'Обидва разом']);
+  await expect(folded.nth(0).getByRole('heading', {level:4})).toHaveText(['8 год: у зоні FVG', '4 год: рух у бік входу', 'Обидва разом']);
+  await expect(folded.nth(1).getByRole('row', {name:/^Стоп/})).toContainText('49 · 74,2%56 · 84,8%');
+  await expect(folded.nth(2)).toContainText('З 131 випадку до входу дійшли 77, угод — 66');
+  await expect(folded.nth(3).locator('.hypothesis-by-years tbody tr')).toHaveCount(4);
+  await expect(folded.nth(5).getByRole('button', {name:'Зберегти звіт'})).toBeVisible();
   await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень Swing', 'Рівень знято', 'Повернення', 'Вхід', 'Угода']);
   await expect(result(page)).toContainText('План угоди: ціль 3R.');
   expect(await fits(page), 'open parts at 800').toBeLessThanOrEqual(0);
@@ -1624,7 +1637,9 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
     await screenshot(page, `history-${width}`);
   }
   await items.nth(0).getByRole('link').click();
-  await expect(result(page).getByRole('region', {name:'За роками'}).getByRole('rowheader')).toHaveText(['2023', '2024']);
+  await expect(table(page).getByRole('table', {name:'За роками', exact:true}).getByRole('rowheader')).toHaveText(['2023', '2024']);
+  await table(page).getByText('Діапазони за роками').click();
+  await expect(table(page).getByRole('table', {name:'Діапазони за роками'}).getByRole('rowheader')).toHaveText(['2023', '2024']);
   for (const width of [800, 1440]) {
     await page.setViewportSize({width, height:900});
     expect(await fits(page), `years at ${width}`).toBeLessThanOrEqual(0);
@@ -1646,6 +1661,8 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await byName(page, '← До історії').click();
   await items.nth(2).getByRole('link').click();
   await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
+  await expect(result(page).locator('.research-hero')).toContainText('Цей запуск рахує, як часто ціна доходила до цілі, без спреду. З результатами в R не порівнювати.');
+  await screenshot(page, 'old-1440');
 });
 
 test('two saved runs with a plan: result, choice, comparison and reload @smoke', async ({page}) => {
@@ -1787,15 +1804,16 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   starting.release();
 
   // The way from the entries to the trades is told, and there is nothing to divide.
-  const main = result(page).getByRole('region', {name:'Результат угод'});
+  const main = result(page).getByRole('region', {name:'Що показала історія'}), steps = result(page).locator('details.hypothesis-more', {hasText:'Кроки: від появи сетапу до угоди'});
   await expect(result(page).locator('.research-hero')).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
-  await expect(main).toContainText('Входів 414 → поза годинами 262 → умову не виконано 72 → умова невідома 0 → немає угоди за планом 13 → угод 67');
-  await expect(result(page).locator('details.hypothesis-more > summary')).toHaveText(['Переходи між роками та пропуски', 'Шлях випадків', 'Список випадків', 'Параметри запуску', 'Технічні деталі']);
+  await expect(steps).toContainText('Входів 414 → поза годинами 262 → умову не виконано 72 → умова невідома 0 → немає угоди за планом 13 → угод 67');
+  await expect(main).toContainText('Вона виконує ті самі умови: години входу і старший таймфрейм.');
+  await expect(result(page).locator('details.hypothesis-more > summary > :first-child')).toHaveText(['Чим завершилися угоди', 'Кроки: від появи сетапу до угоди', 'Докладні числа', 'Список випадків', 'Параметри, звіт для агента й технічні деталі']);
   await expect(result(page).getByText(/Чи допомагає старший таймфрейм/)).toHaveCount(0);
   await both('result');
-  await section(page, 'Шлях випадків').click();
+  await section(page, 'Кроки: від появи сетапу до угоди').click();
   await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень Swing', 'Рівень знято', 'Повернення', 'Вхід', 'Вхід у вибрані години', 'Умову старшого таймфрейму виконано', 'Угода']);
-  await section(page, 'Параметри запуску').click();
+  await section(page, 'Параметри, звіт для агента й технічні деталі').click();
   await expect(result(page)).toContainText('обов’язкова умова входу');
   await both('result-open');
 
@@ -1880,12 +1898,12 @@ test('a level from hours of a city: form, run, result and comparison with other 
 
   // Every window is told: those with a level and those without, and why.
   await expect(hero).toContainText('Години рівня: Лондон, 00:00–08:00');
-  await expect(hero).toContainText('Вікон 519 — рівнів 516 — без рівня 3: пропуск котирувань понад 5 хв — 3');
+  await expect(result(page).locator('details.hypothesis-more', {hasText:'Кроки: від появи'})).toContainText('Вікон 519 — рівнів 516 — без рівня 3: пропуск котирувань понад 5 хв — 3');
   await both('result');
-  await section(page, 'Шлях випадків').click();
+  await section(page, 'Кроки: від появи сетапу до угоди').click();
   await expect(result(page).locator('.hypothesis-funnel tbody th')).toHaveText(['Рівень сесії', 'Рівень знято', 'Повернення', 'Вхід', 'Угода']);
-  await section(page, 'Години рівня, переходи між роками та пропуски').click();
-  await section(page, 'Параметри запуску').click();
+  await section(page, 'Докладні числа').click();
+  await section(page, 'Параметри, звіт для агента й технічні деталі').click();
   await expect(result(page)).toContainText('Лондон, 00:00–08:00, місцевий час; рівень — низ цих годин');
   await both('result-open');
 
@@ -1908,7 +1926,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await expect(list(page).getByRole('listitem').filter({hasText:'Години рівня: Токіо, 09:00–17:00'})).toHaveCount(1);
   await both('history');
   await list(page).getByRole('link', {name:/Години рівня: Лондон, 21:00–23:00/}).click();
-  await expect(hero).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
+  await expect(result(page).locator('details.hypothesis-more', {hasText:'Кроки: від появи'})).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
   await expect(hero).toContainText('Жодні з цих годин не дали рівня, тому нових випадків немає.');
   await both('no-levels');
 });

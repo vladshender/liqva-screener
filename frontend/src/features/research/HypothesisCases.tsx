@@ -13,10 +13,10 @@ import { useRead } from './read';
 
 type Props = {id: string; setup: Setup; plan: ChosenPlan | undefined; back: () => void; sessionLost: (error: unknown) => void};
 /** Every case of a run, one row each. Nothing is read until the section is opened. */
-export function HypothesisCases(props: Props) {
+export function HypothesisCases({gist, ...props}: Props & {gist: string}) {
   const [opened, setOpened] = useState(false);
   return <details className="research-panel hypothesis-more hypothesis-cases" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
-    <summary>Список випадків</summary><div>{opened && <Cases {...props} />}</div></details>;
+    <summary><span>Список випадків</span><span className="hypothesis-gist">{gist}</span></summary><div>{opened && <Cases {...props} />}</div></details>;
 }
 
 const EVERYTHING: CaseFilter = {group: null, step: null, reason: null, year: null};
