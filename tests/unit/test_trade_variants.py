@@ -180,6 +180,58 @@ def test_the_same_trades_give_exactly_zero():
     assert told["groups"]["common"]["trades"] == 0
 
 
+UNKNOWN = Side("unknown", None, False)
+
+
+def three(*nets, gross=None, risks=(10, 10, 10), keys=(1, 2, 3)):
+    """Trades with these results after the spread; before it they are the same unless told."""
+    rows = [
+        Row(FIRST * DAY + n, risk, 0, before, net, None)
+        for n, (net, before, risk) in enumerate(zip(nets, gross or nets, risks, strict=True))
+    ]
+    return Variant(TradeSample(len(rows), rows=rows), [(k, Decimal("1.10")) for k in keys], DAILY)
+
+
+def closed(points):
+    return Side("time", points, False)
+
+
+def test_unchanged_is_said_of_every_trade_and_not_of_the_mean():
+    results = closed(5), closed(-5), UNKNOWN
+    was = three(*results)
+
+    def told(became):
+        answer = compare(was, became, "id")["unchanged"]
+        assert compare(became, was, "id")["unchanged"] == answer
+        return answer
+
+    assert told(three(*results)) is True
+    # Entries of one moment have no order of their own.
+    assert told(three(*results[::-1], keys=(3, 2, 1))) is True
+    # The mean is the same, but the trades are not.
+    assert (
+        compare(was, three(closed(-5), closed(5), UNKNOWN), "id")["difference"]["difference_r"]
+        == "0.000000000000"
+    )
+    assert told(three(closed(-5), closed(5), UNKNOWN)) is False
+    assert told(three(Side("target", 5, False), *results[1:])) is False
+    assert told(three(*results, gross=(closed(6), *results[1:]))) is False
+    # Only a trade with an unknown end differs, and nothing that is known.
+    assert told(three(closed(5), closed(-5), UNKNOWN, keys=(1, 2, 4))) is False
+    assert told(three(*results, risks=(10, 10, 11))) is False
+    assert told(three(*results, gross=(*results[:2], closed(3)))) is False
+    # One trade was refused, a known or an unknown one.
+    for gone in (0, 2):
+        left = [n for n in range(3) if n != gone]
+        part = TradeSample(2, rows=[was.sample.rows[n] for n in left])
+        assert told(Variant(part, [was.keys[n] for n in left], DAILY)) is False
+
+
+def test_two_runs_without_trades_are_not_called_unchanged():
+    nothing = variant(TradeSample(4))
+    assert compare(nothing, nothing, "id")["unchanged"] is False
+
+
 def steady(days, measure=DAILY, points=lambda n: n % 5 - 1, at=0):
     rows = [
         Row(day * DAY + at, 10, 0, side, side, Random(100, (0, 0, 100, 0, 0)))

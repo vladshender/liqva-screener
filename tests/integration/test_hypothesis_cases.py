@@ -385,6 +385,60 @@ def test_every_filter_gives_exactly_its_count(scene):
                 assert page["total"] == sum(cases)
 
 
+def by_result(plain, order):
+    """The recounted trades from one end: by the exact fraction, then by time, the unknown last."""
+    sign = 1 if order == "worst" else -1
+    trades = [row for row in plain if row["group"] == "trade"]
+    known = [row for row in trades if row["r"] is not None]
+    known.sort(key=lambda row: (sign * row["r"], int(row["at"])))
+    unknown = [row for row in trades if row["r"] is None]
+    return known + sorted(unknown, key=lambda row: int(row["at"]))
+
+
+@pytest.mark.parametrize("order", ["worst", "best"])
+def test_an_order_by_result_has_the_same_trades_from_the_other_end(scene, order):
+    jobs, runs = scene
+    equal = 0
+    for name in ("patient", "apart", "hours", "yen", "test only"):
+        run = runs[name]
+        _, plain = recount(jobs.store.root / "hypotheses" / run)
+        dated = everything(jobs, run, group="trade")
+        rows = everything(jobs, run, group="trade", order=order, limit=7)
+        wanted = by_result(plain, order)
+        told = [(int(row["at"]["us"]), row["reason"]) for row in rows]
+        assert told == [(int(row["at"]), row["reason"]) for row in wanted], name
+        equal += len(wanted) - len({row["r"] for row in wanted})
+
+        def whole(found):
+            return Counter(json.dumps(row, sort_keys=True) for row in found)
+
+        assert whole(rows) == whole(dated)
+        # A filter leaves the order as it was.
+        for count in hypothesis_cases.page(jobs, run)["counts"]:
+            if count["group"] == "trade":
+                part = {"reason": count["reason"], "year": count["year"]}
+                found = everything(jobs, run, group="trade", order=order, limit=3, **part)
+                left = [row for row in rows if row in found]
+                assert found == left and len(found) == count["cases"]
+    assert equal > 0
+
+
+def test_equal_and_unknown_results_have_their_place():
+    """One third is not 0.333333333333, and an unknown end is last from both ends."""
+    results = [
+        None,
+        Fraction(1, 3),
+        Fraction(-1),
+        None,
+        Fraction(333333333333, 10**12),
+        Fraction(-1),
+    ]
+    kind = hypothesis_cases.Kind("trade", None, "time")
+    rows = [hypothesis_cases.Case(kind, 2024, n, b"", r) for n, r in enumerate(results)]
+    for order, places in (("worst", [2, 5, 4, 1, 0, 3]), ("best", [1, 4, 2, 5, 0, 3])):
+        assert [row.time_us for row in hypothesis_cases._by_result(rows, order)] == places
+
+
 def test_a_case_over_the_new_year_is_one_row(scene):
     jobs, runs = scene
     result, plain = recount(jobs.store.root / "hypotheses" / runs["patient"])
@@ -573,6 +627,12 @@ def test_over_http(saved, tmp_path):
         reason = first["rows"][0]["reason"]
         assert ask(reason=reason, cursor=cursor) == (400, "invalid_cursor")
         assert ask(year=2025, cursor=cursor) == (400, "invalid_cursor")
+        # Nor one of another order; an order by result is only of trades.
+        worst = ask(limit=2, order="worst")[1]["next_cursor"]
+        assert ask(limit=2, order="worst", cursor=worst)[1]["offset"] == 2
+        assert ask(cursor=worst) == ask(order="best", cursor=worst) == (400, "invalid_cursor")
+        assert ask(order="worst", cursor=cursor) == (400, "invalid_cursor")
+        assert ask("patient no plan", order="worst")[0] == 422
         binding = cursor.rpartition(":")[0]
         for place in ("0", "-1", "02", "x", "", str(first["total"]), "99999999", "٢"):
             assert ask(cursor=f"{binding}:{place}") == (400, "invalid_cursor"), place
@@ -585,6 +645,9 @@ def test_over_http(saved, tmp_path):
             {"limit": 51},
             {"limit": 0},
             {"sort": "r"},
+            {"order": "time"},
+            {"order": "worst", "group": "no_trade"},
+            {"order": "best", "group": "no_entry"},
         ):
             assert ask(**wrong)[0] == 422, wrong
         missing = "00000000-0000-0000-0000-00000000ffff"
