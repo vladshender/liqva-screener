@@ -262,6 +262,40 @@ def test_other_hours_are_another_variant(saved):
     assert counted["session-near-test-v1"]["variants"] == 1
 
 
+def test_a_timeframe_that_changes_nothing_still_made_another_variant(euro, tmp_path, monkeypatch):
+    """Runs saved before the form hid it, and the same trades asked for the way it asks now."""
+    monkeypatch.setitem(RULES, SESSION, EASY)
+    owner = Store(tmp_path / "owner")
+    shutil.copytree(euro.root, owner.root / "fx-m1")
+    jobs = HypothesisJobs(owner)
+    try:
+        plan = {"id": READY[1], "parameters": {"multiple": 2}}
+
+        def ran(number, zone, **parameters):
+            req = asked(euro, zone, 300, SESSION, "short", plan, level_hours=LONDON)
+            values = {**req.model_dump(), "parameters": parameters}
+            value = jobs.read(keep(owner, HypothesisRequest.model_validate(values), number))
+            return value["request"]["parameters"], value["spec"], value["trades"]
+
+        saved, spec, first = ran(1, 14_400)
+        # Four hours wait 48 candles of 5 minutes, and the saved request leaves it to the server.
+        assert saved["reclaim_bars"] is None and spec["reclaim_bars"] == 48
+        _, spec, second = ran(2, 300, reclaim_bars=48)
+        assert spec["reclaim_bars"] == 48 and first["trades"] > 8
+        assert {**first, "evidence_sha256": ""} == {**second, "evidence_sha256": ""}
+        # The rules keep the timeframe, so the counter tells them apart, but never a repeat.
+        assert jobs.attempts.summary()["total"]["variants"] == 2
+        ran(3, 300, reclaim_bars=48)
+        assert jobs.attempts.summary()["total"]["variants"] == 2
+        # Left to the server, the wait is another one, and so are the trades.
+        _, spec, third = ran(4, 300)
+        assert spec["reclaim_bars"] == 3 and third["trades"] != first["trades"]
+        assert jobs.attempts.summary()["total"]["variants"] == 3
+    finally:
+        jobs.close()
+        owner.close()
+
+
 def test_the_report_tells_the_hours_and_every_window(saved):
     jobs, runs = saved
 

@@ -14,6 +14,7 @@ from liqva.domain.setups.base import (
     Parameter,
     Setup,
     Step,
+    Uses,
     Wait,
 )
 from liqva.domain.setups.long_life import (
@@ -102,6 +103,7 @@ SETUP = Setup(
         ),
         RETURN,
     ),
+    uses=Uses(setup_timeframe=True, swing=True),  # The level itself is a Swing.
 )
 SWEEP = Parameter(
     "sweep_bars",

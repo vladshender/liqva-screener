@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from liqva.domain.plans.base import NO_TARGET, Levels, Opening, Plan
+from liqva.domain.setups.base import Uses
 
 
 def levels(opening: Opening, _: Mapping[str, int]) -> Levels | str:
@@ -19,5 +20,6 @@ PLAN = Plan(
         "Стоп — рівень сетапу. Перед закриттям ринку угоду закриваємо."
     ),
     levels=levels,
+    uses=Uses(setup_timeframe=False, swing=True),
     reasons={NO_TARGET: "Немає свіжого Swing для цілі"},
 )

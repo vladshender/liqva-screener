@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import NamedTuple, Protocol
 
-from liqva.domain.setups.base import SetupSpec
+from liqva.domain.setups.base import SetupSpec, Uses
 from liqva.domain.setups.long_life import Candle
 
 NO_TARGET = "no_target"
@@ -69,6 +69,7 @@ class Plan:
     short: str  # After the name of the setup; `{name of a parameter}` stands for its value.
     description: str
     levels: Callable[[Opening, Mapping[str, int]], Levels | str]
+    uses: Uses  # By its levels, whatever the setup is.
     parameters: tuple[PlanParameter, ...] = ()
     # Why there may be no trade, besides the reasons that are the same for every plan.
     reasons: Mapping[str, str] = field(default_factory=dict)

@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from liqva.domain.plans.base import Levels, Opening, Plan, PlanParameter
+from liqva.domain.setups.base import Uses
 
 
 def levels(opening: Opening, numbers: Mapping[str, int]) -> Levels | str:
@@ -19,6 +20,7 @@ PLAN = Plan(
         "Перед закриттям ринку угоду закриваємо."
     ),
     levels=levels,
+    uses=Uses(setup_timeframe=False, swing=False),
     parameters=(
         PlanParameter(
             "multiple",

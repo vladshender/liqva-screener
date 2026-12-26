@@ -313,7 +313,7 @@ test('names a problem hidden in the collapsed parameters and leads to its field'
   const title = section(page, 'Додаткові параметри');
   const line = tab(page).locator('details.hypothesis-parameters > summary'), check = tab(page).locator('.hypothesis-start');
   const target = tab(page).getByLabel('Чекати цілі'), wick = tab(page).getByLabel('Тінь'), from = tab(page).getByLabel('Від (UTC)');
-  await expect(line).toHaveText('Додаткові параметриТипові');
+  await expect(line).toHaveText('Додаткові параметриТипові · чекати повернення 48 свічок по 5 хв (4 год)');
   await expect(check).not.toContainText('Спершу виправте');
   await title.click();
   await target.fill('');
@@ -345,7 +345,7 @@ test('names a problem hidden in the collapsed parameters and leads to its field'
   await expect(byName(page, 'Перейти до поля')).toHaveCount(0);
   await target.fill('48');
   await title.click();
-  await expect(line).toHaveText('Додаткові параметриЧекати цілі 48');
+  await expect(line).toHaveText('Додаткові параметриЧекати цілі 48 · решта типові · чекати повернення 48 свічок по 5 хв (4 год)');
   await expect(launch(page)).toBeEnabled();
   expect(api.made('/jobs')).toHaveLength(0);
 });
@@ -1055,7 +1055,8 @@ test('a setup of 4 hours with an entry of 15 minutes: form, run, result and hist
   await expect(tab(page).getByText('Таймфрейм входу зменшено до 15 хв: він не може бути більшим за таймфрейм сетапу.')).toBeVisible();
   await setupTf(page).selectOption('4 год');
   await expect(entryTf(page)).toHaveValue('900');
-  await expect(entryTf(page)).toHaveAccessibleDescription('Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.');
+  await expect(entryTf(page)).toHaveAccessibleDescription('Типові значення тепер інші: чекати зняття — 384 свічки по 15 хв (96 год), було 96 свічок по 15 хв (24 год); ' +
+    'чекати повернення — 16 свічок по 15 хв (4 год), було 3 свічки по 15 хв (45 хв). Закриття ринку на вихідні чи свято завершує випадок, навіть якщо час очікування ще не вийшов.');
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByLabel('Чекати зняття')).toHaveValue('384');
   await expect(tab(page).getByLabel('Чекати зняття')).toHaveAccessibleDescription('= 96 год · Скільки свічок 15 хв рівень чекає на ціну');
@@ -1101,7 +1102,8 @@ test('zones that live through closures: form, result with carried cases and an e
   // Only the current versions are offered, under the names the user knows.
   await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття → Swing', 'Зняття ліквідності']);
   await setupTf(page).selectOption('1 год');
-  await expect(entryTf(page)).toHaveAccessibleDescription('До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.');
+  await expect(entryTf(page)).toHaveAccessibleDescription('Типове «Чекати повернення» тепер 24 свічки по 1 год (24 год торгів), було 48 свічок по 5 хв (4 год торгів). ' +
+    'До входу сетап чекає і через вихідні та свята. Відкритий вхід завершується, коли ринок закривається.');
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByLabel('Чекати повернення')).toHaveAccessibleDescription('24 свічки · 24 год торгів. Скільки свічок 1 год зона чекає на повернення ціни');
   for (const width of [1440, 800]) {
@@ -1839,15 +1841,14 @@ test('a level from hours of a city: form, run, result and comparison with other 
     }
   };
 
-  // The hours belong to this setup alone; a day is given up for the longest timeframe it has.
+  // The hours belong to this setup alone; nothing in it reads the setup timeframe, so there is no such field and nothing to say about days.
   await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
   await setupTf(page).selectOption('день');
   await expect(level).toHaveCount(0);
   await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
-  await expect(setupTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год', '4 год', '8 год']);
-  await expect(tab(page)).toContainText('День, тиждень і місяць для цього сетапу недоступні');
-  await setupTf(page).selectOption('1 год');
-  await entryTf(page).selectOption('5 хв');
+  await expect(setupTf(page)).toHaveCount(0);
+  await expect(tab(page)).not.toContainText('День, тиждень і місяць');
+  await expect(entryTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год']);
   await expect(level.getByRole('button', {name:'Лондон'})).toHaveAttribute('aria-pressed', 'true');
   await expect(from).toHaveValue('00:00');
   await expect(to).toHaveValue('08:00');
@@ -1872,7 +1873,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await section(page, 'Додаткові параметри').click();
   await both('form');
   await launch(page).click();
-  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, level_hours:request.level_hours, years:[2023, 2024]}]);
+  await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, zone_tf_s:300, observation_tf_s:300, level_hours:request.level_hours, years:[2023, 2024]}]);
   expect(api.made('/jobs')[0].body).not.toHaveProperty('hours');
   await expect(tab(page).locator('.hypothesis-about')).toContainText('Години рівня: Лондон, 00:00–08:00');
   starting.release();
@@ -1910,6 +1911,56 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await expect(hero).toContainText('Вікон 1 — рівнів 0 — без рівня 1: частину годин ринок закритий — 1');
   await expect(hero).toContainText('Жодні з цих годин не дали рівня, тому нових випадків немає.');
   await both('no-levels');
+});
+
+test('a field is there only when it counts, and a launch from the end of the form shows its progress @smoke', async ({page}) => {
+  const api = await shell(page), {request} = sessions.london.data, line = tab(page).locator('details.hypothesis-parameters > summary').filter({hasText:'Додаткові параметри'});
+  api.series = [{...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2023-01-01'), end_us:us('2025-01-01')}}];
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  await page.goto('/?view=research&tab=hypothesis');
+  const moved = tab(page).locator('#hypothesis-entry-note').getByRole('status'), swingField = tab(page).getByLabel('Swing: свічок до'), source = tab(page).locator('.hypothesis-source ~ .hypothesis-hint');
+  const heading = tab(page).getByRole('heading', {name:'Гіпотеза рахується'}), both = async (name: string, full = true) => {
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({width, height:900});
+      expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
+      if (full) await screenshot(page, `${name}-${width}`);
+      else if (screens) await page.screenshot({path:resolve(screens, `${name}-${width}.png`), animations:'disabled'});
+    }
+  };
+
+  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await expect(setupTf(page)).toHaveCount(0);
+  await section(page, 'Додаткові параметри').click();
+  await expect(swingField).toHaveCount(0);
+  await expect(line).toContainText('Типові · чекати повернення 3 свічки по 5 хв (15 хв)');
+  await section(page, 'Джерело даних').click();
+  await expect(source).toContainText('спред — із файлу MT5, найменший за хвилину: його віднято від результату угоди');
+  await both('session-2r');
+
+  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await expect(swingField).toHaveValue('2');
+  await setupTf(page).selectOption('4 год');
+  await expect(moved).toHaveText('Типове «Чекати повернення» тепер 48 свічок по 5 хв (4 год), було 3 свічки по 5 хв (15 хв).');
+  await expect(line).toContainText('Типові · чекати повернення 48 свічок по 5 хв (4 год)');
+  await both('session-setup-swing');
+  // There and back: the timeframe is remembered, and every move of a usual value is told.
+  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await expect(moved).toHaveText('Типове «Чекати повернення» тепер 3 свічки по 5 хв (15 хв), було 48 свічок по 5 хв (4 год).');
+  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await expect(setupTf(page)).toHaveValue('14400');
+
+  // The form is longer than the screen: the button is far below the place where the progress begins.
+  await launch(page).focus();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await page.keyboard.press('Enter');
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  expect(await tab(page).getByRole('region', {name:'Стан запуску гіпотези'}).evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+  expect(api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, zone_tf_s:14400, observation_tf_s:300, plan:{id:'setup-swing-v1'}}]);
+  await both('progress', false);
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toBeFocused();
 });
 
 test('the list of cases: a filter, an opened row and the next page @smoke', async ({page}) => {
