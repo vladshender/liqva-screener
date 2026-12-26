@@ -134,7 +134,7 @@ function Details({row, value}: {row: CaseRow; value: HypothesisDetail}) {
     {row.repeated && <p>{REPEATED}</p>}
     <table className="hypothesis-table"><thead><tr><th scope="col">Крок</th><th scope="col">Час MT5</th><th scope="col">Свічка на графіку</th><th scope="col">Ціна</th></tr></thead>
       <tbody>{steps.map((step, i) => <tr key={i}><th scope="row">{step.name}<span>{step.note}</span></th>
-        <td>{step.at ? serverTime(step.at) : '—'}</td><td>{candleTime(step)}</td><td>{priceText(step.price)}{step.closing && <span>закриття свічки</span>}</td></tr>)}</tbody></table>
+        <td>{step.at ? serverTime(step.at) : '—'}</td><td>{candleTime(step)}</td><td>{step.price}{step.caption && <span>{step.caption}</span>}</td></tr>)}</tbody></table>
     <dl className="hypothesis-case-facts">{caseFacts(row, conditions).map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
     {where && <p><strong>Де знайти.</strong> {where}</p>}
     <details className="hypothesis-details"><summary>Технічні деталі</summary>

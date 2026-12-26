@@ -60,6 +60,8 @@ def catalogue() -> list[dict[str, Any]]:
             "short": plan.short,
             "choice": plan.choice,
             "description": plan.description,
+            "target_long": plan.target_long,
+            "target_short": plan.target_short,
             "through_close": plan.through_close,
             "uses": asdict(plan.uses),
             "parameters": [
@@ -70,6 +72,7 @@ def catalogue() -> list[dict[str, Any]]:
                     "default": item.usual,
                     "minimum": item.minimum,
                     "maximum": item.maximum,
+                    "words": list(item.words),
                 }
                 for item in plan.parameters
             ],

@@ -96,6 +96,14 @@ export const targetText = (setup: Setup, id: string | null, chosen: ChosenPlan |
   if (id === null) return 'Без плану · результат не в R';
   return plan?.choice.replace(/\{([^}]*)\}/g, (_, name: string) => count(chosen?.parameters[name] ?? plan.parameters.find(p => p.name === name)!.default)) ?? id;
 };
+/** Where the target is, after «Ціль — »: null when the catalogue does not say it or a number is not valid. */
+export function targetPlace(plan: Plan, direction: Direction, chosen: ChosenPlan | null): string | null {
+  const place = plan[`target_${direction}`];
+  return chosen && place && place.replace(/\{([^}]*)\}/g, (_, name: string) => {
+    const {words, minimum} = plan.parameters.find(p => p.name === name)!, value = chosen.parameters[name];
+    return words[value - minimum] ?? count(value);
+  });
+}
 /** The numbers the name of the plan does not tell already, when they are not the usual ones. */
 export const changedPlan = (setup: Setup, chosen: ChosenPlan | null | undefined): string | null => (planOf(setup, chosen?.id ?? null)?.parameters ?? [])
   .filter(p => chosen!.parameters[p.name] !== p.default && !planOf(setup, chosen!.id)!.short.includes(`{${p.name}}`))
@@ -297,9 +305,9 @@ export const parameterProblem = (field: ParameterField, value: string, pair: Tim
   ? 'Введіть частку від 0/1 до 1/1, наприклад 1/2.' : `Введіть ціле число від ${count(field.whole.minimum)} до ${count(maximumOf(field.whole, pair.zone_tf_s))}.`;
 export const quoted = (labels: string[]) => labels.map(label => `«${label}»`).join(', ');
 
-/** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. */
-export function changedParameters(setup: Setup, pair: Timeframes, values: Record<string, number | null>): string | null {
-  const changed = parameterFields(setup).flatMap(({label, whole, denominator}) => {
+/** What differs from the usual values of this pair of timeframes, named by the catalogue; null when nothing does. A field that nothing reads changes nothing. */
+export function changedParameters(setup: Setup, pair: Timeframes, values: Record<string, number | null>, plan: string | null = null): string | null {
+  const changed = shownParameters(setup, plan).flatMap(({label, whole, denominator}) => {
     const usual = usualValue(whole, pair), value = values[whole.name] ?? usual;
     if (!denominator) return value === usual ? [] : [`${label} ${count(value)}`];
     const usualBelow = usualValue(denominator, pair), below = values[denominator.name] ?? usualBelow;

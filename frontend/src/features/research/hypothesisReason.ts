@@ -56,10 +56,13 @@ function spreadText(long: boolean, entry: NonNullable<CaseRow['entry']>, gross: 
   const other = gross.end !== net.end || gross.at.us !== net.at.us;
   // Both results are parts of one risk, so equal ones are written with the same digits.
   const same = gross.end === net.end && gross.r !== null && gross.r === net.r, later = BigInt(gross.at.us) > BigInt(net.at.us);
+  // Ask met the stop, so the loss of a Short is one risk with the spread already in it.
+  const within = !long && net.end === 'stop' && net.r !== null && pointUnits(net.r) === -ONE ? ['Спред уже в цьому результаті: стоп Short спрацьовує за ціною купівлі (Ask).'] : [];
   if (!long && other) return [
+    ...within,
     `Без спреду ${same ? `було б те саме, лише ${later ? 'пізніше' : 'раніше'}` : 'угода завершилася б інакше'}: ${gross.end === 'unknown' ? 'невідомо' : `${endNames[gross.end].name.toLowerCase()}, ${serverTime(gross.at)}, ${told(gross.r!)}`}.`,
     ...(net.end === 'stop' && later ? ['На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.'] : [])];
-  if (gross.r === null || net.r === null || !long && (net.end === 'stop' || net.end === 'target')) return [];
+  if (gross.r === null || net.r === null || !long && (net.end === 'stop' || net.end === 'target')) return within;
   const paid = pointUnits(gross.r) - pointUnits(net.r);
   if (paid <= 0n) return [];
   const amount = inR(`${paid / ONE}.${String(paid % ONE).padStart(12, '0')}`).slice(1);

@@ -3,7 +3,7 @@ import type { ChosenPlan, TradeDivision, TradeEnd, Trades, TradesOverview } from
 import { pointUnits } from '../../api/wire';
 import { gateText, noTradesText } from './hypothesisEntry';
 import { planOf } from './hypothesisForm';
-import { casesGenitive, exact, noCases, share } from './hypothesisPresentation';
+import { casesGenitive, CHANCE, exact, noCases, share } from './hypothesisPresentation';
 import { count, plural } from './presentation';
 
 /**
@@ -40,6 +40,7 @@ export type Answer = {question: string; answer: string; text: string; tone: 'pos
 /** Below it a mean is told as «біля нуля». A choice of words, not statistics: the answer does not depend on it. */
 const NEAR_ZERO = 50_000_000_000n;
 const unknownEnds = 'Завершення жодної угоди не відоме, тому результату немає.';
+const YES = 'Так, на цій історії';
 const toneOf = {above: 'positive', below: 'negative', zero: 'neutral', none: 'neutral'} as const;
 /** Two different questions: whether anything is left after the spread, and whether it is more than by chance. */
 export function answers(trades: Trades): Answer[] | string {
@@ -54,7 +55,7 @@ export function answers(trades: Trades): Answer[] | string {
   };
   const {mean_ci_low_r: low, mean_ci_high_r: high} = net, mean = inR(net.mean_r), range = between(low, high);
   const own = told('Чи заробляє після спреду?', low, net.mean_r, high, {
-    above: () => ['Так, на цій історії', `У середньому ${mean} на угоду. З урахуванням випадковості середнє вище нуля: ${range}. Комісію, своп і прослизання не враховано.`],
+    above: () => [YES, `У середньому ${mean} на угоду. З урахуванням випадковості середнє вище нуля: ${range}. Комісію, своп і прослизання не враховано.`],
     below: () => ['Ні, втрачає', `У середньому ${mean} на угоду. Навіть з урахуванням випадковості середнє нижче нуля: ${range}.`],
     zero: () => {
       const units = pointUnits(net.mean_r!);
@@ -66,16 +67,22 @@ export function answers(trades: Trades): Answer[] | string {
   const {against} = net, question = 'Чи кращий за випадкові входи?', apart = inR(against.difference_r), space = between(against.difference_ci_low_r, against.difference_ci_high_r);
   const chance: Answer = against.pairs === 0 ? {question, answer: 'Невідомо', text: 'Жодну угоду немає з чим порівняти.', tone: 'neutral', range: null} :
     told(question, against.difference_ci_low_r, against.difference_r, against.difference_ci_high_r, {
-      above: () => ['Так, на цій історії', `У середньому на ${apart} на угоду. З урахуванням випадковості різниця вище нуля: ${space}.`],
+      above: () => [YES, `У середньому на ${apart} на угоду. З урахуванням випадковості різниця вище нуля: ${space}.`],
       below: () => ['Ні, гірший', `Різниця ${apart} на угоду, увесь діапазон нижче нуля: ${space}.`],
       zero: () => ['Не видно', `Різниця ${apart} на угоду, але її може дати й випадковість: вона лежить десь ${space}.`],
       none: () => ['Ще не видно', few(against.units, 'порівняними угодами')],
     });
-  return [own, chance];
+  // Better than chance is not good news while nothing is left after the spread.
+  return [own, chance.answer === YES && own.answer !== YES ? {...chance, tone: 'neutral'} : chance];
 }
-/** How much more a trade may cost before nothing is left. */
+/** Under the answers with a «Так»: how easily luck gives one. `checks` are all the checks of the setup, null while they are not known. */
+export function luckText(told: ReturnType<typeof answers>, checks: number | null): string | null {
+  if (typeof told === 'string' || !told.some(({answer}) => answer === YES)) return null;
+  return checks !== null && checks > 1 ? `Перевірок цього сетапу вже ${count(checks)}. Навіть якщо сетап нічого не дає, приблизно 1 з 20 випадково покаже різницю.` : CHANCE;
+}
+/** How much more a trade may cost before nothing is left. A mean without a range says nothing yet, so its reserve does not either. */
 export function reserve({net}: Trades): string | null {
-  if (!net || net.break_even_pips === null) return null;
+  if (!net || net.break_even_pips === null || net.mean_ci_low_r === null) return null;
   return pointUnits(net.break_even_pips) <= 0n ? 'Запасу на комісію немає: після спреду сетап уже не в плюсі.' :
     `Запас понад спред — ${inPips(net.break_even_pips)} піпса на угоду, далі середній результат стає нульовим.`;
 }
@@ -93,7 +100,7 @@ export const endNames: Record<TradeEnd, {name: string; note: string}> = {
 export const reasonText = (setup: Setup, plan: ChosenPlan, reason: string) => gateText(reason) ?? planOf(setup, plan.id)?.reasons[reason] ?? reason;
 export const extraLabel = (pips: string) => `Ще +${exact(pips)} ${Number(pips) === 1 ? 'піпс' : 'піпса'}`;
 export function tradesHeadline(candidates: number, {entries, trades}: Trades): string {
-  return `З ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;
+  return `Із ${casesGenitive(candidates)} до входу ${entries ? `${plural(entries, 'дійшов', 'дійшли', 'дійшли')} ${count(entries)}, угод — ${count(trades)}` : 'не дійшов жоден'}`;
 }
 const positiveYears = (rows: Trades[], of: (net: NonNullable<Trades['net']>) => string | null) => {
   const known = rows.flatMap(({net}) => net ? [of(net)] : []);

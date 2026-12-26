@@ -40,19 +40,19 @@ LIMITS = (
     "Групи й чверті не є окремими висновками: їх багато, і якась виглядатиме вдалою випадково.",
     "2026 рік відкладено для фінальної перевірки, підбирати за ним не можна.",
 )
+YES = "Так, на цій історії"
+CHANCE = "Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю."
 NEAR_ZERO = Decimal("0.05")  # Below it a mean is told as near zero; the answer is the same.
 GROUPS = {"match": "Умову виконано", "other": "Не виконано", "unknown": "Невідомо"}
-CITIES = {"london": "Лондон", "new_york": "Нью-Йорк", "tokyo": "Токіо"}
+CITIES = {"london": "Лондона", "new_york": "Нью-Йорка", "tokyo": "Токіо"}  # After «час».
 SUMMER = "Час місцевий, перехід на літній і зимовий враховано."
 SAME_CLOCK = {"tokyo": "Час місцевий, у Токіо годинник не переводять."}
 
 
 def hours_text(hours: dict[str, Any]) -> str:
-    """The window of a request: «Лондон, 08:00–11:00»."""
+    """The window of a request: «08:00–11:00, час Лондона». A city is a clock, not a session."""
     over = " наступного дня" if "00:00" != hours["end"] < hours["start"] else ""
-    return (
-        f"{CITIES.get(hours['city'], code(hours['city']))}, {hours['start']}–{hours['end']}{over}"
-    )
+    return f"{hours['start']}–{hours['end']}{over}, час {CITIES.get(hours['city'], code(hours['city']))}"
 
 
 def in_r(value: str | None) -> str:
@@ -172,7 +172,7 @@ def verdicts(trades: dict[str, Any]) -> str | list[tuple[str, str, str]]:
         told = f"Для висновку замало {_unit(trades)[0]} з {what}: {many}, "
         return "Ще не видно", f"{told}потрібно щонайменше {MIN_EVIDENCE}."
 
-    yes, unseen = "Так, на цій історії", "Не видно"
+    yes, unseen = YES, "Не видно"
     mean, wide = in_r(net["mean_r"]), between(net, "mean")
     if abs(Decimal(net["mean_r"])) < NEAR_ZERO:
         words = (
@@ -224,6 +224,18 @@ def verdicts(trades: dict[str, Any]) -> str | list[tuple[str, str, str]]:
     return [("Чи заробляє після спреду?", *own), ("Чи кращий за випадкові входи?", *chance)]
 
 
+def luck(told: str | list[tuple[str, str, str]], checks: int | None) -> str | None:
+    """Under a «Так»: how easily luck gives one. The checks are all those of the setup."""
+    if isinstance(told, str) or not any(answer == YES for _, answer, _ in told):
+        return None
+    if checks is None or checks < 2:
+        return CHANCE
+    return (
+        f"Перевірок цього сетапу вже {checks}. Навіть якщо сетап нічого не дає, приблизно 1 з 20 "
+        "випадково покаже різницю."
+    )
+
+
 def _table(trades: dict[str, Any]) -> list[str]:
     """Before costs, after the spread and with more pips on every trade."""
     sides = [("До витрат", trades["gross"]), ("Після спреду", trades["net"])]
@@ -250,7 +262,7 @@ def _table(trades: dict[str, Any]) -> list[str]:
                 trades["net"]["known"],
                 in_r(row["mean_r"]),
             ]
-            + ["—"] * 7
+            + [""] * 7
             for row in trades["net"]["extra_costs"][1:]
         ]
     best = trades["net" if trades["net"] is not None else "gross"]["without_best"]["removed"]
@@ -268,7 +280,8 @@ def _table(trades: dict[str, Any]) -> list[str]:
 
 def _reserve(trades: dict[str, Any]) -> list[str]:
     net = trades["net"]
-    if net is None or net["break_even_pips"] is None:
+    # A mean without a range says nothing yet, so its reserve does not either.
+    if net is None or net["break_even_pips"] is None or net["mean_ci_low_r"] is None:
         return []
     if Decimal(net["break_even_pips"]) <= 0:
         return ["- Запасу на комісію немає: після спреду сетап уже не в плюсі."]
@@ -301,7 +314,7 @@ def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
     hours = None if request is None else request.get("hours")
     hour = "години UTC"
     if hours is not None:
-        hour = f"місцевої години ({CITIES.get(hours['city'], code(hours['city']))})"
+        hour = f"години за часом {CITIES.get(hours['city'], code(hours['city']))}"
     more = [
         *(["момент входу в тих самих годинах"] if hours is not None else []),
         *(
@@ -313,7 +326,12 @@ def _same_hour(request: dict[str, Any] | None) -> tuple[str, str]:
     return hour, "".join(f", {what}" for what in more)
 
 
-def main(trades: dict[str, Any], plan: Plan, request: dict[str, Any] | None = None) -> list[str]:
+def main(
+    trades: dict[str, Any],
+    plan: Plan,
+    request: dict[str, Any] | None = None,
+    checks: int | None = None,
+) -> list[str]:
     net, (unit, _) = trades["net"], _unit(trades)
     told = verdicts(trades)
     lines = (
@@ -321,6 +339,8 @@ def main(trades: dict[str, Any], plan: Plan, request: dict[str, Any] | None = No
         if isinstance(told, str)
         else [f"- **{question} {answer}.** {words}" for question, answer, words in told]
     )
+    if (said := luck(told, checks)) is not None:
+        lines += [f"- {said}"]
     lines += [f"- Входів: {trades['entries']}, із них угод: {trades['trades']}"]
     lines += [
         f"- Угоди немає, {plan.reason(name)[:1].lower()}{plan.reason(name)[1:]}: {count}"

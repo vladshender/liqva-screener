@@ -62,13 +62,17 @@ def share(part: int, whole: int) -> str:
 
 
 def points(value: str) -> str:
-    """Percentage points as the screen shows them; a value that rounds to zero keeps its sign."""
+    """Percentage points as the screen shows them; one that would round to zero is told by its
+    first digit that is not, with its sign."""
     exact_value = Decimal(value)
     if exact_value == 0:
         return "0"
     sign = "−" if exact_value < 0 else ""
-    tenths = int(abs(exact_value) * 10 + Decimal("0.5"))
-    return f"{sign}{tenths // 10},{tenths % 10}" if tenths else f"{sign or '+'}менше 0,1"
+    size, digits = abs(exact_value), 1
+    while (rounded := int(size.scaleb(digits) + Decimal("0.5"))) == 0:
+        digits += 1
+    whole, part = divmod(rounded, 10**digits)
+    return f"{'+' if digits > 1 and not sign else sign}{whole},{part:0{digits}}"
 
 
 def exact(value: str | None) -> str:

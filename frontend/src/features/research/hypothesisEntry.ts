@@ -6,28 +6,29 @@ import { layerName, layerRule, layersText, sameLayers } from './hypothesisLayers
 import { count } from './presentation';
 
 /** What an entry needs besides its setup, in the words of the form, the results and the comparison. */
-export const cityNames: Record<LevelCity, string> = {london: 'Лондон', new_york: 'Нью-Йорк', tokyo: 'Токіо'};
 const cityOf: Record<LevelCity, string> = {london: 'Лондона', new_york: 'Нью-Йорка', tokyo: 'Токіо'};
+/** A city is a clock, not a session. */
+export const clockName = (city: LevelCity) => `Час ${cityOf[city]}`;
 export const WHOLE_DAY = 'Весь день';
 const overMidnight = ({start, end}: Pick<EntryHours, 'start' | 'end'>) => end !== '00:00' && end < start;
-/** «Лондон, 08:00–17:00»; the report says the same. */
-export const hoursText = (hours: LevelHours) => `${cityNames[hours.city]}, ${hours.start}–${hours.end}${overMidnight(hours) ? ' наступного дня' : ''}`;
+/** «08:00–17:00, час Лондона». The report says the same. */
+export const hoursText = (hours: LevelHours) => `${hours.start}–${hours.end}${overMidnight(hours) ? ' наступного дня' : ''}, час ${cityOf[hours.city]}`;
 
 type Rules = EntryRules & {context?: Layer[]; level_hours?: LevelHours};
 /** Which price of the hours is the level. */
 const levelPrice = (direction: Direction) => direction === 'long' ? 'низ' : 'верх';
+const rulesLine = ([ofLevel, ofEntry, ofLayers]: [string, string, string]) => ({context, context_required, hours, level_hours: level}: Rules, conditions: Condition[]): string | null => {
+  const layers = context_required ? `${ofLayers} ${context!.map(layer => layerName(layer, conditions)).join(' + ')}` : layersText(context, conditions);
+  return [level && `${ofLevel} ${hoursText(level)}`, hours && `${ofEntry} ${hoursText(hours)}`, layers].filter(Boolean).join(' · ') || null;
+};
 /** One line after the name of a run; null when nothing but the setup decides. */
-export function rulesText({context, context_required, hours, level_hours: level}: Rules, conditions: Condition[]): string | null {
-  const layers = context_required ? `Умова входу: ${context!.map(layer => layerName(layer, conditions)).join(' + ')}` : layersText(context, conditions);
-  return [level && `Години рівня: ${hoursText(level)}`, hours && `Години входу: ${hoursText(hours)}`, layers].filter(Boolean).join(' · ') || null;
-}
-/** What limits the entries, for a short line of a list: «вхід 08:00–17:00, Лондон · 4 год: у зоні FVG». */
-export const conditionsShort = ({hours, context, context_required}: Rules, conditions: Condition[]): string | null =>
-  [hours && `вхід ${hours.start}–${hours.end}, ${cityNames[hours.city]}`, ...(context_required ? context!.map(layer => layerName(layer, conditions)) : [])].filter(Boolean).join(' · ') || null;
+export const rulesText = rulesLine(['Години рівня:', 'Години входу:', 'Умова входу:']);
+/** The same for a narrow list: «рівень 00:00–08:00, час Лондона · + 4 год: у зоні FVG». */
+export const rulesShort = rulesLine(['рівень', 'вхід', 'умова входу:']);
 /** The same as facts of a run: one for each rule. */
 export const rulesFacts = ({context = [], context_required, hours, level_hours: level, direction}: Rules & {direction: Direction}, conditions: Condition[]): [string, string][] => [
-  ...(level ? [['Години рівня', `${hoursText(level)}, місцевий час; рівень — ${levelPrice(direction)} цих годин`] as [string, string]] : []),
-  ...(hours ? [['Години входу', `${hoursText(hours)}, місцевий час`] as [string, string]] : []),
+  ...(level ? [['Години рівня', `${hoursText(level)}; рівень — ${levelPrice(direction)} цих годин`] as [string, string]] : []),
+  ...(hours ? [['Години входу', hoursText(hours)] as [string, string]] : []),
   ...context.map((layer): [string, string] => [`Старший таймфрейм: ${timeframeLabel(layer.timeframe_s)}`, layerRule(layer, conditions)]),
   ...(context_required ? [['Старший таймфрейм', 'обов’язкова умова входу'] as [string, string]] : [])];
 /** Names alone would hide another number of candles. */
@@ -94,5 +95,5 @@ export function noTradesText(value: Counted): string | null {
     `Угод немає: ${who.replace(/^./, first => first.toLowerCase())} жодного входу.`;
 }
 /** Which candles random entries are taken from. */
-export const randomText = ({hours, context_required}: EntryRules) => `Випадковий вхід — інша свічка тієї самої ${hours ? `місцевої години (${cityNames[hours.city]})` : 'години UTC'}, той самий бік, ` +
+export const randomText = ({hours, context_required}: EntryRules) => `Випадковий вхід — інша свічка тієї самої ${hours ? `години за часом ${cityOf[hours.city]}` : 'години UTC'}, той самий бік, ` +
   `план і відстані до стопа й цілі, спред її власної хвилини.${hours || context_required ? ` Вона виконує ті самі умови: ${[hours && 'години входу', context_required && 'старший таймфрейм'].filter(Boolean).join(' і ')}.` : ''}`;

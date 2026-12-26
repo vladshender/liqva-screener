@@ -573,7 +573,9 @@ joint bootstrap із мітками `baseline` і `event-minus-baseline` для 
 
 - `GET /setups` має ще `plans`: `id`, `name`, `short` (назва після формації, `{параметр}` — місце числа),
   `choice` (назва у списку цілей, з такими самими місцями чисел), `description`, `through_close` (чи тримати через закриття ринку), `parameters` (`name`, `label`, `note`, `default`,
-  `minimum`, `maximum`) і `reasons` — чому вхід може не стати угодою.
+  `minimum`, `maximum`, `words`) і `reasons` — чому вхід може не стати угодою.
+- `target_long` і `target_short` плану — де ціль, одним реченням після слів «Ціль — ». Місце `{параметр}` займає
+  слово з `words`: по одному на кожне значення від `minimum` до `maximum`; порожній список — саме число.
 - Рядок сетапу: `plans` — id планів, які він пропонує; `formation` — `name` і `description` без власної
   цілі сетапу, `entry_long` і `entry_short` — коли входимо в кожному напрямку, `stop` — де стоп (після слів
   «Стоп — »), або `null`. Форма показує ці тексти, а не складає свої.

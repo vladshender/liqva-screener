@@ -1,17 +1,19 @@
-import { byCalendar, FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
+import { byCalendar, type Condition, FIRST_SETUP, hundredths, longLife, pointUnits, UnknownSetup, type Direction, type HypothesisBody, type HypothesisComparison, type HypothesisGrid,
   levelRefusals, type HypothesisOverview, type HypothesisSummary, type LevelWindows, type Outcome, type Setup, type Timeframes, type Trials, type EntryTimeframe, type ZoneTimeframe } from '../../api/hypotheses';
 import { TICKS } from '../../api/fxSeries';
 import { ApiError } from '../../api/client';
 import type { ChosenPlan } from '../../api/hypothesisTrades';
 import { requestFailure } from './LoadFailure';
 import { fxDate } from './fxPresentation';
-import { calendarCandles, followsTimeframe, isWindow, parameterValue, planOf, planValue, quoted, shownFields, shownParameters, timeframeLabel, usesOf, usualText,
+import { calendarCandles, changedParameters, changedPlan, followsTimeframe, isWindow, parameterValue, planOf, planValue, quoted, shownFields, shownParameters, timeframeLabel, usesOf, usualText,
   type HypothesisFields, type ParameterField } from './hypothesisForm';
+import { rulesShort } from './hypothesisEntry';
+import { changedLayers } from './hypothesisLayers';
 import { count, horizon, plural, readableUtc } from './presentation';
 
-/** «4 год → 15 хв». Runs of the first two pairs keep the name they had before there was a choice of the entry. */
-export const timeframesLabel = ({zone_tf_s: zone, observation_tf_s: entry}: Timeframes) =>
-  entry === 300 && (zone === 300 || zone === 3600) ? timeframeLabel(zone) : `${timeframeLabel(zone)} → ${timeframeLabel(entry)}`;
+/** «4 год → 15 хв», always both; «вхід 5 хв» when neither the setup nor the target reads the setup timeframe. */
+export const timeframesLabel = (setup: Setup | undefined, plan: ChosenPlan | null | undefined, {zone_tf_s: zone, observation_tf_s: entry}: Timeframes) =>
+  usesOf(setup, plan?.id ?? null).setup_timeframe ? `${timeframeLabel(zone)} → ${timeframeLabel(entry)}` : `вхід ${timeframeLabel(entry)}`;
 export const directionName = (value: Direction) => value === 'long' ? 'Long' : 'Short';
 export const directionLabel = (value: Direction) => value === 'long' ? 'Long · вгору' : 'Short · вниз';
 
@@ -34,8 +36,9 @@ export function yearsShort(years: number[]): string {
   return runs.length <= 4 ? runs.join(', ') : `${runs.slice(0, 2).join(', ')} … ${runs.at(-1)} (${yearsCount(years.length)})`;
 }
 type Described = Pick<HypothesisBody, 'direction' | keyof Timeframes | 'series_family' | 'start_us' | 'end_us' | 'years'>;
-export const runTitle = (symbol: string, run: Described) =>
-  `${symbol} · ${directionName(run.direction)} · ${timeframesLabel(run)}`;
+export const runTitle = (symbol: string, setup: Setup | undefined, run: Described & {plan?: ChosenPlan | null}) =>
+  `${symbol} · ${directionName(run.direction)} · ${timeframesLabel(setup, run.plan, run)}`;
+export const setupOf = (setups: Setup[], id: string = FIRST_SETUP) => setups.find(s => s.id === id);
 /** The name from the catalogue, or the id of a setup it no longer has. */
 export const EARLIER = 'попередні правила';
 /** «ціль 3R»: the short name of a plan with its numbers, or the id of one the catalogue does not have. */
@@ -47,7 +50,7 @@ export const ruleName = (setup: Setup, plan: ChosenPlan | null | undefined) =>
 /** Both versions of a setup have one name, so the earlier one always says that its rules are not the current ones. */
 export const versionName = (setup: Setup, plan?: ChosenPlan | null) => setup.current ? ruleName(setup, plan) : `${ruleName(setup, plan)} · ${EARLIER}`;
 export const setupName = (setups: Setup[], id: string = FIRST_SETUP, plan?: ChosenPlan | null) => {
-  const setup = setups.find(s => s.id === id);
+  const setup = setupOf(setups, id);
   return setup ? versionName(setup, plan) : [id, plan?.id].filter(Boolean).join(' · ');
 };
 /** Above everything that was tried with a setup, whatever the plan was. */
@@ -57,6 +60,12 @@ export const formationName = (setups: Setup[], id: string) => {
 };
 /** The steps of a case. With a plan the setup ends at its entry: the last two steps are about a target of its own. */
 export const stepsOf = ({steps}: Setup, planned: boolean) => planned ? steps.slice(0, -2) : steps;
+/** The numbers of a run that are not the usual ones: of the setup, of the plan and of the larger timeframes. */
+export const changedText = (run: HypothesisOverview, conditions: Condition[]) =>
+  [changedParameters(run.setup, run, run.parameters, run.plan?.id ?? null), changedPlan(run.setup, run.plan), changedLayers(run.context, conditions)].filter(Boolean).join(' · ');
+/** Under the name of one of the last runs. Whatever makes two runs different stands here, but for which numbers were changed. */
+export const latestText = (run: HypothesisOverview, conditions: Condition[]): string[] => [`${runTitle(run.symbol, run.setup, run)} · ${runPeriod(run)}`,
+  [rulesShort(run, conditions), changedText(run, conditions) && 'змінено параметри'].filter(Boolean).join(' · ')].filter(Boolean);
 export const runPeriod = (run: Described) => run.years ? yearsShort(run.years) : periodLabel(run.start_us, run.end_us);
 export const sourceName = (run: Pick<Described, 'series_family'>) => run.series_family === TICKS ? 'тіки' : 'хвилинні бари MT5';
 
@@ -66,7 +75,8 @@ export const casesText = (n: number) => `${count(n)} ${plural(n, 'випадок
 export const casesGenitive = (n: number) => `${count(n)} ${plural(n, 'випадку', 'випадків', 'випадків')}`;
 export const entriesGenitive = (n: number) => `${count(n)} ${plural(n, 'порівняного входу', 'порівняних входів', 'порівняних входів')}`;
 export function headline({candidates, reached_state: {tracking}}: HypothesisSummary): string {
-  return `З ${casesGenitive(candidates)} до входу ${tracking ? `${plural(tracking, 'дійшов', 'дійшли', 'дійшли')} ${count(tracking)}` : 'не дійшов жоден'}`;
+  // «З 773» reads as 3 773.
+  return `Із ${casesGenitive(candidates)} до входу ${tracking ? `${plural(tracking, 'дійшов', 'дійшли', 'дійшли')} ${count(tracking)}` : 'не дійшов жоден'}`;
 }
 /** The history line. A share of all cases is shown only for runs without a comparison: it does not compare between setups. */
 export function savedSummary({candidates, reached, comparison}: Pick<HypothesisOverview, 'candidates' | 'reached' | 'comparison'>): string {
@@ -89,12 +99,16 @@ export function share(part: number, all: number): string {
   return tenths >= 1000 ? '> 99,9%' : `${Math.floor(tenths / 10)},${tenths % 10}%`;
 }
 
-/** Percentage points: one decimal, half-up. A value that only looks like zero keeps its sign: «−менше 0,1». */
+/** Percentage points: one decimal, half-up. A value that would look like zero is told by its first digit that is not one, with its sign: «+0,05». */
 export function points(value: string): string {
   const units = pointUnits(value), size = units < 0n ? -units : units, sign = units < 0n ? '−' : '';
   if (units === 0n) return '0';
-  const tenths = (size + 50_000_000_000n) / 100_000_000_000n;
-  return tenths === 0n ? `${sign || '+'}менше 0,1` : `${sign}${tenths / 10n},${tenths % 10n}`;
+  // The units are twelve decimals.
+  const rounded = (digits: number) => { const step = 10n ** BigInt(12 - digits); return (2n * size + step) / (2n * step); };
+  let digits = 1;
+  while (rounded(digits) === 0n) digits++;
+  const shown = rounded(digits), scale = 10n ** BigInt(digits);
+  return `${digits > 1 && !sign ? '+' : sign}${shown / scale},${String(shown % scale).padStart(digits, '0')}`;
 }
 /** What the comparison says, decided on the exact values of the answer. */
 export function verdict(comparison: HypothesisComparison | null): string {
@@ -156,8 +170,8 @@ function usualPhrase(field: ParameterField, pair: Timeframes): string {
   return calendar ? `${candles} (${count(bars)} ${plural(bars, ...calendar)})` : `${candles} по ${timeframeLabel(tf)} (${barsDuration(bars, tf)}${setup ? ' торгів' : ''})`;
 }
 /** The line of the data that is always in sight, and what stands inside the block. */
-export const partialShort = (years: number[]) => `${yearsText(years)} завантажено не повністю`;
-export const partialText = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік' : 'роки'} завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.`;
+export const partialShort = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік неповний' : 'роки неповні'}, запускати можна`;
+export const PARTIAL = 'Запуск сам перевірить свічки. Якщо повних менше 90%, він зупиниться ще до розрахунку.';
 /** Whether the file has a spread is known only after the run, so the line does not promise it. */
 export const spreadText = (planned: boolean) => planned ? 'спред ураховано, якщо він є у файлі' : 'спред не враховано';
 const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
@@ -253,6 +267,10 @@ export const triedBefore = (variants: number) => variants === 0 ? 'Цей сет
 /** Above the list of all runs, whatever is chosen in it. */
 export const triedAtAll = ({variants}: Pick<Tried, 'variants'>) =>
   `Разом перевірено ${variantsText(variants)} усіх сетапів. Що більше спроб, то легше найкращій виграти випадково.`;
+/** Without a word on how many checks there were: one in twenty is wrong by the way an interval is made. */
+export const CHANCE = 'Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.';
+/** Which interval the counter speaks of; the report says the same. */
+export const COUNTED_INTERVAL = 'Інтервал запусків із планом угоди — різниця з випадковими входами в R. Інтервал решти — різниця в тому, як часто ціна доходила до цілі.';
 export const LAYERS_COUNT = 'Якщо старший таймфрейм лише ділить входи, запуск рахується за кілька варіантів: сам сетап, кожна умова окремо, а якщо умов дві, то й обидві разом.';
 export const trialsLine = (total: Tried) =>
   `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;

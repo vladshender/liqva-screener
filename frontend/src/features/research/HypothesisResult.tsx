@@ -1,5 +1,5 @@
 import { Fragment, useContext, useEffect, useRef } from 'react';
-import { hypothesisDetail, hypothesisJob, type Condition, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
+import { hypothesisDetail, hypothesisJob, hypothesisTrials, type Condition, type EntryTimeframe, type HypothesisDetail, type HypothesisSummary, type Outcome, type Setup } from '../../api/hypotheses';
 import type { Trades } from '../../api/hypothesisTrades';
 import { TICKS } from '../../api/fxSeries';
 import { Copy } from './Copy';
@@ -8,7 +8,7 @@ import { Bar, HypothesisComparison } from './HypothesisComparison';
 import { HypothesisContext } from './HypothesisContext';
 import { FinalCheck, FinalComparisons, FinalOrigin, planFacts } from './HypothesisFinal';
 import { TradeContext, TradeDetails, TradeEnds, TradeLimits, TradeParts, TradePath, TradesAnswer, TradeStops, TradeYears } from './HypothesisTrades';
-import { parameterFields, planOf, timeframeLabel } from './hypothesisForm';
+import { planOf, shownParameters, timeframeLabel } from './hypothesisForm';
 import { DISCLAIMER, NOT_IN_R, pathShort, runLine, tradesText, warnings } from './hypothesisResultText';
 import { endsShort, layerShort, tradesHeadline } from './hypothesisTradesText';
 import type { HypothesisLaunch } from './hypothesisLaunch';
@@ -62,9 +62,11 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
   const {windows} = summary, empty = windows && noLevels(windows);
   const place = useContext(BackTo), conditions = useContext(Conditions), rules = rulesText(request, conditions), evidence = context ?? tradesContext ?? requiredContext;
   const divided = (context ?? tradesContext)?.layers.length ?? 0;
+  // One read for the answers above and for the block of attempts; a final check has neither.
+  const attempts = useRead(hypothesisTrials, final ? null : 'trials', sessionLost).data?.setups.find(s => s.setup === setup.id);
   const parameters = <>
     {plan && <p><strong>План угоди: {planText(setup, plan)}.</strong> {planOf(setup, plan.id)?.description}</p>}
-    <dl className="hypothesis-facts">{parameterFields(setup).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
+    <dl className="hypothesis-facts">{shownParameters(setup, plan?.id ?? null).map(field => <Fragment key={field.key}><dt>{field.label}</dt><dd>{parameterText(field, spec.parameters, request)}</dd></Fragment>)}
       {planFacts(setup, plan).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}
       {rulesFacts(request, conditions).map(([name, text]) => <Fragment key={name}><dt>{name}</dt><dd>{text}</dd></Fragment>)}</dl></>;
   const technical = <>
@@ -87,7 +89,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
   const next = !final && <HypothesisNext cases={trades?.trades ? 'trades' : candidates ? 'cases' : null} comparable={!!plan} locked={launch.locked} toCases={toCases} repeat={() => repeat(value)} another={another} toLaunch={toLaunch} />;
   const report = <HypothesisReport key={id} id={id} sessionLost={sessionLost} />;
   const compareWith = plan && !final && <CompareWith setups={setups} id={id} compare={compare} sessionLost={sessionLost} />;
-  const tried = !final && <FinalCheck id={id} value={value} layers={divided} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;
+  const tried = !final && <FinalCheck id={id} value={value} layers={divided} variants={attempts?.variants} launch={launch} open={open} toLaunch={toLaunch} sessionLost={sessionLost} />;
   const cases = candidates > 0 && <section className="research-panel hypothesis-cases-open"><h3>{trades ? 'Угоди' : 'Випадки'}</h3>
     <span className="hypothesis-gist">{trades ? `${tradesText(trades.trades)} з ${casesGenitive(candidates)}` : casesText(candidates)}</span>
     <button ref={row} onClick={event => toCases(event.currentTarget)}>{trades ? 'Усі угоди' : 'Усі випадки'} →</button></section>;
@@ -105,7 +107,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
         {compareWith}
       </header>
       <div className="hypothesis-result-blocks">
-        {candidates > 0 && <TradesAnswer value={trades} rules={request} notes={warnings(value)} />}
+        {candidates > 0 && <TradesAnswer value={trades} rules={request} notes={warnings(value)} checks={attempts?.checks ?? null} />}
         <div className="hypothesis-two">{some && <TradeLimits value={trades} />}{tried}</div>
         <div className="hypothesis-two">{some && years && <TradeYears rows={years} />}{next}</div>
         {candidates > 0 && tradesContext && <Section title="Старший таймфрейм" gist={layersShort(tradesContext, trades, conditions)}><TradeContext value={tradesContext} whole={trades} /></Section>}
@@ -123,7 +125,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
         <Section title="Параметри, звіт для агента й технічні деталі">
           {report}
           <h4>Параметри запуску</h4>{parameters}
-          <dl className="hypothesis-facts"><dt>Таймфрейм</dt><dd>{timeframesLabel(request)}</dd><dt>Дані</dt><dd>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'}, час UTC</dd></dl>
+          <dl className="hypothesis-facts"><dt>Таймфрейм</dt><dd>{timeframesLabel(setup, plan, request)}</dd><dt>Дані</dt><dd>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'}, час UTC</dd></dl>
           <h4>Технічні деталі</h4>{technical}</Section>
       </div>
       <p className="hypothesis-hint">{DISCLAIMER}</p>
@@ -132,7 +134,7 @@ function Details({setups, value, id, title, savedAt, savedUs, row, toCases, back
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{source.profile.symbol}</strong><span className="research-chip">FX</span>
-        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{timeframesLabel(request)}</span>
+        <span className="research-chip">{directionLabel(request.direction)}</span><span className="research-chip">{timeframesLabel(setup, plan, request)}</span>
         <span>{request.series_family === TICKS ? 'Тіки' : 'Хвилинні бари MT5'} · {request.years ? yearsText(request.years) : runPeriod(request)} (UTC)</span></div>
       {final && <p className="hypothesis-final-mark"><span className="research-chip">{FINAL_MARK}</span></p>}
       <h2 ref={title} tabIndex={-1}>{ruleName(setup, plan)}</h2>

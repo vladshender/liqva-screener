@@ -1,8 +1,8 @@
 import { useContext, useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
-import { hypothesisDetail, hypothesisFinalCheck, hypothesisTrials, type FinalCheck as Check, type HypothesisBody, type HypothesisDetail,
+import { hypothesisDetail, hypothesisFinalCheck, type FinalCheck as Check, type HypothesisBody, type HypothesisDetail,
   type Setup } from '../../api/hypotheses';
 import { HypothesisComparison } from './HypothesisComparison';
-import { parameterFields, planOf, resolvedParameters, sameRules } from './hypothesisForm';
+import { planOf, resolvedParameters, sameRules, shownParameters } from './hypothesisForm';
 import { hypothesisHref, plainClick } from './HypothesisHistory';
 import type { HypothesisIntent } from './hypothesisIntent';
 import type { HypothesisLaunch } from './hypothesisLaunch';
@@ -10,7 +10,7 @@ import { rulesFacts, rulesText, sameTrades } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
 import { HypothesisContext } from './HypothesisContext';
 import { HypothesisTrades } from './HypothesisTrades';
-import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resultProblem, runPeriod, runTitle, setupName, timeframesLabel, triedVariants, versionName,
+import { directionLabel, FINAL_MARK, finalReason, parameterText, rankText, resultProblem, runPeriod, runTitle, setupName, setupOf, timeframesLabel, triedVariants, versionName,
   type HypothesisAction, type HypothesisProblem as Problem } from './hypothesisPresentation';
 import { HypothesisProblem } from './HypothesisProblem';
 import { requestFailure } from './LoadFailure';
@@ -25,9 +25,9 @@ export function RunLink({id, open, children, ...rest}: {id: string; open: (id: s
   return <a {...rest} className="research-action-link" href={hypothesisHref(id)} onClick={plainClick(() => open(id))}>{children}</a>;
 }
 
-/** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run. */
-export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLost}: {
-  id: string; value: HypothesisDetail; layers: number; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
+/** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run; `variants` are not known until they are read. */
+export function FinalCheck({id, value, layers, variants, launch, open, toLaunch, sessionLost}: {
+  id: string; value: HypothesisDetail; layers: number; variants: number | undefined; launch: HypothesisLaunch; open: (id: string) => void; toLaunch: () => void; sessionLost: (error: unknown) => void;
 }) {
   const check = useRead(async signal => {
     const answer = await hypothesisFinalCheck(id, signal);
@@ -35,7 +35,6 @@ export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLo
     if (answer.request && !sameRules(answer.request, value)) throw Error('invalid_response');
     return answer;
   }, id, sessionLost);
-  const variants = useRead(hypothesisTrials, 'trials', sessionLost).data?.setups.find(s => s.setup === value.setup.id)?.variants;
   const dialog = useRef<HTMLDialogElement>(null), title = useId(), note = useId();
   const {reason, request, run_id} = check.data ?? {reason: null, request: null, run_id: null} satisfies Partial<Check>;
   const confirm = (body: HypothesisBody) => (e: MouseEvent) => {
@@ -73,8 +72,8 @@ export function FinalCheck({id, value, layers, launch, open, toLaunch, sessionLo
 /** Exactly what the request holds, with the values the server chooses filled in. */
 function Rules({request, setup, symbol}: {request: HypothesisBody; setup: Setup; symbol: string}) {
   const values = resolvedParameters(setup, request), conditions = useContext(Conditions);
-  const facts = [['Сетап', versionName(setup, request.plan)], ['Інструмент', symbol], ['Напрям', directionLabel(request.direction)], ['Таймфрейм', timeframesLabel(request)],
-    ['Період', runPeriod(request)], ...parameterFields(setup).map(field => [field.label, parameterText(field, values, request)]),
+  const facts = [['Сетап', versionName(setup, request.plan)], ['Інструмент', symbol], ['Напрям', directionLabel(request.direction)], ['Таймфрейм', timeframesLabel(setup, request.plan, request)],
+    ['Період', runPeriod(request)], ...shownParameters(setup, request.plan?.id ?? null).map(field => [field.label, parameterText(field, values, request)]),
     ...planFacts(setup, request.plan),
     ...rulesFacts(request, conditions)];
   return <dl className="hypothesis-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
@@ -119,7 +118,7 @@ export function FinalLaunch({setups, intent, problem, act, storageError}: {
   useEffect(() => heading.current?.focus(), []);
   return <section className="research-panel hypothesis-progress" aria-label="Запуск фінальної перевірки">
     <h3 ref={heading} tabIndex={-1}>{FINAL_MARK}</h3>
-    <p className="hypothesis-about">{[setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, intent.body), ...(rules ? [rules] : []), runPeriod(intent.body)].join(' · ')}</p>
+    <p className="hypothesis-about">{[setupName(setups, intent.body.setup, intent.body.plan), runTitle(intent.symbol, setupOf(setups, intent.body.setup), intent.body), ...(rules ? [rules] : []), runPeriod(intent.body)].join(' · ')}</p>
     {problem ? <HypothesisProblem problem={problem} act={act} /> : <><p role="status">Готуємо запуск…</p>
       <p className="hypothesis-hint">Сервер читає дані, це кілька секунд. Повторне натискання не створить другий запуск.</p></>}
     {storageError && <p role="alert" className="error">{storageError}</p>}

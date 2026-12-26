@@ -58,6 +58,8 @@ PLAN = Plan(
         f"{MAX_CALENDAR_WAIT[604_800]} і {MAX_CALENDAR_WAIT[2_592_000]}. Стоп задає сетап. "
         "Перед закриттям ринку угоду закриваємо."
     ),
+    target_long="найближча вершина на свічках сетапу, якої ціна ще не пробила.",
+    target_short="найближче дно на свічках сетапу, якого ціна ще не пробила.",
     levels=levels,
     uses=Uses(setup_timeframe=True, swing=True),
     reasons={NO_TARGET: "Немає Swing таймфрейму сетапу, якого ціна ще не пройшла"},

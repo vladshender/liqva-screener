@@ -11,18 +11,23 @@ export const parseUses = shape({setup_timeframe: one(true, false), swing: one(tr
 export type Uses = ReturnType<typeof parseUses>;
 export const everyField: Uses = {setup_timeframe: true, swing: true};
 const planFields = shape({
-  id: planId, name: label, short: label, choice: label, description: label, through_close: one(true, false), uses: parseUses,
-  parameters: array(shape({name: key, label, note: label, default: whole, minimum: whole, maximum: whole}), 20),
+  id: planId, name: label, short: label, choice: label, description: label, target_long: nullable(label), target_short: nullable(label), through_close: one(true, false), uses: parseUses,
+  parameters: array(shape({name: key, label, note: label, default: whole, minimum: whole, maximum: whole, words: array(label, 200)}), 20),
   reasons: (v: unknown) => Object.fromEntries(Object.entries(object(v)).map(([name, why]) => [key(name), label(why)])),
 });
-const parsePlan = (value: unknown) => planFields({uses: everyField, ...object(value)});
+/** An older answer has no sentence about the target and no words for its numbers. */
+const parsePlan = (value: unknown) => {
+  const plan = object(value);
+  return planFields({uses: everyField, target_long: null, target_short: null, ...plan, parameters: array(item => ({words: [], ...object(item)}), 20)(plan.parameters)});
+};
 export type Plan = ReturnType<typeof parsePlan>;
 export type PlanParameter = Plan['parameters'][number];
 export function parsePlans(value: unknown): Plan[] {
   const plans = array(parsePlan, 200)(value);
-  if (!unique(plans.map(p => p.id)) || plans.some(({parameters, short, choice}) => !unique(parameters.map(p => p.name)) ||
+  if (!unique(plans.map(p => p.id)) || plans.some(({parameters, short, choice, target_long, target_short}) => !unique(parameters.map(p => p.name)) ||
     parameters.some(p => p.default < p.minimum || p.default > p.maximum) ||
-    [...(short + choice).matchAll(/\{([^}]*)\}/g)].some(([, name]) => !parameters.some(p => p.name === name)))) fail();
+    parameters.some(p => p.words.length !== 0 && p.words.length !== p.maximum - p.minimum + 1) ||
+    [...(short + choice + (target_long ?? '') + (target_short ?? '')).matchAll(/\{([^}]*)\}/g)].some(([, name]) => !parameters.some(p => p.name === name)))) fail();
   return plans;
 }
 

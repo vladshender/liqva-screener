@@ -309,16 +309,21 @@ def test_the_report_tells_the_hours_and_every_window(saved):
     cells += [whole["without"][key] for key in ("closed", "gap", "not_loaded", "no_quotes")]
     assert any([c.strip() for c in row.split("|")[2:-1]] == [str(c) for c in cells] for row in rows)
     london = report("london")
-    assert "Години рівня: Лондон, 00:00–08:00" in london and "верх" in london
+    assert "Години рівня: 00:00–08:00, час Лондона" in london and "верх" in london
     assert "Чекати зняття" not in london
+    # Only what the setup or the target reads is told; the request itself is shown whole.
+    for name, zone, swing in (("london", 0, 0), ("no plan", 0, 1), ("swing", 1, 1)):
+        rules = report(name).split("## 3.")[0]
+        assert ("- Таймфрейм сетапу: " in rules, "| `swing_left` |" in rules) == (zone, swing)
+        assert '"swing_left": ' in report(name) and '"zone_tf_s": 3600' in report(name)
     assert "Години рівня" not in report("swing")
-    assert "Години рівня: Лондон, 00:00–08:00" in report("near")
+    assert "Години рівня: 00:00–08:00, час Лондона" in report("near")
     # A Friday gives no such level: every case waited for something before the period.
     empty = jobs.read(runs["nothing"])["summary"]
     assert empty["candidates"] == empty["carried_in"] > 0
     assert empty["level_windows"]["levels"] == 0
     assert empty["level_windows"]["without"]["closed"] == empty["level_windows"]["total"] == 1
-    assert "Години рівня: Лондон, 21:00–23:00" in report("nothing")
+    assert "Години рівня: 21:00–23:00, час Лондона" in report("nothing")
 
 
 def test_over_http(saved, tmp_path):

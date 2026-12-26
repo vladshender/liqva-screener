@@ -23,6 +23,8 @@ describe('plans in the catalogue', () => {
   it.each([
     ['an unknown plan', (d: Node) => { d.setups[2].plans.push('other-v1'); }], ['a plan twice', (d: Node) => { d.plans.push(d.plans[0]); }],
     ['a name with a number it does not have', (d: Node) => { d.plans[1].short = 'ціль {size}R'; }],
+    ['a place of the target with a number it does not have', (d: Node) => { d.plans[1].target_short = '{size}'; }],
+    ['words for only some of the numbers', (d: Node) => { d.plans[1].parameters[0].words.pop(); }],
     ['a usual value beyond the limits', (d: Node) => { d.plans[1].parameters[0].default = 11; }],
   ])('refuses %s', (_, change) => { expect(() => api.parseCatalogue(spoiled(recorded.catalogue, change))).toThrow('invalid_response'); });
 });

@@ -113,6 +113,16 @@ def _layer_name(layer: dict[str, Any], known: dict[str, dict[str, Any]]) -> str:
     return f"{timeframe(layer['timeframe_s'])}: {said}"
 
 
+def _reads(setup: dict[str, Any] | None, request: dict[str, Any], what: str) -> bool:
+    """Whether the setup or the target reads this setting; without their description it may."""
+    plan = traded.Plan(request["plan"]).known if "plan" in request else None
+    if setup is None or "plan" in request and plan is None:
+        return True
+    # Without a plan the target is a Swing the setup chooses.
+    own = what == "swing" and plan is None
+    return own or setup["uses"][what] or (plan is not None and plan["uses"][what])
+
+
 def _level(request: dict[str, Any]) -> str:
     """The hours that give the level, and which of their prices it is."""
     side = "низ" if request["direction"] == "long" else "верх"
@@ -163,7 +173,11 @@ def _what(
         f"- Сетап: {text(setup['name']) if setup else code(name)}, версія {code(name)}",
         f"- Правила сетапу: {rules}",
         f"- Бік: {SIDES.get(request['direction'], text(request['direction']))}",
-        f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}",
+        *(
+            [f"- Таймфрейм сетапу: {timeframe(request['zone_tf_s'])}"]
+            if _reads(setup, request, "setup_timeframe")
+            else []
+        ),
         f"- Таймфрейм входу, стопа й цілі: {timeframe(request['observation_tf_s'])}",
         *([f"- Години рівня: {_level(request)}"] if "level_hours" in request else []),
         *([f"- План угоди: {traded.Plan(request['plan']).short}"] if "plan" in request else []),
@@ -223,6 +237,7 @@ def _rules(value: dict[str, Any], setup: dict[str, Any] | None) -> list[str]:
                     note(item["note"]),
                 ]
                 for item in setup["parameters"]
+                if not item["name"].startswith("swing_") or _reads(setup, value["request"], "swing")
             ],
         )
     if "level_hours" in value["request"]:
@@ -846,6 +861,17 @@ def _slices(value: dict[str, Any], cut: Slices, prices: Prices) -> list[str]:
     )
 
 
+COUNTED_INTERVAL = (
+    "Інтервал запусків із планом угоди — різниця з випадковими входами в R. Інтервал решти — "
+    "різниця в тому, як часто ціна доходила до цілі."
+)
+# By the number of layers: the setup alone is one attempt, whoever counted it first.
+ADDED = {
+    1: "Якщо сетап без умови вже рахувався, додається лише умова.",
+    2: "Якщо сетап без умов уже рахувався, додаються лише три варіанти з умовами.",
+}
+
+
 def _trials(name: str, counted: dict[str, Any], request: dict[str, Any]) -> list[str]:
     planned, required = "plan" in request, "context_required" in request
     layered = "context" in request and not required
@@ -875,13 +901,15 @@ def _trials(name: str, counted: dict[str, Any], request: dict[str, Any]) -> list
         f"{', а також план угоди з його числами' if planned else ''}. "
         "Перевірка — варіант на своєму періоді; повтор її не додає. Що більше перевірок, то "
         "ймовірніше, що якийсь інтервал не містить нуля випадково. Перевірок поза застосунком тут "
-        "немає."
+        "немає.",
+        "",
+        COUNTED_INTERVAL,
     ]
     if layered:
         lines += [
             "",
             "Кожен шар старшого таймфрейму й обидва разом рахуються як окремі варіанти: запуск "
-            "показує їхні інтервали поруч із загальним.",
+            f"показує їхні інтервали поруч із загальним. {ADDED[len(request['context'])]}",
         ]
     if required or "hours" in request:
         lines += [
@@ -930,7 +958,11 @@ TRADES = (
 
 
 def _numbers(
-    value: dict[str, Any], setup: dict[str, Any] | None, found: Entries | None, prices: Prices
+    value: dict[str, Any],
+    setup: dict[str, Any] | None,
+    found: Entries | None,
+    prices: Prices,
+    checks: int | None,
 ) -> dict[str, list[str]]:
     """The sections that count: shares of targets, or trades in R if the run has a plan."""
     context = {"Старший таймфрейм": _context(value, prices)} if "context" in value else {}
@@ -946,7 +978,7 @@ def _numbers(
     return {
         "Головне": [
             f"- Випадків: {cases}",
-            *traded.main(trades, traded.Plan(value["request"]["plan"]), value["request"]),
+            *traded.main(trades, traded.Plan(value["request"]["plan"]), value["request"], checks),
         ],
         **context,
         "За роками": traded.years(value),
@@ -985,11 +1017,14 @@ def render(
         # The target of the setup itself has nothing to do with these trades.
         steps = [step for step in setup["steps"] if step["state"] not in OWN_TARGET]
         setup = {**setup, **setup["formation"], "steps": steps}
+    # A final check is not one of the attempts that a choice was made from.
+    mine = next(row for row in counted["setups"] if row["setup"] == name)
+    checks = None if "final_of" in value["request"] else mine["checks"]
     sections = {
         "Що це": _what(identifier, value, setup, symbol, saved_us, rank),
         "Правила": _rules(value, setup),
         "Дані": _data(value, identity),
-        **_numbers(value, setup, found, prices),
+        **_numbers(value, setup, found, prices, checks),
         "Скільки вже перевіряли": _trials(name, counted, value["request"]),
         "Обмеження": [f"- {limit}" for limit in (traded.LIMITS if planned else LIMITS)],
         "Для відтворення": _again(value, hashes),

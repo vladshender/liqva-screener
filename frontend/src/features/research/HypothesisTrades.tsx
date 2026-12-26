@@ -6,19 +6,20 @@ import { Bar } from './HypothesisComparison';
 import { gateSteps, randomText, wayText } from './hypothesisEntry';
 import { candlesText, Conditions, groupNames, layerName } from './hypothesisLayers';
 import { casesGenitive, share, stepsOf } from './hypothesisPresentation';
-import { answers, between, endNames, extraLabel, inPips, inR, layerAnswer, onePip, reasonText, reserve, tradeYearsText, unitsOf, yearsAgainstText } from './hypothesisTradesText';
+import { answers, between, endNames, extraLabel, inPips, inR, layerAnswer, luckText, onePip, reasonText, reserve, tradeYearsText, unitsOf, yearsAgainstText } from './hypothesisTradesText';
 import { count } from './presentation';
 
 const FEW = 30;
 const Facts = ({rows}: {rows: [string, string][]}) =>
   <dl className="hypothesis-facts">{rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 
-/** The first block of a result: two answers in plain words and what they are made of. */
-export function TradesAnswer({value, rules, notes}: {value: Trades; rules: EntryRules; notes: string[]}) {
-  const id = useId(), told = answers(value), way = wayText(value);
+/** The first block of a result: two answers in plain words and what they are made of. `checks`: how many the setup has, null while it is not known. */
+export function TradesAnswer({value, rules, notes, checks}: {value: Trades; rules: EntryRules; notes: string[]; checks: number | null}) {
+  const id = useId(), told = answers(value), luck = luckText(told, checks), way = wayText(value);
   return <section className="research-panel hypothesis-trades" aria-labelledby={id}><h3 id={id}>Що показала історія</h3>
     {value.trades > 0 && <Meaning range={!!value.net} />}
     <Answers told={told} />
+    {luck && <p>{luck}</p>}
     {typeof told === 'string' && way && <p>{way}</p>}
     {notes.length > 0 && <ul className="hypothesis-warnings">{notes.map(text => <li key={text}>{text}</li>)}</ul>}
     {value.net && value.trades > 0 && <p className="hypothesis-hint">{randomText(rules)}</p>}
@@ -42,9 +43,10 @@ export function TradeLimits({value}: {value: Trades}) {
 
 /** One of two results side by side: a final check and the run it came from. */
 export function HypothesisTrades({value, setup, plan, rules, title}: {value: Trades; setup: Setup; plan: ChosenPlan; rules: EntryRules; title: string}) {
-  const id = useId(), way = wayText(value), left = reserve(value);
+  const id = useId(), told = answers(value), luck = luckText(told, null), way = wayText(value), left = reserve(value);
   return <section className="research-panel hypothesis-trades" aria-labelledby={id}><h3 id={id}>{title}</h3>
-    <Answers told={answers(value)} />
+    <Answers told={told} />
+    {luck && <p>{luck}</p>}
     {way && <p>{way}</p>}
     {value.trades > 0 && <><CostsTable value={value} brief />{left && <p>{left}</p>}</>}
     <details className="hypothesis-details"><summary>Деталі розрахунку</summary><TradeDetails value={value} setup={setup} plan={plan} />
@@ -58,8 +60,7 @@ const CostsTable = ({value: {gross, net}, brief = false}: {value: Trades; brief?
     {!brief && <><th scope="col">Середня прибуткова</th><th scope="col">Середня збиткова</th><th scope="col">Найгірша</th></>}</tr></thead>
     <tbody><Costs name="До витрат" side={gross} brief={brief} />
       {net ? <Costs name="Після спреду" side={net} brief={brief} /> : <tr><th scope="row">Після спреду</th><td colSpan={brief ? 3 : 6}>немає спреду у файлі</td></tr>}
-      {net?.extra_costs.slice(1).map(({pips, mean_r}) => <tr key={pips}><th scope="row">{extraLabel(pips)}</th><td>{inR(mean_r)}</td>
-        {Array.from({length: brief ? 2 : 5}, (_, i) => <td key={i}>—</td>)}</tr>)}</tbody></table>;
+      {net?.extra_costs.slice(1).map(({pips, mean_r}) => <tr key={pips}><th scope="row">{extraLabel(pips)}</th><td>{inR(mean_r)}</td><td colSpan={brief ? 2 : 5} /></tr>)}</tbody></table>;
 const Costs = ({name, side, brief}: {name: string; side: TradeSide; brief: boolean}) => <tr><th scope="row">{name}</th><td>{inR(side.mean_r)}</td><td>{inR(side.median_r)}</td>
   <td>{share(side.profitable.numerator, side.profitable.denominator)}</td>{!brief && [side.mean_win_r, side.mean_loss_r, side.worst_r].map((v, i) => <td key={i}>{inR(v)}</td>)}</tr>;
 

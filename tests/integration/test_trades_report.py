@@ -15,6 +15,7 @@ from liqva.hypothesis_report_trades import (
     Plan,
     in_pips,
     in_r,
+    luck,
     main,
     quarters,
     verdicts,
@@ -28,6 +29,10 @@ from tests.integration.test_trades_saved import BASE
 R_VECTOR = Path("frontend/src/api/fixtures/hypothesis/r.json")
 ANSWERS = json.loads(
     Path("frontend/src/api/fixtures/hypothesis/answers.json").read_text(encoding="utf-8")
+)
+
+ATTEMPTS = json.loads(
+    Path("frontend/src/api/fixtures/hypothesis/attempts.json").read_text(encoding="utf-8")
 )
 
 pytest_plugins = ["tests.integration.test_trades_saved"]
@@ -67,6 +72,7 @@ def test_the_report_has_the_plan_and_the_same_numbers(traded_run):
         "Ще +1 піпс",
         "Ще +1,5 піпса",
     ]
+    assert all(row[3:] == [""] * 7 for row in rows[2:])
     for row, side in zip(rows, (gross, net)):
         assert row[1] == str(side["known"])
         for cell, key in ((2, "mean_r"), (3, "median_r"), (5, "mean_win_r"), (6, "mean_loss_r")):
@@ -97,7 +103,9 @@ def test_the_report_has_the_plan_and_the_same_numbers(traded_run):
         near(row[4], group["net"]["against_random"]["difference_r"])
     for limit in LIMITS:
         assert f"- {limit}" in section(text, "Обмеження")
-    assert "а також план угоди" in section(text, "Скільки вже перевіряли")
+    tried = section(text, "Скільки вже перевіряли")
+    assert "а також план угоди" in tried and ATTEMPTS["interval"] in tried
+    assert ATTEMPTS["added"][0] in tried
 
 
 def like(trades, case):
@@ -133,6 +141,30 @@ def test_the_answers_are_those_of_the_screen(traded_run, case):
     else:
         assert [list(row) for row in found] == told
         assert lines[:2] == [f"- **{asked} {answer}.** {why}" for asked, answer, why in told]
+
+
+def test_a_yes_is_explained_by_luck_as_on_the_screen(traded_run):
+    *_, value = traded_run
+    yes = next(case for case in ANSWERS if any(row[1].startswith("Так") for row in case["told"]))
+    trades, plan = like(value["trades"], yes), Plan(value["request"]["plan"])
+    for checks, said in ATTEMPTS["luck"]:
+        assert luck(verdicts(trades), checks) == said
+        assert main(trades, plan, None, checks)[2] == f"- {said}"
+    for case in ANSWERS:
+        if isinstance(case["told"], str) or not any(
+            row[1].startswith("Так") for row in case["told"]
+        ):
+            assert luck(verdicts(like(value["trades"], case)), 21) is None
+
+
+def test_a_reserve_needs_a_range_of_the_mean(traded_run):
+    *_, value = traded_run
+    plan = Plan(value["request"]["plan"])
+    for low, high, told in (("0.1", "0.3", 1), (None, None, 0)):
+        trades = copy.deepcopy(value["trades"])
+        trades["net"] |= {"mean_ci_low_r": low, "mean_ci_high_r": high, "break_even_pips": "0.7"}
+        lines = main(trades, plan)
+        assert sum("далі середній результат стає нульовим" in line for line in lines) == told
 
 
 def test_missing_numbers_are_told_in_words(traded_run):

@@ -6,7 +6,7 @@ import catalog from '../../api/fixtures/fx-study/catalog.json';
 import { parseFxSeries } from '../../api/fxSeries';
 import { hypothesisBody, parseCatalogue, parseHypothesisDetail, type HypothesisBody, type Setup, type Timeframes } from '../../api/hypotheses';
 import { entriesFor, fieldsFrom, hypothesisRequest, newFields, nextPair, parameterFields, parameterValue, sameRules, savedBody, shownFields, shownParameters, usesOf, type HypothesisFields } from './hypothesisForm';
-import { followingUsual, movedText } from './hypothesisPresentation';
+import { changedText, followingUsual, latestText, movedText, timeframesLabel } from './hypothesisPresentation';
 
 const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ') ?? null;
 const {setups, conditions} = parseCatalogue(recorded.catalogue);
@@ -30,6 +30,30 @@ describe('a field is there when the setup or the plan reads it', () => {
     expect(shownKeys(find(setup), plan).includes('swing_left')).toBe(swing);
     expect(shownKeys(find(setup), plan).includes('swing_right')).toBe(swing);
     expect(shownKeys(find(setup), plan)).toContain('target_bars');
+  });
+  it('names the setup timeframe of a run only when it is read', () => {
+    const name = (setup: string, plan: string | null, zone: Timeframes['zone_tf_s'], entry: Timeframes['observation_tf_s'] = 300) => timeframesLabel(find(setup), plan === null ? null : {id: plan, parameters: {}}, on(zone, entry));
+    expect([name(FVG, R, 3600), name(FVG, R, 3600, 3600), name(SESSION, SETUP_SWING, 14400)]).toEqual(['1 год → 5 хв', '1 год → 1 год', '4 год → 5 хв']);
+    expect([name(SESSION, R, 3600), name(SESSION, null, 3600, 900)]).toEqual(['вхід 5 хв', 'вхід 15 хв']);
+    // A plan that left the catalogue may have read it.
+    expect(name(SESSION, 'gone-v1', 3600)).toBe('1 год → 5 хв');
+  });
+  it('gives two of the last runs different lines when any rule is different', () => {
+    const {london} = recorded, {data} = london, layer = {timeframe_s: 14400 as const, condition: conditions[0].id, bars: conditions[0].bars.default[14400]!}, hours = {city: 'london' as const, start: '08:00', end: '17:00'};
+    const usual = {...data.request.parameters, swing_left: 2, swing_right: 2};
+    const run = {...data.request, symbol: 'EURUSD', setup: find(FVG), parameters: Object.fromEntries(find(FVG).parameters.map(p => [p.name, null])), level_hours: undefined, ...on(3600)} as any;
+    const changes = [{}, {symbol: 'GBPUSD'}, {direction: 'short'}, on(14400), on(3600, 900), {years: [2023]}, {level_hours: data.request.level_hours}, {level_hours: {...data.request.level_hours, city: 'tokyo'}},
+      {hours}, {hours: {...hours, end: '16:00'}}, {hours: {...hours, city: 'new_york'}}, {context: [layer]}, {context: [layer], context_required: true}, {context: [{...layer, timeframe_s: 86400, bars: conditions[0].bars.default[86400]!}]},
+      {context: [{...layer, bars: layer.bars + 1}]}, {parameters: {...run.parameters, target_bars: 48}}];
+    const lines = changes.map(change => latestText({...run, ...change}, conditions).join('\n'));
+    expect(new Set(lines).size).toBe(changes.length);
+    expect(lines[0]).toBe('EURUSD · Long · 1 год → 5 хв · 2023–2024');
+    expect(lines[11]).toMatch(/\n\+ 4 год: /);
+    expect(lines[12]).toMatch(/\nумова входу: 4 год: /);
+    expect(lines.at(-1)).toMatch(/\nзмінено параметри$/);
+    // What nothing reads is not a change; the Swing is read again with another target.
+    const swing = {setup: find(SESSION), parameters: {...usual, swing_left: 5}, ...on(300)}, of = (id: string) => changedText({...run, ...swing, plan: {id, parameters: id === R ? {multiple: 2} : {}}}, conditions);
+    expect([of(R), of(NEAREST)]).toEqual(['', 'Swing: свічок до 5']);
   });
   it('sends the entry timeframe and the usual Swing in the place of what is not there, also of a wrong number', () => {
     const typed = {parameters: {swing_left: '5', swing_right: 'x'}, ...on(14400)};

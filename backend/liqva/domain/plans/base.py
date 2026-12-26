@@ -58,6 +58,7 @@ class PlanParameter:
     usual: int
     minimum: int
     maximum: int
+    words: tuple[str, ...] = ()  # In a sentence, one for each value from the least to the most.
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,9 @@ class Plan:
     short: str  # After the name of the setup; `{name of a parameter}` stands for its value.
     choice: str  # In the list of targets, with the same places for values.
     description: str
+    # Where the target is, in one sentence; `{name of a parameter}` stands for the words of its value.
+    target_long: str
+    target_short: str
     levels: Callable[[Opening, Mapping[str, int]], Levels | str]
     uses: Uses  # By its levels, whatever the setup is.
     parameters: tuple[PlanParameter, ...] = ()

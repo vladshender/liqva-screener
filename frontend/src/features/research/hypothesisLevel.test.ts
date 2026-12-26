@@ -89,8 +89,8 @@ describe('the form of a level from hours', () => {
 describe('the words about a level from hours', () => {
   it('keep it apart from the hours of an entry', () => {
     const both = {...london.request, hours: {city: 'london' as const, start: '08:00', end: '17:00'}};
-    expect(rulesText(both, conditions)).toBe('Години рівня: Лондон, 00:00–08:00 · Години входу: Лондон, 08:00–17:00');
-    expect(rulesFacts(both, conditions)).toEqual([['Години рівня', 'Лондон, 00:00–08:00, місцевий час; рівень — низ цих годин'], ['Години входу', 'Лондон, 08:00–17:00, місцевий час']]);
+    expect(rulesText(both, conditions)).toBe('Години рівня: 00:00–08:00, час Лондона · Години входу: 08:00–17:00, час Лондона');
+    expect(rulesFacts(both, conditions)).toEqual([['Години рівня', '00:00–08:00, час Лондона; рівень — низ цих годин'], ['Години входу', '08:00–17:00, час Лондона']]);
     expect(rulesFacts({...tokyo.request, direction: 'short'}, conditions)[0][1]).toContain('рівень — верх цих годин');
   });
   it('tell every window and why some have no level', () => {
@@ -110,8 +110,8 @@ describe('the words about a level from hours', () => {
       return comparison!.changes.map(change => changeText(change, setups, comparison!.was, comparison!.became, conditions));
     };
     const ids = (value: {data: {comparison: Record<'was' | 'became', {id: string}>}}) => [value.data.comparison.was.id, value.data.comparison.became.id] as const;
-    expect(lines(recorded.hours, ...ids(recorded.hours))).toEqual([['Години рівня', 'Лондон, 00:00–08:00', 'Токіо, 09:00–17:00']]);
-    expect(lines(recorded.swing, ...ids(recorded.swing))).toEqual([['Сетап', 'Зняття ліквідності', 'Зняття рівня сесії'], ['Години рівня', 'немає', 'Токіо, 09:00–17:00']]);
+    expect(lines(recorded.hours, ...ids(recorded.hours))).toEqual([['Години рівня', '00:00–08:00, час Лондона', '09:00–17:00, час Токіо']]);
+    expect(lines(recorded.swing, ...ids(recorded.swing))).toEqual([['Сетап', 'Зняття ліквідності', 'Зняття рівня сесії'], ['Години рівня', 'немає', '09:00–17:00, час Токіо']]);
   });
   it('a final check with other hours is not the same rules', () => {
     expect(sameRules(body(london), london)).toBe(true);

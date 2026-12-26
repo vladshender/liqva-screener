@@ -19,6 +19,12 @@ export function layerRule({condition, bars}: Layer, conditions: Condition[]): st
   return known ? `${known.name} · ${known.bars.label}: ${size}` : `${condition} · ${size}`;
 }
 
+/** «Життя зони (4 год) 30»: the numbers of candles that are not the usual ones; null when all are. */
+export const changedLayers = (layers: Layer[] | undefined, conditions: Condition[]) => (layers ?? []).flatMap(({timeframe_s, condition, bars}) => {
+  const known = conditionOf(conditions, condition)?.bars;
+  return known && known.default[timeframe_s] !== bars ? [`${known.label} (${timeframeLabel(timeframe_s)}) ${count(bars)}`] : [];
+}).join(' · ') || null;
+
 // ---- the form
 /** `bars` holds text as typed, or null for the usual number of its timeframe. */
 export type LayerField = {timeframe_s: LayerTimeframe; condition: string; bars: string | null};

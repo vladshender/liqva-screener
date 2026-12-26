@@ -12,7 +12,7 @@ export function YearsField({years, chosen, problem, choose, first, children}: {
   return <div className="hypothesis-years" role="group" aria-label="Роки" aria-describedby="hypothesis-years-note">
     <span aria-hidden="true">Роки</span>
     <div className="hypothesis-year-grid">{years.map(({year, whole, reserved}) => <button type="button" key={year} ref={year === open[0]?.year ? first : undefined}
-      aria-pressed={chosen.includes(year)} disabled={reserved} aria-label={whole || reserved ? undefined : `${year}, завантажено не повністю`}
+      aria-pressed={chosen.includes(year)} disabled={reserved} aria-label={whole || reserved ? undefined : `${year}, неповний`}
       onClick={() => toggle(year)}>{chosen.includes(year) && <span aria-hidden="true">✓ </span>}{year}</button>)}
       <button type="button" className="research-text-button" onClick={() => choose(null)}>Усі роки</button>{children}</div>
     <div id="hypothesis-years-note">{problem && <p className="study-field-error">{problem}</p>}</div>
