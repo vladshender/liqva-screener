@@ -48,6 +48,22 @@ describe('query navigation boundary', () => {
   });
 });
 
+describe('the section an address opens', () => {
+  const id = '6e269b75-c5c6-475b-8d83-0c38d0f05dc7';
+  it.each([
+    ['', 'research', 'hypothesis'], ['?', 'research', 'hypothesis'],
+    // Everything below was in use before the menu had changed.
+    ['?view=data', 'data', 'events'], ['?view=research', 'research', 'events'], [`?view=research&run=${id}`, 'research', 'events'],
+    [`?view=research&run=${id}&run_format=streamed`, 'research', 'events'], [`?view=research&job=${id}`, 'research', 'events'],
+    ['?view=research&tab=events', 'research', 'events'], ['?view=research&tab=hypothesis', 'research', 'hypothesis'],
+    [`?view=research&tab=hypothesis&hypothesis_run=${id}`, 'research', 'hypothesis'], [`?view=research&tab=hypothesis&hypothesis_job=${id}`, 'research', 'hypothesis'],
+    ['?view=lab', 'inspector', 'events'], ['?view=inspector', 'inspector', 'events'], ['?view=journal', 'data', 'events'], ['?spot=spot-id', 'data', 'events'],
+  ])('%s → %s, %s', (search, view, tab) => {
+    const route = readNavigation(search, datasets);
+    expect([route.view, route.tab, route.hypothesis.invalid]).toEqual([view, tab, false]);
+  });
+});
+
 describe('native chart history', () => {
   const start = nativeInputUs('2018-07-21T00:00'), end = nativeInputUs('2018-07-21T00:30');
   const ref = { series_id: 's2_' + 'a'.repeat(64), revision_id: '45a6f41b-044e-4c4c-9141-1f9d5582ecc8' };
@@ -85,10 +101,18 @@ describe('hypothesis tab', () => {
       expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
     }
   });
+  it('has a page of all runs, beside a run in progress too', () => {
+    for (const query of ['&hypothesis_view=runs', '&hypothesis_view=runs&hypothesis_job=' + job]) {
+      const route = readNavigation('?view=research&tab=hypothesis' + query, datasets);
+      expect(route.hypothesis).toEqual({run: null, compare: null, cases: false, runs: true, job: query.includes('_job') ? job : null, invalid: false});
+      expect(navigationSearch(route)).toContain('?view=research&tab=hypothesis' + query + '&spot=');
+      expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
+    }
+  });
   it.each(['tab=hypothesis&hypothesis_run=x', `tab=hypothesis&hypothesis_run=${run}&hypothesis_run=${run}`, 'tab=hypothesis&hypothesis_job=', `tab=hypothesis&hypothesis_run=${run}&hypothesis_job=x`,
     'tab=hypothesis&tab=hypothesis', 'tab=zones', `hypothesis_run=${run}`, `tab=events&hypothesis_job=${job}`,
     `tab=hypothesis&hypothesis_compare=${compare}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${run}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=x`,
-    'tab=hypothesis&hypothesis_view=trades', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=list`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_view=trades`,
+    'tab=hypothesis&hypothesis_view=trades', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=runs`, 'tab=hypothesis&hypothesis_view=runs&hypothesis_view=runs', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=list`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_view=trades`,
     `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_view=trades`, 'hypothesis_view=trades',
     `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_compare=${compare}`])('refuses the whole link %s', query => {
     const route = readNavigation('?view=research&' + query, datasets);

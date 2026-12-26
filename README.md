@@ -87,7 +87,7 @@ $env:LIQVA_DATA_ROOT = Join-Path $PWD 'data/demo-runtime'
 .venv/Scripts/python -m liqva --open
 ```
 
-The app opens in your browser. On the first page («Дані») import the Spot source, then press «Відкрити графік» to see its chart. This demo is a few minutes of made-up BTC trades; a hypothesis needs your own MT5 export, see [the full guide](documents/RUNNING.md). Press Ctrl+C to stop.
+The app opens in your browser. Go to «Дані», open «Дані для графіків і криптовалют», import the Spot source, then press «Відкрити графік» to see its chart. This demo is a few minutes of made-up BTC trades; checking a setup needs your own MT5 export, see [the full guide](documents/RUNNING.md). Press Ctrl+C to stop.
 
 ## More
 

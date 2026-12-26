@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { emptyMt5Card } from './mt5Import';
+import { openChartData, openSection } from './menu';
 const f=JSON.parse(readFileSync(resolve('src/api/sync.fixture.json'),'utf8'));
 const base=f.config.data.config, body={config_id:base.config_id,config_version:base.version,config_fingerprint:base.fingerprint};
 const id=f.succeeded.data.operation_id;
@@ -48,7 +49,7 @@ async function setup(page:Page,options:{state?:string;job?:any;pending?:boolean;
     if(path.endsWith('/'+id)){state.gets++;return json(state.job);}
     throw Error('unexpected sync route '+path);
   });
-  await page.goto('/');
+  await openChartData(page,'/?view=data');
   const panel=page.getByRole('region',{name:'Оновлення історії'});
   await expect(panel.getByRole('button',{name:'Перевірити налаштування'})).toBeEnabled();
   return {state,panel};
@@ -107,7 +108,7 @@ test('malformed mutation success remains uncertain after reload; no implicit POS
   const {state,panel}=await setup(page);state.malformed=true;
   await panel.getByRole('button',{name:'Переглянути план'}).click();await panel.getByRole('button',{name:'Підтвердити й запустити один цикл'}).click();
   const retry=panel.getByRole('button',{name:'Повторити той самий запит'});await expect(retry).toBeEnabled();
-  await page.reload();await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
+  await page.reload();await openChartData(page);await expect(retry).toBeEnabled();expect(state.posts).toHaveLength(1);
   state.malformed=false;await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();expect(state.posts[1]).toEqual(state.posts[0]);
 });
 test('known current ID, visible polling, cancel requested and late publication terminal',async({page})=>{
@@ -121,7 +122,7 @@ test('known current ID, visible polling, cancel requested and late publication t
   await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
   await expect(panel.getByRole('button',{name:'Скасувати оновлення'})).toHaveCount(0);
   await panel.getByText('Звіт, точні значення та причини').click();await screenshots(page,'terminal');
-  await page.reload();await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
+  await page.reload();await openChartData(page);await expect(panel.getByRole('heading',{name:'Один цикл завершено'})).toBeVisible();
   expect(state.posts).toHaveLength(0);expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!).operation_id)).toBe(id);
   await page.clock.install();const before=state.gets;await page.clock.fastForward(20000);expect(state.gets).toBe(before);
 });
@@ -140,9 +141,9 @@ test('late poll cannot undo cancel intent; polling pauses outside Data and never
   await page.route('**/api/v2/sync/operations/'+id,async route=>{requested();await gate;await route.fulfill({contentType:'application/json',body:JSON.stringify({...f.config,data:running})});},{times:1});
   try{await started;await panel.getByRole('button',{name:'Скасувати оновлення'}).click();await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();}finally{release();}
   await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();
-  await page.getByRole('button',{name:'Графіки ринку',exact:true}).click();await expect(panel).toBeHidden();
+  await openSection(page,'Графіки ринку');await expect(panel).toBeHidden();
   await page.clock.install();const count=state.gets;await page.clock.fastForward(30000);expect(state.gets).toBe(count);
-  await page.getByRole('button',{name:'Дані',exact:true}).click();await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();
+  await openSection(page,'Дані');await expect(panel.getByText('Скасування запитано.',{exact:false})).toBeVisible();
   await expect.poll(()=>state.gets).toBeGreaterThan(count);
 });
 test('different current config never retargets stored operation or cancel',async({page})=>{

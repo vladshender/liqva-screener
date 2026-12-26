@@ -90,7 +90,7 @@ describe('period checks before any request', () => {
   it('names the wrong field', () => {
     expect(problems('2025-01-01', '2025-11-01')).toEqual([]);
     expect(problems('2025-01-01', '2025-01-01')).toEqual([['end', 'Кінець періоду має бути пізніше за початок.']]);
-    expect(problems('2024-10-01', '2025-10-01T00:05')).toEqual([['end', 'Гіпотеза рахується щонайбільше за один рік.']]);
+    expect(problems('2024-10-01', '2025-10-01T00:05')).toEqual([['end', 'Свій період може тривати щонайбільше один рік.']]);
     expect(problems('2024-02-29', '2025-02-28')).toEqual([]);
     expect(problems('2024-02-29', '2025-03-01')).toHaveLength(1);
     expect(problems('2025-01-01T10:03', '2025-02-01T10:05')).toEqual([['start', 'Час має ділитися на 5 хв, наприклад 10:05.']]);

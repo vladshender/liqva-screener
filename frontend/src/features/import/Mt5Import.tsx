@@ -7,12 +7,14 @@ import { reservedYear } from '../research/hypothesisForm';
 import { EXAMPLE, fileDates, filesCount, fileSize, importProblem, jobPlace, jobSummary, loadedYearsText, newFiles, refusedFile, requestProblem, rowText,
   wasRefused } from './mt5Presentation';
 
-type Loaded = {id: string; symbol: string; server: string; years: string};
+type Loaded = {id: string; symbol: string; server: string; whole: string; partial: string};
 /** The years come from the form of hypotheses, so both screens always say the same. */
 async function readLoaded(signal: AbortSignal): Promise<Loaded[]> {
   const [series, listed] = await Promise.all([streamedFxSeries(signal), hypothesisYears(signal)]);
-  return series.filter(s => s.series_family === M1).map(({series_id: id, profile: {symbol, server}}) =>
-    ({id, symbol, server, years: loadedYearsText(listed.find(s => s.series_id === id)?.years ?? [])}))
+  return series.filter(s => s.series_family === M1).map(({series_id: id, profile: {symbol, server}}) => {
+    const years = listed.find(s => s.series_id === id)?.years ?? [];
+    return {id, symbol, server, whole: loadedYearsText(years, true), partial: loadedYearsText(years, false)};
+  })
     .sort((a, b) => a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : a.server < b.server ? -1 : 1);
 }
 
@@ -96,17 +98,16 @@ export function Mt5Import({visible, sessionLost}: {visible: boolean; sessionLost
   const toggle = (id: string) => setChosen(selected.includes(id) ? selected.filter(other => other !== id) : [...selected, id]);
   const place = job && jobPlace(job);
 
-  return <section className="data-card mt5-import" aria-labelledby="mt5-title">
-    <h3 id="mt5-title">Хвилинні бари MT5</h3>
-    <p className="muted">Історія валютних пар для гіпотез і досліджень</p>
-
-    <h4>Уже завантажено</h4>
+  return <><section className="data-card" aria-labelledby="mt5-loaded-title">
+    <h3 id="mt5-loaded-title">Уже завантажено</h3>
     {loadedError ? <p role="alert" className="error">Не вдалося показати завантажені роки. {loadedError}</p> : !loaded ? <p role="status">Завантажуємо…</p> :
       !loaded.length ? <p className="muted">Ще нічого.</p> :
-        <table className="mt5-loaded"><thead><tr><th scope="col">Пара</th><th scope="col">Сервер</th><th scope="col">Роки</th></tr></thead>
-          <tbody>{loaded.map(({id, symbol, server, years}) => <tr key={id}><th scope="row">{symbol}</th><td>{server}</td><td>{years}</td></tr>)}</tbody></table>}
+        <table className="mt5-loaded"><thead><tr><th scope="col">Пара</th><th scope="col">Повні роки</th><th scope="col">Неповні роки</th><th scope="col">Сервер MT5</th></tr></thead>
+          <tbody>{loaded.map(({id, symbol, server, whole, partial}) => <tr key={id}><th scope="row">{symbol}</th><td>{whole}</td><td>{partial}</td><td>{server}</td></tr>)}</tbody></table>}
+  </section>
 
-    <div className="mt5-heading"><h4>Файли в папці</h4><button disabled={reading || busy} onClick={() => void refresh()}>Оновити</button></div>
+  <section className="data-card mt5-import" aria-labelledby="mt5-title">
+    <div className="mt5-heading"><h3 id="mt5-title">Додати хвилинні бари MT5</h3><button disabled={reading || busy} onClick={() => void refresh()}>Оновити список файлів</button></div>
     {error && <p role="alert" className="error">{error}</p>}
     {!listing && !error && <p role="status">Читаємо папку. Уперше це може тривати кілька секунд…</p>}
     {listing && listing.folder !== 'ready' && <div className="empty"><strong>{listing.folder === 'unconfigured' ? 'Папку для файлів MT5 не налаштовано' : 'Папку для файлів MT5 не знайдено'}</strong>
@@ -148,10 +149,10 @@ export function Mt5Import({visible, sessionLost}: {visible: boolean; sessionLost
             {row.result.revision_id && <><dt>Ревізія</dt><dd>{row.result.revision_id}</dd><dt>Маніфест</dt><dd>{row.result.manifest_sha256}</dd></>}</>}
         </dl></details>}</li>)}</ul>
     </div>}
-  </section>;
+  </section></>;
 }
 
 function HowToExport() {
   return <><p>Як отримати файл у MT5:</p><ol><li>«Вигляд» → «Символи» → вкладка «Бари».</li><li>Виберіть пару, таймфрейм M1 і один рік, натисніть «Запросити».</li>
-    <li>Натисніть «Експорт барів» і збережіть файл у цю папку, не змінюючи назви, наприклад {EXAMPLE}.</li><li>Поверніться сюди й натисніть «Оновити».</li></ol></>;
+    <li>Натисніть «Експорт барів» і збережіть файл у цю папку, не змінюючи назви, наприклад {EXAMPLE}.</li><li>Поверніться сюди й натисніть «Оновити список файлів».</li></ol></>;
 }

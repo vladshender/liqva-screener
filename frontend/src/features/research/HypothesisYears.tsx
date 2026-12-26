@@ -1,25 +1,21 @@
-import { Fragment, type Ref } from 'react';
+import { Fragment, type ReactNode, type Ref } from 'react';
 import { yearRange, type HypothesisComparison, type HypothesisDetail, type LoadedYear } from '../../api/hypotheses';
 import { lifeFacts, points, share, shortHistory, windowsText, yearsVerdict } from './hypothesisPresentation';
 import { count } from './presentation';
 
 /** The calendar years of one series: a press adds or removes a year. */
-export function YearsField({years, chosen, problem, choose, first}: {
-  years: LoadedYear[]; chosen: number[]; problem: string | null; choose: (years: number[] | null) => void; first: Ref<HTMLButtonElement>;
+export function YearsField({years, chosen, problem, choose, first, children}: {
+  years: LoadedYear[]; chosen: number[]; problem: string | null; choose: (years: number[] | null) => void; first: Ref<HTMLButtonElement>; children: ReactNode;
 }) {
   const open = years.filter(y => !y.reserved);
   const toggle = (year: number) => choose(chosen.includes(year) ? chosen.filter(y => y !== year) : [...chosen, year].sort((a, b) => a - b));
   return <div className="hypothesis-years" role="group" aria-label="Роки" aria-describedby="hypothesis-years-note">
-    <div className="hypothesis-years-head"><span>Вибрано {count(chosen.length)} з {count(open.length)}</span>
-      <button type="button" onClick={() => choose(null)}>Усі</button>
-      <button type="button" disabled={!chosen.length} onClick={() => choose([])}>Жодного</button></div>
+    <span aria-hidden="true">Роки</span>
     <div className="hypothesis-year-grid">{years.map(({year, whole, reserved}) => <button type="button" key={year} ref={year === open[0]?.year ? first : undefined}
-      aria-pressed={chosen.includes(year)} disabled={reserved} aria-label={whole || reserved ? undefined : `${year}, завантажено частково`}
-      onClick={() => toggle(year)}>{year}{!whole && !reserved && '*'}</button>)}</div>
-    <div id="hypothesis-years-note">
-      {problem && <p className="study-field-error">{problem}</p>}
-      {open.some(y => !y.whole) && <p className="hypothesis-hint">* Рік завантажено частково. Якщо в році менше 90% повних свічок, запуск зупиниться ще до розрахунку.</p>}
-      <p className="hypothesis-hint">Кожен рік рахується окремо, з 1 січня до 31 грудня, 22:00 UTC.</p></div>
+      aria-pressed={chosen.includes(year)} disabled={reserved} aria-label={whole || reserved ? undefined : `${year}, завантажено не повністю`}
+      onClick={() => toggle(year)}>{chosen.includes(year) && <span aria-hidden="true">✓ </span>}{year}</button>)}
+      <button type="button" className="research-text-button" onClick={() => choose(null)}>Усі роки</button>{children}</div>
+    <div id="hypothesis-years-note">{problem && <p className="study-field-error">{problem}</p>}</div>
   </div>;
 }
 

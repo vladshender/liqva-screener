@@ -19,11 +19,8 @@ export const fileSize = (bytes: string) => Number(bytes) < 2 ** 20 / 10 ? 'ме�
 export const filesCount = (n: number) => `${count(n)} ${plural(n, 'файл', 'файли', 'файлів')}`;
 const bars = (n: number) => `${count(n)} ${plural(n, 'бар', 'бари', 'барів')}`;
 
-/** «2015–2023, частково 2024». */
-export function loadedYearsText(years: LoadedYear[]): string {
-  const of = (whole: boolean) => yearsText(years.filter(y => y.whole === whole).map(y => y.year));
-  return [of(true), of(false) && `частково ${of(false)}`].filter(Boolean).join(', ') || '—';
-}
+/** The years loaded from end to end, or those with a part missing: «2015–2023», «—» when there are none. */
+export const loadedYearsText = (years: LoadedYear[], whole: boolean) => yearsText(years.filter(y => y.whole === whole).map(y => y.year)) || '—';
 
 export const refusedFile: Record<string, Text> = {
   symbol: {title: 'Невідома пара', fix: 'Застосунок її ще не підтримує.'},

@@ -5,7 +5,7 @@ import { Copy } from './Copy';
 import { Answers } from './HypothesisAnswers';
 import { RunLink } from './HypothesisFinal';
 import { Conditions } from './hypothesisLayers';
-import { HypothesisProblem } from './HypothesisProblem';
+import { BackTo, HypothesisProblem } from './HypothesisProblem';
 import { Section } from './HypothesisResult';
 import { directionLabel, formationName, ruleName, runPeriod, sourceName, timeframesLabel, triedVariants, yearsText } from './hypothesisPresentation';
 import { DISCLAIMER } from './hypothesisResultText';
@@ -19,15 +19,15 @@ export function HypothesisVariants({setups, id, other, visible, back, history, o
   setups: Setup[]; id: string; other: string; visible: boolean; back: () => void; history: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
   const read = useRead(signal => hypothesisVariants(setups, id, other, signal), id + other, sessionLost), {data} = read;
-  const title = useRef<HTMLHeadingElement>(null), ready = !!data || !!read.error;
+  const title = useRef<HTMLHeadingElement>(null), place = useContext(BackTo), ready = !!data || !!read.error;
   useEffect(() => { if (visible && ready) title.current?.focus(); }, [visible, ready]);
   return <section className="research-result hypothesis-result hypothesis-variants" aria-label="Порівняння запусків">
-    <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> Гіпотеза <span aria-hidden="true">/</span> <strong>Порівняння</strong></span>
+    <div className="research-result-top"><span>Перевірка сетапів <span aria-hidden="true">/</span> <strong>Порівняння</strong></span>
       <button onClick={back}>← До запуску</button></div>
     {data?.comparison ? <Comparison setups={setups} value={data.comparison} title={title} open={open} /> :
       data || read.error ? <section className="research-panel"><h2 ref={title} tabIndex={-1}>Порівняння запусків</h2>
         {data ? <div className="hypothesis-problem"><div className="hypothesis-note neutral"><strong>Ці запуски не порівнюємо</strong><p>{refusalText(data.reason!)}</p></div>
-          <div className="study-actions"><button onClick={back}>До запуску</button><button onClick={history}>До історії</button></div></div> :
+          <div className="study-actions"><button onClick={back}>До запуску</button><button onClick={history}>{place}</button></div></div> :
           <HypothesisProblem problem={variantsProblem(read.error)} act={read.retry} />}</section> :
         <p role="status">Порівнюємо угоди обох запусків…</p>}
   </section>;

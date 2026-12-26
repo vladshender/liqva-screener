@@ -73,7 +73,8 @@ def in_r(comparison):
     """The same interval as the main number of trades after the spread."""
     low, high = (comparison[f"difference_ci_{edge}_pp"] for edge in ("low", "high"))
     main = {"difference_r": low, "difference_ci_low_r": low, "difference_ci_high_r": high}
-    return {"trades": 0, "net": {"mean_r": low, "against_random": main}}
+    mean = {"mean_r": low, "mean_ci_low_r": low, "mean_ci_high_r": high}
+    return {"trades": 0, "net": {**mean, "against_random": main}}
 
 
 def planned_value(alone, plan, layers=(), both=None, **request):

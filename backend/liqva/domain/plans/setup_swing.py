@@ -51,10 +51,11 @@ PLAN = Plan(
     id="setup-swing-v1",
     name="Swing таймфрейму сетапу",
     short="ціль — Swing таймфрейму сетапу",
+    choice="Swing таймфрейму сетапу",
     description=(
         "Ціль — найближчий Swing на таймфреймі сетапу, якого ціна ще не пройшла. Шукаємо серед "
         f"останніх {MAX_SETUP_WAIT} свічок сетапу, а для тижнів і місяців — серед "
-        f"{MAX_CALENDAR_WAIT[604_800]} і {MAX_CALENDAR_WAIT[2_592_000]}. Стоп — рівень сетапу. "
+        f"{MAX_CALENDAR_WAIT[604_800]} і {MAX_CALENDAR_WAIT[2_592_000]}. Стоп задає сетап. "
         "Перед закриттям ринку угоду закриваємо."
     ),
     levels=levels,

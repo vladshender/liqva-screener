@@ -222,12 +222,15 @@ def instrument_symbol(value: dict[str, Any]) -> str:
 
 def _trades_overview(trades: dict[str, Any]) -> dict[str, Any]:
     """The mean result after the spread, or before costs if the data have none, and the main one."""
-    side = trades["net"] or trades["gross"]
+    net = trades["net"]
+    side = net or trades["gross"]
     main = difference(trades)
     return {
         "trades": trades["trades"],
-        "after_spread": trades["net"] is not None,
+        "after_spread": net is not None,
         "mean_r": side["mean_r"],
+        # As they were saved; without the spread there is no range at all.
+        **{name: net and net[name] for name in ("mean_ci_low_r", "mean_ci_high_r")},
         **{name: main[name] for name in TRADES},
     }
 

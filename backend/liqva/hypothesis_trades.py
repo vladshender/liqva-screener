@@ -58,6 +58,7 @@ def catalogue() -> list[dict[str, Any]]:
             "id": key,
             "name": plan.name,
             "short": plan.short,
+            "choice": plan.choice,
             "description": plan.description,
             "through_close": plan.through_close,
             "uses": asdict(plan.uses),

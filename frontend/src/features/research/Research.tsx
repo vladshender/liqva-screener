@@ -120,7 +120,7 @@ function ResultDetails({value, href, select}: {
   const openDetails = () => dialog.current?.showModal();
   return <>
     <header className="research-hero">
-      <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> <strong>Event Study</strong></span>
+      <div className="research-result-top"><span>Події <span aria-hidden="true">/</span> <strong>Event Study</strong></span>
         <span className="muted">Збережено <time dateTime={utc(record.created_us)}>{readableUtc(record.created_us)}</time> UTC</span>
         <button onClick={() => select(null)}>← До історії</button></div>
       <div className="research-context">

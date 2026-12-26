@@ -21,9 +21,9 @@ describe('MT5 import texts', () => {
   it('writes dates and years', () => {
     expect(fileDates(file('a'))).toBe('02.01.2025 – 31.12.2025');
     const year = (value: number, whole = true) => ({year: value, whole, reserved: false});
-    expect(loadedYearsText([year(2015), year(2016), year(2017), year(2019), year(2024, false)])).toBe('2015–2017, 2019, частково 2024');
-    expect(loadedYearsText([year(2024, false)])).toBe('частково 2024');
-    expect(loadedYearsText([])).toBe('—');
+    const years = [year(2015), year(2016), year(2017), year(2019), year(2024, false)];
+    expect([true, false].map(whole => loadedYearsText(years, whole))).toEqual(['2015–2017, 2019', '2024']);
+    expect(loadedYearsText([year(2024, false)], true)).toBe('—');
   });
   it('tells what was stored, and holiday quotes only when there were some', () => {
     expect(plain(rowText(row('imported')))).toBe('Додано 1 234 бари · збіглися з наявними: 0');

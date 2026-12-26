@@ -155,6 +155,11 @@ function usualPhrase(field: ParameterField, pair: Timeframes): string {
   const candles = `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')}`, calendar = setup && calendarUnits[tf];
   return calendar ? `${candles} (${count(bars)} ${plural(bars, ...calendar)})` : `${candles} по ${timeframeLabel(tf)} (${barsDuration(bars, tf)}${setup ? ' торгів' : ''})`;
 }
+/** The line of the data that is always in sight, and what stands inside the block. */
+export const partialShort = (years: number[]) => `${yearsText(years)} завантажено не повністю`;
+export const partialText = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік' : 'роки'} завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.`;
+/** Whether the file has a spread is known only after the run, so the line does not promise it. */
+export const spreadText = (planned: boolean) => planned ? 'спред ураховано, якщо він є у файлі' : 'спред не враховано';
 const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
 /** «чекати повернення 48 свічок по 5 хв (4 год)»: the usual values that follow the timeframes, for the collapsed line; null without any. */
 export const followingUsual = (setup: Setup, fields: HypothesisFields): string | null => {
@@ -178,7 +183,7 @@ export function movedText(setups: Setup[], before: HypothesisFields, next: Hypot
   else if (moved.length) lines.push(`Типові значення тепер інші: ${moved.map(([label, text]) => `${lowerFirst(label)} — ${text}`).join('; ')}.`);
   const reset = [
     ...old === setup ? [] : shownParameters(old, before.plan).filter(field => parameterValue(was, field) !== usualText(field, was)).map(field => field.label),
-    ...old !== setup && old.level_hours && JSON.stringify(before.level) !== JSON.stringify(old.level_hours) ? ['Години рівня'] : [],
+    ...old !== setup && old.level_hours && JSON.stringify(before.level) !== JSON.stringify(old.level_hours) ? [LEVEL_HOURS] : [],
     ...(planOf(old, before.plan)?.parameters ?? []).filter(p => next.planParameters !== before.planParameters && planValue(before, p) !== String(p.default)).map(p => p.label),
   ];
   if (reset.length) lines.push(`Змінені вами значення скинуто: ${quoted(reset)}.`);
@@ -242,6 +247,9 @@ const variantsText = (n: number) => `${count(n)} ${plural(n, 'варіант', '
 type Tried = Omit<Trials['total'], 'unreadable'>;
 const triedText = ({variants, checks}: Tried) => `${variantsText(variants)}, ${count(checks)} ${plural(checks, 'перевірка', 'перевірки', 'перевірок')}`;
 export const triedVariants = (variants: number) => `Перевірено ${variantsText(variants)} цього сетапу.`;
+/** Under «Запустити»: every new variant is one more chance for luck. */
+export const triedBefore = (variants: number) => variants === 0 ? 'Цей сетап ще не перевіряли.' :
+  `Уже перевірено ${variantsText(variants)} цього сетапу. Кожен новий варіант збільшує шанс випадкової удачі.`;
 export const trialsLine = (total: Tried) =>
   `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;
 export const setupTrials = (tried: Tried) => tried.checks + tried.finals === 0 ? 'Ще не перевіряли' :
@@ -293,7 +301,7 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
     case 'study_unavailable': return changedData(code, ['catalog', 'form']);
     case 'years_not_loaded': return problem('Вибраних років немає в даних', `${note ? `Немає даних за ${note}. ` : ''}Оновіть список даних і виберіть роки ще раз.`,
       code, ['catalog', 'years'], 'warning');
-    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків гіпотез. ' +
+    case 'study_job_limit': return problem('Вичерпано ліміт запусків', 'Досягнуто 1 000 запусків. ' +
       'Нові недоступні, збережені результати відкриваються як раніше.', code, ['form']);
     case 'disk_capacity': case 'disk_free_floor':
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['repeat', 'form']);
@@ -315,10 +323,12 @@ export function rejectedFinal(error: unknown): HypothesisProblem {
 export const conflictingLaunch = problem('Збережений запит не збігається', 'Збережений запит не збігається з тим, що отримав сервер. ' +
   'Другий запуск не створено.', 'idempotency_conflict', ['refresh-history', 'form']);
 export const damagedRequest = problem('Збережений запит пошкоджено', 'Стан запуску відновити не вдалося. Нічого не надіслано. ' +
-  'Якщо запуск був створений, його результат з’явиться в історії.', null, ['form']);
+  'Якщо запуск був створений, його результат з’явиться в «Усіх запусках».', null, ['form']);
 export const unknownLaunch = (error: unknown) => problem('Невідомо, чи запуск створено',
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
+/** The field with the hours of the level, as the form names it. */
+export const LEVEL_HOURS = 'Години, з яких беремо рівень';
 const usualPair: Timeframes = {zone_tf_s: 300, observation_tf_s: 300};
 /** The limit of one period on the server; minute entries and setups of a day and longer have more time. */
 const timeLimit = ({zone_tf_s, observation_tf_s}: Timeframes) => observation_tf_s === 60 || byCalendar(zone_tf_s) ? 'понад 5 хвилин' : 'понад хвилину';
@@ -338,7 +348,7 @@ export function endedRun(code: string | null, message: string | null, m1: boolea
       'Результат не збережено.', code, ['form'], 'warning');
     case 'disk_capacity': case 'disk_free_floor':
       return problem('Замало вільного місця на диску', 'Звільніть місце й повторіть запуск.', code, ['form']);
-    default: return problem('Гіпотезу не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
+    default: return problem('Запуск не пораховано', 'Сервер зупинив розрахунок через помилку. Результат не збережено.', code, ['form']);
   }
 }
 export function endedFinal(code: string | null, message: string | null, pair: Timeframes = usualPair): HypothesisProblem {
@@ -350,7 +360,7 @@ export function resultProblem(error: unknown): HypothesisProblem {
   if (error instanceof UnknownSetup) return problem(unknownSetup, 'Без його опису чисел не показуємо.', error.id, ['history'], 'warning');
   const {code, message} = codeOf(error);
   if (code === 'study_unavailable') return problem('Результат недоступний', 'Файли цього запуску відсутні або пошкоджені, тому чисел не ' +
-    'показуємо. Гіпотезу можна запустити ще раз.', code, ['history', 'reload']);
+    'показуємо. Перевірку можна запустити ще раз.', code, ['history', 'reload']);
   if (code === 'not_found') return problem('Результат не знайдено', 'Збережений запуск не знайдено.', code, ['history']);
   return problem('Не вдалося показати результат', code === 'invalid_response' ? message + ' Чисел не показуємо.' : message, code, ['history', 'reload']);
 }
@@ -358,9 +368,10 @@ export function setupsProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
   return problem('Не вдалося завантажити сетапи', `${message} Без них не показуємо ні форми, ні чисел.`, code, ['reload']);
 }
+export const damagedRun = {name: 'Результат пошкоджено', text: 'Параметри цього запуску прочитати не вдалося'};
 export function historyProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
-  if (code === 'invalid_cursor') return problem('Не вдалося завантажити історію', 'Сторінка історії застаріла.', code, ['first-page'], 'warning');
-  return problem('Не вдалося завантажити історію', code === 'invalid_response' || code === 'study_unavailable' || code === 'internal_error'
+  if (code === 'invalid_cursor') return problem('Не вдалося завантажити запуски', 'Сторінка списку застаріла.', code, ['first-page'], 'warning');
+  return problem('Не вдалося завантажити запуски', code === 'invalid_response' || code === 'study_unavailable' || code === 'internal_error'
     ? 'Збережені результати не змінено. Повторіть запит.' : message, code, ['reload']);
 }

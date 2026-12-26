@@ -24,7 +24,7 @@ export function HypothesisCases({id, value, visible, back, history, sessionLost}
   const years = counts ? [...new Set(counts.map(c => c.year))].length : 0;
   const rest = (['no_trade', 'no_entry'] as const).filter(name => page?.groups.includes(name));
   return <section className="research-result hypothesis-result hypothesis-cases" aria-labelledby={heading} data-run-id={id}>
-    <div className="research-result-top"><span>Дослідження <span aria-hidden="true">/</span> Гіпотеза <span aria-hidden="true">/</span> <strong>{texts.name}</strong></span>
+    <div className="research-result-top"><span>Перевірка сетапів <span aria-hidden="true">/</span> Результат <span aria-hidden="true">/</span> <strong>{texts.name}</strong></span>
       <button onClick={back}>← До результату</button></div>
     <header><h2 ref={title} id={heading} tabIndex={-1}>{texts.name}{all !== undefined && ` · ${count(all)}`}</h2>
       <p>{ruleName(setup, plan)} · {runLine(value)}</p>

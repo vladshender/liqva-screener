@@ -21,6 +21,9 @@ export function rulesText({context, context_required, hours, level_hours: level}
   const layers = context_required ? `Умова входу: ${context!.map(layer => layerName(layer, conditions)).join(' + ')}` : layersText(context, conditions);
   return [level && `Години рівня: ${hoursText(level)}`, hours && `Години входу: ${hoursText(hours)}`, layers].filter(Boolean).join(' · ') || null;
 }
+/** What limits the entries, for a short line of a list: «вхід 08:00–17:00, Лондон · 4 год: у зоні FVG». */
+export const conditionsShort = ({hours, context, context_required}: Rules, conditions: Condition[]): string | null =>
+  [hours && `вхід ${hours.start}–${hours.end}, ${cityNames[hours.city]}`, ...(context_required ? context!.map(layer => layerName(layer, conditions)) : [])].filter(Boolean).join(' · ') || null;
 /** The same as facts of a run: one for each rule. */
 export const rulesFacts = ({context = [], context_required, hours, level_hours: level, direction}: Rules & {direction: Direction}, conditions: Condition[]): [string, string][] => [
   ...(level ? [['Години рівня', `${hoursText(level)}, місцевий час; рівень — ${levelPrice(direction)} цих годин`] as [string, string]] : []),
