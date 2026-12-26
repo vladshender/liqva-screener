@@ -11,7 +11,7 @@ import { directionLabel, formationName, ruleName, runPeriod, sourceName, timefra
 import { DISCLAIMER } from './hypothesisResultText';
 import { inR } from './hypothesisTradesText';
 import { againstAnswer, betterAnswer, changeText, groupsShort, ownAnswer, refusalText, tableRows, triedText, variantsProblem, yearsBetter } from './hypothesisVariantsText';
-import { count, historyTime, utc } from './presentation';
+import { count, LOCAL_CLOCK, localTime, utc } from './presentation';
 import { useRead } from './read';
 
 /** Two saved runs with a plan side by side. The server puts the one saved earlier first, whichever of them was open. */
@@ -38,9 +38,9 @@ function Comparison({setups, value, title, open}: {
 }) {
   const {was, became, changes, difference, groups, years, after, tried} = value, run = became.overview, id = useId(), conditions = useContext(Conditions);
   const beside = [ownAnswer(value), againstAnswer(value)].filter(told => told !== null), rows = tableRows(value), {common, removed, added} = groups;
-  const saved = ({created_us}: Variant) => <time dateTime={utc(created_us)}>{historyTime(created_us)}</time>;
+  const saved = ({created_us}: Variant) => <time dateTime={utc(created_us)}>{localTime(created_us)}</time>;
   const link = (variant: Variant, name: string) => <RunLink id={variant.id} open={open}
-    aria-label={`Відкрити запуск «${name}»: ${ruleName(variant.overview.setup, variant.plan)}, ${timeframesLabel(variant.overview)}, ${historyTime(variant.created_us)}`}>Відкрити →</RunLink>;
+    aria-label={`Відкрити запуск «${name}»: ${ruleName(variant.overview.setup, variant.plan)}, ${timeframesLabel(variant.overview)}, ${localTime(variant.created_us)}`}>Відкрити →</RunLink>;
   return <>
     <header className="research-hero">
       <div className="research-context"><strong>{run.symbol}</strong><span className="research-chip">FX</span><span className="research-chip">{directionLabel(run.direction)}</span>
@@ -50,7 +50,7 @@ function Comparison({setups, value, title, open}: {
         <thead><tr><td /><th scope="col">Було</th><th scope="col">Стало</th></tr></thead>
         <tbody>{changes.map(change => { const [name, before, now] = changeText(change, setups, was, became, conditions);
           return <tr key={`${change.field}-${change.name}`}><th scope="row">{name}</th><td>{before}</td><td>{now}</td></tr>; })}</tbody>
-        <tfoot><tr><th scope="row">Збережено, UTC</th><td>{saved(was)}</td><td>{saved(became)}</td></tr>
+        <tfoot><tr><th scope="row" title={LOCAL_CLOCK}>Збережено</th><td>{saved(was)}</td><td>{saved(became)}</td></tr>
           <tr><th scope="row">Запуск</th><td>{link(was, 'Було')}</td><td>{link(became, 'Стало')}</td></tr></tfoot></table>
     </header>
     <div className="hypothesis-result-blocks">

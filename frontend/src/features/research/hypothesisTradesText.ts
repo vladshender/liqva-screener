@@ -133,6 +133,16 @@ export function resultShort({trades: row, candidates, reached}: Pick<HypothesisO
   return {text: `${inR(row.mean_r)} на угоду`, mark: {text: marks[where], tone: toneOf[where]}};
 }
 const NO_TRADES = 'Угод немає';
+const FEW = 'замало даних';
+/** The same result in the columns of the table. A range is never left out: without it a difference reads as a proven one. */
+export type ResultCells = {trades: string} & ({told: string} | {told?: undefined; mean: [string, string]; against: [string, string] | null; mark: ReturnType<typeof resultShort>['mark']});
+export function resultCells(overview: Parameters<typeof resultShort>[0]): ResultCells {
+  const {trades: row} = overview, {text, mark} = resultShort(overview), trades = row ? count(row.trades) : '—';
+  if (!row?.trades || row.mean_r === null) return {trades, told: text};
+  if (!row.after_spread) return {trades, mean: [inR(row.mean_r), 'до витрат'], against: null, mark};
+  return {trades, mean: [inR(row.mean_r), between(row.mean_ci_low_r, row.mean_ci_high_r) ?? FEW],
+    against: [inR(row.difference_r), between(row.difference_ci_low_r, row.difference_ci_high_r) ?? FEW], mark};
+}
 export function tradesSummary({trades, after_spread, mean_r, difference_r, difference_ci_low_r: low, difference_ci_high_r: high}: TradesOverview): string {
   if (!trades) return NO_TRADES;
   const mean = `Угод ${count(trades)} · у середньому ${inR(mean_r)} ${after_spread ? 'після спреду' : 'до витрат, спреду у файлі немає'}`;

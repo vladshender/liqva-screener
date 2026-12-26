@@ -88,8 +88,8 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     update({ ...route, selection: { ...route.selection, [market]: id } });
   };
   return <Shell status={status} section={section} place={section !== 'setups' ? undefined : route.hypothesis.runs ? 'Усі запуски' : route.hypothesis.job ? 'Розрахунок' : undefined} navigate={choose} selectedResult={resultOpen}>
-    {section === 'setups' && !resultOpen && <div className="page-heading">{route.hypothesis.runs ? <h2>Усі запуски</h2> : <><h2>Перевірка сетапів</h2>
-      <p className="muted">Виберіть сетап, запустіть його на роках історії й подивіться, чи він кращий за випадкові входи.</p></>}</div>}
+    {section === 'setups' && !resultOpen && !route.hypothesis.runs && <div className="page-heading"><h2>Перевірка сетапів</h2>
+      <p className="muted">Виберіть сетап, запустіть його на роках історії й подивіться, чи він кращий за випадкові входи.</p></div>}
     {section === 'events' && !resultOpen && <div className="page-heading"><h2>Події</h2><p className="muted">Що буває з ціною після події, без угод.</p></div>}
     {route.view === 'research' && <ResearchSections tab={route.tab} hypothesis={route.hypothesis} fromRuns={fromRuns.current} showHypothesis={showHypothesis}
       runId={route.runId} runFormat={route.runFormat} invalidRun={route.invalidRun} sessionLost={session.lock}

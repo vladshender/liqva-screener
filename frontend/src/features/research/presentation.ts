@@ -58,6 +58,13 @@ export function historyTime(value: string): string {
   return readable + (readable.length === 17 ? ':00' : '');
 }
 
+/** When a run was saved, by the clock of this computer: it is about the user's day, not about the market. */
+export function localTime(value: string): string {
+  const at = new Date(Number(BigInt(value) / 1000n)), two = (n: number) => String(n).padStart(2, '0');
+  return `${two(at.getDate())}.${two(at.getMonth() + 1)}.${at.getFullYear()}, ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+}
+export const LOCAL_CLOCK = 'Час запуску — за годинником цього комп’ютера.';
+
 const whole = new Intl.NumberFormat('uk');
 export const count = (value: number): string => whole.format(value);
 const forms = new Intl.PluralRules('uk');
