@@ -29,6 +29,13 @@ def missing():
         # Every number of the target is seen in the list, and nothing else is asked for.
         if not plan["choice"].strip() or named != known:
             lost.append(f"{plan['id']}.choice")
+        for place in ("target_long", "target_short"):
+            if not plan[place].strip() or not set(re.findall(r"\{(\w+)\}", plan[place])) <= known:
+                lost.append(f"{plan['id']}.{place}")
+        for item in plan["parameters"]:
+            values = item["maximum"] - item["minimum"] + 1
+            if item["words"] and len(set(item["words"])) != values:
+                lost.append(f"{plan['id']}.{item['name']}.words")
     return lost
 
 
@@ -43,11 +50,17 @@ def test_a_new_module_without_its_texts_is_found(monkeypatch):
     monkeypatch.setitem(SETUPS, "new-v1", replace(setup, formation=silent))
     monkeypatch.setitem(SETUPS, "bare-v1", replace(setup, formation=None))
     monkeypatch.setitem(PLANS, "new-plan-v1", replace(plan, id="new-plan-v1", choice="Без числа"))
+    few = replace(plan.parameters[0], words=("удвічі",))
+    vague = replace(plan, target_short=" ", target_long="{size}", parameters=(few,))
+    monkeypatch.setitem(PLANS, "vague-plan-v1", replace(vague, id="vague-plan-v1"))
     names = ("name", "description", "entry_long", "entry_short", "stop")
     assert missing() == [
         "new-v1.entry_short",
         *(f"bare-v1.{name}" for name in names),
         "new-plan-v1.choice",
+        "vague-plan-v1.target_long",
+        "vague-plan-v1.target_short",
+        "vague-plan-v1.multiple.words",
     ]
     # Without a text there is no such object at all.
     with pytest.raises(TypeError):

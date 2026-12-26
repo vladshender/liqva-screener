@@ -60,8 +60,7 @@ const CostsTable = ({value: {gross, net}, brief = false}: {value: Trades; brief?
     {!brief && <><th scope="col">Середня прибуткова</th><th scope="col">Середня збиткова</th><th scope="col">Найгірша</th></>}</tr></thead>
     <tbody><Costs name="До витрат" side={gross} brief={brief} />
       {net ? <Costs name="Після спреду" side={net} brief={brief} /> : <tr><th scope="row">Після спреду</th><td colSpan={brief ? 3 : 6}>немає спреду у файлі</td></tr>}
-      {net?.extra_costs.slice(1).map(({pips, mean_r}) => <tr key={pips}><th scope="row">{extraLabel(pips)}</th><td>{inR(mean_r)}</td>
-        {Array.from({length: brief ? 2 : 5}, (_, i) => <td key={i}>—</td>)}</tr>)}</tbody></table>;
+      {net?.extra_costs.slice(1).map(({pips, mean_r}) => <tr key={pips}><th scope="row">{extraLabel(pips)}</th><td>{inR(mean_r)}</td><td colSpan={brief ? 2 : 5} /></tr>)}</tbody></table>;
 const Costs = ({name, side, brief}: {name: string; side: TradeSide; brief: boolean}) => <tr><th scope="row">{name}</th><td>{inR(side.mean_r)}</td><td>{inR(side.median_r)}</td>
   <td>{share(side.profitable.numerator, side.profitable.denominator)}</td>{!brief && [side.mean_win_r, side.mean_loss_r, side.worst_r].map((v, i) => <td key={i}>{inR(v)}</td>)}</tr>;
 

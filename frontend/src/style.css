@@ -385,7 +385,7 @@
 .hypothesis-more > summary > :first-child::before { content: '▸ '; } .hypothesis-more[open] > summary > :first-child::before { content: '▾ '; }
 .hypothesis-gist { margin-left: auto; color: var(--muted); font-size: var(--type-14); font-weight: 400; text-align: right; }
 .hypothesis-costs tr > :nth-child(n+2) { text-align: right; }
-.hypothesis-costs thead th { white-space: normal; }
+.hypothesis-costs thead th { white-space: normal; } .hypothesis-costs :is(th, td) { overflow-wrap: normal; }
 .hypothesis-costs tbody td { font-family: var(--font-mono); }
 .hypothesis-costs tbody tr:nth-child(2) > * { background: var(--active); font-weight: 650; }
 .hypothesis .hypothesis-costs ~ p { margin-top: 10px; }

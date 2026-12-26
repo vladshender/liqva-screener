@@ -55,12 +55,19 @@ describe('one case', () => {
   });
   it('the price of a step says when it is the close of a candle, and an exit is the price of the trade', () => {
     const steps = text.caseSteps(setup, plan, trade, direction);
-    expect(steps.map(step => step.closing)).toEqual([...trade.steps.map(step => step.close !== null), false, false]);
-    expect(steps.at(-1)!.price).toBe(trade.trade!.net!.price);
+    expect(steps.map(step => step.caption)).toEqual([...trade.steps.map(step => step.close === null ? 'рівень' : 'закриття свічки'), null, null]);
+    expect(steps.at(-1)!.price).toBe(text.priceText(trade.trade!.net!.price));
     expect(text.candleTime(steps[0])).toBe(text.serverTime(trade.steps[0].candle).slice(12));
     expect(text.candleTime({...steps[0], candle: {us: '0', server: '2024-12-15T23:55:00'}})).toBe('15.12.2024, 23:55');
     const beyond = {...trade, reason: 'stop', trade: {...trade.trade!, net: {...trade.trade!.net!, end: 'stop' as const, price: '9.0'}}};
     expect(text.caseSteps(setup, plan, beyond, direction).at(-1)!.note).toBe('Хвилина відкрилася вже за стопом');
+  });
+  it('a step without a close has the level or the zone of the case, whatever the setup is', () => {
+    const steps = trade.steps.map((step, i) => ({...step, state: `any_${i}`, close: i ? step.close : null}));
+    const first = (more: Partial<CaseRow>) => text.caseSteps(setup, plan, {...trade, steps, ...more}, direction)[0];
+    expect(first({level: '1.27833', zone: null})).toMatchObject({price: '1,27833', caption: 'рівень'});
+    expect(first({level: null, zone: {lower: '1.27', upper: '1.28'}})).toMatchObject({price: '1,27–1,28', caption: 'зона'});
+    expect(first({level: null, zone: null})).toMatchObject({price: '—', caption: null});
   });
   it('is found on the chart by the last candle before its entry', () => {
     const candle = text.serverTime(trade.steps.at(-1)!.candle), place = `Відкрийте EURUSD, 5 хв, у MT5 цього самого сервера й перейдіть на ${candle}.`;
@@ -89,7 +96,7 @@ describe('one case', () => {
   it('a run without a plan shows the steps of the setup, and a cut one is not a step', () => {
     expect(names(entered).at(-1)).toBe('Час вийшов');
     const cut = text.caseSteps(setup, undefined, {...entered, reason: 'censored', steps: entered.steps.slice(0, -1)}, direction);
-    expect(cut.at(-1)).toMatchObject({name: 'Обірвано', at: null, price: null});
+    expect(cut.at(-1)).toMatchObject({name: 'Обірвано', at: null, price: '—', caption: null});
   });
   it('tells what the catalogue does not know by its id', () => {
     expect(text.stepName(setup, 'await_moon')).toBe('await_moon');

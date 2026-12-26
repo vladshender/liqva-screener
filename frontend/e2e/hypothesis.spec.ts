@@ -1352,17 +1352,17 @@ test('years: all of them start once from a double click, show their place and en
   await openYears(page);
   expect(await chosenIn(yearsBox(page))).toHaveLength(21);
   const source = tab(page).locator('details.hypothesis-parameters').filter({hasText:'Джерело даних'});
-  await expect(source.locator('summary')).toContainText('2005 завантажено не повністю');
+  await expect(source.locator('summary')).toContainText('2005 рік неповний, запускати можна');
   await source.locator('summary').click();
-  await expect(source).toContainText('2005 рік завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.');
+  await expect(source).toContainText('Запуск сам перевірить свічки. Якщо повних менше 90%, він зупиниться ще до розрахунку.');
   await source.locator('summary').click();
   await expect(chip(page, 2004)).toHaveCount(0);
   await expect(chip(page, 2026)).toBeDisabled();
   await expect(tab(page).getByText('2026 рік відкладено для фінальної перевірки')).toBeVisible();
-  await yearsBox(page).getByRole('button', {name:'2005, завантажено не повністю', exact:true}).click();
+  await yearsBox(page).getByRole('button', {name:'2005, неповний', exact:true}).click();
   expect(await chosenIn(yearsBox(page))).toHaveLength(20);
   // Nothing to warn of when the year is not chosen.
-  await expect(source.locator('summary')).not.toContainText('не повністю');
+  await expect(source.locator('summary')).not.toContainText('неповний');
   await expect(tab(page).getByText('20 років по черзі')).toBeVisible();
   await screenshot(page, 'years-form-20-1440');
   await launch(page).dblclick();
@@ -1654,6 +1654,13 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await setupTf(page).selectOption('1 год');
   await choose(page, 'Зняття ліквідності', '2R · відстань до стопа × 2');
   await expect(tab(page).locator('#hypothesis-setup-note')).toContainText('Стоп — ');
+  await expect(tab(page).locator('#hypothesis-setup-note')).toContainText('Ціль — удвічі далі від входу, ніж стоп.');
+  await choose(page, 'Зняття ліквідності', 'Найближчий Swing');
+  await expect(tab(page).locator('#hypothesis-setup-note')).toContainText('Ціль — найближча недавня вершина, якої ціна ще не пробила.');
+  await byName(page, 'Short · вниз').click();
+  await expect(tab(page).locator('#hypothesis-setup-note')).toContainText('Ціль — найближче недавнє дно, якого ціна ще не пробила.');
+  await byName(page, 'Long · вгору').click();
+  await choose(page, 'Зняття ліквідності', '2R · відстань до стопа × 2');
   await expect(tab(page).getByText('Стоп — найдальша ціна зняття.')).toBeHidden();
   await section(page, 'Додаткові параметри').click();
   await expect(target).toHaveValue('2');
@@ -1914,7 +1921,7 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   await expect(hours.locator('summary')).toContainText('Весь день');
   await hours.locator('summary').click();
   await expect(from).toHaveCount(0);
-  await byName(page, 'Лондон').click();
+  await byName(page, 'Час Лондона').click();
   await expect(from).toHaveValue('08:00');
   await expect(to).toHaveValue('17:00');
   await expect(hours).toContainText('Це місцевий час Лондона: літній час ураховується сам.');
@@ -2008,13 +2015,13 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await expect(setupTf(page)).toHaveCount(0);
   await expect(tab(page)).not.toContainText('День, тиждень і місяць');
   await expect(entryTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год']);
-  await expect(level.getByRole('button', {name:'Лондон'})).toHaveAttribute('aria-pressed', 'true');
+  await expect(level.getByRole('button', {name:'Час Лондона'})).toHaveAttribute('aria-pressed', 'true');
   await expect(from).toHaveValue('00:00');
   await expect(to).toHaveValue('08:00');
   await expect(level).toContainText('Рівень — низ цих годин. Це місцевий час Лондона: літній час ураховується сам.');
-  await level.getByRole('button', {name:'Токіо'}).click();
+  await level.getByRole('button', {name:'Час Токіо'}).click();
   await expect(level).toContainText('Це місцевий час Токіо: там годинник не переводять.');
-  await level.getByRole('button', {name:'Лондон'}).click();
+  await level.getByRole('button', {name:'Час Лондона'}).click();
   await to.fill('08:02');
   await expect(to).toHaveAccessibleDescription('Час має ділитися на свічку входу, 5 хв, наприклад 08:05.');
   await expect(launch(page)).toBeDisabled();
@@ -2024,7 +2031,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   // The hours of an entry are another block and keep two cities.
   const entry = tab(page).locator('.hypothesis-hours');
   await entry.locator('summary').click();
-  await expect(entry.getByRole('button')).toHaveText(['Весь день', 'Лондон', 'Нью-Йорк']);
+  await expect(entry.getByRole('button')).toHaveText(['Весь день', 'Час Лондона', 'Час Нью-Йорка']);
   await entry.locator('summary').click();
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByLabel('Чекати повернення')).toBeVisible();
@@ -2177,7 +2184,8 @@ test('the trades of a run: from the result to the worst one, its reason and back
   await expect(told.locator('> *').first().getByRole('heading')).toHaveText(/^Чому −\d,\d\dR, а не −1R$/);
   await expect(told.locator('> *').first()).toContainText('Хвилина відкрилася вже за стопом за ціною купівлі (Ask): стоп');
   await expect(told.locator('> table tbody th')).toHaveText([/^Рівень Swing/, /^Рівень знято/, /^Повернення/, /^Вхід/, /^Вихід: стопХвилина відкрилася вже за стопом/]);
-  await expect(told.locator('> table tbody tr').nth(1)).toContainText('закриття свічки');
+  await expect(told.locator('> table tbody tr').first()).toContainText(/\d,\d+рівень$/);
+  await expect(told.locator('> table tbody tr').nth(1)).toContainText(/Ціна заходила за рівень.*закриття свічки$/);
   await expect(told.locator('> table tbody tr').last()).not.toContainText('закриття свічки');
   await expect(told).toContainText(/Відкрийте EURUSD, 5 хв, у MT5 цього самого сервера й перейдіть на \d\d\.\d\d\.20\d\d, \d\d:\d\d\./);
   await expect(told.getByText(/UTC/).first()).toBeHidden();
@@ -2253,7 +2261,7 @@ test('why a Long lost more than its risk, and how the spread alone closed a Shor
   api.cases = served(Array.from({length:61}, (_, i) => ({...like, ...setup, ...shorts[i % shorts.length].row, reason:shorts[i % shorts.length].row.trade.net!.end})), true);
   await page.reload();
   await rows.first().getByRole('button').click();
-  await expect(why).toContainText('Ціна торкнулася стопа: це −1R. Без спреду угода завершилася б інакше: ціль, 21.03.2024, 14:06, +2R. На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.');
+  await expect(why).toContainText('Ціна торкнулася стопа: це −1R. Спред уже в цьому результаті: стоп Short спрацьовує за ціною купівлі (Ask). Без спреду угода завершилася б інакше: ціль, 21.03.2024, 14:06, +2R. На графіку ціна стопа тоді ще не торкнулася: його зачепив спред.');
   await expect(block.locator('.hypothesis-case')).toContainText('тому виходу на стопі на графіку може не бути видно');
   for (const width of [800, 1440]) { await page.setViewportSize({width, height:900}); await screenshot(page, `reasons-short-${width}`); }
 });
@@ -2727,6 +2735,32 @@ test('the last runs name every rule that makes them different, and the longest o
     expect(await fits(page), `last runs at ${width}`).toBeLessThanOrEqual(0);
     for (const row of await shown.getByRole('link').all()) expect(await row.evaluate(node => node.scrollWidth - node.clientWidth), `a row at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `latest-${width}`);
+  }
+});
+
+test('the table of costs keeps its words whole and has no empty dashes', async ({page}) => {
+  const api = await shell(page), costs = result(page).locator('.hypothesis-costs');
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.detail = () => ({status:200, json:sessions.london});
+  await page.goto(`/?view=research&tab=hypothesis&hypothesis_run=${JOB}`);
+  await expect(costs.first()).toBeAttached();
+  await result(page).locator('details').evaluateAll(all => { for (const block of all as HTMLDetailsElement[]) block.open = true; });
+  await expect(costs.last()).toBeVisible();
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `costs at ${width}`).toBeLessThanOrEqual(0);
+    for (const table of await costs.all()) {
+      await expect(table.locator('tbody')).not.toContainText('—');
+      // A word that is on two lines has two boxes.
+      expect(await table.evaluate(node => [...node.querySelectorAll('th')].flatMap(({firstChild}) => [...(firstChild?.textContent ?? '').matchAll(/\S+/g)].filter(({0: word, index}) => {
+        const range = document.createRange();
+        range.setStart(firstChild!, index); range.setEnd(firstChild!, index + word.length);
+        return range.getClientRects().length > 1;
+      }).map(([word]) => word))), `words at ${width}`).toEqual([]);
+      expect(await beyond(table), `table at ${width}`).toBeLessThan(0.5);
+    }
+    await costs.last().scrollIntoViewIfNeeded();
+    await screenshot(page, `costs-${width}`);
   }
 });
 

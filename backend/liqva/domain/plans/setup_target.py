@@ -20,6 +20,8 @@ PLAN = Plan(
         "ціллю не буває. "
         "Стоп задає сетап. Перед закриттям ринку угоду закриваємо."
     ),
+    target_long="найближча недавня вершина, якої ціна ще не пробила.",
+    target_short="найближче недавнє дно, якого ціна ще не пробила.",
     levels=levels,
     uses=Uses(setup_timeframe=False, swing=True),
     reasons={NO_TARGET: "Немає свіжого Swing для цілі"},

@@ -6,14 +6,14 @@ import { utcInput } from '../../api/studyJobs';
 import { allSeriesBounds, fxDate, fxInput, fxLimitations, fxSourceLabel, tradeLimitations } from './fxPresentation';
 import { changedParameters, changedPlan, chosenPlanOf, chosenYears, defaultHypothesisPeriod, entriesFor, entryFor, fieldsFrom, hypothesisPeriodProblems, hypothesisRequest, minuteYears, newFields, offeredPlans, partialYears,
   parameterNumbers, parameterProblem, parameterValue, planOf, planProblem, planValue, quoted, reservedYear, shownFields, shownParameters, ticksWithGaps, timeframeLabel, usesOf, yearBase, yearSource, yearSources, yearsPeriod,
-  yearsProblem, targetText, withPlan, withSetup, type HypothesisFields } from './hypothesisForm';
+  yearsProblem, targetPlace, targetText, withPlan, withSetup, type HypothesisFields } from './hypothesisForm';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { Choice } from './HypothesisChoice';
 import { hoursProblem, levelProblem } from './hypothesisEntry';
 import { hoursInput, HoursField, levelInput, LevelHoursField } from './HypothesisHoursField';
 import { Conditions, droppedText, keptLayers, layerProblem } from './hypothesisLayers';
 import { layerInput, LayersField } from './HypothesisLayerFields';
-import { conflictingLaunch, damagedRequest, directionLabel, EARLIER, formationName, LEVEL_HOURS, partialShort, partialText, spreadText, triedBefore, followingUsual, gappedTicks, movedText, parameterHint, rejectedFinal, rejectedLaunch, stepsOf, unknownLaunch, unknownSetup, yearsCount,
+import { conflictingLaunch, damagedRequest, directionLabel, EARLIER, formationName, LEVEL_HOURS, PARTIAL, partialShort, spreadText, triedBefore, followingUsual, gappedTicks, movedText, parameterHint, rejectedFinal, rejectedLaunch, stepsOf, unknownLaunch, unknownSetup, yearsCount,
   type HypothesisAction } from './hypothesisPresentation';
 import { FinalLaunch } from './HypothesisFinal';
 import { HypothesisProblem } from './HypothesisProblem';
@@ -58,7 +58,7 @@ export function HypothesisSetup({setups, launch, asked, taken, latest, visible, 
   const setup = setups.find(s => s.id === fields.setup), parameters = setup ? shownParameters(setup, fields.plan) : [];
   // Everything below reads the form as it is sent: a field that nothing uses has its usual value there.
   const shown = shownFields(fields, setup), uses = usesOf(setup, fields.plan);
-  const plan = planOf(setup, fields.plan), planNumbers = chosenPlanOf(fields, setup), about = plan && setup?.formation;
+  const plan = planOf(setup, fields.plan), planNumbers = chosenPlanOf(fields, setup), about = plan && setup?.formation, place = plan && targetPlace(plan, fields.direction, planNumbers);
   const series = catalog.data?.series, listed = catalog.data?.listed ?? null, byYears = fields.by === 'years';
   const symbols = [...new Set(series?.map(s => s.profile.symbol))].sort();
   const symbol = symbols.includes(chosenSymbol) ? chosenSymbol : symbols[0] ?? '';
@@ -209,7 +209,8 @@ export function HypothesisSetup({setups, launch, asked, taken, latest, visible, 
         </div>
         <div id="hypothesis-setup-note">
           <p className={setup ? undefined : 'study-field-error'}>{!setup ? unknownSetup + '.' : plan && setup.formation ? setup.formation[`entry_${fields.direction}`] : setup.description}</p>
-          {plan && setup?.formation && <p><strong>Стоп</strong> — {setup.formation.stop}</p>}</div>
+          {plan && setup?.formation && <p><strong>Стоп</strong> — {setup.formation.stop}</p>}
+          {place && <p><strong>Ціль</strong> — {place}</p>}</div>
         {setup && !setup.current && <p className="hypothesis-hint">Це {EARLIER}: запуск повторить їх без змін. Для нових виберіть сетап без цієї позначки.</p>}
         {setup && <details className="hypothesis-details hypothesis-how"><summary>Як працює сетап і вихід з угоди</summary>
           {about && <p>{about.description}</p>}
@@ -293,7 +294,7 @@ export function HypothesisSetup({setups, launch, asked, taken, latest, visible, 
         {missingSource && <p role="status">Вибрані дані більше недоступні</p>}
         {!!symbols.length && <details className="study-advanced hypothesis-section hypothesis-parameters"><summary><strong>Джерело даних</strong>
           <span>{partial.length ? partialShort(partial) : shownSource ? `${fxSourceLabel(shownSource.series_family)} · ${spreadText(!!plan)}` : '—'}</span></summary>
-          {partial.length > 0 && <p>{partialText(partial)}</p>}
+          {partial.length > 0 && <p>{PARTIAL}</p>}
           {byYears && <p className="hypothesis-hint">Кожен рік рахується окремо, з 1 січня до 31 грудня, 22:00 UTC.</p>}
           <p className="hypothesis-source"><strong>{shownSource ? fxSourceLabel(shownSource.series_family) : '—'}</strong>
             {!manual && source && <span className="muted">вибрано автоматично</span>}</p>

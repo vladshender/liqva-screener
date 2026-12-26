@@ -262,7 +262,7 @@ def _table(trades: dict[str, Any]) -> list[str]:
                 trades["net"]["known"],
                 in_r(row["mean_r"]),
             ]
-            + ["—"] * 7
+            + [""] * 7
             for row in trades["net"]["extra_costs"][1:]
         ]
     best = trades["net" if trades["net"] is not None else "gross"]["without_best"]["removed"]

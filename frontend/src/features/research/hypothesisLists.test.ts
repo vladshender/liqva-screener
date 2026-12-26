@@ -5,8 +5,8 @@ import traded from '../../api/fixtures/hypothesis/trades.json';
 import catalog from '../../api/fixtures/fx-study/catalog.json';
 import { parseFxSeries } from '../../api/fxSeries';
 import { hypothesisBody, parseCatalogue, type HypothesisBody } from '../../api/hypotheses';
-import { fieldsFrom, hypothesisRequest, newFields, nextPair, offeredPlans, offeredSetups, partialYears, resolvedParameters, targetText, usesOf, withPlan, withSetup, type HypothesisFields } from './hypothesisForm';
-import { formationName, movedText, partialShort, partialText, spreadText, triedBefore } from './hypothesisPresentation';
+import { fieldsFrom, hypothesisRequest, newFields, nextPair, offeredPlans, offeredSetups, partialYears, resolvedParameters, targetPlace, targetText, usesOf, withPlan, withSetup, type HypothesisFields } from './hypothesisForm';
+import { formationName, movedText, PARTIAL, partialShort, spreadText, triedBefore } from './hypothesisPresentation';
 
 const {setups, conditions} = parseCatalogue(sessions.catalogue);
 const SESSION = 'session-sweep-reclaim-v1', FVG = 'fvg-retest-rejection-swing-v2', SWEEP = 'swing-sweep-reclaim-v2', OLD = 'fvg-retest-rejection-swing-v1';
@@ -97,14 +97,26 @@ describe('the words of the form', () => {
     expect(targetText(setup, R, {id: R, parameters: {multiple: 3}})).toBe('3R · відстань до стопа × 3');
     expect(targetText(setup, 'gone-v1', null)).toBe('gone-v1');
   });
+  it('the place of a target is told by the side and the number, and only when it is known', () => {
+    const {plans} = find(SWEEP), place = (id: string, side: 'long' | 'short', parameters = {}) => targetPlace(plans.find(p => p.id === id)!, side, {id, parameters});
+    expect(place(NEAREST, 'long')).toBe('найближча недавня вершина, якої ціна ще не пробила.');
+    expect(place(NEAREST, 'short')).toBe('найближче недавнє дно, якого ціна ще не пробила.');
+    expect(place(SETUP_SWING, 'long')).toBe('найближча вершина на свічках сетапу, якої ціна ще не пробила.');
+    expect([1, 2, 5, 10].map(multiple => place(R, 'short', {multiple}))).toEqual(['на такій самій відстані від входу, як стоп.', 'удвічі далі від входу, ніж стоп.',
+      "уп'ятеро далі від входу, ніж стоп.", 'удесятеро далі від входу, ніж стоп.']);
+    const plan = plans.find(p => p.id === R)!;
+    expect(targetPlace(plan, 'long', null)).toBeNull();
+    expect(targetPlace({...plan, target_long: null}, 'long', {id: R, parameters: {multiple: 2}})).toBeNull();
+    expect(targetPlace({...plan, target_long: 'множник {multiple}', parameters: [{...plan.parameters[0], words: []}]}, 'long', {id: R, parameters: {multiple: 2}})).toBe('множник 2');
+  });
   it('the years that are not whole are named, and only the chosen ones', () => {
     const years = [2015, 2023, 2024].map(year => ({year, whole: year === 2024, reserved: false}));
     const used = {series: source, years};
     expect(partialYears(used, [2023, 2024])).toEqual([2023]);
     expect(partialYears(used, [2024])).toEqual([]);
-    expect(partialShort([2023])).toBe('2023 завантажено не повністю');
-    expect(partialText([2023])).toBe('2023 рік завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.');
-    expect(partialText([2015, 2023])).toContain('2015, 2023 роки завантажено не повністю.');
+    expect(partialShort([2023])).toBe('2023 рік неповний, запускати можна');
+    expect(partialShort([2015, 2023])).toBe('2015, 2023 роки неповні, запускати можна');
+    expect(PARTIAL).toBe('Запуск сам перевірить свічки. Якщо повних менше 90%, він зупиниться ще до розрахунку.');
   });
   it('the spread is promised only when the file has it', () => {
     expect([true, false].map(spreadText)).toEqual(['спред ураховано, якщо він є у файлі', 'спред не враховано']);

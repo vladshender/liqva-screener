@@ -72,6 +72,7 @@ def test_the_report_has_the_plan_and_the_same_numbers(traded_run):
         "Ще +1 піпс",
         "Ще +1,5 піпса",
     ]
+    assert all(row[3:] == [""] * 7 for row in rows[2:])
     for row, side in zip(rows, (gross, net)):
         assert row[1] == str(side["known"])
         for cell, key in ((2, "mean_r"), (3, "median_r"), (5, "mean_win_r"), (6, "mean_loss_r")):

@@ -6,11 +6,12 @@ import { layerName, layerRule, layersText, sameLayers } from './hypothesisLayers
 import { count } from './presentation';
 
 /** What an entry needs besides its setup, in the words of the form, the results and the comparison. */
-export const cityNames: Record<LevelCity, string> = {london: 'Лондон', new_york: 'Нью-Йорк', tokyo: 'Токіо'};
 const cityOf: Record<LevelCity, string> = {london: 'Лондона', new_york: 'Нью-Йорка', tokyo: 'Токіо'};
+/** A city is a clock, not a session. */
+export const clockName = (city: LevelCity) => `Час ${cityOf[city]}`;
 export const WHOLE_DAY = 'Весь день';
 const overMidnight = ({start, end}: Pick<EntryHours, 'start' | 'end'>) => end !== '00:00' && end < start;
-/** «08:00–17:00, час Лондона»: a city is a clock, not a session. The report says the same. */
+/** «08:00–17:00, час Лондона». The report says the same. */
 export const hoursText = (hours: LevelHours) => `${hours.start}–${hours.end}${overMidnight(hours) ? ' наступного дня' : ''}, час ${cityOf[hours.city]}`;
 
 type Rules = EntryRules & {context?: Layer[]; level_hours?: LevelHours};

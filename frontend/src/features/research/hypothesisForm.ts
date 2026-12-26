@@ -96,6 +96,14 @@ export const targetText = (setup: Setup, id: string | null, chosen: ChosenPlan |
   if (id === null) return 'Без плану · результат не в R';
   return plan?.choice.replace(/\{([^}]*)\}/g, (_, name: string) => count(chosen?.parameters[name] ?? plan.parameters.find(p => p.name === name)!.default)) ?? id;
 };
+/** Where the target is, after «Ціль — »: null when the catalogue does not say it or a number is not valid. */
+export function targetPlace(plan: Plan, direction: Direction, chosen: ChosenPlan | null): string | null {
+  const place = plan[`target_${direction}`];
+  return chosen && place && place.replace(/\{([^}]*)\}/g, (_, name: string) => {
+    const {words, minimum} = plan.parameters.find(p => p.name === name)!, value = chosen.parameters[name];
+    return words[value - minimum] ?? count(value);
+  });
+}
 /** The numbers the name of the plan does not tell already, when they are not the usual ones. */
 export const changedPlan = (setup: Setup, chosen: ChosenPlan | null | undefined): string | null => (planOf(setup, chosen?.id ?? null)?.parameters ?? [])
   .filter(p => chosen!.parameters[p.name] !== p.default && !planOf(setup, chosen!.id)!.short.includes(`{${p.name}}`))

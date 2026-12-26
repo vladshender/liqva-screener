@@ -71,7 +71,7 @@ class LongSweepRules(LongLife, SweepRules):
         return Wake(below=price) if self.direction == "long" else Wake(above=price)
 
 
-TAKEN = Step("await_reclaim", "Рівень знято", "Ціна пройшла за рівень")
+TAKEN = Step("await_reclaim", "Рівень знято", "Ціна заходила за рівень")
 RETURNED = Step("confirmed", "Повернення", "Свічка закрилася назад по інший бік рівня")
 RETURN = Parameter(
     "reclaim_bars",

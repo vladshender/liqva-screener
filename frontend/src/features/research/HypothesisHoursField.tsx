@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { cities, levelCities, type Direction, type LevelHours } from '../../api/hypotheses';
 import { Choice } from './HypothesisChoice';
-import { cityNames, hoursHint, hoursProblem, hoursText, levelHint, levelProblem, requestHours, WHOLE_DAY } from './hypothesisEntry';
+import { clockName, hoursHint, hoursProblem, hoursText, levelHint, levelProblem, requestHours, WHOLE_DAY } from './hypothesisEntry';
 import { LEVEL_HOURS } from './hypothesisPresentation';
 import type { HoursField as Hours } from './hypothesisForm';
 
@@ -14,7 +14,7 @@ export function HoursField({hours, entry, choose, block, inputs}: {
   const problem = hoursProblem(hours, entry), asked = requestHours(hours);
   return <details ref={block} className="study-advanced hypothesis-section hypothesis-parameters hypothesis-hours"><summary><strong>Години входу</strong>
     {problem ? <span className="study-field-error">Виправте години</span> : <span>{asked ? hoursText(asked) : WHOLE_DAY}</span>}</summary>
-    <Choice label="Коли входити" value={hours.city ?? 'day'} values={['day', ...cities]} name={city => city === 'day' ? WHOLE_DAY : cityNames[city]}
+    <Choice label="Коли входити" value={hours.city ?? 'day'} values={['day', ...cities]} name={city => city === 'day' ? WHOLE_DAY : clockName(city)}
       choose={city => choose({...hours, city: city === 'day' ? null : city})} />
     {hours.city && <Times hours={hours} labels={['Входити з', 'Входити до']} input={hoursInput} wrong={problem} hint={hoursHint(hours)} inputs={inputs} choose={times => choose({...hours, ...times})} />}
   </details>;
@@ -26,7 +26,7 @@ export function LevelHoursField({hours, direction, entry, choose, inputs}: {
   hours: LevelHours; direction: Direction; entry: number; choose: (hours: LevelHours) => void; inputs: RefObject<Record<string, HTMLElement | null>>;
 }) {
   return <div className="hypothesis-level">
-    <Choice label={LEVEL_HOURS} name={city => cityNames[city]} value={hours.city} values={levelCities} choose={city => choose({...hours, city})} />
+    <Choice label={LEVEL_HOURS} name={clockName} value={hours.city} values={levelCities} choose={city => choose({...hours, city})} />
     <Times hours={hours} labels={['Рівень з', 'Рівень до']} input={levelInput} wrong={levelProblem(hours, entry)} hint={levelHint(hours, direction)} inputs={inputs}
       choose={times => choose({...hours, ...times})} /></div>;
 }

@@ -74,21 +74,23 @@ export const yearOptions = (counts: CaseCount[], filter: CaseFilter): Option[] =
 
 // ---- one case
 /** `closing`: the price of a step of a setup is the close of its candle; an entry and an exit have the price of the trade. */
-export type CaseStep = {name: string; note: string; at: Moment | null; candle: Moment | null; price: string | null; closing: boolean};
+export type CaseStep = {name: string; note: string; at: Moment | null; candle: Moment | null; price: string; caption: string | null};
 /** The whole way of a case. A trade ends by its plan: the steps of the setup go only up to its signal. */
 export function caseSteps(setup: Setup, plan: ChosenPlan | undefined, row: CaseRow, direction: HypothesisDetail['request']['direction']): CaseStep[] {
+  // A step without a close stands at the level or the zone of the case, when there is one.
+  const origin = row.zone || row.level !== null ? {price: originText(row), caption: row.zone ? 'зона' : 'рівень'} : {price: '—', caption: null};
   const steps: CaseStep[] = row.steps.map(({state, candle, known, close}) => {
     const told = setup.steps.find(s => s.state === state);
-    return {name: stepName(setup, state), note: told?.note ?? (isOutcome(state) ? outcomeNote(setup, state) : ''), at: known, candle, price: close, closing: close !== null};
-  }), own = {candle: null, closing: false}, side = shownSide(row);
-  if (row.group === 'no_trade' && row.entry) steps.push({...own, name: 'Вхід без угоди', note: endingName(setup, plan, row.group, row.reason), at: row.entry.at, price: row.entry.price});
+    return {name: stepName(setup, state), note: told?.note ?? (isOutcome(state) ? outcomeNote(setup, state) : ''), at: known, candle, ...(close === null ? origin : {price: priceText(close), caption: 'закриття свічки'})};
+  }), own = {candle: null, caption: null}, side = shownSide(row);
+  if (row.group === 'no_trade' && row.entry) steps.push({...own, name: 'Вхід без угоди', note: endingName(setup, plan, row.group, row.reason), at: row.entry.at, price: priceText(row.entry.price)});
   if (side && row.entry) {
     const {name, note} = endNames[side.end];
-    steps.push({...own, name: 'Вхід', note: 'Угоду відкрито', at: row.entry.at, price: row.entry.price},
-      {...own, name: `Вихід: ${name.toLowerCase()}`, note: side.end !== 'stop' ? note : beyondStop({direction, row}) ? 'Хвилина відкрилася вже за стопом' : 'Ціна торкнулася стопа', at: side.at, price: side.price});
+    steps.push({...own, name: 'Вхід', note: 'Угоду відкрито', at: row.entry.at, price: priceText(row.entry.price)},
+      {...own, name: `Вихід: ${name.toLowerCase()}`, note: side.end !== 'stop' ? note : beyondStop({direction, row}) ? 'Хвилина відкрилася вже за стопом' : 'Ціна торкнулася стопа', at: side.at, price: priceText(side.price)});
   }
   // The end of a period is not an event of the case: nothing happened to it.
-  if (row.reason === 'censored') steps.push({...own, ...outcomeLabels.censored, at: null, price: null});
+  if (row.reason === 'censored') steps.push({...own, ...outcomeLabels.censored, at: null, price: '—'});
   return steps;
 }
 /** A candle of the same day needs no date of its own. */

@@ -73,6 +73,8 @@ HOLD = Plan(
     short="стоп далі на {more} п.",
     choice="Стоп далі на {more} п.",
     description="План лише для тестів.",
+    target_long="вища ціна.",
+    target_short="нижча ціна.",
     levels=wide,
     uses=Uses(setup_timeframe=False, swing=False),
     parameters=(PlanParameter("more", "Далі, пунктів", "Наскільки стоп далі", 60, 0, 500),),

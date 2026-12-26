@@ -170,8 +170,8 @@ function usualPhrase(field: ParameterField, pair: Timeframes): string {
   return calendar ? `${candles} (${count(bars)} ${plural(bars, ...calendar)})` : `${candles} по ${timeframeLabel(tf)} (${barsDuration(bars, tf)}${setup ? ' торгів' : ''})`;
 }
 /** The line of the data that is always in sight, and what stands inside the block. */
-export const partialShort = (years: number[]) => `${yearsText(years)} завантажено не повністю`;
-export const partialText = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік' : 'роки'} завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.`;
+export const partialShort = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік неповний' : 'роки неповні'}, запускати можна`;
+export const PARTIAL = 'Запуск сам перевірить свічки. Якщо повних менше 90%, він зупиниться ще до розрахунку.';
 /** Whether the file has a spread is known only after the run, so the line does not promise it. */
 export const spreadText = (planned: boolean) => planned ? 'спред ураховано, якщо він є у файлі' : 'спред не враховано';
 const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
