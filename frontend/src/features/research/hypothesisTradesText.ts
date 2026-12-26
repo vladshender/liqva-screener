@@ -1,9 +1,9 @@
-import type { Setup } from '../../api/hypotheses';
+import type { HypothesisOverview, Setup } from '../../api/hypotheses';
 import type { ChosenPlan, TradeDivision, TradeEnd, Trades, TradesOverview } from '../../api/hypothesisTrades';
 import { pointUnits } from '../../api/wire';
 import { gateText, noTradesText } from './hypothesisEntry';
 import { planOf } from './hypothesisForm';
-import { casesGenitive, exact } from './hypothesisPresentation';
+import { casesGenitive, exact, noCases, share } from './hypothesisPresentation';
 import { count, plural } from './presentation';
 
 /**
@@ -39,13 +39,14 @@ const NEEDED = 30;
 export type Answer = {question: string; answer: string; text: string; tone: 'positive' | 'negative' | 'neutral'; range: {low: string; mean: string; high: string} | null};
 /** Below it a mean is told as «біля нуля». A choice of words, not statistics: the answer does not depend on it. */
 const NEAR_ZERO = 50_000_000_000n;
+const unknownEnds = 'Завершення жодної угоди не відоме, тому результату немає.';
 const toneOf = {above: 'positive', below: 'negative', zero: 'neutral', none: 'neutral'} as const;
 /** Two different questions: whether anything is left after the spread, and whether it is more than by chance. */
 export function answers(trades: Trades): Answer[] | string {
   const {net, yearsWithoutSpread: years} = trades;
   if (trades.trades === 0) return noTradesText(trades) ?? 'Угод немає, тому результату немає.';
   if (!net) return `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат і порівняння з випадковими входами порахувати не можна.`;
-  if (net.known === 0) return 'Завершення жодної угоди не відоме, тому результату немає.';
+  if (net.known === 0) return unknownEnds;
   const few = (n: number, what: string) => `Для висновку замало ${unitsOf(trades)} з ${what}: ${count(n)}, потрібно щонайменше ${NEEDED}.`;
   const told = (question: string, low: string | null, mean: string | null, high: string | null, texts: Record<ReturnType<typeof place>, () => [string, string]>): Answer => {
     const where = place(low, high), [answer, text] = texts[where]();
@@ -119,8 +120,21 @@ export function layerAnswer({groups: {match, other}, match_minus_other: {differe
   }[place(low, high)];
 }
 /** One line of the history. */
+const marks = {above: 'Заробляє', below: 'Втрачає', zero: 'Не видно', none: 'Ще не видно'} as const;
+/** The result of a run in one line. The mark is the answer of the result screen to «Чи заробляє після спреду?», by the same saved range. */
+export function resultShort({trades: row, candidates, reached}: Pick<HypothesisOverview, 'candidates' | 'reached'> & {trades?: TradesOverview}):
+  {text: string; mark: {text: string; tone: Answer['tone']} | null} {
+  // The result screen counts its share of the compared entries, which the list does not have, so the numbers stand next to this one.
+  if (!row) return {text: !candidates || reached === null ? noCases : `Доходила до цілі: ${count(reached)} з ${casesGenitive(candidates)} (${share(reached, candidates)}) · не в R`, mark: null};
+  if (!row.trades) return {text: NO_TRADES, mark: null};
+  if (row.mean_r === null) return {text: unknownEnds, mark: null};
+  if (!row.after_spread) return {text: `${inR(row.mean_r)} на угоду до витрат`, mark: null};
+  const where = place(row.mean_ci_low_r, row.mean_ci_high_r);
+  return {text: `${inR(row.mean_r)} на угоду`, mark: {text: marks[where], tone: toneOf[where]}};
+}
+const NO_TRADES = 'Угод немає';
 export function tradesSummary({trades, after_spread, mean_r, difference_r, difference_ci_low_r: low, difference_ci_high_r: high}: TradesOverview): string {
-  if (!trades) return 'Угод немає';
+  if (!trades) return NO_TRADES;
   const mean = `Угод ${count(trades)} · у середньому ${inR(mean_r)} ${after_spread ? 'після спреду' : 'до витрат, спреду у файлі немає'}`;
   return !after_spread ? mean : `${mean} · різниця з випадковими ${inR(difference_r)} (${between(low, high) ?? 'замало даних для інтервалу'})`;
 }

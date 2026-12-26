@@ -147,6 +147,29 @@ describe('results in R', () => {
   it('give the ruler the saved numbers', () => {
     expect(told([r(-.2), r(-.1), r(.1)], any).map(a => a.range)).toEqual([{low: r(-.2), mean: r(-.1), high: r(.1)}, {low: any[0], mean: any[1], high: any[2]}]);
   });
+  it('are one line and a mark in the list of runs', () => {
+    const [low, middle, high] = ['-0.300000000000', '-0.160000000000', '-0.000000000001'], zero = '0.000000000000', plus = (value: string) => value.replace('-', '');
+    const row = {trades: 66, after_spread: true, mean_r: middle, mean_ci_low_r: low, mean_ci_high_r: high, difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null};
+    const short = (changes: object) => text.resultShort({candidates: 131, reached: null, trades: {...row, ...changes}});
+    expect(short({})).toEqual({text: '−0,16R на угоду', mark: {text: 'Втрачає', tone: 'negative'}});
+    expect(short({mean_r: plus(middle), mean_ci_low_r: plus(high), mean_ci_high_r: plus(low)})).toEqual({text: '+0,16R на угоду', mark: {text: 'Заробляє', tone: 'positive'}});
+    // A range that only touches zero has no colour, on either side.
+    for (const edge of [{mean_ci_high_r: zero}, {mean_r: plus(middle), mean_ci_low_r: zero, mean_ci_high_r: plus(low)}, {mean_ci_high_r: plus(high)}])
+      expect(short(edge).mark).toEqual({text: 'Не видно', tone: 'neutral'});
+    expect(short({mean_ci_low_r: null, mean_ci_high_r: null})).toEqual({text: '−0,16R на угоду', mark: {text: 'Ще не видно', tone: 'neutral'}});
+    expect(short({after_spread: false, mean_ci_low_r: null, mean_ci_high_r: null})).toEqual({text: '−0,16R на угоду до витрат', mark: null});
+    expect(short({trades: 0, mean_r: null, mean_ci_low_r: null, mean_ci_high_r: null})).toEqual({text: 'Угод немає', mark: null});
+    expect(short({mean_r: null, mean_ci_low_r: null, mean_ci_high_r: null})).toEqual({text: 'Завершення жодної угоди не відоме, тому результату немає.', mark: null});
+    expect(text.resultShort({candidates: 131, reached: 68})).toEqual({text: 'Доходила до цілі: 68 з 131 випадку (51,9%) · не в R', mark: null});
+    expect(text.resultShort({candidates: 0, reached: 0})).toEqual({text: 'Випадків не знайдено', mark: null});
+  });
+  it('have the mark that is the answer of the result screen', () => {
+    for (const {trades} of [one, years]) {
+      const {net} = trades!, [own] = text.answers(trades!) as text.Answer[], said = {'Так, на цій історії': 'Заробляє', 'Ні, втрачає': 'Втрачає'}[own.answer] ?? own.answer;
+      expect(text.resultShort({candidates: 131, reached: null, trades: {trades: trades!.trades, after_spread: true, mean_r: net!.mean_r, mean_ci_low_r: net!.mean_ci_low_r, mean_ci_high_r: net!.mean_ci_high_r,
+        difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null}}).mark).toEqual({text: said, tone: own.tone});
+    }
+  });
   it('say why there is no answer', () => {
     const none = (changes: Partial<Trades>) => text.answers({...one.trades!, ...changes});
     expect(none({net: null, yearsWithoutSpread: [2021]})).toContain('немає спреду за роки: 2021');

@@ -101,10 +101,18 @@ describe('hypothesis tab', () => {
       expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
     }
   });
+  it('has a page of all runs, beside a run in progress too', () => {
+    for (const query of ['&hypothesis_view=runs', '&hypothesis_view=runs&hypothesis_job=' + job]) {
+      const route = readNavigation('?view=research&tab=hypothesis' + query, datasets);
+      expect(route.hypothesis).toEqual({run: null, compare: null, cases: false, runs: true, job: query.includes('_job') ? job : null, invalid: false});
+      expect(navigationSearch(route)).toContain('?view=research&tab=hypothesis' + query + '&spot=');
+      expect(readNavigation(navigationSearch(route), datasets)).toEqual(route);
+    }
+  });
   it.each(['tab=hypothesis&hypothesis_run=x', `tab=hypothesis&hypothesis_run=${run}&hypothesis_run=${run}`, 'tab=hypothesis&hypothesis_job=', `tab=hypothesis&hypothesis_run=${run}&hypothesis_job=x`,
     'tab=hypothesis&tab=hypothesis', 'tab=zones', `hypothesis_run=${run}`, `tab=events&hypothesis_job=${job}`,
     `tab=hypothesis&hypothesis_compare=${compare}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${run}`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=x`,
-    'tab=hypothesis&hypothesis_view=trades', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=list`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_view=trades`,
+    'tab=hypothesis&hypothesis_view=trades', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=runs`, 'tab=hypothesis&hypothesis_view=runs&hypothesis_view=runs', `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=list`, `tab=hypothesis&hypothesis_run=${run}&hypothesis_view=trades&hypothesis_view=trades`,
     `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_view=trades`, 'hypothesis_view=trades',
     `tab=hypothesis&hypothesis_run=${run}&hypothesis_compare=${compare}&hypothesis_compare=${compare}`])('refuses the whole link %s', query => {
     const route = readNavigation('?view=research&' + query, datasets);

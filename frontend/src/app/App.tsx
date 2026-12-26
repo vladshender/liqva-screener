@@ -58,10 +58,15 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
   }, [datasets]);
   const navigate = (view: Navigation['view']) => update({ ...route, view, native: null }, route.view !== view || !!route.native);
   const section = sectionOf(route);
+  // «Назад» of a result leads to the list it was opened from; after a reload that is the form.
+  const fromRuns = useRef(false);
+  if (section === 'setups' && !route.hypothesis.run) fromRuns.current = route.hypothesis.runs;
   const choose = (next: Section) => {
     const view = next === 'data' ? 'data' : next === 'charts' ? 'inspector' : 'research';
     // The sections of one view stay mounted, so the address keeps the job of the other one too.
-    if (view === 'research') update({ ...route, view, tab: next === 'setups' ? 'hypothesis' : 'events', native: null }, section !== next, route.view === view);
+    if (view === 'research') update({ ...route, view, tab: next === 'setups' ? 'hypothesis' : 'events', native: null,
+      // The item of the open section leads from its other pages to the form.
+      hypothesis: next === 'setups' && section === next ? { ...route.hypothesis, run: null, compare: null, cases: false, runs: false } : route.hypothesis }, true, route.view === view);
     else navigate(view);
   };
   // Late answers call this too, so it starts from the current route, not from the rendered one.
@@ -79,11 +84,11 @@ function Workspace({ session }: { session: ReturnType<typeof useSession> }) {
     if (id && !datasets.some(s => s.market === market && s.series_id === id)) return;
     update({ ...route, selection: { ...route.selection, [market]: id } });
   };
-  return <Shell status={status} section={section} place={section === 'setups' && route.hypothesis.job ? 'Розрахунок' : undefined} navigate={choose} selectedResult={resultOpen}>
-    {section === 'setups' && !resultOpen && <div className="page-heading"><h2>Перевірка сетапів</h2>
-      <p className="muted">Виберіть сетап, запустіть його на роках історії й подивіться, чи він кращий за випадкові входи.</p></div>}
+  return <Shell status={status} section={section} place={section !== 'setups' ? undefined : route.hypothesis.runs ? 'Усі запуски' : route.hypothesis.job ? 'Розрахунок' : undefined} navigate={choose} selectedResult={resultOpen}>
+    {section === 'setups' && !resultOpen && <div className="page-heading">{route.hypothesis.runs ? <h2>Усі запуски</h2> : <><h2>Перевірка сетапів</h2>
+      <p className="muted">Виберіть сетап, запустіть його на роках історії й подивіться, чи він кращий за випадкові входи.</p></>}</div>}
     {section === 'events' && !resultOpen && <div className="page-heading"><h2>Події</h2><p className="muted">Що буває з ціною після події, без угод.</p></div>}
-    {route.view === 'research' && <ResearchSections tab={route.tab} hypothesis={route.hypothesis} showHypothesis={showHypothesis}
+    {route.view === 'research' && <ResearchSections tab={route.tab} hypothesis={route.hypothesis} fromRuns={fromRuns.current} showHypothesis={showHypothesis}
       runId={route.runId} runFormat={route.runFormat} invalidRun={route.invalidRun} sessionLost={session.lock}
       select={(runId, runFormat = 'legacy') => update({ ...route, runId, runFormat, invalidRun: false },
         runId !== route.runId || runFormat !== route.runFormat || route.invalidRun)}

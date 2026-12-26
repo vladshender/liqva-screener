@@ -20,6 +20,7 @@ import { HypothesisProblem } from './HypothesisProblem';
 import { HypothesisProgress } from './HypothesisProgress';
 import { YearsField } from './HypothesisYears';
 import { requestFailure } from './LoadFailure';
+import { DISCLAIMER } from './hypothesisResultText';
 import { PeriodAlert } from './PeriodAlert';
 import { readableUtc } from './presentation';
 import { useRead } from './read';
@@ -36,8 +37,8 @@ async function readData(signal: AbortSignal) {
 
 /** What a result asks of the form: the settings of its run, or only the choice of a setup. */
 export type Asked = {body: HypothesisBody; symbol: string} | {body: null};
-export function HypothesisSetup({setups, launch, asked, taken, history, visible, version, refreshHistory, open, sessionLost}: {
-  setups: Setup[]; launch: HypothesisLaunch; asked: Asked | null; taken: () => void; history: ReactNode; visible: boolean;
+export function HypothesisSetup({setups, launch, asked, taken, latest, visible, version, refreshHistory, open, sessionLost}: {
+  setups: Setup[]; launch: HypothesisLaunch; asked: Asked | null; taken: () => void; latest: ReactNode; visible: boolean;
   /** Grows with every saved run, so the number of checks is read again. */
   version: number; refreshHistory: () => void; open: (id: string) => void; sessionLost: (error: unknown) => void;
 }) {
@@ -316,6 +317,7 @@ export function HypothesisSetup({setups, launch, asked, taken, history, visible,
             {trials.error ? <p className="hypothesis-hint">Кількість перевірок прочитати не вдалося.</p> : tried !== null && tried !== undefined && setup && <p className="hypothesis-hint">{triedBefore(tried)}</p>}</>}
       </div>
     </section>
-    {history}
+    {latest}
+    <p className="hypothesis-hint hypothesis-disclaimer">{DISCLAIMER}</p>
   </div>;
 }

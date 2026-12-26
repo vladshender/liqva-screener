@@ -25,7 +25,7 @@ export const levelInput = (field: 'start' | 'end') => `level-${field}`;
 export function LevelHoursField({hours, direction, entry, choose, inputs}: {
   hours: LevelHours; direction: Direction; entry: number; choose: (hours: LevelHours) => void; inputs: RefObject<Record<string, HTMLElement | null>>;
 }) {
-  return <div className="hypothesis-level" role="group" aria-label={LEVEL_HOURS}>
+  return <div className="hypothesis-level">
     <Choice label={LEVEL_HOURS} name={city => cityNames[city]} value={hours.city} values={levelCities} choose={city => choose({...hours, city})} />
     <Times hours={hours} labels={['Рівень з', 'Рівень до']} input={levelInput} wrong={levelProblem(hours, entry)} hint={levelHint(hours, direction)} inputs={inputs}
       choose={times => choose({...hours, ...times})} /></div>;

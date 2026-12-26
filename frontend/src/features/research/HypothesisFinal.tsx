@@ -3,7 +3,7 @@ import { hypothesisDetail, hypothesisFinalCheck, hypothesisTrials, type FinalChe
   type Setup } from '../../api/hypotheses';
 import { HypothesisComparison } from './HypothesisComparison';
 import { parameterFields, planOf, resolvedParameters, sameRules } from './hypothesisForm';
-import { hypothesisHref } from './HypothesisHistory';
+import { hypothesisHref, plainClick } from './HypothesisHistory';
 import type { HypothesisIntent } from './hypothesisIntent';
 import type { HypothesisLaunch } from './hypothesisLaunch';
 import { rulesFacts, rulesText, sameTrades } from './hypothesisEntry';
@@ -22,9 +22,7 @@ import { useRead } from './read';
 
 /** A link to a saved run that opens in place; with a modifier key it stays an ordinary link. */
 export function RunLink({id, open, children, ...rest}: {id: string; open: (id: string) => void; children: ReactNode; 'aria-label'?: string}) {
-  return <a {...rest} className="research-action-link" href={hypothesisHref(id)} onClick={e => {
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); }
-  }}>{children}</a>;
+  return <a {...rest} className="research-action-link" href={hypothesisHref(id)} onClick={plainClick(() => open(id))}>{children}</a>;
 }
 
 /** How much was tried with the setup, and the same rules on the reserved year. `layers` divide the entries of this run. */

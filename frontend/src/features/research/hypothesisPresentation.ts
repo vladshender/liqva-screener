@@ -368,6 +368,7 @@ export function setupsProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
   return problem('Не вдалося завантажити сетапи', `${message} Без них не показуємо ні форми, ні чисел.`, code, ['reload']);
 }
+export const damagedRun = {name: 'Результат пошкоджено', text: 'Параметри цього запуску прочитати не вдалося'};
 export function historyProblem(error: unknown): HypothesisProblem {
   const {code, message} = codeOf(error);
   if (code === 'invalid_cursor') return problem('Не вдалося завантажити запуски', 'Сторінка списку застаріла.', code, ['first-page'], 'warning');

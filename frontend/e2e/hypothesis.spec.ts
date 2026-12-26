@@ -1,3 +1,4 @@
+import { currentSection, openSection } from './menu';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -65,13 +66,18 @@ const refusedFinal = (reason: string, run_id: string | null = null) => ok({holdo
 const history = (runs: unknown[], next_after: string | null = null) => ok({runs, next_after});
 
 const byName = (page: Page, name: string) => tab(page).getByRole('button', {name, exact:true});
-const tab = (page: Page) => page.getByRole('region', {name:'Гіпотеза', exact:true});
+const tab = (page: Page) => page.getByRole('region', {name:'Перевірка сетапів', exact:true});
 const launch = (page: Page) => byName(page, 'Запустити');
 const setupField = (page: Page) => tab(page).getByRole('combobox', {name:'Сетап', exact:true});
 const setupTf = (page: Page) => tab(page).getByLabel('Таймфрейм сетапу'), entryTf = (page: Page) => tab(page).getByLabel('Таймфрейм входу');
 const section = (page: Page, name: string) => tab(page).getByText(name, {exact:true});
-const list = (page: Page) => tab(page).getByRole('region', {name:'Історія гіпотез', exact:true});
-const result = (page: Page) => tab(page).getByRole('region', {name:'Результат гіпотези', exact:true});
+/** The last four runs next to the form, and the page of all of them. */
+const latest = (page: Page) => tab(page).getByRole('region', {name:'Останні перевірки', exact:true});
+const list = (page: Page) => tab(page).getByRole('region', {name:'Усі запуски', exact:true});
+const allRuns = (page: Page) => latest(page).getByRole('link', {name:'Усі запуски →'}).click();
+const pairField = (page: Page) => tab(page).getByRole('combobox', {name:'Валютна пара', exact:true});
+const targetField = (page: Page) => tab(page).getByRole('combobox', {name:'Ціль', exact:true});
+const result = (page: Page) => tab(page).getByRole('region', {name:'Результат перевірки', exact:true});
 const screens = process.env.LIQVA_E3_SCREENS;
 async function screenshot(page: Page, name: string) {
   if (!screens) return;
@@ -133,13 +139,18 @@ async function shell(page: Page) {
   return api;
 }
 const gate = () => { let release = () => {}; const opened = new Promise<void>(done => { release = done; }); return {opened, release: () => release()}; };
+/** Every press takes one year away, so the buttons are counted before each of them. */
+async function noYears(page: Page) {
+  const chosen = yearsBox(page).getByRole('button', {pressed:true});
+  for (let left = await chosen.count(); left; left--) { await chosen.first().click(); await expect(chosen).toHaveCount(left - 1); }
+}
+const choose = async (page: Page, setup: string, target: string) => { await setupField(page).selectOption(setup); await targetField(page).selectOption(target); };
 /** Years are the usual choice; most tests below are about one period. */
 const byPeriod = (page: Page) => byName(page, 'Свій період').click();
 async function openForm(page: Page, period = true) {
-  await page.goto('/?view=research');
-  await page.getByRole('tab', {name:'Гіпотеза'}).click();
-  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toBeVisible();
-  await tab(page).getByLabel('Інструмент', {exact:true}).selectOption('GBPUSD');
+  await page.goto('/');
+  await expect(pairField(page)).toBeVisible();
+  await pairField(page).selectOption('GBPUSD');
   await byName(page, 'Short · вниз').click();
   if (period) await byPeriod(page);
 }
@@ -157,7 +168,8 @@ test('1 starts the default year once from a double click @smoke', async ({page})
   const api = await shell(page), starting = gate();
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
   await openForm(page);
-  await expect(page).toHaveURL(/view=research&tab=hypothesis&/);
+  // The first address has no parameters, and this is the section it opens.
+  await expect(currentSection(page)).toContainText('Перевірка сетапів');
   await expect(setupField(page)).toHaveValue('fvg-retest-rejection-swing-v1');
   await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-01-01T00:00');
   await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
@@ -169,7 +181,7 @@ test('1 starts the default year once from a double click @smoke', async ({page})
   await expect(byName(page, 'Готуємо запуск…')).toBeDisabled();
   await expect(tab(page).getByLabel('Від (UTC)')).toBeDisabled();
   starting.release();
-  await expect(tab(page).getByRole('heading', {name:'Гіпотеза рахується'})).toBeVisible();
+  await expect(tab(page).getByRole('heading', {name:'Рахуємо'})).toBeVisible();
   await expect(page).toHaveURL(new RegExp('hypothesis_job='+JOB));
   const sent = api.made('/jobs');
   expect(sent).toHaveLength(1);
@@ -181,7 +193,7 @@ test('1 starts the default year once from a double click @smoke', async ({page})
 });
 
 test('another setup resets only its own parameters and is named in the request', async ({page}) => {
-  const api = await shell(page), setup = setupField(page), line = tab(page).locator('details.hypothesis-parameters > summary');
+  const api = await shell(page), setup = setupField(page), line = tab(page).locator('details.hypothesis-parameters > summary').filter({hasText:'Додаткові параметри'});
   await openForm(page);
   await tab(page).getByLabel('Від (UTC)').fill('2025-02-01T00:00');
   await setupTf(page).selectOption('1 год');
@@ -196,8 +208,8 @@ test('another setup resets only its own parameters and is named in the request',
   await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-02-01T00:00');
   await expect(setupTf(page)).toHaveValue('3600');
   await expect(byName(page, 'Short · вниз')).toHaveAttribute('aria-pressed', 'true');
-  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('GBPUSD');
-  await section(page, 'Як працює сетап').click();
+  await expect(pairField(page)).toHaveValue('GBPUSD');
+  await section(page, 'Як працює сетап і вихід з угоди').click();
   await expect(tab(page).locator('.hypothesis-sequence li')).toHaveText([/^Рівень Swing/, /^Рівень знято/, /^Повернення/, /^Ціль визначено/, /^Ціль досягнуто/]);
   await screenshot(page, 'form-parameters-open');
   await section(page, 'Додаткові параметри').click();
@@ -227,7 +239,7 @@ test('without the catalogue there is no form and no numbers', async ({page}) => 
   api.setups = () => ({status:200, json:saved.setups});
   await byName(page, 'Повторити запит').click();
   await expect(launch(page)).toBeEnabled();
-  await expect(list(page).getByRole('listitem')).toHaveCount(1);
+  await expect(latest(page).getByRole('listitem')).toHaveCount(1);
 });
 
 test('a setup added on the server only has its form, result and history', async ({page}) => {
@@ -248,12 +260,15 @@ test('a setup added on the server only has its form, result and history', async 
   await setupField(page).selectOption(third.name);
   await section(page, 'Додаткові параметри').click();
   await expect(tab(page).getByRole('textbox', {name:'Чекати виходу'})).toHaveValue('10');
+  await expect(latest(page).getByRole('listitem')).toHaveText(/^Вихід з діапазону.*Доходила до цілі: \d+ з \d+ випад.* · не в R$/);
+  await allRuns(page);
   await expect(list(page).getByRole('listitem')).toContainText('Вихід з діапазонуGBPUSD · Short · 5 хв');
   await expect(list(page).getByRole('listitem')).toContainText('Змінено: Чекати виходу 15');
   await list(page).getByRole('link').click();
   await expect(result(page).getByRole('heading', {level:2})).toHaveText(third.name);
   await expect(result(page).getByRole('row', {name:/^Діапазон 9 100% 4$/})).toBeVisible();
   await page.goBack();
+  await byName(page, '← До нової перевірки').click();
   await start(page);
   await expect.poll(() => api.made('/jobs').map(call => call.body)).toMatchObject([{setup:third.id, parameters:rules}]);
 });
@@ -294,7 +309,7 @@ test('form problems stay next to their fields and never reach the server', async
   await section(page, 'Джерело даних').click();
   await byName(page, 'Оновити список даних').click();
   await from.fill('2024-06-01T00:00');
-  await expect(tab(page).getByRole('alert')).toContainText('Гіпотеза рахується щонайбільше за один рік.');
+  await expect(tab(page).getByRole('alert')).toContainText('Свій період може тривати щонайбільше один рік.');
   await byName(page, 'Скоротити до року').click();
   await expect(to).toHaveValue('2025-06-01T00:00');
   api.series = [{...pound, coverage:{...year, end_us:us('2025-12-01'), loaded_minutes:'1', observed_minutes:'1'}}];
@@ -312,7 +327,7 @@ test('names a problem hidden in the collapsed parameters and leads to its field'
   const api = await shell(page);
   await openForm(page);
   const title = section(page, 'Додаткові параметри');
-  const line = tab(page).locator('details.hypothesis-parameters > summary'), check = tab(page).locator('.hypothesis-start');
+  const line = tab(page).locator('details.hypothesis-parameters > summary').filter({hasText:'Додаткові параметри'}), check = tab(page).locator('.hypothesis-start');
   const target = tab(page).getByLabel('Чекати цілі'), wick = tab(page).getByLabel('Тінь'), from = tab(page).getByLabel('Від (UTC)');
   await expect(line).toHaveText('Додаткові параметриТипові · чекати повернення 48 свічок по 5 хв (4 год)');
   await expect(check).not.toContainText('Спершу виправте');
@@ -360,7 +375,7 @@ test('history tells runs of every setup apart', async ({page}) => {
     row(other(3), '2026-12-22T14:42:19', {parameters:{...usual, target_bars:48, swing_left:3}, comparison:points(compared.empty)}),
     row(other(2), '2026-12-22T14:31:00', {parameters:{...usual, return_bars:48}}),
     row(other(1), '2026-12-22T14:12:40', {setup:'old-idea-v1', parameters:{x:1}})]);
-  await page.goto('/?view=research&tab=hypothesis');
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   const rows = list(page).getByRole('listitem');
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).toContainText(/^Зняття ліквідностіGBPUSD · Short · 5 хв01\.01–31\.12\.2025 · хвилинні бари MT5Входів 1.107 · різниця з випадковими 1,0 в\. п\. \(від −1,5 до 3,8\)/);
@@ -386,7 +401,7 @@ test('3 restores a run after a reload and does not open a finished one by itself
   const api = await shell(page), restoring = gate();
   await openForm(page);
   await start(page);
-  await expect(tab(page).getByRole('heading', {name:'Гіпотеза рахується'})).toBeVisible();
+  await expect(tab(page).getByRole('heading', {name:'Рахуємо'})).toBeVisible();
   api.job = async () => { await restoring.opened; return jobAnswer('evaluating'); };
   await page.reload();
   await expect(tab(page).getByRole('heading', {name:'Відновлюємо стан запуску…'})).toBeVisible();
@@ -399,7 +414,7 @@ test('3 restores a run after a reload and does not open a finished one by itself
   await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
   await expect(result(page)).toHaveCount(0);
   expect(api.made('/jobs')).toHaveLength(1);
-  await byName(page, 'Нова гіпотеза').click();
+  await byName(page, 'Нова перевірка').click();
   await expect(launch(page)).toBeEnabled();
   await expect(tab(page).getByRole('button', {name:'Short · вниз'})).toHaveAttribute('aria-pressed', 'true');
   await expect(page).not.toHaveURL(/hypothesis_job/);
@@ -422,7 +437,7 @@ test('4 repeats a lost launch with the same key and body @smoke', async ({page})
   await expect(tab(page).getByRole('alert')).toContainText('Невідомо, чи запуск створено');
   api.start = () => jobAnswer('failed');
   await byName(page, 'Повторити той самий запит').click();
-  await expect(tab(page).getByRole('alert')).toContainText('Гіпотезу не пораховано');
+  await expect(tab(page).getByRole('alert')).toContainText('Запуск не пораховано');
   const sent = api.made('/jobs');
   expect(sent).toHaveLength(3);
   expect(new Set(sent.map(call => call.key)).size).toBe(1);
@@ -436,14 +451,14 @@ test('a launch answer that arrives away from the page is not lost', async ({page
   await openForm(page);
   await start(page);
   await expect(byName(page, 'Готуємо запуск…')).toBeVisible();
-  await page.getByRole('button', {name:'Дані', exact:true}).click();
-  await page.getByRole('button', {name:'Дослідження', exact:true}).click();
+  await openSection(page, 'Дані');
+  await openSection(page, 'Перевірка сетапів');
   await expect(byName(page, 'Готуємо запуск…')).toBeVisible();
-  await page.getByRole('button', {name:'Дані', exact:true}).click();
+  await openSection(page, 'Дані');
   starting.release();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('liqva.hypothesis-intent.v1'))).toContain(JOB);
-  await page.getByRole('button', {name:'Дослідження', exact:true}).click();
-  await expect(tab(page).getByRole('heading', {name:'Гіпотеза рахується'})).toBeVisible();
+  await openSection(page, 'Перевірка сетапів');
+  await expect(tab(page).getByRole('heading', {name:'Рахуємо'})).toBeVisible();
   expect(api.made('/jobs')).toHaveLength(1);
 });
 
@@ -460,9 +475,9 @@ test('5 cancels a run and explains the ones that ended without a result', async 
   await expect(tab(page).getByText('Запуск скасовано')).toBeVisible();
   expect(api.calls.filter(call => call.path.endsWith('/cancel'))).toHaveLength(1);
   await byName(page, 'Повернутися до форми').click();
-  await expect(tab(page).getByRole('heading', {name:'Нова гіпотеза'})).toBeFocused();
+  await expect(tab(page).getByRole('heading', {name:'Нова перевірка'})).toBeFocused();
   for (const [state, title, name, button] of [['interrupted', 'Запуск перервано', 'H6-interrupted', 'Повернутися до форми'],
-    ['failed', 'Гіпотезу не пораховано', 'H6-failed', 'Повернутися до форми'], ['timeout', 'Розрахунок зупинено', 'H6-timeout', 'Змінити період']] as const) {
+    ['failed', 'Запуск не пораховано', 'H6-failed', 'Повернутися до форми'], ['timeout', 'Розрахунок зупинено', 'H6-timeout', 'Змінити період']] as const) {
     api.job = () => jobAnswer(state);
     await start(page);
     await expect(tab(page).getByRole('alert')).toContainText(title);
@@ -516,7 +531,7 @@ test('6 a proven refusal leaves the form open and the first change lets the requ
   await expect(alert).toHaveCount(0);
   api.start = refuse('study_job_limit');
   await start(page);
-  await expect(alert).toContainText('Досягнуто 1 000 запусків гіпотез. Нові недоступні');
+  await expect(alert).toContainText('Досягнуто 1 000 запусків. Нові недоступні');
   await byName(page, 'Повернутися до форми').click();
   // Every intention has its own key; only the repeat of the same request kept it.
   const keys = api.made('/jobs').map(call => call.key);
@@ -531,7 +546,7 @@ test('6 a proven refusal leaves the form open and the first change lets the requ
   await expect(alert).toContainText('Другий запуск не створено.');
   await expect(from).toBeDisabled();
   const reads = api.made('/history').length;
-  await byName(page, 'Оновити історію').click();
+  await byName(page, 'Оновити останні перевірки').click();
   await expect.poll(() => api.made('/history').length).toBe(reads + 1);
 });
 
@@ -607,8 +622,9 @@ test('8 a Study run survives work in the hypothesis tab', async ({page}) => {
   const card = page.getByRole('article', {name:'Стан запуску'});
   await expect(card).toContainText('Дослідження триває');
   expect(api.calls).toHaveLength(0);
-  await page.getByRole('tab', {name:'Події'}).press('ArrowRight');
-  await expect(page.getByRole('tab', {name:'Гіпотеза'})).toBeFocused();
+  // «Інше» opens by itself when the open section is inside it.
+  await expect(currentSection(page)).toContainText('Події');
+  await openSection(page, 'Перевірка сетапів');
   await expect(card).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`tab=hypothesis.*job=${other(9)}&job_format=streamed`));
   api.study = status('succeeded', other(8));
@@ -616,22 +632,22 @@ test('8 a Study run survives work in the hypothesis tab', async ({page}) => {
   await expect(tab(page)).toBeVisible();
   await page.goBack();
   await expect(card).toContainText('Результат збережено');
-  await expect(page.getByRole('tab', {name:'Події'})).toHaveAttribute('aria-selected', 'true');
+  await expect(currentSection(page)).toContainText('Події');
 });
 
 test('a wrong link asks for no run and a hidden tab reads no history', async ({page}) => {
   const api = await shell(page);
   await page.goto('/?view=research&tab=hypothesis&hypothesis_run=broken');
-  await expect(tab(page).getByRole('alert')).toHaveText('Посилання на гіпотезу некоректне. Виберіть запис з історії.');
-  await expect(list(page)).toContainText('Збережених гіпотез ще немає.Тут з’являться лише завершені запуски.');
-  expect(api.calls.map(call => call.path)).toEqual(['/setups', '/history', '/trials', '/years']);
+  await expect(tab(page).getByRole('alert')).toHaveText('Посилання на запуск некоректне. Виберіть його в «Усіх запусках».');
+  await expect(latest(page)).toContainText('Збережених запусків ще немає.Тут з’являться лише завершені запуски.');
+  expect(api.calls.map(call => call.path).sort()).toEqual(['/history', '/setups', '/trials', '/years']);
   api.job = () => recorded.missing;
   await page.goto('/?view=research&tab=hypothesis&hypothesis_job='+JOB);
   await expect(tab(page).getByRole('heading', {name:'Запуск не знайдено'})).toBeVisible();
-  await byName(page, 'Нова гіпотеза').click();
+  await byName(page, 'Нова перевірка').click();
   await expect(launch(page)).toBeEnabled();
   const reads = api.made('/history').length;
-  await page.getByRole('tab', {name:'Події'}).click();
+  await openSection(page, 'Події');
   await expect(tab(page)).toBeHidden();
   expect(api.made('/history')).toHaveLength(reads);
 });
@@ -673,18 +689,15 @@ test('2 opens the finished run by itself and returns to its row', async ({page})
   await expect(result(page)).toContainText(/З 1.913 випадків до входу дійшли 277/);
   await expect(result(page).getByRole('row', {name:/^Ціль досягнуто 136 7,1% —$/})).toBeVisible();
   await expect(result(page).getByText('Збережено 22.12.2026, 14:55:07 UTC').first()).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
-  await byName(page, '← До історії').click();
-  const opened = list(page).getByRole('link', {name:/GBPUSD · Short · 5 хв/});
+  await byName(page, '← До нової перевірки').click();
+  const opened = latest(page).getByRole('link', {name:/GBPUSD · Short/});
   await expect(opened).toBeFocused();
   await expect(launch(page)).toBeEnabled();
   await page.goBack();
   await expect(result(page).getByRole('heading', {level:2})).toBeVisible();
   await page.goBack();
   await expect(result(page)).toHaveCount(0);
-  await expect(page.getByRole('tab', {name:'Гіпотеза'})).toHaveAttribute('aria-selected', 'true');
-  await page.goBack();
-  await expect(page.getByRole('tab', {name:'Події'})).toHaveAttribute('aria-selected', 'true');
+  await expect(launch(page)).toBeVisible();
   expect(api.made('/jobs')).toHaveLength(1);
 });
 
@@ -694,13 +707,13 @@ test('2 leaves a finished run closed while another tab or result is open', async
   await openForm(page);
   await start(page);
   await expect(byName(page, 'Скасувати запуск')).toBeVisible();
-  await page.getByRole('tab', {name:'Події'}).click();
+  await openSection(page, 'Події');
   api.job = () => jobAnswer('job_succeeded');
   await page.waitForResponse(async response => response.url().includes('/hypotheses/jobs/') && (await response.text()).includes('succeeded'));
   await expect(page).not.toHaveURL(/hypothesis_run/);
-  await page.getByRole('tab', {name:'Гіпотеза'}).click();
+  await openSection(page, 'Перевірка сетапів');
   await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
-  await list(page).getByRole('link').click();
+  await latest(page).getByRole('listitem').getByRole('link').click();
   await expect(result(page)).toHaveAttribute('data-run-id', other(2));
   await page.goBack();
   await byName(page, 'Відкрити результат').click();
@@ -723,8 +736,8 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   const api = await shell(page);
   const first = Array.from({length:25}, (_, i) => row(`30000000-0000-4000-8000-0000000000${String(99-i)}`, '2026-12-22T14:42:19', i === 1 ? empty : {}));
   api.history = () => ({status:500, json:{error:{...recorded.busy.json.error, code:'internal_error'}}});
-  await page.goto('/?view=research&tab=hypothesis');
-  await expect(list(page).getByRole('alert')).toContainText('Не вдалося завантажити історію');
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(list(page).getByRole('alert')).toContainText('Не вдалося завантажити запуски');
   api.history = after => after ? recorded.cursor : history(first, first[24].id);
   await byName(page, 'Повторити запит').click();
   await expect(list(page).getByRole('listitem')).toHaveCount(25);
@@ -732,8 +745,8 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   await expect(damaged).toContainText('Результат пошкодженоПараметри цього запуску прочитати не вдалося.');
   await expect(damaged.getByRole('link')).toHaveCount(0);
   await byName(page, 'Наступні →').click();
-  await expect(list(page).getByRole('alert')).toContainText('Сторінка історії застаріла.');
-  await byName(page, 'До початку історії').click();
+  await expect(list(page).getByRole('alert')).toContainText('Сторінка списку застаріла.');
+  await byName(page, 'До початку списку').click();
   await expect(list(page).getByRole('listitem')).toHaveCount(25);
   api.history = after => after ? history([row(other(6), '2026-12-22T14:12:40'), row(other(5), '2026-12-22T14:05:11', {direction:'long'})]) : history(first, first[24].id);
   await byName(page, 'Наступні →').click();
@@ -767,7 +780,7 @@ test('7 shows damaged and empty results without numbers it cannot vouch for', as
   await expect(result(page).getByRole('row', {name:/^Скасовано .* 0 —$/})).toBeVisible();
   await expect(result(page).getByRole('heading', {name:'Сетап і випадкові входи'})).toHaveCount(0);
   await expect(result(page).getByText('Час до цілі')).toHaveCount(0);
-  await byName(page, 'До історії').click();
+  await byName(page, 'До всіх запусків').click();
   await expect(list(page).getByRole('link').first()).toBeFocused();
 
   // 564 cases, none of which reached the target.
@@ -835,7 +848,7 @@ test('a result leads with the comparison and says only what the interval allows'
 test('runs with twenty and with a hundred random candles open side by side', async ({page}) => {
   const api = await shell(page), block = result(page).getByRole('region', {name:'Сетап і випадкові входи'});
   api.history = () => ({status:200, json:hundred.history});
-  await page.goto('/?view=research&tab=hypothesis');
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   await expect(list(page).getByRole('listitem')).toHaveCount(5);
   for (const [answer, each, difference] of [[ok(fvg), 20, 'Різниця −1,1 в. п. · 95% інтервал від −8,3 до 5,6'], [{status:200, json:hundred.year}, 100, 'Різниця +менше 0,1 в. п. · 95% інтервал від −1,6 до 1,6']] as const) {
     api.detail = () => answer;
@@ -914,14 +927,14 @@ test('the final check starts once after a confirmation and opens its result @smo
   await ask(page).getByRole('button', {name:'Запустити перевірку'}).dblclick();
   await expect(tab(page).getByRole('heading', {name:'Фінальна перевірка · 2026'})).toBeVisible();
   await expect(tab(page).getByRole('region', {name:'Запуск фінальної перевірки'}).getByText('Готуємо запуск…')).toBeVisible();
-  await expect(tab(page).getByRole('region', {name:'Нова гіпотеза'})).toBeHidden();
+  await expect(tab(page).getByRole('region', {name:'Нова перевірка'})).toBeHidden();
   starting.release();
   await expect(tab(page).getByText('Фінальна перевірка · 2026 · Зняття ліквідності · EURUSD · Long · 5 хв · 01.01–31.12.2026')).toBeVisible();
   const [sent, ...more] = api.made('/jobs'), {request} = finals.available.data, {reclaim_bars:_, ...parameters} = request.parameters;
   expect(more).toHaveLength(0);
   expect(sent.body).toEqual({...request, parameters});
   await page.reload();
-  await expect(tab(page).getByRole('heading', {name:'Гіпотеза рахується'})).toBeVisible();
+  await expect(tab(page).getByRole('heading', {name:'Рахуємо'})).toBeVisible();
   api.job = () => jobAnswer('job_succeeded');
   await expect(result(page).getByText('Перша фінальна перевірка цього сетапу.')).toBeVisible();
   await expect(page).toHaveURL(new RegExp('hypothesis_run='+JOB));
@@ -968,9 +981,9 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
   await expect(tab(page).getByRole('heading', {name:'Фінальна перевірка · 2026'})).toBeFocused();
   await page.reload();
   await expect(alert).toContainText('Невідомо, чи запуск створено');
-  await expect(tab(page).getByRole('region', {name:'Нова гіпотеза'})).toBeHidden();
+  await expect(tab(page).getByRole('region', {name:'Нова перевірка'})).toBeHidden();
   // Another result cannot start a check until this one is settled.
-  await list(page).getByRole('link').last().click();
+  await latest(page).getByRole('listitem').last().getByRole('link').click();
   await expect(finalButton(page)).toBeDisabled();
   await expect(finalBlock(page)).toContainText('Спершу завершіть або закрийте попередній запуск.');
   await finalBlock(page).getByRole('button', {name:'До запуску'}).click();
@@ -993,7 +1006,7 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
   await byName(page, 'До вихідного запуску').click();
   await expect(result(page)).toHaveAttribute('data-run-id', ORIGIN);
   await expect(finalButton(page)).toBeEnabled();
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
   // The form kept its own period: the reserved year never got there.
   await byPeriod(page);
   await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
@@ -1015,7 +1028,7 @@ test('the history counts attempts and marks final checks', async ({page}) => {
   api.trials = () => ok({setups:[first, second], total:{variants:12, checks:30, above_zero:2, below_zero:1, includes_zero:23, no_interval:4, finals:1, unreadable:1}});
   for (const width of [800, 1024, 1440]) {
     await page.setViewportSize({width, height:900});
-    await page.goto('/?view=research&tab=hypothesis');
+    await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
     await expect(list(page).getByText(line, {exact:true})).toBeVisible();
     await expect(list(page).getByText('Навіть якщо сетап нічого не дає')).toBeHidden();
     await list(page).getByText('За сетапами').click();
@@ -1080,7 +1093,8 @@ test('a setup of 4 hours with an entry of 15 minutes: form, run, result and hist
   await expect(result(page)).toContainText('Бар — свічка 15 хв.');
   await section(page, 'Параметри запуску').click();
   await expect(result(page)).toContainText('384 свічки · 96 год');
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   await expect(list(page).getByRole('listitem').first()).toContainText('Зняття ліквідностіEURUSD · Long · 4 год → 15 хв');
   await expect(list(page).getByRole('listitem').nth(1)).toContainText('GBPUSD · Short · 5 хв01.01');
   await expect(list(page).getByRole('listitem').first()).not.toContainText('Змінено');
@@ -1128,7 +1142,8 @@ test('zones that live through closures: form, result with carried cases and an e
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `result-${width}`);
   }
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).not.toContainText('попередні правила');
   await expect(items.nth(2)).toContainText('попередні правила');
@@ -1147,7 +1162,7 @@ test('zones that live through closures: form, result with carried cases and an e
     expect(await fits(page), `years at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `years-${width}`);
   }
-  await byName(page, '← До історії').click();
+  await byName(page, '← До всіх запусків').click();
   await items.nth(2).getByRole('link').click();
   await expect(result(page).locator('.research-hero')).toContainText('попередні правила');
   await expect(result(page)).not.toContainText('Перейшло з минулого періоду');
@@ -1201,7 +1216,8 @@ test('a setup of days and of weeks: form, run, result and history @smoke', async
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `result-day-${width}`);
   }
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('день → 1 год');
   await expect(items.nth(1)).toContainText('тиждень → 15 хв');
@@ -1227,16 +1243,18 @@ test('9 fits the page at every supported width', async ({page}) => {
   for (const width of [1440, 1024, 800]) {
     await page.setViewportSize({width, height:900});
     await page.goto('/?view=research&tab=hypothesis');
-    await expect(list(page).getByRole('link')).toBeVisible();
+    await expect(latest(page).getByRole('listitem')).toHaveCount(1);
     for (const [setup, name] of [['fvg-retest-rejection-swing-v1', 'fvg'], [SWEEP, 'sweep']]) {
       await setupField(page).selectOption(setup);
       await screenshot(page, `form-${name}-${width}`);
     }
-    for (const name of ['Як працює сетап', 'Додаткові параметри', 'Джерело даних']) await section(page, name).click();
+    for (const name of ['Як працює сетап і вихід з угоди', 'Додаткові параметри', 'Джерело даних']) await section(page, name).click();
     expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
-    const [form, runs] = await Promise.all([tab(page).getByRole('region', {name:'Нова гіпотеза'}), list(page)].map(part => part.boundingBox()));
-    expect(runs!.x).toBeGreaterThan(form!.x + form!.width);
-    await list(page).getByRole('link').click();
+    const [form, runs] = await Promise.all([tab(page).getByRole('region', {name:'Нова перевірка'}), latest(page)].map(part => part.boundingBox()));
+    // The last runs are on the right of the form, and below it where there is no room.
+    if (width > 1099) expect(runs!.x).toBeGreaterThan(form!.x + form!.width);
+    else expect(runs!.y).toBeGreaterThan(form!.y + form!.height);
+    await latest(page).getByRole('listitem').getByRole('link').click();
     await expect(result(page).getByRole('heading', {name:'Шлях до цілі'})).toBeVisible();
     await screenshot(page, `result-sweep-${width}`);
     for (const more of await result(page).locator('details > summary').all()) await more.click();
@@ -1251,7 +1269,9 @@ const long = {...euro, series_id:listed.series_id, revision_id:listed.revision_i
   coverage:{...year, start_us:us('2005-09-01'), end_us:us('2026-03-01')}};
 const yearsJob = (json: unknown): Answer => ({status:200, json:JSON.parse(JSON.stringify(json).replaceAll(several.succeeded.data.job_id, JOB))});
 const yearsBox = (page: Page) => tab(page).getByRole('group', {name:'Роки', exact:true});
-const chip = (page: Page, value: number) => yearsBox(page).getByRole('button', {name:new RegExp(`^${value}`)});
+const chip = (page: Page, value: number) => yearsBox(page).getByRole('button', {name:new RegExp(`^(✓ )?${value}`)});
+/** The chosen years, without the mark that the eye sees and a screen reader does not. */
+const chosenIn = (box: Locator) => box.locator('[aria-pressed=true]').evaluateAll(all => all.map(node => node.textContent!.replace('✓ ', '')));
 const table = (page: Page) => result(page).getByRole('region', {name:'За роками'});
 async function yearsShell(page: Page) {
   const api = await shell(page);
@@ -1271,13 +1291,19 @@ test('years: all of them start once from a double click, show their place and en
   api.start = async () => { await starting.opened; return jobAnswer('started'); };
   api.job = () => yearsJob(several.progress.checking);
   await openYears(page);
-  await expect(byName(page, 'Роки')).toHaveAttribute('aria-pressed', 'true');
-  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
+  expect(await chosenIn(yearsBox(page))).toHaveLength(21);
+  const source = tab(page).locator('details.hypothesis-parameters').filter({hasText:'Джерело даних'});
+  await expect(source.locator('summary')).toContainText('2005 завантажено не повністю');
+  await source.locator('summary').click();
+  await expect(source).toContainText('2005 рік завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.');
+  await source.locator('summary').click();
   await expect(chip(page, 2004)).toHaveCount(0);
   await expect(chip(page, 2026)).toBeDisabled();
   await expect(tab(page).getByText('2026 рік відкладено для фінальної перевірки')).toBeVisible();
-  await yearsBox(page).getByRole('button', {name:'2005, завантажено частково', exact:true}).click();
-  await expect(yearsBox(page)).toContainText('Вибрано 20 з 21');
+  await yearsBox(page).getByRole('button', {name:'2005, завантажено не повністю', exact:true}).click();
+  expect(await chosenIn(yearsBox(page))).toHaveLength(20);
+  // Nothing to warn of when the year is not chosen.
+  await expect(source.locator('summary')).not.toContainText('не повністю');
   await expect(tab(page).getByText('20 років по черзі')).toBeVisible();
   await screenshot(page, 'years-form-20-1440');
   await launch(page).dblclick();
@@ -1287,13 +1313,15 @@ test('years: all of them start once from a double click, show their place and en
   const current = tab(page).locator('.hypothesis-stages [aria-current]'), heading = (name: string) => tab(page).getByRole('heading', {name, exact:true});
   await expect(current).toHaveText('●Перевіряємо дані всіх роківРік 3 із 20 · 2008Зараз');
   api.job = () => yearsJob(several.progress.computing);
-  await expect(heading('Рік 7 із 20')).toBeVisible();
+  await expect(heading('Рахуємо: рік 7 із 20')).toBeVisible();
   await expect(current).toHaveText('●Рахуємо роки по черзі2012 · Перевіряємо випадкиЗараз');
   await expect(tab(page).getByText('Зняття ліквідності · EURUSD · Long · 5 хв · 2006–2025')).toBeVisible();
   await expect(byName(page, 'Скасувати запуск')).toBeEnabled();
+  await expect(tab(page).getByText('Готово 6 років із 20', {exact:true})).toBeVisible();
+  await expect(tab(page).getByRole('region', {name:'Стан запуску'})).toContainText('Коли розрахунок закінчиться, результат відкриється сам. Сторінку можна перезавантажити: хід відновиться. Якщо закрити вкладку, готовий результат буде в «Усіх запусках».');
   await screenshot(page, 'years-progress-1440');
   await page.reload();
-  await expect(heading('Рік 7 із 20')).toBeVisible();
+  await expect(heading('Рахуємо: рік 7 із 20')).toBeVisible();
   api.job = () => yearsJob(several.progress.combining);
   await expect(current).toContainText('Рахуємо загальний підсумок');
   api.history = () => ({status:200, json:several.history});
@@ -1313,7 +1341,7 @@ test('years: all of them start once from a double click, show their place and en
   expect(below!.y).toBeGreaterThanOrEqual(total!.y + total!.height);
   await expect(result(page)).toContainText('Хвилинні бари MT5 · 2006–2025 (UTC)');
   await screenshot(page, 'years-result-1440');
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
   await expect(launch(page)).toBeEnabled();
 });
 
@@ -1321,7 +1349,7 @@ test('years: none, some of them and one period', async ({page}) => {
   const api = await yearsShell(page);
   await openYears(page);
   const problem = tab(page).getByText('Виберіть хоча б один рік.');
-  await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+  await noYears(page);
   await expect(problem).toBeVisible();
   await expect(launch(page)).toBeDisabled();
   await expect(tab(page).getByText('Спершу виправте: «Роки»')).toBeVisible();
@@ -1329,17 +1357,18 @@ test('years: none, some of them and one period', async ({page}) => {
   await expect(chip(page, 2005)).toBeFocused();
   for (const value of [2024, 2019, 2021]) await chip(page, value).click();
   await expect(problem).toHaveCount(0);
-  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
+  expect(await chosenIn(yearsBox(page))).toEqual(['2019', '2021', '2024']);
   await screenshot(page, 'years-form-3-1440');
   await byPeriod(page);
   await expect(yearsBox(page)).toHaveCount(0);
   await expect(tab(page).getByLabel('Від (UTC)')).toHaveValue('2025-01-01T00:00');
   await expect(tab(page).getByLabel('До (UTC, не включно)')).toHaveValue('2025-12-31T22:00');
-  await byName(page, 'Роки').click();
-  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
-  await yearsBox(page).getByRole('button', {name:'Усі', exact:true}).click();
-  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
-  await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+  await byName(page, 'Повернутися до років').click();
+  expect(await chosenIn(yearsBox(page))).toEqual(['2019', '2021', '2024']);
+  await yearsBox(page).getByRole('button', {name:'Усі роки', exact:true}).click();
+  await expect(yearsBox(page)).toBeVisible();
+  expect(await chosenIn(yearsBox(page))).toHaveLength(21);
+  await noYears(page);
   for (const value of [2019, 2021, 2024]) await chip(page, value).click();
   await start(page);
   await expect(tab(page).getByText('Зняття ліквідності · EURUSD · Long · 5 хв · 2019, 2021, 2024')).toBeVisible();
@@ -1350,7 +1379,7 @@ test('years: none, some of them and one period', async ({page}) => {
   await expect(tab(page).getByRole('alert')).toContainText(/Недостатньо повних даних: 2005 \(\d+%\)/);
   await byName(page, 'Змінити роки').click();
   await expect(chip(page, 2005)).toBeFocused();
-  await expect(yearsBox(page).locator('[aria-pressed=true]')).toHaveText(['2019', '2021', '2024']);
+  expect(await chosenIn(yearsBox(page))).toEqual(['2019', '2021', '2024']);
   // One period is still sent without years.
   await byPeriod(page);
   await start(page);
@@ -1366,10 +1395,11 @@ test('years: a refusal and a list that did not load say what to do', async ({pag
   await expect(launch(page)).toBeDisabled();
   await byPeriod(page);
   await expect(launch(page)).toBeEnabled();
-  await byName(page, 'Роки').click();
+  await byName(page, 'Повернутися до років').click();
   api.years = () => ok(several.listed.data);
   await byName(page, 'Повторити запит').click();
-  await expect(yearsBox(page)).toContainText('Вибрано 21 з 21');
+  await expect(yearsBox(page)).toBeVisible();
+  expect(await chosenIn(yearsBox(page))).toHaveLength(21);
   api.start = () => ({status:several.not_loaded.status, json:several.not_loaded.json});
   await start(page);
   await expect(tab(page).getByRole('alert')).toContainText('Немає даних за 2002, 2003.');
@@ -1382,7 +1412,7 @@ test('years: the history names them and keeps a long list short', async ({page})
   const api = await yearsShell(page), {runs} = several.history.data, first = runs.find(run => 'years' in run)!;
   const odd = [2006, 2008, 2010, 2012, 2014, 2025];
   api.history = () => ({status:200, json:{...several.history, data:{next_after:null, runs:[{...first, id:other(9), created_us:String(BigInt(first.created_us) + 1n), years:odd, start_us:us('2006-01-01'), end_us:newYear}, ...runs]}}});
-  await openYears(page);
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   const items = list(page).getByRole('listitem');
   for (const [i, text] of ['2006, 2008 … 2025 (6 років)', '2006, 2010, 2025', '2023–2025'].entries()) await expect(items.nth(i)).toContainText(text);
   await expect(items.last()).toContainText('2006–2025');
@@ -1404,7 +1434,7 @@ test('years: twenty of them fit the form and the result', async ({page}) => {
     expect((await yearsBox(page).boundingBox())!.height, `years at ${width}`).toBeLessThan(420);
     if (width === 800) {
       await screenshot(page, 'years-form-20-800');
-      await yearsBox(page).getByRole('button', {name:'Жодного'}).click();
+      await noYears(page);
       for (const value of [2023, 2024, 2025]) await chip(page, value).click();
       await screenshot(page, 'years-form-3-800');
     }
@@ -1533,7 +1563,8 @@ test('larger timeframes as a context: form, run, result and history @smoke', asy
     expect(await fits(page), `result at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `result-${width}`);
   }
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('+ день: рух у бік входу + 4 год: у зоні FVG');
   await expect(items.nth(1)).not.toContainText('рух у бік входу');
@@ -1556,12 +1587,13 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await page.goto('/?view=research&tab=hypothesis');
   const target = tab(page).getByLabel('Ціль у ризиках, R');
 
-  // The list has ready pairs; the numbers of the plan stand next to those of the setup.
-  await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття', 'Зняття ліквідності'].flatMap(name =>
-    ['ціль — найближчий Swing', 'ціль 2R', 'ціль — Swing таймфрейму сетапу'].map(plan => `${name} · ${plan}`)));
+  // Two lists; the numbers of the plan stand next to those of the setup.
+  await expect(setupField(page).getByRole('option')).toHaveText(['FVG → повернення → відбиття', 'Зняття ліквідності']);
+  await expect(targetField(page).getByRole('option')).toHaveText(['Найближчий Swing', '2R · відстань до стопа × 2', 'Swing таймфрейму сетапу']);
   await setupTf(page).selectOption('1 год');
-  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
-  await expect(tab(page).getByText('Стоп — найдальша ціна зняття.')).toBeVisible();
+  await choose(page, 'Зняття ліквідності', '2R · відстань до стопа × 2');
+  await expect(tab(page).locator('#hypothesis-setup-note')).toContainText('Стоп — ');
+  await expect(tab(page).getByText('Стоп — найдальша ціна зняття.')).toBeHidden();
   await section(page, 'Додаткові параметри').click();
   await expect(target).toHaveValue('2');
   await target.fill('11');
@@ -1569,7 +1601,8 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   await expect(tab(page).locator('.hypothesis-start').getByRole('status')).toHaveText('Спершу виправте: «Ціль у ризиках, R»');
   await expect(launch(page)).toBeDisabled();
   await target.fill('3');
-  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності · ціль 3R');
+  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності');
+  await expect(targetField(page).locator('option:checked')).toHaveText('3R · відстань до стопа × 3');
   for (const width of [1440, 800]) {
     await page.setViewportSize({width, height:900});
     expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
@@ -1628,7 +1661,8 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
   expect(await fits(page), 'open parts at 800').toBeLessThanOrEqual(0);
   await screenshot(page, 'result-open-800');
 
-  await byName(page, '← До історії').click();
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   const items = list(page).getByRole('listitem');
   await expect(items.nth(0)).toContainText('FVG → повернення → відбиття · ціль — Swing таймфрейму сетапу');
   await expect(items.nth(1)).toContainText('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +0,00002R (від −0,30R до +0,33R)');
@@ -1659,8 +1693,9 @@ test('a setup with a plan of its trade: form, run, result in R and history @smok
     expect(await fits(page), `final at ${width}`).toBeLessThanOrEqual(0);
     await screenshot(page, `final-${width}`);
   }
-  // A run saved without a plan is as it was.
-  await byName(page, '← До історії').click();
+  // A run saved without a plan is as it was. After a direct link «Назад» leads to the form.
+  await byName(page, '← До нової перевірки').click();
+  await allRuns(page);
   await items.nth(2).getByRole('link').click();
   await expect(result(page).getByRole('region', {name:'Сетап і випадкові входи'})).toContainText('в. п.');
   await expect(result(page).locator('.research-hero')).toContainText('Цей запуск рахує, як часто ціна доходила до цілі, без спреду. З результатами в R не порівнювати.');
@@ -1807,7 +1842,7 @@ test('hours of a city and a required larger timeframe: form, run, result and com
 
   // The whole day and no condition are the usual choice, and nothing more is asked about them.
   await setupTf(page).selectOption('1 год');
-  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
+  await choose(page, 'Зняття ліквідності', '2R · відстань до стопа × 2');
   await expect(hours).not.toHaveAttribute('open');
   await expect(hours.locator('summary')).toContainText('Весь день');
   await hours.locator('summary').click();
@@ -1867,7 +1902,7 @@ test('hours of a city and a required larger timeframe: form, run, result and com
   await both('comparison');
 
   // The history names the rules; a run they left without trades says why.
-  await page.goto('/?view=research&tab=hypothesis');
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   await expect(list(page).getByRole('listitem').nth(1)).toContainText('Години входу: Лондон, 08:00–17:00 · Умова входу: 4 год: рух у бік входу');
   await expect(list(page).getByRole('listitem').nth(2)).not.toContainText('Години входу');
   await both('history');
@@ -1888,7 +1923,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   api.detail = run => ({status:200, json:run === other ? sessions.tokyo : run === empty ? sessions.nothing : sessions.london});
   api.job = async () => { await starting.opened; return jobAnswer('job_succeeded'); };
   await page.goto('/?view=research&tab=hypothesis');
-  const level = tab(page).getByRole('group', {name:'Години рівня', exact:true}), from = level.getByLabel('Рівень з'), to = level.getByLabel('Рівень до');
+  const level = tab(page).locator('.hypothesis-level'), from = level.getByLabel('Рівень з'), to = level.getByLabel('Рівень до');
   const hero = result(page).locator('.research-hero'), both = async (name: string) => {
     for (const width of [800, 1440]) {
       await page.setViewportSize({width, height:900});
@@ -1898,10 +1933,10 @@ test('a level from hours of a city: form, run, result and comparison with other 
   };
 
   // The hours belong to this setup alone; nothing in it reads the setup timeframe, so there is no such field and nothing to say about days.
-  await setupField(page).selectOption('Зняття ліквідності · ціль 2R');
+  await choose(page, 'Зняття ліквідності', '2R · відстань до стопа × 2');
   await setupTf(page).selectOption('день');
   await expect(level).toHaveCount(0);
-  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await choose(page, 'Зняття рівня сесії', '2R · відстань до стопа × 2');
   await expect(setupTf(page)).toHaveCount(0);
   await expect(tab(page)).not.toContainText('День, тиждень і місяць');
   await expect(entryTf(page).locator('option')).toHaveText(['1 хв', '5 хв', '15 хв', '1 год']);
@@ -1960,7 +1995,7 @@ test('a level from hours of a city: form, run, result and comparison with other 
   await both('comparison-swing');
 
   // The history names the hours; a run whose hours gave no level says so.
-  await page.goto('/?view=research&tab=hypothesis');
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
   await expect(list(page).getByRole('listitem').filter({hasText:'Години рівня: Токіо, 09:00–17:00'})).toHaveCount(1);
   await both('history');
   await list(page).getByRole('link', {name:/Години рівня: Лондон, 21:00–23:00/}).click();
@@ -1975,7 +2010,7 @@ test('a field is there only when it counts, and a launch from the end of the for
   api.setups = () => ({status:200, json:sessions.catalogue});
   await page.goto('/?view=research&tab=hypothesis');
   const moved = tab(page).locator('#hypothesis-entry-note').getByRole('status'), swingField = tab(page).getByLabel('Swing: свічок до'), source = tab(page).locator('.hypothesis-source ~ .hypothesis-hint');
-  const heading = tab(page).getByRole('heading', {name:'Гіпотеза рахується'}), both = async (name: string, full = true) => {
+  const heading = tab(page).getByRole('heading', {name:'Рахуємо'}), both = async (name: string, full = true) => {
     for (const width of [800, 1440]) {
       await page.setViewportSize({width, height:900});
       expect(await fits(page), `${name} at ${width}`).toBeLessThanOrEqual(0);
@@ -1984,7 +2019,7 @@ test('a field is there only when it counts, and a launch from the end of the for
     }
   };
 
-  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await choose(page, 'Зняття рівня сесії', '2R · відстань до стопа × 2');
   await expect(setupTf(page)).toHaveCount(0);
   await section(page, 'Додаткові параметри').click();
   await expect(swingField).toHaveCount(0);
@@ -1993,16 +2028,16 @@ test('a field is there only when it counts, and a launch from the end of the for
   await expect(source).toContainText('спред — із файлу MT5, найменший за хвилину: його віднято від результату угоди');
   await both('session-2r');
 
-  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await choose(page, 'Зняття рівня сесії', 'Swing таймфрейму сетапу');
   await expect(swingField).toHaveValue('2');
   await setupTf(page).selectOption('4 год');
   await expect(moved).toHaveText('Типове «Чекати повернення» тепер 48 свічок по 5 хв (4 год), було 3 свічки по 5 хв (15 хв).');
   await expect(line).toContainText('Типові · чекати повернення 48 свічок по 5 хв (4 год)');
   await both('session-setup-swing');
   // There and back: the timeframe is remembered, and every move of a usual value is told.
-  await setupField(page).selectOption('Зняття рівня сесії · ціль 2R');
+  await choose(page, 'Зняття рівня сесії', '2R · відстань до стопа × 2');
   await expect(moved).toHaveText('Типове «Чекати повернення» тепер 3 свічки по 5 хв (15 хв), було 48 свічок по 5 хв (4 год).');
-  await setupField(page).selectOption('Зняття рівня сесії · ціль — Swing таймфрейму сетапу');
+  await choose(page, 'Зняття рівня сесії', 'Swing таймфрейму сетапу');
   await expect(setupTf(page)).toHaveValue('14400');
 
   // The form is longer than the screen: the button is far below the place where the progress begins.
@@ -2011,7 +2046,7 @@ test('a field is there only when it counts, and a launch from the end of the for
   await page.keyboard.press('Enter');
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
-  expect(await tab(page).getByRole('region', {name:'Стан запуску гіпотези'}).evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+  expect(await tab(page).getByRole('region', {name:'Стан запуску'}).evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
   expect(api.made('/jobs').map(call => call.body)).toMatchObject([{setup:request.setup, zone_tf_s:14400, observation_tf_s:300, plan:{id:'setup-swing-v1'}}]);
   await both('progress', false);
   await page.reload();
@@ -2228,7 +2263,7 @@ test('a run without a plan has cases in the place of trades', async ({page}) => 
 
 test('what to do next: the trades, the same settings in the form and another setup @smoke', async ({page}) => {
   const api = await shell(page), {request} = ruled.ruled.data, [, own] = ruled.history.data.runs, next = result(page).getByRole('region', {name:'Що далі'});
-  const form = tab(page).getByRole('region', {name:'Нова гіпотеза'}), press = async (name: string) => { await next.getByRole('button', {name}).focus(); await page.keyboard.press('Enter'); };
+  const form = tab(page).getByRole('region', {name:'Нова перевірка'}), press = async (name: string) => { await next.getByRole('button', {name}).focus(); await page.keyboard.press('Enter'); };
   const series = {...euro, series_id:request.series_id, revision_id:request.revision_id, manifest_sha256:request.manifest_sha256, coverage:{...year, start_us:us('2023-01-01'), end_us:us('2025-01-01')}};
   // Another series comes first in the list, so the form has to keep the data of the run.
   api.series = [pound, series];
@@ -2239,7 +2274,7 @@ test('what to do next: the trades, the same settings in the form and another set
   await expect(next.locator('li strong')).toHaveText(['Подивитися угоди', 'Змінити одне й порівняти', 'Взяти інший сетап']);
   await expect(next.getByRole('listitem').nth(1)).toContainText('Форма відкриється з цими налаштуваннями.');
   await expect(next).not.toContainText('Порівнювати можна лише');
-  await expect(next.getByRole('listitem').nth(2)).toContainText('Цей запуск лишиться в історії.');
+  await expect(next.getByRole('listitem').nth(2)).toContainText('Цей запуск лишиться в «Усіх запусках».');
   await expect(next).toContainText('Кожна нова спроба збільшує шанс випадкової удачі.');
 
   // The trades have a page of their own, and the way back is to the same button.
@@ -2251,14 +2286,15 @@ test('what to do next: the trades, the same settings in the form and another set
 
   // The form has every setting of the run, and sent untouched it is the same request.
   await press('Змінити одне');
-  await expect(form.getByRole('heading', {name:'Нова гіпотеза'})).toBeFocused();
-  await expect(form.getByRole('heading', {name:'Нова гіпотеза'})).toHaveAccessibleDescription('Тут налаштування відкритого запуску. Змініть одне й запустіть.');
-  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('EURUSD');
-  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності · ціль 3R');
+  await expect(form.getByRole('heading', {name:'Нова перевірка'})).toBeFocused();
+  await expect(form.getByRole('heading', {name:'Нова перевірка'})).toHaveAccessibleDescription('Тут налаштування відкритого запуску. Змініть одне й запустіть.');
+  await expect(pairField(page)).toHaveValue('EURUSD');
+  await expect(setupField(page).locator('option:checked')).toHaveText('Зняття ліквідності');
+  await expect(targetField(page).locator('option:checked')).toHaveText('3R · відстань до стопа × 3');
   await expect(setupTf(page)).toHaveValue('3600');
   await expect(tab(page).locator('.hypothesis-hours > summary')).toContainText('Лондон, 08:00–17:00');
   await expect(tab(page).locator('.hypothesis-layers > summary')).toContainText('Умова входу: 4 год: рух у бік входу');
-  await expect(form.getByRole('group', {name:'Роки'}).getByRole('button', {pressed:true})).toHaveText(['2024']);
+  await expect(form.getByRole('group', {name:'Роки'}).getByRole('button', {pressed:true})).toHaveText(['✓ 2024']);
   for (const width of [1440, 800]) { await page.setViewportSize({width, height:900}); await screenshot(page, `repeat-form-${width}`); }
   await page.setViewportSize({width:1440, height:900});
   api.job = () => jobAnswer('evaluating');
@@ -2285,7 +2321,7 @@ test('another setup: the focus is on the choice and the form stays as it was', a
   await result(page).getByRole('button', {name:'Інший сетап'}).click();
   await expect(setupField(page)).toBeFocused();
   await expect(tab(page).locator('#hypothesis-repeated')).toHaveCount(0);
-  await expect(tab(page).getByLabel('Інструмент', {exact:true})).toHaveValue('EURUSD');
+  await expect(pairField(page)).toHaveValue('EURUSD');
   await expect(tab(page).locator('.hypothesis-hours > summary')).toContainText('Весь день');
 });
 
@@ -2324,4 +2360,70 @@ test('the time of saving is told once at every width, and a run without R offers
   await expect(change.locator('strong')).toHaveText('Змінити налаштування');
   await expect(change.locator('p')).toHaveText('Форма відкриється з цими налаштуваннями. Порівнювати можна лише запуски з ціллю.');
   await expect(change.getByRole('button')).toBeEnabled();
+});
+
+test('the last runs say how each ended, and «Назад» leads where the run was opened from', async ({page}) => {
+  const api = await shell(page), {runs} = sessions.history.data, planned = runs.find(run => run.trades?.after_spread && run.trades.mean_r !== null)!;
+  const run = (n: number, trades: object, changes = {}) => ({...planned, id:other(n), created_us:String(BigInt(planned.created_us) + BigInt(n)), ...changes, trades:{...planned.trades, ...trades}});
+  const all = [run(9, {mean_r:'-0.160000000000', mean_ci_low_r:'-0.300000000000', mean_ci_high_r:'-0.010000000000'}), run(8, {mean_r:'0.160000000000', mean_ci_low_r:'0.010000000000', mean_ci_high_r:'0.300000000000'}),
+    run(7, {mean_r:'0.150000000000', mean_ci_low_r:'0.000000000000', mean_ci_high_r:'0.300000000000'}), run(6, {after_spread:false, mean_r:'0.150000000000', mean_ci_low_r:null, mean_ci_high_r:null, difference_r:null, difference_ci_low_r:null, difference_ci_high_r:null}),
+    run(5, {}), run(4, {})];
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.history = () => history(all);
+  api.detail = () => ({status:200, json:sessions.london});
+  await page.goto('/');
+  const shown = latest(page).getByRole('listitem'), back = (name: string) => byName(page, '← ' + name);
+  await expect(shown).toHaveCount(4);
+  await expect(shown.locator('.hypothesis-latest-result')).toHaveText(['−0,16R на угодуВтрачає', '+0,16R на угодуЗаробляє', '+0,15R на угодуНе видно', '+0,15R на угоду до витрат']);
+  await expect(latest(page)).toContainText('R — ризик на угоду: від входу до стопа. Результат після спреду.');
+
+  await shown.nth(2).getByRole('link').press('Enter');
+  await expect(result(page).getByRole('heading', {level:2})).toBeFocused();
+  await back('До нової перевірки').click();
+  await expect(shown.nth(2).getByRole('link')).toBeFocused();
+  await allRuns(page);
+  await expect(page).toHaveURL(/hypothesis_view=runs/);
+  await expect(list(page).getByRole('heading', {name:'Збережені запуски'})).toBeFocused();
+  // A run that is not among the last four: back on its own row of the page of all of them.
+  await list(page).getByRole('listitem').nth(5).getByRole('link').first().press('Enter');
+  await expect(result(page)).toBeVisible();
+  await back('До всіх запусків').click();
+  await expect(list(page).getByRole('listitem').nth(5).getByRole('link').first()).toBeFocused();
+  // The buttons of the browser go through the same pages.
+  await page.goBack();
+  await expect(result(page)).toBeVisible();
+  await page.goBack();
+  await expect(list(page)).toBeVisible();
+  await page.goBack();
+  await expect(launch(page)).toBeVisible();
+  await page.goForward();
+  await list(page).getByRole('listitem').first().getByRole('link').first().click();
+  await expect(back('До всіх запусків')).toBeVisible();
+  // After a reload nobody knows where the run was opened from.
+  await page.reload();
+  await back('До нової перевірки').click();
+  await expect(launch(page)).toBeVisible();
+  for (const width of [1440, 800]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `form at ${width}`).toBeLessThanOrEqual(0);
+    await allRuns(page);
+    expect(await fits(page), `all runs at ${width}`).toBeLessThanOrEqual(0);
+    await byName(page, '← До нової перевірки').click();
+    await expect(latest(page).getByRole('link', {name:'Усі запуски →'})).toBeFocused();
+  }
+});
+
+test('a result opens by itself only where its progress is in sight', async ({page}) => {
+  const api = await shell(page);
+  api.history = () => history([row(other(2), '2026-12-22T14:31:00')]);
+  await openForm(page);
+  await start(page);
+  await expect(tab(page).getByText('Коли розрахунок закінчиться, результат відкриється сам.')).toBeVisible();
+  await allRuns(page);
+  api.job = () => jobAnswer('job_succeeded');
+  await page.waitForResponse(async response => response.url().includes('/hypotheses/jobs/') && (await response.text()).includes('succeeded'));
+  await expect(list(page)).toBeVisible();
+  await expect(page).not.toHaveURL(/hypothesis_run/);
+  await byName(page, '← До нової перевірки').click();
+  await expect(tab(page).getByRole('heading', {name:'Результат збережено'})).toBeVisible();
 });

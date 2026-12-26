@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { hypothesisHistory, hypothesisTrials, type HypothesisRow, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
@@ -6,35 +6,44 @@ import { changedParameters, changedPlan } from './hypothesisForm';
 import { tradesSummary } from './hypothesisTradesText';
 import { rulesText } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
-import { EARLIER, historyProblem, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
+import { damagedRun, EARLIER, historyProblem, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, trialsLine, unknownSetup, yearsShort, yearsText } from './hypothesisPresentation';
 import { historyTime, utc } from './presentation';
 import { useRead } from './read';
 
 export const hypothesisHref = (id: string, compare?: string) => '?' + new URLSearchParams({view: 'research', tab: 'hypothesis', hypothesis_run: id, ...(compare ? {hypothesis_compare: compare} : {})});
 
+export const RUNS_HREF = '?' + new URLSearchParams({view: 'research', tab: 'hypothesis', hypothesis_view: 'runs'});
+/** Opens in place; with a modifier key it stays an ordinary link. */
+export const plainClick = (act: () => void) => (e: MouseEvent) => {
+  if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); act(); }
+};
+export const NothingSaved = () => <p><strong>Збережених запусків ще немає.</strong><br />Тут з’являться лише завершені запуски.</p>;
+
 /** `version` grows with every saved run; `returnTo` is the run the user has just come back from. */
-export function HypothesisHistory({setups, visible, version, returnTo, open, sessionLost}: {
-  setups: Setup[]; visible: boolean; version: number; returnTo: string | null; open: (id: string) => void; sessionLost: (error: unknown) => void;
+export function HypothesisHistory({setups, visible, version, returnTo, open, toForm, sessionLost}: {
+  setups: Setup[]; visible: boolean; version: number; returnTo: string | null; open: (id: string) => void; toForm: () => void; sessionLost: (error: unknown) => void;
 }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const after = cursors.at(-1) ?? null;
   const history = useRead(signal => hypothesisHistory(setups, after, signal), visible ? `${version}:${after ?? 'first'}` : null, sessionLost);
   const trials = useRead(hypothesisTrials, visible ? String(version) : null, sessionLost);
   const first = () => { trials.retry(); if (after === null) history.retry(); else setCursors([null]); };
-  const list = useRef<HTMLUListElement>(null), focused = useRef<string | null>(null);
+  const list = useRef<HTMLUListElement>(null), heading = useRef<HTMLHeadingElement>(null), focused = useRef<string | null>(null);
+  const read = !!history.data || !!history.error;
   useEffect(() => { focused.current = null; }, [returnTo, visible]);
   useEffect(() => {
-    if (!history.data || !returnTo || focused.current === returnTo) return;
-    focused.current = returnTo;
-    list.current?.querySelector<HTMLElement>(`[data-run-id="${returnTo}"] a`)?.focus();
-  }, [history.data, returnTo]);
+    const target = returnTo ?? 'heading';
+    if (!visible || !read || focused.current === target) return;
+    focused.current = target;
+    (list.current?.querySelector<HTMLElement>(`[data-run-id="${target}"] a`) ?? heading.current)?.focus();
+  }, [read, returnTo, visible]);
   const runs = history.data?.runs;
-  return <section className="research-panel research-history hypothesis-history" aria-label="Останні перевірки">
-    <div className="section-heading"><h3>Останні перевірки</h3><button onClick={first}>Оновити</button></div>
+  return <section className="research-panel research-history hypothesis-history" aria-label="Усі запуски">
+    <div className="section-heading"><h3 ref={heading} tabIndex={-1}>Збережені запуски</h3><div className="study-actions"><button onClick={toForm}>← До нової перевірки</button><button onClick={first}>Оновити</button></div></div>
     {trials.error ? <p className="hypothesis-hint">Кількість перевірок прочитати не вдалося.</p> : trials.data && <Tried setups={setups} value={trials.data} />}
     {history.error ? <HypothesisProblem problem={historyProblem(history.error)} act={action => action === 'first-page' ? first() : history.retry()} /> :
       !runs ? <p role="status">Завантажуємо запуски…</p> : runs.length === 0 ? after === null ?
-        <p><strong>Збережених запусків ще немає.</strong><br />Тут з’являться лише завершені запуски.</p> :
+        <NothingSaved /> :
         <p>Більше записів немає.</p> :
         <ul ref={list}>{runs.map(row => <Row key={row.id} row={row} open={open} />)}</ul>}
     {(cursors.length > 1 || history.data?.next_after) && <div className="native-pages">
@@ -57,14 +66,14 @@ function Tried({setups, value: {setups: each, total}}: {setups: Setup[]; value: 
 
 /** `compared` is the open run this row is offered to be compared with; without it the row opens its own result. */
 export function Row({row: {id, created_us, overview, unknown}, open, compared}: {row: HypothesisRow; open: (id: string) => void; compared?: string}) {
-  const name = overview ? ruleName(overview.setup, overview.plan) : unknown ?? 'Результат пошкоджено';
+  const name = overview ? ruleName(overview.setup, overview.plan) : unknown ?? damagedRun.name;
   const changed = overview && [changedParameters(overview.setup, overview, overview.parameters), changedPlan(overview.setup, overview.plan)].filter(Boolean).join(' · ');
   const rules = rulesText(overview ?? {}, useContext(Conditions));
   return <li data-run-id={id}>
     <strong>{name}</strong>{overview?.final && <> <span className="research-chip">Фінальна</span></>}
     {overview && !overview.setup.current && <p className="hypothesis-hint">{EARLIER}</p>}
     {overview ? <><p>{runTitle(overview.symbol, overview)}</p>{rules && <p>{rules}</p>}<p>{runPeriod(overview)} · {sourceName(overview)}</p></> :
-      <p className="hypothesis-damaged">{unknown ? unknownSetup : 'Параметри цього запуску прочитати не вдалося'}.</p>}
+      <p className="hypothesis-damaged">{unknown ? unknownSetup : damagedRun.text}.</p>}
     {changed && <p>Змінено: {changed}</p>}
     {overview && <p className="hypothesis-saved-summary">{overview.trades ? tradesSummary(overview.trades) : savedSummary(overview)}</p>}
     <div className="hypothesis-row-actions">
@@ -75,6 +84,6 @@ export function Row({row: {id, created_us, overview, unknown}, open, compared}: 
         {overview && <p className="hypothesis-hint">Решта — у «Технічних деталях» результату.</p>}</div></details>
       {overview && <a className="research-action-link" href={compared ? hypothesisHref(compared, id) : hypothesisHref(id)}
         aria-label={`${compared ? 'Порівняти з' : 'Відкрити результат'}: ${[overview.final && 'фінальна перевірка', name, !overview.setup.current && EARLIER, runTitle(overview.symbol, overview), rules, runPeriod(overview), changed && `змінено: ${changed}`, historyTime(created_us)].filter(Boolean).join(', ')}`}
-        onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); open(id); } }}>{compared ? 'Порівняти →' : 'Відкрити →'}</a>}
+        onClick={plainClick(() => open(id))}>{compared ? 'Порівняти →' : 'Відкрити →'}</a>}
     </div></li>;
 }
