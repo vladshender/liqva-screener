@@ -91,6 +91,7 @@ The app opens in your browser. Go to «Дані», open «Дані для гра
 
 ## More
 
+- [Step-by-step user guide](instructions/index.html): one offline page in Ukrainian; download it and open it in a browser. The screenshots show made-up data, not a real market
 - [Installation, launch, data and checks](documents/RUNNING.md) and [all documentation](documents/README.md), both in Ukrainian
 - [Third-party licences and notices](NOTICE.md)
 
