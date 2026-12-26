@@ -7,6 +7,7 @@ from liqva import fx_m1
 from liqva.domain.plans import PLANS
 from liqva.domain.plans.base import Levels, Plan, PlanParameter
 from liqva.domain.setups import SETUPS
+from liqva.domain.setups.base import Uses
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_history import TRADES_FILE
 from liqva.hypothesis_run import compute
@@ -72,6 +73,7 @@ HOLD = Plan(
     short="стоп далі на {more} п.",
     description="План лише для тестів.",
     levels=wide,
+    uses=Uses(setup_timeframe=False, swing=False),
     parameters=(PlanParameter("more", "Далі, пунктів", "Наскільки стоп далі", 60, 0, 500),),
     reasons={"too_wide": "Стоп надто далекий"},
     through_close=True,

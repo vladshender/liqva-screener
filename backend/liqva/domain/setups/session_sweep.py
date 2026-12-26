@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import ClassVar
 
-from liqva.domain.setups.base import Formation, Setup, Step
+from liqva.domain.setups.base import Formation, Setup, Step, Uses
 from liqva.domain.setups.long_life import BY_SOURCE, HoursLevel
 from liqva.domain.setups.sweep import (
     LONG_RECLAIM,
@@ -37,6 +37,7 @@ SETUP = Setup(
         RETURNED,
     ),
     parameters=(RETURN,),
+    uses=Uses(setup_timeframe=False, swing=False),
     plans=("nearest-swing-v1", "risk-multiple-v1", "setup-swing-v1"),
     formation=Formation(
         "Зняття рівня сесії",

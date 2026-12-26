@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Literal
 
 from liqva.domain.plans.base import NO_TARGET, Levels, Opening, Plan
+from liqva.domain.setups.base import Uses
 from liqva.domain.setups.long_life import (
     MAX_CALENDAR_WAIT,
     MAX_SETUP_WAIT,
@@ -57,5 +58,6 @@ PLAN = Plan(
         "Перед закриттям ринку угоду закриваємо."
     ),
     levels=levels,
+    uses=Uses(setup_timeframe=True, swing=True),
     reasons={NO_TARGET: "Немає Swing таймфрейму сетапу, якого ціна ще не пройшла"},
 )

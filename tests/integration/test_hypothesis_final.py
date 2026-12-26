@@ -16,7 +16,7 @@ from liqva.hypothesis_history import FILES
 from liqva.hypothesis_run import DAY, HypothesisRequest, loaded_data
 from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs
 from liqva.storage import Store, StorageError
-from tests.integration.saved_hypotheses import interval, save, saved_value
+from tests.integration.saved_hypotheses import in_r, interval, save, saved_value
 from tests.integration.test_api import TOKEN, login
 from tests.integration.test_hypothesis_jobs import finished
 from tests.integration.test_scoped_backup import make, seed
@@ -349,6 +349,35 @@ def test_the_check_of_a_level_from_hours_keeps_its_hours(scene):
     checked = jobs.read(job["run_id"])
     assert (checked["request"]["level_hours"], checked["spec"]) == (hours, value["spec"])
     assert checked["summary"]["level_windows"]["total"] == 5  # The days of the reserved week.
+    assert jobs.final_check(run)["reason"] == "final_exists"
+
+
+def test_an_earlier_run_is_checked_with_the_timeframe_the_form_no_longer_shows(scene):
+    """Four hours change nothing here but the usual wait, and the check keeps both as they were."""
+    store, jobs, body, _ = scene
+    old = {
+        **body,
+        "setup": "session-sweep-reclaim-v1",
+        "zone_tf_s": 14_400,
+        "plan": {"id": "risk-multiple-v1", "parameters": {"multiple": 2}},
+        "level_hours": {"city": "london", "start": "00:00", "end": "08:00"},
+    }
+    origin = finished(jobs, "old", HypothesisRequest.model_validate(old))
+    assert origin["state"] == "succeeded", origin
+    value = jobs.read(origin["run_id"])
+    # Seven weeks have too few entries for an interval, so the saved one is made up.
+    made_up = {**value["trades"], "entries": 0, "evidence_sha256": empty_sha()}
+    made_up["net"] = in_r(interval("1.0", "2.0"))["net"]
+    run = save(store, {**value, "trades": made_up, "events_sha256": empty_sha()}, 40)
+    good = final_of(jobs, run)
+    assert good.zone_tf_s == 14_400 and good.model_dump()["parameters"]["reclaim_bars"] is None
+    shorter = {"zone_tf_s": 300, "parameters": {"reclaim_bars": 48}}
+    assert refusal(jobs, final_of(jobs, run, **shorter)) == "final_mismatch"
+    job = finished(jobs, "old-final", good)
+    assert job["state"] == "succeeded", job
+    checked = jobs.read(job["run_id"])
+    assert (checked["spec"], checked["spec_id"]) == (value["spec"], value["spec_id"])
+    assert checked["spec"]["reclaim_bars"] == 48 and "trades" in checked
     assert jobs.final_check(run)["reason"] == "final_exists"
 
 

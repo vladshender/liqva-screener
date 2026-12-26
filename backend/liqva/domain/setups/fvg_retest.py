@@ -18,6 +18,7 @@ from liqva.domain.setups.base import (
     Setup,
     SetupSpec,
     Step,
+    Uses,
     setup_candles,
 )
 from liqva.domain.setups.long_life import (
@@ -161,6 +162,7 @@ SETUP = Setup(
         Parameter("wick_numerator", "Тінь: чисельник", 1000, "Частка тіні у свічці відбиття", 0),
         Parameter("wick_denominator", "Тінь: знаменник", 1000, "Частка тіні у свічці відбиття"),
     ),
+    uses=Uses(setup_timeframe=True, swing=False),
 )
 RETURN = Parameter(
     "return_bars",

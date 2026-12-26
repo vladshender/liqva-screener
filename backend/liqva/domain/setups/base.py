@@ -216,6 +216,19 @@ class Formation:
 
 
 @dataclass(frozen=True)
+class Uses:
+    """Which settings of the shared mechanism can change what declares this, and which cannot.
+
+    A setup speaks of its entries, a plan of its levels, so a run depends on what either of them
+    uses. Without a plan the target is a Swing the setup chooses, and the Swing always counts.
+    There is no usual answer: `test_declared_uses` proves every one of them on real runs.
+    """
+
+    setup_timeframe: bool  # With the same numbers in every parameter.
+    swing: bool  # How many candles before and after make a Swing.
+
+
+@dataclass(frozen=True)
 class Setup:
     """Everything the launch, the storage and the API need to know about one setup."""
 
@@ -224,6 +237,7 @@ class Setup:
     description: str
     steps: tuple[Step, ...]
     parameters: tuple[Parameter, ...]
+    uses: Uses  # By its entries.
     current: bool = True  # False once a later version has replaced its rules.
     # The plans of a trade it may be run with, the usual one first; none for the first versions.
     plans: tuple[str, ...] = ()

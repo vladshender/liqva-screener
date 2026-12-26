@@ -111,6 +111,7 @@ def test_catalogue_and_refusals_over_http(hypothesis_input):
                 "plans",
                 "formation",
                 "level_hours",
+                "uses",
             }
             assert all(s["name"] and s["note"] for s in row["steps"])
         # Every setup has one current version, under the same name as the earlier one.

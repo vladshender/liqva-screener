@@ -200,6 +200,8 @@ def catalogue() -> list[dict[str, Any]]:
                 }
                 for item in setup.all_parameters
             ],
+            # What its entries depend on; the plan adds what its levels do.
+            "uses": asdict(setup.uses),
             # What a trade may be, the usual one first; the first versions have none.
             "plans": list(setup.plans),
             "formation": None if setup.formation is None else asdict(setup.formation),

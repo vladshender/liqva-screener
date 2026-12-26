@@ -8,7 +8,7 @@ setups.
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -60,6 +60,7 @@ def catalogue() -> list[dict[str, Any]]:
             "short": plan.short,
             "description": plan.description,
             "through_close": plan.through_close,
+            "uses": asdict(plan.uses),
             "parameters": [
                 {
                     "name": item.name,
