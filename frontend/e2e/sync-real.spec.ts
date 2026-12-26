@@ -20,7 +20,7 @@ test('real offline mutation: duplicate/lost response, reload retry, cancel and e
   await start.evaluate((button:HTMLButtonElement)=>{button.click();button.click();});
   const retry=panel.getByRole('button',{name:'Повторити той самий запит'});
   await expect(retry).toBeVisible();expect(posts).toHaveLength(1);
-  await page.reload();await expect(retry).toBeEnabled();expect(posts).toHaveLength(1);
+  await page.reload();await openChartData(page);await expect(retry).toBeEnabled();expect(posts).toHaveLength(1);
   await retry.click();await expect(panel.getByRole('heading',{name:'Оновлення триває'})).toBeVisible();
   expect(posts).toHaveLength(2);expect(posts[1]).toEqual(posts[0]);
   const stored=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('liqva.manual-sync.v1')!));
