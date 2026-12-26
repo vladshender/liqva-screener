@@ -75,10 +75,10 @@ FILE_WEIGHTS: dict[str, int] = {
     "tests/integration/test_entry_conditions.py": 55,
     "tests/integration/test_trades.py": 55,
     "tests/integration/test_streamed_study_history.py": 50,
+    "tests/integration/test_hypothesis_cases.py": 45,
     "tests/integration/test_hypothesis_years_saved.py": 45,
     "tests/integration/test_hypothesis_years.py": 40,
     "tests/integration/test_variant_runs.py": 40,
-    "tests/integration/test_hypothesis_cases.py": 35,
     "tests/integration/test_session_levels.py": 35,
     "tests/integration/test_session_runs.py": 35,
     "tests/integration/test_trade_runs.py": 35,
@@ -98,8 +98,9 @@ FILE_WEIGHTS: dict[str, int] = {
 }
 LIGHT_FILE_WEIGHT = 5
 REST = "rest"
-# A slow machine needs about 300s for one part.
-PART_TIMEOUT = 600
+# With three parts on Ubuntu the slowest took 433s for PR #89, and PR #90 was stopped at 600s
+# about 84% through. Four parts are lighter, and the limit leaves room for a slow machine.
+PART_TIMEOUT = 900
 
 
 def main_test_files() -> list[str]:
