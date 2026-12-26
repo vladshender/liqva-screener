@@ -57,7 +57,7 @@ export function HypothesisTab({visible, route, show, sessionLost}: {
         launch={launch} open={open} cases={route.cases} showCases={cases => show({cases}, true)} compare={id => show({compare: id, cases: false}, true)} toLaunch={() => show({run: null, cases: false}, true)}
         repeat={run => toForm({body: savedBody(run), symbol: run.source.profile.symbol})} another={() => toForm({body: null})} />)}
     {setups && <div className="research-workbench" hidden={!!route.run}>
-      <HypothesisSetup setups={setups} launch={launch} asked={route.run ? null : asked} taken={() => setAsked(null)} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
+      <HypothesisSetup setups={setups} launch={launch} asked={route.run ? null : asked} taken={() => setAsked(null)} visible={visible && !route.run} version={savedRuns} open={open} refreshHistory={() => countSaved(n => n + 1)} sessionLost={sessionLost}
         history={<HypothesisHistory setups={setups} visible={visible && !route.run} version={savedRuns} open={open} returnTo={returnTo} sessionLost={sessionLost} />} />
     </div>}
   </section></Conditions>;

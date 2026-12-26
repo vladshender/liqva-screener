@@ -155,6 +155,11 @@ function usualPhrase(field: ParameterField, pair: Timeframes): string {
   const candles = `${count(bars)} ${plural(bars, 'свічка', 'свічки', 'свічок')}`, calendar = setup && calendarUnits[tf];
   return calendar ? `${candles} (${count(bars)} ${plural(bars, ...calendar)})` : `${candles} по ${timeframeLabel(tf)} (${barsDuration(bars, tf)}${setup ? ' торгів' : ''})`;
 }
+/** The line of the data that is always in sight, and what stands inside the block. */
+export const partialShort = (years: number[]) => `${yearsText(years)} завантажено не повністю`;
+export const partialText = (years: number[]) => `${yearsText(years)} ${years.length === 1 ? 'рік' : 'роки'} завантажено не повністю. Якщо повних свічок менше 90%, запуск зупиниться ще до розрахунку.`;
+/** Whether the file has a spread is known only after the run, so the line does not promise it. */
+export const spreadText = (planned: boolean) => planned ? 'спред ураховано, якщо він є у файлі' : 'спред не враховано';
 const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
 /** «чекати повернення 48 свічок по 5 хв (4 год)»: the usual values that follow the timeframes, for the collapsed line; null without any. */
 export const followingUsual = (setup: Setup, fields: HypothesisFields): string | null => {
@@ -178,7 +183,7 @@ export function movedText(setups: Setup[], before: HypothesisFields, next: Hypot
   else if (moved.length) lines.push(`Типові значення тепер інші: ${moved.map(([label, text]) => `${lowerFirst(label)} — ${text}`).join('; ')}.`);
   const reset = [
     ...old === setup ? [] : shownParameters(old, before.plan).filter(field => parameterValue(was, field) !== usualText(field, was)).map(field => field.label),
-    ...old !== setup && old.level_hours && JSON.stringify(before.level) !== JSON.stringify(old.level_hours) ? ['Години рівня'] : [],
+    ...old !== setup && old.level_hours && JSON.stringify(before.level) !== JSON.stringify(old.level_hours) ? [LEVEL_HOURS] : [],
     ...(planOf(old, before.plan)?.parameters ?? []).filter(p => next.planParameters !== before.planParameters && planValue(before, p) !== String(p.default)).map(p => p.label),
   ];
   if (reset.length) lines.push(`Змінені вами значення скинуто: ${quoted(reset)}.`);
@@ -242,6 +247,9 @@ const variantsText = (n: number) => `${count(n)} ${plural(n, 'варіант', '
 type Tried = Omit<Trials['total'], 'unreadable'>;
 const triedText = ({variants, checks}: Tried) => `${variantsText(variants)}, ${count(checks)} ${plural(checks, 'перевірка', 'перевірки', 'перевірок')}`;
 export const triedVariants = (variants: number) => `Перевірено ${variantsText(variants)} цього сетапу.`;
+/** Under «Запустити»: every new variant is one more chance for luck. */
+export const triedBefore = (variants: number) => variants === 0 ? 'Цей сетап ще не перевіряли.' :
+  `Уже перевірено ${variantsText(variants)} цього сетапу. Кожен новий варіант збільшує шанс випадкової удачі.`;
 export const trialsLine = (total: Tried) =>
   `Перевірено ${triedText(total)}. Інтервал вище нуля — ${count(total.above_zero)}, нижче — ${count(total.below_zero)}.`;
 export const setupTrials = (tried: Tried) => tried.checks + tried.finals === 0 ? 'Ще не перевіряли' :
@@ -319,6 +327,8 @@ export const damagedRequest = problem('Збережений запит пошк�
 export const unknownLaunch = (error: unknown) => problem('Невідомо, чи запуск створено',
   'Повторіть той самий запит. Якщо запуск уже є, другий не з’явиться.', error === null ? null : codeOf(error).code, ['repeat'], 'warning');
 
+/** The field with the hours of the level, as the form names it. */
+export const LEVEL_HOURS = 'Години, з яких беремо рівень';
 const usualPair: Timeframes = {zone_tf_s: 300, observation_tf_s: 300};
 /** The limit of one period on the server; minute entries and setups of a day and longer have more time. */
 const timeLimit = ({zone_tf_s, observation_tf_s}: Timeframes) => observation_tf_s === 60 || byCalendar(zone_tf_s) ? 'понад 5 хвилин' : 'понад хвилину';

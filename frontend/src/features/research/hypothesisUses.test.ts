@@ -116,7 +116,7 @@ describe('nothing changes silently', () => {
   it('numbers of the user that do not go to another setup or plan are named', () => {
     const mine = form(SESSION, R, {parameters: {target_bars: '48', reclaim_bars: '3', swing_left: '7'}, planParameters: {multiple: '3'}, level: {city: 'tokyo', start: '09:00', end: '17:00'}});
     const multiple = session.known.find(p => p.id === R)!.parameters[0].label;
-    expect(movedText(setups, mine, choose(mine, FVG, R))).toBe(`Змінені вами значення скинуто: «Чекати цілі», «Години рівня», «${multiple}».`);
+    expect(movedText(setups, mine, choose(mine, FVG, R))).toBe(`Змінені вами значення скинуто: «Чекати цілі», «Години, з яких беремо рівень», «${multiple}».`);
     expect(movedText(setups, mine, choose(mine, SESSION, NEAREST))).toBe(`Змінені вами значення скинуто: «${multiple}».`);
   });
 });

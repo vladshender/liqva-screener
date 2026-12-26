@@ -62,6 +62,18 @@ export const offeredSetups = (setups: Setup[], chosen: Pick<HypothesisFields, 's
   return plans.map(plan => ({key: choiceKey(setup.id, plan), setup, plan}));
 });
 
+/** The two lists of the form are the same pairs: the setups, and the targets of the chosen one. */
+export const offeredPlans = (setups: Setup[], chosen: Pick<HypothesisFields, 'setup' | 'plan'>): (string | null)[] =>
+  offeredSetups(setups, chosen).filter(({setup}) => setup.id === chosen.setup).map(({plan}) => plan);
+/** Another setup keeps the target with its numbers when it has the same one; otherwise it starts with its first. The rest belongs to a setup. */
+export function withSetup(setups: Setup[], fields: HypothesisFields, id: string): Partial<HypothesisFields> {
+  const next = setups.find(s => s.id === id), kept = !!next?.plans.some(p => p.id === fields.plan), plan = kept ? fields.plan : next?.plans[0]?.id ?? null;
+  return {setup: id, plan, planParameters: kept ? fields.planParameters : {}, parameters: {}, level: next?.level_hours ?? null, ...(next ? nextPair(next, plan, fields) : {})};
+}
+/** Another target keeps everything that belongs to the setup. */
+export const withPlan = (setup: Setup, fields: HypothesisFields, plan: string | null): Partial<HypothesisFields> =>
+  ({plan, planParameters: {}, ...nextPair(setup, plan, fields)});
+
 // ---- the plan of the trade: its numbers stand next to those of the setup
 export const planOf = (setup: Setup | undefined, id: string | null): Plan | null => setup?.known.find(p => p.id === id) ?? null;
 export const planValue = (fields: Pick<HypothesisFields, 'planParameters'>, {name, default: usual}: PlanParameter) => fields.planParameters[name] ?? String(usual);
@@ -78,6 +90,12 @@ export function chosenPlanOf(fields: Pick<HypothesisFields, 'plan' | 'planParame
   const numbers = plan.parameters.map(p => [p.name, planNumber(planValue(fields, p), p)] as const);
   return numbers.some(([, value]) => value === null) ? null : {id: plan.id, parameters: Object.fromEntries(numbers) as Record<string, number>};
 }
+/** One line of the list of targets, in the words of the catalogue: the chosen one has the numbers of the form, the others their usual ones. */
+export const targetText = (setup: Setup, id: string | null, chosen: ChosenPlan | null): string => {
+  const plan = planOf(setup, id);
+  if (id === null) return 'Без плану · результат не в R';
+  return plan?.choice.replace(/\{([^}]*)\}/g, (_, name: string) => count(chosen?.parameters[name] ?? plan.parameters.find(p => p.name === name)!.default)) ?? id;
+};
 /** The numbers the name of the plan does not tell already, when they are not the usual ones. */
 export const changedPlan = (setup: Setup, chosen: ChosenPlan | null | undefined): string | null => (planOf(setup, chosen?.id ?? null)?.parameters ?? [])
   .filter(p => chosen!.parameters[p.name] !== p.default && !planOf(setup, chosen!.id)!.short.includes(`{${p.name}}`))
@@ -216,6 +234,8 @@ export const chosenYears = (chosen: number[] | null, base: YearSource): number[]
 const wholeYears = ({years}: YearSource, chosen: number[]) => chosen.every(year => years.some(y => y.year === year && y.whole));
 /** Ticks first, then minute bars, as for one period; when no series has all the years whole, the one that offered them. */
 export const yearSource = (sources: YearSource[], base: YearSource, chosen: number[]) => sources.find(item => wholeYears(item, chosen)) ?? base;
+/** The chosen years that this series does not have whole: the run may stop on them before it starts. */
+export const partialYears = ({years}: YearSource, chosen: number[]) => years.filter(y => !y.whole && chosen.includes(y.year)).map(y => y.year);
 export const minuteYears = (sources: YearSource[], chosen: number[]) =>
   sources.find(item => item.series.series_family === M1 && chosen.every(year => openYears(item).includes(year)))?.series ?? null;
 export const yearsPeriod = (years: number[]): FxPeriod => ({start: yearRange(years[0]).start, end: yearRange(years.at(-1)!).end});
