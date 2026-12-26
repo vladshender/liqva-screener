@@ -719,7 +719,7 @@ footer { border-top: 1px solid var(--grid); margin-top: var(--space-24); padding
 .sync-plan-actions .primary { flex: 1; }
 .data-hub > :is(.data-card, .data-more) { margin-top: 14px; }
 .data-more { padding: 0 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); } .data-more[open] { padding-bottom: 16px; background: none; }
-.data-more > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 42px; padding: 0; border: 0; background: none; }
+.data-more > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 42px; padding: 0; border: 0; background: none; } .data-more > summary::after, .data-more[open] > summary::after { content: none; }
 .data-more > summary > strong::before { content: '▸ '; } .data-more[open] > summary > strong::before { content: '▾ '; } .data-more > summary > span { color: var(--muted); font-size: var(--type-14); }
 .data-more > .data-actions { justify-content: flex-end; margin-bottom: 12px; } .data-more + p { margin-top: 12px; }
 .mt5-import h4 { margin-top: 16px; }
