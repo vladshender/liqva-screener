@@ -1,4 +1,5 @@
 import type { FxEvidence } from '../../api/streamedStudy';
+import { RESERVED_START } from '../../api/hypotheses';
 import { TICKS, seriesBounds, type FxPeriod, type FxSeries } from '../../api/fxSeries';
 import { utc } from './presentation';
 
@@ -35,6 +36,11 @@ export function allSeriesBounds(options: FxSeries[]): FxPeriod | null {
     const {start, end} = seriesBounds(series);
     return {start: start < bounds.start ? start : bounds.start, end: end > bounds.end ? end : bounds.end};
   }, seriesBounds(options[0]));
+}
+
+/** The part before the reserved year. Data that lie wholly after it stay as they are: the server refuses them. */
+export function openFxBounds(bounds: FxPeriod): FxPeriod {
+  return bounds.start < RESERVED_START && bounds.end > RESERVED_START ? {...bounds, end: RESERVED_START} : bounds;
 }
 
 export function fxInput(us: bigint) {

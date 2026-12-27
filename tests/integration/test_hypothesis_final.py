@@ -1,6 +1,7 @@
 """The reserved year is closed to ordinary runs and open once to an unchanged variant."""
 
 from datetime import datetime, timezone
+from pathlib import Path
 from random import Random
 import shutil
 from uuid import uuid4
@@ -14,6 +15,7 @@ from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
 from liqva.hypothesis_history import FILES
 from liqva.hypothesis_run import DAY, HypothesisRequest, loaded_data
+from liqva.hypothesis_years import compute_any
 from liqva.services.hypothesis_jobs import FinalExists, HypothesisJobs
 from liqva.storage import Store, StorageError
 from tests.integration.saved_hypotheses import in_r, interval, save, saved_value
@@ -138,6 +140,41 @@ def test_a_period_may_end_exactly_where_the_reserved_year_begins(hypothesis_inpu
             jobs.start("edge", edge)
     finally:
         jobs.close()
+
+
+def test_a_direct_calculation_keeps_the_reserved_year_closed(hypothesis_input, monkeypatch):
+    """The check of the form and the worker both come here, whatever the service said before."""
+    store, req = hypothesis_input
+    root, other = store.root / "fx-m1", str(uuid4())
+    refuse_prices(monkeypatch)
+    whole = {"start_us": str(trials.FINAL.start_us), "end_us": str(trials.FINAL.end_us)}
+    part = {"start_us": str(us(2026, 3, 2)), "end_us": str(us(2026, 4, 1))}
+    for changes in (
+        whole,
+        part,
+        {**part, "final_of": other},
+        {"start_us": str(us(2025, 12, 1)), "end_us": str(us(2026, 1, 1) + HOUR)},
+        {"start_us": str(us(2027, 2, 1)), "end_us": str(us(2027, 3, 1))},
+        {**whole, "years": [2026]},
+        {"years": [2025, 2026], "start_us": str(us(2025, 1, 1)), "end_us": whole["end_us"]},
+    ):
+        closed = HypothesisRequest.model_validate({**req.model_dump(), **changes})
+        with pytest.raises(ValueError, match="^reserved_period$"):
+            compute_any(root, closed, None)
+    monkeypatch.undo()
+    # These two pass the rule and stop at the data, which end long before.
+    edge = {"start_us": str(us(2025, 12, 1)), "end_us": str(us(2026, 1, 1))}
+    for changes in (edge, {**whole, "final_of": other}):
+        allowed = HypothesisRequest.model_validate({**req.model_dump(), **changes})
+        with pytest.raises(fx_study.CoverageError):
+            compute_any(root, allowed, None)
+
+
+def test_the_form_closes_the_same_year():
+    source = Path(__file__).parents[2] / "frontend/src/api/hypotheses.ts"
+    text = source.read_text(encoding="utf-8")
+    assert f"RESERVED_START = {trials.RESERVED.start_us:_}n;" in text
+    assert f"end_us: '{trials.FINAL.end_us}'" in text
 
 
 def test_runs_saved_before_the_rule_stay_readable_and_repeatable(hypothesis_input):

@@ -5,6 +5,7 @@ No real market study, no _inspect/reader/prepare availability injection.
 """
 
 from contextlib import contextmanager
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import pytest
 
 from liqva import backup, source_evidence as evidence
 from liqva.api import ORIGIN, create_app
-from liqva.crypto_ingest import ingest, verify
+from liqva.crypto_ingest import day_us, ingest, verify
 from liqva.dataset_pins import create_owned
 from liqva.domain.completed_bars import BarRequest, NATIVE_QUALITY
 from liqva.domain.v2 import TimeRange
@@ -43,7 +44,8 @@ def test_shipped_portable_card_has_stable_cross_platform_acceptance_binding():
     assert card["reconciliation"]["decoded"] == 153573
 
 
-def fixture(tmp, monkeypatch, *, rows=None):
+def fixture(tmp, monkeypatch, *, rows=None, day="2025-01-01"):
+    start = day_us(date.fromisoformat(day))
     market, owner = tmp / "native", tmp / "owner"
     store = Store(owner)
     store.close()
@@ -52,9 +54,10 @@ def fixture(tmp, monkeypatch, *, rows=None):
         rows
         if rows is not None
         else [
-            row(event_id=str(i), price=str(p), qty="1", offset=i * 60000 + 1)
+            row(day, event_id=str(i), price=str(p), qty="1", offset=i * 60000 + 1)
             for i, p in enumerate((100, 120, 100, 110, 100, 90, 90))
         ],
+        period=day,
     )
     outcome = ingest(item, market)
     manifest = verify(market, outcome["series_id"], outcome["revision_id"])
@@ -68,7 +71,7 @@ def fixture(tmp, monkeypatch, *, rows=None):
             k: manifest[k]
             for k in ("series_id", "revision_id", "identity", "partitions", "sources")
         },
-        "span": {"start_us": str(START), "end_us": str(START + 10 * MINUTE)},
+        "span": {"start_us": str(start), "end_us": str(start + 10 * MINUTE)},
         "overrides": [],
         "limitations": ["SYNTHETIC TEST ONLY; no provider qualification"],
     }

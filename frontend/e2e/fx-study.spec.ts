@@ -612,6 +612,30 @@ test('SF-1 stops a period with too many candles and offers both ways out', async
   expect(checks).toBe(0);
 });
 
+test('the reserved year is explained in the form and never sent', async ({page}) => {
+  await shell(page, () => [{...m1, coverage:cover('2025-06-01T00:00','2026-07-01T00:00')}]);
+  let checks = 0;
+  await page.route('**'+stream+'/preflight', route => { checks++; return route.fulfill({json:refusal}); });
+  await openForm(page);
+  await expect(end(page)).toHaveValue('2025-12-29T00:00');
+  await expect(page.getByText(/Дані EURUSD є з 01\.06\.2025 до 31\.12\.2025 \(UTC\)\. 2026 рік відкладено/)).toBeVisible();
+  await end(page).fill('2026-01-01T01:00');
+  await expect(page.getByRole('alert')).toContainText('Період зачіпає 2026 рік');
+  await expect(page.getByRole('alert')).toContainText('2026 рік відкладено для фінальної перевірки. Виберіть кінець не пізніше 31.12.2025.');
+  await expect(end(page)).toHaveAttribute('aria-invalid','true');
+  await expect(verify(page)).toBeDisabled();
+  await screenshot(page,'H1-reserved');
+  await byName(page,'Поставити 31.12.2025').click();
+  await expect(end(page)).toHaveValue('2026-01-01T00:00');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
+  await start(page).fill('2026-02-01T00:00');
+  await end(page).fill('2026-03-01T00:00');
+  await byName(page,'Поставити 31.12.2025').click();
+  await expect(end(page)).toHaveValue('2025-12-29T00:00');
+  expect(checks).toBe(0);
+});
+
 test('SF-2 and SF-3 name the wrong period and evaluation time in FX and Crypto', async ({page}) => {
   await shell(page);
   await openForm(page);

@@ -14,7 +14,7 @@ from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.trade_statistics import difference, place
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import divisions
-from liqva.hypothesis_run import ActiveSeries, year_range
+from liqva.hypothesis_run import ActiveSeries, HypothesisRequest, year_range
 from liqva.ingest import contained_open
 from liqva.storage import Store
 
@@ -24,6 +24,28 @@ HOLDOUT = "fx-holdout-2026-v1"
 RESERVED = TimeRange(1_767_225_600_000_000, 1_798_761_600_000_000)  # 2026-01-01 .. 2027-01-01
 # The market and a yearly MT5 file end at 17:00 New York; the last two hours stay reserved.
 FINAL = TimeRange(RESERVED.start_us, RESERVED.end_us - 2 * fx_m1.HOUR_US)
+
+
+def reserved(end_us: int) -> bool:
+    """Whether a period that ends here reaches the reserved year or anything after it.
+
+    The one rule for FX everywhere; a period may end exactly where the year starts.
+    """
+    return end_us > RESERVED.start_us
+
+
+def reserved_message() -> str:
+    year = datetime.fromtimestamp(RESERVED.start_us // 1_000_000, timezone.utc).year
+    return (
+        f"{year} рік відкладено для фінальної перевірки. "
+        f"Виберіть кінець періоду не пізніше 31.12.{year - 1}."
+    )
+
+
+def is_final(req: HypothesisRequest) -> bool:
+    """Whether a request is a final check on its one allowed period."""
+    period = int(req.start_us), int(req.end_us)
+    return req.final_of is not None and period == (FINAL.start_us, FINAL.end_us)
 
 
 def _whole(spans: list[tuple[int, int]], sessions: tuple[TimeRange, ...]) -> bool:

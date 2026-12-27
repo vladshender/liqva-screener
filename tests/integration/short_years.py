@@ -17,11 +17,12 @@ POPEN = subprocess.Popen
 # The same cut for the worker, which starts from clean modules.
 WORKER = """
 import datetime
-from liqva import hypothesis_run
+from liqva import hypothesis_run, hypothesis_trials
 from liqva.domain.v2 import TimeRange
 def us(*wall):
     return int(datetime.datetime(*wall, tzinfo=datetime.timezone.utc).timestamp()) * 1_000_000
 hypothesis_run.year_range = lambda y: TimeRange(us(y, 2, 1), us(y, 2, 21, 22))
+hypothesis_trials.FINAL = hypothesis_run.year_range(2026)
 # HERE
 from liqva.hypothesis_child import main
 main()

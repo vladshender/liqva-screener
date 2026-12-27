@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
-from liqva import fx_study
+from liqva import fx_study, hypothesis_trials as trials
 from liqva.domain.hypothesis_comparison import Sample, describe, years_identity
 from liqva.domain.hypothesis_types import HypothesisSummary
 from liqva.domain.trade_statistics import TradeSample
@@ -219,4 +219,7 @@ def compute_years(
 
 
 def compute_any(root: Path, req: HypothesisRequest, directory: Path | None) -> dict[str, Any]:
+    """Every way to calculate a run; the reserved year opens only for the final check."""
+    if trials.reserved(int(req.end_us)) and not trials.is_final(req):
+        raise ValueError("reserved_period")
     return (compute if req.years is None else compute_years)(root, req, directory)
