@@ -105,12 +105,13 @@ class Swap(NamedTuple):
 
 @dataclass(frozen=True)
 class Costs:
-    commission: Decimal = Decimal("3.5")  # USD for a lot, on each side.
-    slippage: int = 3  # Points against the account on every order that is not a limit.
+    """What is taken as money. The spread and the slippage are in the prices of the engine."""
+
+    commission: Decimal  # USD for a lot, on each side.
     swap: Swap | None = None  # Unknown swaps are told as unknown, not as zero.
 
     def __post_init__(self) -> None:
-        if self.commission < 0 or self.slippage < 0:
+        if self.commission < 0:
             raise ValueError("backtest_negative_costs")
 
     def fee(self, lots: Decimal) -> Decimal:
@@ -122,8 +123,8 @@ class Costs:
 class Sizing:
     """How many lots: a percent of the balance or a sum at risk, or always the same lot."""
 
-    kind: Literal["risk", "sum", "lot"] = "risk"
-    value: Decimal = Decimal(1)
+    kind: Literal["risk", "sum", "lot"]
+    value: Decimal
 
     def __post_init__(self) -> None:
         if self.value <= 0:

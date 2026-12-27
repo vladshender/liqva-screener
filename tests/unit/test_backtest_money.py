@@ -21,6 +21,7 @@ D = Decimal
 EURUSD = Pair("EURUSD", 5, 10)
 USDJPY = Pair("USDJPY", 3, 10)
 USDCAD = Pair("USDCAD", 5, 10)
+COSTS = Costs(D("3.5"))
 
 
 @pytest.mark.parametrize(
@@ -90,26 +91,26 @@ def test_a_step_is_a_whole_number_of_units():
 def test_the_lot_of_one_percent():
     """10 000 USD, a stop 20 pips away: 100 / (200 + 7) = 0.483 of a lot."""
     risk = Risk(200, 109_800)
-    lots = Sizing("risk", D(1)).lots(EURUSD, Costs(), D(10_000), risk)
+    lots = Sizing("risk", D(1)).lots(EURUSD, COSTS, D(10_000), risk)
     assert lots == D("0.48")
     # 0.48 * 200 for the price and twice 1.68 of commission.
-    assert risk.money(EURUSD, Costs(), lots) == D("99.36")
+    assert risk.money(EURUSD, COSTS, lots) == D("99.36")
 
 
 def test_the_lot_of_a_yen_pair_is_converted_at_the_stop():
     """A stop at 149.800 after 150.000: 20 000 yen of a lot are 133.51 USD there, not 133.33."""
     risk = Risk(200, 149_800)
-    assert risk.of_a_lot(USDJPY, Costs()) == Fraction(20_000_000, 149_800) + 7
-    lots = Sizing("risk", D(1)).lots(USDJPY, Costs(), D(10_000), risk)
+    assert risk.of_a_lot(USDJPY, COSTS) == Fraction(20_000_000, 149_800) + 7
+    lots = Sizing("risk", D(1)).lots(USDJPY, COSTS, D(10_000), risk)
     assert lots == D("0.71")  # 100 / 140.51
-    assert risk.money(USDJPY, Costs(), lots) == D("99.75")  # 94.79 + 2 * 2.48
+    assert risk.money(USDJPY, COSTS, lots) == D("99.75")  # 94.79 + 2 * 2.48
 
 
 def test_other_ways_of_a_size():
     risk = Risk(200, 109_800)
-    assert Sizing("sum", D(50)).lots(EURUSD, Costs(), D(1), risk) == D("0.24")
-    assert Sizing("lot", D("0.7")).lots(EURUSD, Costs(), D(1), risk) == D("0.70")
-    assert Sizing("risk", D(1)).lots(EURUSD, Costs(), D("-3.00"), risk) == 0
+    assert Sizing("sum", D(50)).lots(EURUSD, COSTS, D(1), risk) == D("0.24")
+    assert Sizing("lot", D("0.7")).lots(EURUSD, COSTS, D(1), risk) == D("0.70")
+    assert Sizing("risk", D(1)).lots(EURUSD, COSTS, D("-3.00"), risk) == 0
 
 
 def test_a_lot_never_grows_by_rounding():
@@ -131,7 +132,7 @@ def test_a_lot_never_grows_by_rounding():
 
 
 def test_the_largest_lot_is_a_limit():
-    assert Sizing("risk", D(1)).lots(EURUSD, Costs(), D(10**9), Risk(10, 110_000)) == 100
+    assert Sizing("risk", D(1)).lots(EURUSD, COSTS, D(10**9), Risk(10, 110_000)) == 100
 
 
 @pytest.mark.parametrize(
@@ -157,16 +158,15 @@ def test_a_rest_below_the_smallest_lot_goes_with_the_part():
 
 
 def test_commission_is_rounded_on_each_side():
-    assert Costs().fee(D("0.48")) == D("1.68")
-    assert Costs().fee(D("0.01")) == D("0.04")  # 0.035 goes to the even cent.
-    assert Costs().fee(D("0.03")) == D("0.10")  # 0.105 goes to the even cent.
+    assert COSTS.fee(D("0.48")) == D("1.68")
+    assert COSTS.fee(D("0.01")) == D("0.04")  # 0.035 goes to the even cent.
+    assert COSTS.fee(D("0.03")) == D("0.10")  # 0.105 goes to the even cent.
     assert Costs(D(0)).fee(D(5)) == 0
 
 
-@pytest.mark.parametrize("wrong", [{"commission": D(-1)}, {"slippage": -1}])
-def test_costs_never_pay(wrong):
+def test_a_commission_never_pays():
     with pytest.raises(ValueError, match="backtest_negative_costs"):
-        Costs(**wrong)
+        Costs(D(-1))
 
 
 def test_a_week_of_swaps_is_seven_nights():

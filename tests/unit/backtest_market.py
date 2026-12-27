@@ -65,8 +65,8 @@ class Few(Desk):
     def __init__(self, places=1):
         self.places = places
 
-    def admit(self, quote, price, stop, busy):
-        return super().admit(quote, price, stop, busy) if busy < self.places else "position_open"
+    def admit(self, offer, others):
+        return super().admit(offer, others) if len(others) < self.places else "position_open"
 
 
 def told(trade, turn=0):

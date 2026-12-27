@@ -20,7 +20,7 @@ class Lot(Desk):
     def __init__(self, lots):
         self.lots = D(lots)
 
-    def admit(self, quote, price, stop, busy):
+    def admit(self, offer, others):
         return self.lots
 
 

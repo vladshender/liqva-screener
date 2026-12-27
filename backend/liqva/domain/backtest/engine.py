@@ -29,7 +29,16 @@ from liqva.domain.trade import MINUTE, REASONS, Limit, Minutes
 
 Mode = Literal["research", "account"]
 Moment = Literal["open", "inside", "close"]
-ExitKind = Literal["stop", "target", "partial", "time", "market_closed", "data_end", "unknown"]
+ExitKind = Literal[
+    "stop",
+    "target",
+    "partial",
+    "time",
+    "market_closed",
+    "data_end",
+    "account_stopped",
+    "unknown",
+]
 # Why a signal did not become a trade, besides the reasons its plan has.
 SKIPPED = {
     **REASONS,
@@ -41,6 +50,10 @@ SKIPPED = {
     "target_first": "Ціна дійшла до цілі раніше, ніж до ордера",
     "data_gap": "Пропуск даних, поки ордер чекав",
     "data_end": "Дані закінчилися, поки ордер чекав",
+    "position_open": "Позиція вже відкрита",
+    "lot_too_small": "Лот за цим ризиком менший за найменший",
+    "margin": "Бракує вільних коштів за цього плеча",
+    "account_stopped": "На рахунку не лишилося грошей, торгівлю зупинено",
     "run_failed": "Запуск зупинено раніше: позицію не вдалося закрити до закриття ринку",
 }
 # What is worth knowing about a trade before its result is believed.
@@ -50,6 +63,7 @@ MARKS = {
     "gap": "Під час угоди або очікування був пропуск даних понад 5 хв",
     "data_end": "Закрито останньою відомою ціною: далі даних немає",
     "small_part": "Частина менша за найменший лот: на рівні нічого не закрито",
+    "largest_lot": "Лот обмежено найбільшим дозволеним, ризик менший за заданий",
 }
 
 
@@ -151,11 +165,25 @@ class Breach(NamedTuple):
     closure_us: int
 
 
-class Desk:
-    """Trades every signal with one lot: whoever wants to see the trades without an account."""
+class Offer(NamedTuple):
+    """A trade that could begin now."""
 
-    def admit(self, quote: Quote, price: int, stop: int, busy: int) -> Decimal | str:
-        """Lots of a trade that could be entered at a price now, or the reason to skip it."""
+    quote: Quote
+    moment: Moment
+    price: int  # By the side it enters by, before the slippage.
+    paid: int
+    stop: int
+
+
+class Desk:
+    """Trades every signal with one lot: whoever wants to see the trades without an account.
+
+    The engine calls it in the order of events. `trades` are those that hold a place now; one that
+    was closed inside this minute still does.
+    """
+
+    def admit(self, offer: Offer, others: Sequence[Trade]) -> Decimal | str:
+        """Lots of a trade, or the reason to skip it."""
         return Decimal(1)
 
     def part(self, trade: Trade, share: Fraction) -> Decimal:
@@ -172,8 +200,21 @@ class Desk:
     def left(self, trade: Trade, done: Exit) -> None:
         """The whole trade or a part of it is closed."""
 
-    def night(self, trade: Trade, evening: Evening, before: Quote) -> None:
-        """A trade is held over 17:00 New York; `before` is the last minute known then."""
+    def day(self, time_us: int, before: Quote | None, trades: Sequence[Trade]) -> None:
+        """A minute is coming; `before` is the last one that was followed."""
+
+    def evening(self, evening: Evening, before: Quote, trades: Sequence[Trade]) -> None:
+        """Trades are held over 17:00 New York."""
+
+    def opened(self, quote: Quote, trades: Sequence[Trade]) -> None:
+        """Everything that happens at the opening has happened."""
+
+    def worst(self, quote: Quote, trades: Sequence[Trade]) -> bool:
+        """Stops and entries inside the minute are done, profits are not: is the money gone?"""
+        return False
+
+    def closed(self, quote: Quote, trades: Sequence[Trade]) -> None:
+        """The minute is over."""
 
 
 def order_by_decision(value: "Signal | Waiting") -> tuple[int, str]:
@@ -201,6 +242,7 @@ class Engine:
         self.waiting: list[Waiting] = []
         self.skipped: list[tuple[Signal, str]] = []
         self.failed: Breach | None = None
+        self.before: Quote | None = None
 
     def run(self, minutes: Minutes, signals: Iterable[Signal], last: bool = True) -> None:
         """One piece of time. After the last one a trade may stay open; before it none does."""
@@ -280,6 +322,7 @@ class Engine:
             self._silence()
         if self.failed is None:
             self._nights(quote)
+            self.desk.day(quote.time_us, self.before, self.open)
             self._leave_at_open(quote)
         self._place(item for item in orders if item[0].decision_us >= quote.time_us)
         if self.failed is not None:
@@ -287,9 +330,11 @@ class Engine:
                 self._skip(waiting.signal, "run_failed")
             return
         self._enter_at_open(quote, market)
+        self.desk.opened(quote, self.open)
         self._inside(quote)
         if not self.account:
             self._time_is_over(quote)
+        self.desk.closed(quote, self.open)
         self.open = [trade for trade in self.open if not trade.closed]
         if self.way.stop is not None:
             self._move_stops(quote)
@@ -335,11 +380,12 @@ class Engine:
         for waiting in self.waiting:
             self._skip(waiting.signal, waiting.why if waiting.until_us <= known_us else "data_end")
         self.waiting = []
-        if goes_on:
+        if goes_on and self.before is not None:
             for trade in self.open:
                 trade.marks.add("data_end")
                 self._leave(trade, self.before, "close", "data_end", self.before.close)
             self.open = []
+            self.desk.closed(self.before, self.open)
 
     def _nights(self, quote: Quote) -> None:
         evenings = self.evenings
@@ -348,7 +394,9 @@ class Engine:
             for trade in self.open:
                 trade.nights += 1
                 trade.swap_nights += now.nights
-                self.desk.night(trade, now, self.before)
+            if self.open:
+                assert self.before is not None
+                self.desk.evening(now, self.before, self.open)
             self.evening += 1
 
     # At the opening.
@@ -393,6 +441,8 @@ class Engine:
         closure = None
         if not minutes.through_close:
             closure = minutes.hours.session_end(quote.time_us)
+        kind = waiting.order.kind
+        paid = price if kind == "limit" else price + self.rules.slippage
         reason: Decimal | str
         if bid <= signal.stop:
             reason = "past_stop"
@@ -407,11 +457,11 @@ class Engine:
         ):
             reason = "before_close"
         else:
-            reason = self.desk.admit(quote, price, signal.stop, len(self.open))
+            offer = Offer(quote, moment, price, paid, signal.stop)
+            reason = self.desk.admit(offer, self.open)
         if isinstance(reason, str):
             self._skip(signal, reason)
             return None
-        kind = waiting.order.kind
         trade = Trade(
             len(self.trades) + 1,
             signal,
@@ -420,7 +470,7 @@ class Engine:
             quote.time_us,
             moment,
             price,
-            price if kind == "limit" else price + self.rules.slippage,
+            paid,
             quote.spread,
             signal.stop,
             reason,
@@ -472,10 +522,22 @@ class Engine:
             else:
                 rest.append(waiting)
         self.waiting = rest
+        if self.desk.worst(quote, self.open):
+            self._stop_trading(quote)
+            return
         for trade in self.open:
             # In the minute of a limit order a level may have been met before the entry.
             if not trade.closed and not self._met_unseen(trade, quote):
                 self._take_profit(trade, quote)
+
+    def _stop_trading(self, quote: Quote) -> None:
+        """Everything is closed at the worst price of the minute that took the last money."""
+        for trade in self.open:
+            if not trade.closed:
+                self._leave(trade, quote, "inside", "account_stopped", quote.low)
+        for waiting in self.waiting:
+            self._skip(waiting.signal, "account_stopped")
+        self.waiting = []
 
     @staticmethod
     def _met_unseen(trade: Trade, quote: Quote) -> bool:
