@@ -91,7 +91,9 @@ def planned_value(alone, plan, layers=(), both=None, **request):
     return {**value, "trades": {**in_r(alone), "entries": 0, "evidence_sha256": empty}}
 
 
-def save(store, value, created_us, identifier=None, key=None):
+def save(store, value, created_us, identifier=None, key=None, evidence=None):
+    """`evidence` has the lines of the files with trades and layers; without it they are empty."""
+    evidence = evidence or {}
     identifier = str(UUID(int=identifier)) if identifier is not None else str(uuid4())
     stage = store.root / "hypotheses" / (".stage-" + identifier)
     stage.mkdir(parents=True)
@@ -102,9 +104,11 @@ def save(store, value, created_us, identifier=None, key=None):
     for name in map(history.year_file, years) if years else ("events.jsonl",):
         history.put(stage / name, gzip.compress(b"", mtime=0) if years else b"")
     if "context" in value:
-        history.put(stage / history.CONTEXT_FILE, gzip.compress(b"", mtime=0))
+        lines = evidence.get("context", b"")
+        history.put(stage / history.CONTEXT_FILE, gzip.compress(lines, mtime=0))
     if "trades" in value:
-        history.put(stage / history.TRADES_FILE, gzip.compress(b"", mtime=0))
+        lines = evidence.get("trades", b"")
+        history.put(stage / history.TRADES_FILE, gzip.compress(lines, mtime=0))
     history.put(stage / "result.json", encoded(value))
     sha = history.publish(stage, identifier)
     with store.db() as db:

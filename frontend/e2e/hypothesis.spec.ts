@@ -933,7 +933,7 @@ test('the final check says why it is unavailable', async ({page}) => {
   for (const [answer, text] of [[refusedFinal('final_data_incomplete'), '2026 рік відкладеноЖодна перевірка його не бачить. Він для однієї фінальної перевірки, коли будуть дані за весь рік.'],
     [refusedFinal('final_no_interval'), 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.'],
     [refusedFinal('study_unavailable'), 'Дані цього запуску змінилися або недоступні.'],
-    [refusedFinal('final_exists', FINAL), 'Для цих правил фінальна перевірка вже є.']] as const) {
+    [refusedFinal('final_exists', FINAL), 'Її вже виконано для цих правил або для інших, що дають на історії ті самі угоди.']] as const) {
     api.final = () => answer;
     await openOrigin(page);
     await expect(finalBlock(page)).toContainText(text);
@@ -1040,7 +1040,7 @@ test('a final check survives a lost answer, a refusal and a cancel without the f
   await finalBlock(page).getByRole('button', {name:'До запуску'}).click();
   api.start = () => finals.refused;
   await byName(page, 'Повторити той самий запит').click();
-  await expect(alert).toContainText('Фінальна перевірка вже єДля цих правил її вже виконано. Новий запуск не створено.');
+  await expect(alert).toContainText('Фінальна перевірка вже єЇї вже виконано для цих правил або для інших, що дають на історії ті самі угоди. Новий запуск не створено.');
   expect(new Set(api.made('/jobs').map(call => call.key)).size).toBe(1);
   await expect(byName(page, 'Повернутися до форми')).toHaveCount(0);
   await byName(page, 'Відкрити фінальну перевірку').click();
