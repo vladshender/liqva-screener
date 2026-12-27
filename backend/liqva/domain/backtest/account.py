@@ -75,6 +75,10 @@ class Account(Desk):
         """What the open part of a trade would bring at a price, without a commission."""
         return self.pair.usd(price - trade.price, trade.left, *self._sides(price, spread))
 
+    def worth(self, trade: Trade, quote: Quote) -> Decimal:
+        """An open trade by the last price of a minute; leaving would cost a commission more."""
+        return self._worth(trade, quote.close, quote.spread)
+
     def _value(self, trades: Sequence[Trade], price: int, spread: int) -> Decimal:
         return sum((self._worth(t, price, spread) for t in trades if t.left), self.book.balance)
 
