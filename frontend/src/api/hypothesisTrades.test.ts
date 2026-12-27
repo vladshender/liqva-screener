@@ -45,6 +45,19 @@ describe('a run with a plan', () => {
     expect([old.trades, old.request.plan]).toEqual([null, undefined]);
     expect(old.comparison?.compared).toBe(recorded.old.data.comparison.compared);
   });
+  it('has a reserve and two numbers of random entries only by the current rules', () => {
+    const current = (d: Node) => [d.trades, ...d.years.map((y: Node) => y.trades)].forEach((t: Node) => {
+      const {mean_ci_low_r} = t.net;
+      Object.assign(t, {random_per_trade: 1000, random_at_least: 100});
+      t.net.reserve = {pips: '0.5', mean_ci_low_r};
+    });
+    const old = read(recorded.years).trades!, now = read(spoiled(recorded.years, current)).trades!;
+    expect([old.random_per_trade, old.random_at_least, old.net!.reserve]).toEqual([100, 100, null]);
+    expect([now.random_per_trade, now.random_at_least, now.net!.reserve]).toEqual([1000, 100, {pips: '0.5', mean_ci_low_r: old.net!.mean_ci_low_r}]);
+    for (const spoil of [(t: Node) => { delete t.net.reserve; }, (t: Node) => { delete t.random_at_least; }, (t: Node) => { t.random_at_least = 1001; },
+      (t: Node) => { t.net.reserve.mean_ci_low_r = t.net.mean_ci_low_r === null ? '0.100000000000' : null; }, (t: Node) => { t.net.reserve.more = 1; }])
+      expect(() => read(spoiled(recorded.years, d => { current(d); spoil(d.trades); }))).toThrow('invalid_response');
+  });
   it('may have no spread, and then nothing after it', () => {
     const bare = (t: Node) => { t.net = null; t.net_reason = 'no_spread'; };
     const value = read(spoiled(recorded.years, d => { bare(d.trades); d.trades.years_without_spread = [2024]; bare(d.years[1].trades); }));

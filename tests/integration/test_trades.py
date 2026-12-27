@@ -34,6 +34,7 @@ from tests.unit.test_fx_m1 import us, write
 from tests.unit.test_hypothesis_pooled import named
 
 DAY_US = DAY * 1_000_000
+MOST = 1000  # Random entries of a trade.
 COMPARED = "same-hour-100-paired-day-bootstrap-2000-p2.5-p97.5-min30-v2"
 
 
@@ -211,7 +212,7 @@ def random(book, line, usable, own, period, seed, step, long, rule):
     slots = 60 * MIN // step
     order = trade_reference.drawn(first, last - first + 1, slots, step, usable, own, seed)
     ends, total = Counter(), 0
-    for start in islice((start for start in order if start in able), 100):
+    for start in islice((start for start in order if start in able), min(len(able), MOST)):
         decision, minute = able[start]
         if (key := (start, long, risk, reward, rule)) not in book.slots:
             price = book.quotes[minute][0]
@@ -309,7 +310,7 @@ def compare_numbers(trades_of_run, rows, pip, weeks, identity=None):
         (net, "mean", values, "setup-mean"),
         (against, "difference", pairs, "setup-minus-random"),
     ):
-        low, high, count = trade_reference.interval(rows_of, identity, label, weeks)
+        low, high, count = trade_reference.studentized_interval(rows_of, identity, label, weeks)
         assert shown["weeks" if weeks else "days"] == count
         for edge, value in (("low", low), ("high", high)):
             close_to(shown[f"{name}_ci_{edge}_r"], value)

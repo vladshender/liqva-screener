@@ -88,23 +88,29 @@ const wayOf = shape({
   random_per_trade: count, few_random_candles: count, interval_unit: one('days', 'weeks'), pip_points: count, median_stop_pips: nullable(pips),
   nights: shape({trades: count, nights: count}), gross: parseSide as Parser<TradeSide>, net: (v: unknown) => v, net_reason: nullable(key),
 });
+/** The lower limit of the mean with a few more pips of costs on every trade. */
+const reserveOf = shape({pips: pattern(/^[0-9]{1,3}\.[0-9]$/), mean_ci_low_r: nullable(inR)});
 /** The trades of a run or of one of its years. Without a spread in the data there is no result after it. */
 export function parseTrades(value: unknown) {
-  const {years_without_spread: bare, evidence_sha256, ...rest} = object(value), all = wayOf(rest), {trades, gross, interval_unit: unit} = all;
-  let net: (TradeSide & {mean_ci_low_r: string | null; mean_ci_high_r: string | null; mean_ci_reason: string | null; units: number; against: Against}) | null = null;
+  // Runs of the first rules have no reserve and compare every trade with one number of random entries.
+  const {years_without_spread: bare, evidence_sha256, random_at_least: least, ...rest} = object(value), all = wayOf(rest), {trades, gross, interval_unit: unit} = all;
+  const random_at_least = least === undefined ? all.random_per_trade : count(least);
+  let net: (TradeSide & {mean_ci_low_r: string | null; mean_ci_high_r: string | null; mean_ci_reason: string | null; units: number; against: Against; reserve: ReturnType<typeof reserveOf> | null}) | null = null;
   if (all.net !== null) {
-    const {against_random, mean_ci_low_r, mean_ci_high_r, mean_ci_reason, [unit]: units, ...side} = object(all.net);
+    const {against_random, mean_ci_low_r, mean_ci_high_r, mean_ci_reason, [unit]: units, reserve: more, ...side} = object(all.net);
     const mean = shape({mean_ci_low_r: nullable(inR), mean_ci_high_r: nullable(inR), mean_ci_reason: nullable(key)})({mean_ci_low_r, mean_ci_high_r, mean_ci_reason});
     checkInterval({low: mean.mean_ci_low_r, high: mean.mean_ci_high_r, reason: mean.mean_ci_reason});
-    net = {...parseSide(side), ...mean, units: count(units), against: parseAgainst(against_random, unit, trades)};
+    const reserve = more === undefined ? null : reserveOf(more);
+    if (reserve && (reserve.mean_ci_low_r === null) !== (mean.mean_ci_low_r === null)) fail();
+    net = {...parseSide(side), ...mean, units: count(units), against: parseAgainst(against_random, unit, trades), reserve};
     checkSide(net, trades);
   }
   checkSide(gross, trades);
   if ((net === null) !== (all.net_reason !== null) || all.nights.trades > trades || all.few_random_candles > trades || (all.median_stop_pips === null) !== (trades === 0) ||
     Object.values(all.no_trade).reduce((sum, n) => sum + n, trades) !== all.entries) fail();
   const years = bare === undefined ? [] : array(between(1970, 2099), 30)(bare);
-  if (years.length && net) fail();
-  return {...all, net, evidence_sha256: evidence_sha256 === undefined ? null : hash(evidence_sha256), yearsWithoutSpread: years};
+  if (years.length && net || random_at_least > all.random_per_trade || net && (least === undefined) !== (net.reserve === null)) fail();
+  return {...all, random_at_least, net, evidence_sha256: evidence_sha256 === undefined ? null : hash(evidence_sha256), yearsWithoutSpread: years};
 }
 export type Trades = ReturnType<typeof parseTrades>;
 export type NetTrades = NonNullable<Trades['net']>;

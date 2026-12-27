@@ -188,17 +188,16 @@ class Minutes:
 
     def gross(self, place: int, limit: Limit, stop: int, target: int) -> Result:
         """Entered and left by Bid."""
-        return self._follow(self.bid, place, limit, stop, target)
+        return self._follow(self.bid, place, limit, stop, target, self.bid.opens[place])
 
     def net(self, place: int, limit: Limit, stop: int, target: int) -> Result:
         """Bought by Ask and sold by Bid, whichever of the two comes first."""
-        found = self._follow(self.closing, place, limit, stop, target)
-        if self.sign < 0 or found.points is None:
-            return found
-        return found._replace(points=found.points - self.spreads[place])
+        paid = self.bid.opens[place] + (self.spreads[place] if self.sign > 0 else 0)
+        return self._follow(self.closing, place, limit, stop, target, paid)
 
-    def _follow(self, prices: Prices, place: int, limit: Limit, stop: int, target: int) -> Result:
-        paid = self.bid.opens[place]
+    def _follow(
+        self, prices: Prices, place: int, limit: Limit, stop: int, target: int, paid: int
+    ) -> Result:
         at = prices.touch(place, limit.place, stop, target)
         if at < limit.place:
             hit = prices.highs[at] >= target

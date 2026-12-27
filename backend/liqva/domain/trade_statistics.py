@@ -13,7 +13,8 @@ from fractions import Fraction
 from math import lcm
 from typing import Any
 
-from liqva.domain.hypothesis_comparison import DAY, PER_ENTRY, _median, _text
+from liqva.domain.hypothesis_comparison import DAY, _median, _text
+from liqva.domain.studentized import Bounds, mean_interval
 from liqva.domain.study_statistics import (
     MIN_EVIDENCE,
     SCALE,
@@ -24,8 +25,26 @@ from liqva.domain.study_statistics import (
 )
 from liqva.domain.trade import ENDS
 
-PROFILE = "same-hour-100-possible-r-bootstrap-2000-p2.5-p97.5-min30-v1"
+
+@dataclass(frozen=True)
+class Rules:
+    """How a run is counted. A saved run keeps the rules it was counted by, named by its profile."""
+
+    profile: str
+    random_most: int  # Random entries of a trade; all of them if fewer are possible.
+    # How the intervals of the mean and of the difference from random are found; otherwise they are
+    # the plain percentiles of the redrawn means. Two groups or two runs always have percentiles.
+    studentized: bool
+
+
+RANDOM_LEAST = 100  # A trade with fewer possible random entries is not compared.
+FIRST = Rules("same-hour-100-possible-r-bootstrap-2000-p2.5-p97.5-min30-v1", 100, False)
+CURRENT = Rules("same-hour-1000-possible-r-bootstrap-t-2000-p2.5-p97.5-min30-v2", 1000, True)
+PROFILES = {rules.profile: rules for rules in (FIRST, CURRENT)}
+DAY_S = 86_400
 DIGITS = 12
+# A profit is told only if it stays after so many more pips from every trade: a usual slippage.
+RESERVE = Fraction(1, 2)
 EXTRA_COSTS = (Fraction(0), Fraction(1, 2), Fraction(1), Fraction(3, 2))  # In pips.
 NO_SPREAD = "no_spread"
 SIDES: tuple[Callable[["Row"], "Side"], ...] = (lambda row: row.gross, lambda row: row.net)
@@ -76,6 +95,11 @@ class TradeSample:
         self.rows += other.rows
 
 
+def needs_weeks(longest_s: int) -> bool:
+    """Whether trades that last so long at most are drawn by weeks: a whole day already is."""
+    return longest_s >= DAY_S
+
+
 class _Sum:
     """An exact sum of fractions: those of one denominator are added as whole numbers."""
 
@@ -115,6 +139,13 @@ def _pairs(known: Iterable[tuple[Row, int]]) -> list[tuple[int, int, int]]:
     ]
 
 
+def _bounds(values: Iterable[tuple[int, int, int]]) -> Bounds:
+    """The worst and the best single value, in the units of the clusters."""
+    results = {(numerator, denominator) for _, numerator, denominator in values}
+    found = [Fraction(numerator * SCALE, denominator) for numerator, denominator in results]
+    return Bounds(min(found), max(found))
+
+
 @dataclass(frozen=True)
 class InR:
     """How trades of one run are told: its pip, its span of an interval and its spread."""
@@ -124,6 +155,7 @@ class InR:
     spread: bool = True  # False if some period of the run has none at all.
     # Reasons in their usual order; a plan may have its own.
     reasons: Sequence[str] = ()
+    rules: Rules = CURRENT
 
     def empty(self) -> TradeSample:
         return TradeSample()
@@ -145,11 +177,15 @@ class InR:
         self, name: str, values: Iterable[tuple[int, int, int]], identity: str, label: str
     ) -> dict[str, Any]:
         """The 95% interval of a mean and how many days or weeks it has."""
+        values = list(values)
         clusters = self._clusters(values)
         low = high = None
         if len(clusters) >= MIN_EVIDENCE:
-            ordered = [clusters[key] for key in sorted(clusters)]
-            low, high = _mean_interval(ordered, _seed(identity, label, 0))
+            ordered, seed = [clusters[key] for key in sorted(clusters)], _seed(identity, label, 0)
+            if self.rules.studentized:
+                low, high = mean_interval(ordered, seed, _bounds(values))
+            else:
+                low, high = _mean_interval(ordered, seed)
         return {
             f"{name}_ci_low_r": low,
             f"{name}_ci_high_r": high,
@@ -171,11 +207,12 @@ class InR:
         rows = value.rows
         gross, net = ([(row, side) for row in rows for side in [pick(row)]] for pick in SIDES)
         return {
-            "profile": PROFILE,
+            "profile": self.rules.profile,
             "entries": value.entries,
             "trades": len(rows),
             "no_trade": dict.fromkeys([*self.reasons, *sorted(value.no_trade)], 0) | value.no_trade,
-            "random_per_trade": PER_ENTRY,
+            "random_per_trade": self.rules.random_most,
+            **({"random_at_least": RANDOM_LEAST} if self.rules.studentized else {}),
             "few_random_candles": sum(row.random is None for row in rows),
             "interval_unit": self.unit,
             "pip_points": self.pip,
@@ -188,12 +225,23 @@ class InR:
             "net": {
                 **self._side(net),
                 **self._interval("mean", _results(net), identity, "setup-mean"),
+                **({"reserve": self._reserve(net, identity)} if self.rules.studentized else {}),
                 "against_random": self._against(net, identity),
             }
             if self.spread
             else None,
             "net_reason": None if self.spread else NO_SPREAD,
         }
+
+    def _reserve(self, net: Sequence[tuple[Row, Side]], identity: str) -> dict[str, Any]:
+        """The lower limit of the mean with a little more cost: the same days, in the same draws."""
+        parts, pips = RESERVE.as_integer_ratio()
+        paid = [
+            (bar_us, points * pips - parts * self.pip, risk * pips)
+            for bar_us, points, risk in _results(net)
+        ]
+        found = self._interval("mean", paid, identity, "setup-mean")
+        return {"pips": _text(RESERVE, 1), "mean_ci_low_r": found["mean_ci_low_r"]}
 
     def group(self, value: TradeSample, identity: str) -> dict[str, Any]:
         """The numbers of a part of the entries."""
@@ -342,6 +390,7 @@ class InR:
                 for key in sorted({*ours, *others})
                 for a, b in [(ours.get(key, nothing), others.get(key, nothing))]
             ]
+            # Not studentized by any rules: for far targets that told a false difference more often.
             low, high, reason = _difference_interval(clusters, _seed(identity, label, 0))
         return {
             "difference_r": _text(

@@ -8,7 +8,7 @@ from random import Random as Chance
 import pytest
 
 from liqva.domain.trade import ENDS
-from liqva.domain.trade_statistics import InR, Random, Row, Side, TradeSample
+from liqva.domain.trade_statistics import CURRENT, FIRST as OLD, InR, Random, Row, Side, TradeSample
 from tests.unit import trade_reference
 
 DAY = 86_400_000_000
@@ -50,11 +50,17 @@ def near(text, value):
         assert abs(Fraction(Decimal(text)) - value) <= Fraction(1, 10**12)
 
 
+RULES = {OLD: trade_reference.interval, CURRENT: trade_reference.studentized_interval}
+
+
+@pytest.mark.parametrize("rules", RULES, ids=["first", "current"])
 @pytest.mark.parametrize("weeks", [False, True])
 @pytest.mark.parametrize("seed, days", [(1, 45), (2, 230), (3, 3)])
-def test_every_number_equals_a_plain_recount(seed, days, weeks):
+def test_every_number_equals_a_plain_recount(seed, days, weeks, rules):
     sample, pip = made(seed, days), 10
-    told = InR(pip, weeks, reasons=("no_quote", "spread", "past_stop")).describe(sample, "id")
+    told = InR(pip, weeks, reasons=("no_quote", "spread", "past_stop"), rules=rules).describe(
+        sample, "id"
+    )
     assert told["no_trade"] == {"no_quote": 1, "spread": 3, "past_stop": 0}
     assert (told["entries"], told["trades"]) == (len(sample.rows) + 4, len(sample.rows))
     assert told["nights"] == {
@@ -106,10 +112,23 @@ def test_every_number_equals_a_plain_recount(seed, days, weeks):
         (told["net"], "mean", means, "setup-mean"),
         (against, "difference", pairs, "setup-minus-random"),
     ):
-        low, high, groups = trade_reference.interval(values, "id", label, weeks)
+        low, high, groups = RULES[rules](values, "id", label, weeks)
         near(shown[f"{name}_ci_low_r"], low)
         near(shown[f"{name}_ci_high_r"], high)
         assert shown["weeks" if weeks else "days"] == groups
+    if rules is OLD:
+        assert "reserve" not in told["net"] and "random_at_least" not in told
+        assert told["random_per_trade"] == 100
+        return
+    assert (told["random_per_trade"], told["random_at_least"]) == (1000, 100)
+    paid = [
+        (row.bar_us, Fraction(row.net.points, row.risk) - Fraction(pip, 2 * row.risk))
+        for row in sample.rows
+        if row.net.points is not None
+    ]
+    low, _, _ = trade_reference.studentized_interval(paid, "id", "setup-mean", weeks)
+    assert told["net"]["reserve"]["pips"] == "0.5"
+    near(told["net"]["reserve"]["mean_ci_low_r"], low)
 
 
 @pytest.mark.parametrize("weeks", [False, True])

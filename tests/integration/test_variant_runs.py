@@ -41,7 +41,7 @@ from tests.unit.test_trade_statistics import near
 
 BASE = "/api/v2/research/hypotheses"
 MULTIPLE = READY[1]
-PROFILE = "same-hour-100-possible-r-bootstrap-2000-p2.5-p97.5-min30-v1"
+PROFILE = "same-hour-1000-possible-r-bootstrap-t-2000-p2.5-p97.5-min30-v2"
 START = us(2024, 9, 29, 21)  # Enough days for an interval; the same gaps at the end.
 YEARS = {2024: TimeRange(START, us(2025, 1, 1)), 2025: TimeRange(us(2025, 1, 1), END)}
 
@@ -215,7 +215,10 @@ def recount(directory):
             own = more = None
             if points is not None:
                 own = Fraction(int(points), risk)
-                if row["random"] and (n := 100 - int(row["random"]["ends"]["unknown"])):
+                ends = (
+                    {k: int(n) for k, n in row["random"]["ends"].items()} if row["random"] else {}
+                )
+                if n := sum(ends.values()) - ends.get("unknown", 0):
                     more = own - Fraction(int(row["random"]["points"]), n * risk)
             key = event["decision_us"], Fraction(stop)
             at = int(event["event_time_us"])

@@ -304,31 +304,67 @@ def random_order(
     pool: Mapping[int, int],
     period: TimeRange,
     step: int,
-    utc_hours: Sequence[int] | None = None,
 ) -> Iterator[int]:
     """Different candles of the entry's hour, every one of the pool but the entry's own at last.
 
     Places are drawn from the calendar, every UTC day of the period by every candle of the hour,
     and a place without a usable candle is drawn again. So a candle that appears or disappears
-    changes only the entries that met it. A local hour is several `utc_hours` over a period.
+    changes only the entries that met it.
     """
-    hours = (bar_us // HOUR % 24,) if utc_hours is None else utc_hours
+    hour = bar_us // HOUR % 24
     first, slots = period.start_us // DAY, HOUR // step
     days = (period.end_us - 1) // DAY - first + 1
     left = len(pool) - (bar_us in pool)
     if not left:
         return
     chosen: set[int] = set()
-    places = days * len(hours) * slots
-    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), places):
-        hour, slot = divmod(place, slots)
-        day, which = divmod(hour, len(hours))
-        start = (first + day) * DAY + hours[which] * HOUR + slot * step
+    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), days * slots):
+        day, slot = divmod(place, slots)
+        start = (first + day) * DAY + hour * HOUR + slot * step
         if start != bar_us and start in pool and start not in chosen:
             chosen.add(start)
             yield pool[start]
             if len(chosen) == left:
                 return
+
+
+def random_places(
+    pool: Mapping[int, int], period: TimeRange, step: int, utc_hours: Sequence[int]
+) -> list[int]:
+    """The candle at every place that an entry draws from, or -1 where there is none.
+
+    The places are those of `random_order`; a local hour is several `utc_hours` over a period.
+    """
+    first, days = (
+        period.start_us // DAY,
+        range((period.end_us - 1) // DAY - period.start_us // DAY + 1),
+    )
+    return [
+        pool.get((first + day) * DAY + hour * HOUR + slot * step, -1)
+        for day in days
+        for hour in utc_hours
+        for slot in range(HOUR // step)
+    ]
+
+
+def random_order_of(identity: str, bar_us: int, places: Sequence[int], own: int) -> Iterator[int]:
+    """The same order for many entries of one pool; `own` is the candle of the entry or -1.
+
+    Thousands of candles are drawn for an entry, so nothing is counted anew for each of them.
+    """
+    met = bytearray(len(places))
+    left = len(places) - places.count(-1) - (own >= 0)
+    if not left:
+        return
+    for place in _indices(_words(_seed(identity, "random-candle", bar_us)), len(places)):
+        index = places[place]
+        if index < 0 or index == own or met[place]:
+            continue
+        met[place] = 1
+        yield index
+        left -= 1
+        if not left:
+            return
 
 
 def random_candles(

@@ -8,7 +8,7 @@ from random import Random as Chance
 
 import pytest
 
-from liqva.domain.trade_statistics import InR, Random, Row, Side, TradeSample
+from liqva.domain.trade_statistics import CURRENT, FIRST as OLD, InR, Random, Row, Side, TradeSample
 from liqva.domain.trade_variants import Variant, compare
 from tests.unit import variant_reference
 from tests.unit.test_trade_statistics import DAY, FIRST, made, near
@@ -109,13 +109,33 @@ PAIRS = {
 
 @pytest.mark.parametrize("weeks", [False, True])
 @pytest.mark.parametrize("name", PAIRS)
-def test_every_number_equals_a_plain_recount(name, weeks):
+@pytest.mark.parametrize("first, second", [(OLD, OLD), (OLD, CURRENT), (CURRENT, CURRENT)])
+def test_every_number_equals_a_plain_recount(name, weeks, first, second):
+    """Whatever rules the runs have: the way to compare two of them is the same."""
     pair = [stretched(sample) if weeks else sample for sample in PAIRS[name]]
-    was, became = (variant(sample, WEEKLY if weeks else DAILY) for sample in pair)
+    was, became = (
+        variant(sample, replace(WEEKLY if weeks else DAILY, rules=rules))
+        for sample, rules in zip(pair, (first, second), strict=True)
+    )
     told = compare(was, became, "id")
     assert told["interval_unit"] == ("weeks" if weeks else "days")
     assert told["difference"]["difference_ci_low_r"] is not None
     check(told, was, became, weeks)
+
+
+def test_trades_of_a_day_are_weeks_only_by_the_current_rules():
+    sample, day = stretched(WHOLE), 86_400
+    old, new = replace(DAILY, rules=OLD), WEEKLY
+    first = replace(variant(sample, old), longest_s=day)
+    assert compare(first, first, "id")["interval_unit"] == "days"
+    # By itself neither of these two is counted by weeks, only the term of the earlier run is.
+    short = replace(variant(sample, DAILY), longest_s=day - 1)
+    assert compare(first, short, "id")["interval_unit"] == "weeks"
+    assert compare(short, short, "id")["interval_unit"] == "days"
+    assert (
+        compare(first, replace(variant(sample, new), longest_s=day), "id")["interval_unit"]
+        == "weeks"
+    )
 
 
 def test_equal_common_trades_do_not_hide_what_was_refused():

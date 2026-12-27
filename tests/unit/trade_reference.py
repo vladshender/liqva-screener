@@ -6,6 +6,7 @@ which silence is a long gap are inputs: those rules are older and have their own
 
 from bisect import bisect_right
 from datetime import datetime
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -178,6 +179,63 @@ def interval(values, seed, label, weeks=False):
         whole = int(place)
         edges.append(means[whole] + (means[whole + 1] - means[whole]) * (place - whole))
     return *edges, len(groups)
+
+
+def studentized(told, rows, draw, worst, best):
+    """The interval of what `told` says about rows: a number and its standard error.
+
+    Every redrawn number is measured in its own errors. Nothing is packed or rounded: decimals of
+    fifty digits.
+    """
+    with localcontext() as context:
+        context.prec = 50
+        centre, error = told(rows)
+        moves = []
+        for _ in range(2000):
+            picked = [rows[next(draw)] for _ in rows]
+            found = told(picked)
+            if found is None:
+                return None, None
+            moved = found[0] - centre
+            endless = Decimal(10) ** 40 * (1 if moved > 0 else -1)
+            moves.append(moved / found[1] if found[1] else endless if moved else Decimal(0))
+        moves.sort()
+        edges = []
+        for whole, part in ((1949, Decimal("0.025")), (49, Decimal("0.975"))):
+            move = moves[whole] + (moves[whole + 1] - moves[whole]) * part
+            edges.append(min(max(centre - move * error, dec(worst)), dec(best)))
+        return tuple(Fraction(edge) for edge in edges)
+
+
+def dec(value):
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
+def grouped(values, weeks):
+    groups = {}
+    for at, value in values:
+        day = at // (1440 * MIN)
+        groups.setdefault((day + 4) // 7 if weeks else day, []).append(value)
+    return groups
+
+
+def error_of_mean(rows):
+    """The mean of results in groups of whole days, and its error from what the groups leave."""
+    count = sum(n for _, n in rows)
+    middle = sum(s for s, _ in rows) / count
+    return middle, sum(((s - middle * n) ** 2 for s, n in rows), Decimal(0)).sqrt() / count
+
+
+def studentized_interval(values, seed, label, weeks=False):
+    groups = grouped(values, weeks)
+    if len(groups) < 30:
+        return None, None, len(groups)
+    with localcontext() as context:
+        context.prec = 50
+        rows = [(dec(sum(groups[key])), len(groups[key])) for key in sorted(groups)]
+    results = [value for _, value in values]
+    draw = below(len(rows), seed, label, "0")
+    return *studentized(error_of_mean, rows, draw, min(results), max(results)), len(groups)
 
 
 def mean(values):

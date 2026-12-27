@@ -1,11 +1,14 @@
 """Entries allowed only in some hours or with a larger timeframe, against a literal recount."""
 
 from collections import Counter
+from dataclasses import replace
+from functools import partial
 from itertools import islice
 
 import pytest
 
 from liqva import fx_study, hypothesis_context, hypothesis_run, hypothesis_trades
+from liqva.domain.trade_statistics import CURRENT, InR
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_history import CONTEXT_FILE, TRADES_FILE
 from liqva.hypothesis_life import Known
@@ -102,7 +105,9 @@ def random_of(rules):
             return None
         order = entry_reference.drawn(rules.hours, period, HOUR // step, step, allowed, own, seed)
         ends, total = Counter(), 0
-        for start in islice((start for start in order if start in able), 100):
+        for start in islice(
+            (start for start in order if start in able), min(len(able), recount.MOST)
+        ):
             decision, minute = able[start]
             price = book.quotes[minute][0]
             end, _, _, points, _ = book.follow(
@@ -124,6 +129,16 @@ CASES = {
 }
 
 
+# The market of the tests has fewer than a thousand candles of an hour, so all of them are taken.
+CHOSEN = ("hours", "one layer", "two layers")
+
+
+def chosen(monkeypatch):
+    """So few random entries that a trade has to choose them by their order."""
+    few = partial(InR, rules=replace(CURRENT, random_most=100))
+    monkeypatch.setattr(hypothesis_trades, "InR", few)
+
+
 @pytest.mark.parametrize(
     "case, setup, side, plan, frames, begins",
     [
@@ -138,6 +153,9 @@ def test_every_entry_and_random_entry_agrees_with_a_literal_recount(
     autumn, tmp_path, monkeypatch, case, setup, side, plan, frames, begins
 ):
     offer(monkeypatch, HOLD)
+    if case in CHOSEN:
+        chosen(monkeypatch)
+        monkeypatch.setattr(recount, "MOST", 100)
     plan = PLANS[plan]
     req = asked(autumn, *frames, setup, side, plan, begins, **CASES[case])
     free = asked(autumn, *frames, setup, side, plan, begins)
@@ -210,21 +228,22 @@ def test_a_required_run_trades_the_group_that_meets_the_condition(autumn, tmp_pa
 def watched(monkeypatch):
     """Which random candles a run allowed, and those that every entry met in their order."""
     allowed, met = {}, {}
-    judge, order = hypothesis_trades.Trades._allowed, hypothesis_trades.random_order
+    judge, order = hypothesis_trades.Trades._allowed, hypothesis_trades.random_order_of
+    starts = {}
 
     def noted(self, candles):
         found = judge(self, candles)
+        starts.update({index: start for start, index in found.items()})
         allowed.update({self.market.bars[i][2]: start in found for start, i in candles.items()})
         return found
 
-    def drawn(identity, bar_us, pool, *rest):
-        for index in order(identity, bar_us, pool, *rest):
-            start = next(start for start, place in pool.items() if place == index)
-            met.setdefault(bar_us, []).append(start)
+    def drawn(identity, bar_us, places, own):
+        for index in order(identity, bar_us, places, own):
+            met.setdefault(bar_us, []).append(starts[index])
             yield index
 
     monkeypatch.setattr(hypothesis_trades.Trades, "_allowed", noted)
-    monkeypatch.setattr(hypothesis_trades, "random_order", drawn)
+    monkeypatch.setattr(hypothesis_trades, "random_order_of", drawn)
 
     def take():
         found = dict(allowed), dict(met)
@@ -271,6 +290,7 @@ def test_no_later_minute_allows_or_refuses_anything(tmp_path, watched):
 def test_one_candle_changes_only_the_entries_that_met_it(
     autumn, tmp_path, monkeypatch, watched, rule
 ):
+    chosen(monkeypatch)  # With all possible ones every trade of the hour meets it.
     req = asked(autumn, 900, 300, SWEEP, "long", PLANS[1], BEGINS, **rule)
     _, before = trades(autumn.root, tmp_path / "all", req)
     _, met = watched()
