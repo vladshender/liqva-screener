@@ -231,6 +231,8 @@ def _trades_overview(trades: dict[str, Any]) -> dict[str, Any]:
         "mean_r": side["mean_r"],
         # As they were saved; without the spread there is no range at all.
         **{name: net and net[name] for name in ("mean_ci_low_r", "mean_ci_high_r")},
+        # Whether a profit is told depends on it; runs of the first rules have none.
+        **({"reserve_ci_low_r": net["reserve"]["mean_ci_low_r"]} if "reserve" in side else {}),
         **{name: main[name] for name in TRADES},
     }
 

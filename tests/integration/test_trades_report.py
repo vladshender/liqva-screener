@@ -121,6 +121,10 @@ def like(trades, case):
         return trades
     trades["interval_unit"] = unit = case["unit"]
     net["mean_ci_low_r"], net["mean_r"], net["mean_ci_high_r"] = case["mean"]
+    # Without a reserve it is an example of a run of the first rules.
+    del net["reserve"]
+    if "reserve" in case:
+        net["reserve"] = {"pips": "0.5", "mean_ci_low_r": case["reserve"]}
     names = ("difference_ci_low_r", "difference_r", "difference_ci_high_r")
     against = net["against_random"]
     against.update(zip(names, case["chance"], strict=True))

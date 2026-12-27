@@ -62,6 +62,14 @@ describe('a row of the history', () => {
     const {mean_ci_low_r: _, ...without} = saved;
     expect(() => parseTradesOverview(without)).toThrow();
   });
+  it('has the reserve of a new run, and only next to a range', () => {
+    const zero = '0.000000000000', bare = {after_spread: false, mean_ci_low_r: null, mean_ci_high_r: null, difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null};
+    expect(parseTradesOverview(saved).reserve).toBeNull();
+    expect(parseTradesOverview({...saved, reserve_ci_low_r: zero}).reserve).toEqual({mean_ci_low_r: zero});
+    expect(parseTradesOverview({...saved, mean_ci_low_r: null, mean_ci_high_r: null, reserve_ci_low_r: null}).reserve).toEqual({mean_ci_low_r: null});
+    for (const wrong of [{reserve_ci_low_r: null}, {mean_ci_low_r: null, mean_ci_high_r: null, reserve_ci_low_r: zero}, {...bare, reserve_ci_low_r: null}])
+      expect(() => parseTradesOverview({...saved, ...wrong})).toThrow();
+  });
 });
 
 describe('names', () => {
@@ -99,8 +107,8 @@ describe('results in R', () => {
   const own = (low: number, mean: number, high: number) => { const [{answer, text, tone}] = told([low, mean, high].map(r), any); return [answer, text, tone]; };
   const chance = (low: number, mean: number, high: number) => { const [, {answer, text, tone}] = told([.1, .2, .3].map(r), [low, mean, high].map(r)); return [answer, text, tone]; };
   // The report is tested on the same examples, so both say the same words.
-  type Example = {name: string; told: string | string[][]; unit?: 'days' | 'weeks'; units?: number[]; mean?: (string | null)[]; chance?: (string | null)[]; pairs?: number; known?: number; no_spread?: number[]; no_trade?: Record<string, number>};
-  it.each(sameAnswers as unknown as Example[])('are told as in the report: $name', ({told, unit, units, mean, chance, pairs, known, no_spread, no_trade}) => {
+  type Example = {name: string; told: string | string[][]; unit?: 'days' | 'weeks'; units?: number[]; mean?: (string | null)[]; reserve?: string | null; chance?: (string | null)[]; pairs?: number; known?: number; no_spread?: number[]; no_trade?: Record<string, number>};
+  it.each(sameAnswers as unknown as Example[])('are told as in the report: $name', ({told, unit, units, mean, reserve, chance, pairs, known, no_spread, no_trade}) => {
     const trades = structuredClone(one.trades!), net = trades.net!;
     if (no_trade) Object.assign(trades, {trades: 0, entries: Object.values(no_trade).reduce((sum, n) => sum + n, 0), no_trade});
     else if (no_spread) Object.assign(trades, {net: null, yearsWithoutSpread: no_spread});
@@ -108,6 +116,7 @@ describe('results in R', () => {
     else {
       trades.interval_unit = unit!;
       [net.mean_ci_low_r, net.mean_r, net.mean_ci_high_r] = mean!;
+      net.reserve = reserve === undefined ? null : {pips: '0.5', mean_ci_low_r: reserve};
       [net.against.difference_ci_low_r, net.against.difference_r, net.against.difference_ci_high_r] = chance!;
       [net.units, net.against.units] = units!;
       if (pairs !== undefined) net.against.pairs = pairs;
@@ -164,7 +173,7 @@ describe('results in R', () => {
   });
   it('are one line and a mark in the list of runs', () => {
     const [low, middle, high] = ['-0.300000000000', '-0.160000000000', '-0.000000000001'], zero = '0.000000000000', plus = (value: string) => value.replace('-', '');
-    const row = {trades: 66, after_spread: true, mean_r: middle, mean_ci_low_r: low, mean_ci_high_r: high, difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null};
+    const row = {trades: 66, after_spread: true, mean_r: middle, mean_ci_low_r: low, mean_ci_high_r: high, difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null, reserve: null};
     const short = (changes: object) => text.resultShort({candidates: 131, reached: null, trades: {...row, ...changes}});
     expect(short({})).toEqual({text: '−0,16R на угоду', mark: {text: 'Втрачає', tone: 'negative'}});
     expect(short({mean_r: plus(middle), mean_ci_low_r: plus(high), mean_ci_high_r: plus(low)})).toEqual({text: '+0,16R на угоду', mark: {text: 'Заробляє', tone: 'positive'}});
@@ -179,10 +188,15 @@ describe('results in R', () => {
     expect(text.resultShort({candidates: 0, reached: 0})).toEqual({text: 'Випадків не знайдено', mark: null});
   });
   it('have the mark that is the answer of the result screen', () => {
-    for (const {trades} of [one, years]) {
+    const ranged = (low: number, reserve: number | null) => {
+      const trades = structuredClone(one.trades!);
+      Object.assign(trades.net!, {mean_ci_low_r: r(low), mean_r: r(.2), mean_ci_high_r: r(.3), reserve: reserve === null ? null : {pips: '0.5', mean_ci_low_r: r(reserve)}});
+      return {trades};
+    };
+    for (const {trades} of [one, years, ranged(.1, null), ranged(.1, .05), ranged(.1, 0), ranged(.1, -.05), ranged(-.1, -.2)]) {
       const {net} = trades!, [own] = text.answers(trades!) as text.Answer[], said = {'Так, на цій історії': 'Заробляє', 'Ні, втрачає': 'Втрачає'}[own.answer] ?? own.answer;
       expect(text.resultShort({candidates: 131, reached: null, trades: {trades: trades!.trades, after_spread: true, mean_r: net!.mean_r, mean_ci_low_r: net!.mean_ci_low_r, mean_ci_high_r: net!.mean_ci_high_r,
-        difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null}}).mark).toEqual({text: said, tone: own.tone});
+        difference_r: null, difference_ci_low_r: null, difference_ci_high_r: null, reserve: net!.reserve}}).mark).toEqual({text: said, tone: own.tone});
     }
   });
   it('say why there is no answer', () => {
@@ -211,7 +225,7 @@ describe('results in R', () => {
     expect(text.tradeYearsText([{...one.trades!, net: null}])).toBe('У файлі немає спреду, тому результату після спреду за роками немає.');
     expect(text.layerAnswer(one.tradesContext!.layers[0], one.trades!)).toContain('Замало днів для висновку: із виконаною умовою 3');
     expect(text.reasonText(sweep, body.plan!, 'spread')).toBe('Стоп не більший за спред');
-    const row = {trades: 66, after_spread: true, mean_r: r(-.426), mean_ci_low_r: null, mean_ci_high_r: null, difference_r: r(.1), difference_ci_low_r: null, difference_ci_high_r: null};
+    const row = {trades: 66, after_spread: true, mean_r: r(-.426), mean_ci_low_r: null, mean_ci_high_r: null, difference_r: r(.1), difference_ci_low_r: null, difference_ci_high_r: null, reserve: null};
     expect(text.tradesSummary(row)).toBe('Угод 66 · у середньому −0,43R після спреду · різниця з випадковими +0,10R (замало даних для інтервалу)');
     expect(text.tradesSummary({...row, after_spread: false, difference_r: null})).toContain('до витрат, спреду у файлі немає');
     expect(text.tradesSummary({...row, trades: 0})).toBe('Угод немає');

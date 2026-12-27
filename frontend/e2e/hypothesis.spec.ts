@@ -938,7 +938,7 @@ test('the final check says why it is unavailable', async ({page}) => {
     await openOrigin(page);
     await expect(finalBlock(page)).toContainText(text);
     await expect(finalButton(page)).toHaveCount(0);
-    await expect(finalBlock(page).getByRole('link')).toHaveCount(text.includes('вже є') ? 1 : 0);
+    await expect(finalBlock(page).getByRole('link')).toHaveCount(text.includes('вже виконано') ? 1 : 0);
   }
   await expect(finalBlock(page)).toContainText('Перевірено 1 варіант цього сетапу.');
   await finalBlock(page).getByRole('link', {name:'Відкрити фінальну перевірку →'}).click();
@@ -2556,6 +2556,41 @@ test('«Дані»: two blocks in sight, the rest is closed unless charts or eve
   await screenshot(page, 'data-800');
   await openChartData(page);
   await expect(crypto).toBeVisible();
+});
+
+test('a profit is told only with a reserve for slippage, and next to it stands a word about luck @smoke', async ({page}) => {
+  const api = await shell(page), saved = sessions.london.data, planned = sessions.history.data.runs.find(run => run.trades?.after_spread && run.trades.mean_r !== null)!;
+  const above = {mean_r:'0.160000000000', mean_ci_low_r:'0.050000000000', mean_ci_high_r:'0.270000000000'}, luck = '«Заробляє» може бути й випадковим. Навіть якщо сетап нічого не дає, приблизно 1 перевірка з 20 випадково покаже різницю.';
+  const run = (n: number, changes: object) => ({...planned, id:other(n), created_us:String(BigInt(planned.created_us) + BigInt(n)), trades:{...planned.trades, ...above, ...changes}});
+  const thin = run(9, {reserve_ci_low_r:'-0.010000000000'}), kept = run(8, {reserve_ci_low_r:'0.010000000000'}), old = run(7, {}), table = list(page).getByRole('region', {name:/^Запуски з результатом у R/});
+  let all = [thin, kept, old];
+  api.setups = () => ({status:200, json:sessions.catalogue});
+  api.runs = () => history(all);
+  api.groups = query => groupsOf(history(all), query);
+  api.detail = () => ({status:200, json:{...sessions.london, data:{...saved, trades:{...saved.trades, random_per_trade:1000, random_at_least:100, net:{...saved.trades.net, ...above, extra_costs:saved.trades.net.extra_costs.map((cost, i) => i ? cost : {...cost, mean_r:above.mean_r}), mean_ci_reason:null, reserve:{pips:'0.5', mean_ci_low_r:'-0.010000000000'}}}}}});
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(inTable(page).locator('.hypothesis-mark')).toHaveText(['Не видно', 'Заробляє', 'Заробляє']);
+  await expect(table.getByText(luck)).toHaveCount(1);
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `the list at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `reserve-list-${width}`);
+  }
+  await inTable(page).nth(0).getByRole('link').click();
+  const answer = result(page).locator('.hypothesis-answers > div').first();
+  await expect(answer.locator('strong')).toHaveText('Не видно');
+  await expect(answer.locator('strong')).toHaveAttribute('data-tone', 'neutral');
+  await expect(answer).toContainText('Але звичайне прослизання може його забрати: якщо додати ще 0,5 піпса витрат на кожну угоду, плюсу вже не видно.');
+  for (const width of [800, 1440]) {
+    await page.setViewportSize({width, height:900});
+    expect(await fits(page), `the result at ${width}`).toBeLessThanOrEqual(0);
+    await screenshot(page, `reserve-result-${width}`);
+  }
+  // Without the mark there is nothing to explain.
+  all = [thin];
+  await page.goto('/?view=research&tab=hypothesis&hypothesis_view=runs');
+  await expect(inTable(page)).toHaveCount(1);
+  await expect(table.getByText('приблизно 1 перевірка')).toHaveCount(0);
 });
 
 /** Thirty runs in R and thirty others, of two setups and two pairs, one of them damaged: enough for two pages of each list. */

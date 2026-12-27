@@ -11,11 +11,18 @@ const us = (iso: string) => String(BigInt(Date.parse(iso)) * 1000n);
 
 describe('the table of runs', () => {
   const row: TradesOverview = {trades: 4659, after_spread: true, mean_r: '-0.160000000000', mean_ci_low_r: '-0.200000000000', mean_ci_high_r: '-0.120000000000',
-    difference_r: '0.030000000000', difference_ci_low_r: '-0.010000000000', difference_ci_high_r: '0.070000000000'};
+    difference_r: '0.030000000000', difference_ci_low_r: '-0.010000000000', difference_ci_high_r: '0.070000000000', reserve: null};
   const cells = (changes: Partial<TradesOverview>) => resultCells({candidates: 5000, reached: null, trades: {...row, ...changes}});
   it('tells the mean and the difference, each with its range', () => {
     expect(cells({})).toEqual({trades: expect.stringMatching(/^4\s659$/), mean: ['−0,16R', 'від −0,20R до −0,12R'], against: ['+0,03R', 'від −0,01R до +0,07R'], mark: {text: 'Втрачає', tone: 'negative'}});
     expect(cells({mean_r: '0.160000000000', mean_ci_low_r: '0.120000000000', mean_ci_high_r: '0.200000000000'})).toMatchObject({mark: {text: 'Заробляє', tone: 'positive'}});
+  });
+  it('a profit that a usual slippage may take is not told as one', () => {
+    const above = {mean_r: '0.160000000000', mean_ci_low_r: '0.120000000000', mean_ci_high_r: '0.200000000000'}, mark = (low: string) => cells({...above, reserve: {mean_ci_low_r: low}});
+    expect(mark('0.000000000001')).toMatchObject({mark: {text: 'Заробляє', tone: 'positive'}});
+    for (const low of ['0.000000000000', '-0.010000000000']) expect(mark(low)).toMatchObject({mean: ['+0,16R', 'від +0,12R до +0,20R'], mark: {text: 'Не видно', tone: 'neutral'}});
+    // The other answers do not depend on it.
+    expect(cells({reserve: {mean_ci_low_r: '-0.300000000000'}})).toMatchObject({mark: {text: 'Втрачає', tone: 'negative'}});
   });
   it('an edge exactly at zero proves nothing', () => {
     expect(cells({mean_r: '0.100000000000', mean_ci_low_r: '0.000000000000', mean_ci_high_r: '0.200000000000'})).toMatchObject({mean: ['+0,10R', 'від 0R до +0,20R'], mark: {text: 'Не видно', tone: 'neutral'}});

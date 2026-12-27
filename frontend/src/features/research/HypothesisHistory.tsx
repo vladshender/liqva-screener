@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useRef, useState, type MouseEvent, type R
 import { HISTORY_PAGE, hypothesisRuns, hypothesisRunsGroups, hypothesisTrials, type Condition, type HypothesisRow, type RunsFilter, type RunsGroups, type RunsResult, type Setup, type Trials } from '../../api/hypotheses';
 import { Copy } from './Copy';
 import { HypothesisProblem } from './HypothesisProblem';
-import { resultCells, tradesSummary } from './hypothesisTradesText';
+import { resultCells, resultShort, tradesSummary } from './hypothesisTradesText';
 import { rulesText } from './hypothesisEntry';
 import { Conditions } from './hypothesisLayers';
 import { changedText, damagedRun, directionName, EARLIER, groupsProblem, historyProblem, CHANCE, COUNTED_INTERVAL, LAYERS_COUNT, ruleName, runPeriod, runTitle, savedSummary, formationName, setupTrials, sourceName, timeframesLabel, trialsLine, triedAtAll,
@@ -112,11 +112,13 @@ function InR({pages, total, nothing, open}: {pages: Pages; total: number | undef
   const top = useRef<HTMLHeadingElement>(null), id = useId();
   return <section className="research-panel" aria-labelledby={id}><h3 id={id} ref={top} tabIndex={-1}>{titled('Запуски з результатом у R', total)}</h3>
     <p className="hypothesis-hint">R — ризик на угоду: від входу до стопа. Числа після спреду, якщо не написано «до витрат».</p>
-    <Listed pages={pages} nothing={nothing} top={top}>{runs => <table className="hypothesis-table hypothesis-runs-table" aria-labelledby={id}>
+    <Listed pages={pages} nothing={nothing} top={top}>{runs => <>{runs.some(({overview}) => overview && resultShort(overview).mark?.tone === 'positive') && <p className="hypothesis-hint">{LUCKY}</p>}
+      <table className="hypothesis-table hypothesis-runs-table" aria-labelledby={id}>
       <thead><tr><th scope="col">Сетап і умови</th><th scope="col">Пара, напрям, таймфрейм</th><th scope="col">Роки · запущено</th><th scope="col">Угод</th><th scope="col">На угоду</th>
         <th scope="col">Проти випадкових</th><th scope="col">Заробляє?</th><td aria-hidden="true" /></tr></thead>
-      <tbody>{runs.map(row => <RunLine key={row.id} row={row} open={open} />)}</tbody></table>}</Listed></section>;
+      <tbody>{runs.map(row => <RunLine key={row.id} row={row} open={open} />)}</tbody></table></>}</Listed></section>;
 }
+const LUCKY = `«Заробляє» може бути й випадковим. ${CHANCE}`;
 const Two = ({value: [value, range]}: {value: [string, string]}) => <><strong>{value}</strong><small>{range}</small></>;
 /** One run of the table; the link of its name covers the whole row. */
 function RunLine({row, open}: {row: HypothesisRow; open: (id: string) => void}) {

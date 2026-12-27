@@ -31,6 +31,12 @@ export function inPips(value: string | null): string {
 export const between = (low: string | null, high: string | null) => low === null || high === null ? null : `від ${inR(low)} до ${inR(high)}`;
 export const place = (low: string | null, high: string | null) => low === null || high === null ? 'none' :
   pointUnits(low) > 0n ? 'above' : pointUnits(high) < 0n ? 'below' : 'zero';
+type Mean = {mean_ci_low_r: string | null; mean_ci_high_r: string | null; reserve: {mean_ci_low_r: string | null} | null};
+/** Where the mean lies. It is `thin` when it is above zero only until the reserve is taken off; runs of the first rules have no reserve. */
+const placeOfMean = ({mean_ci_low_r: low, mean_ci_high_r: high, reserve}: Mean) => {
+  const where = place(low, high);
+  return where === 'above' && reserve?.mean_ci_low_r != null && pointUnits(reserve.mean_ci_low_r) <= 0n ? 'thin' : where;
+};
 /** After «замало»: what an interval is made of. */
 export const unitsOf = ({interval_unit}: Trades) => interval_unit === 'weeks' ? 'тижнів' : 'днів';
 const NEEDED = 30;
@@ -41,7 +47,7 @@ export type Answer = {question: string; answer: string; text: string; tone: 'pos
 const NEAR_ZERO = 50_000_000_000n;
 const unknownEnds = 'Завершення жодної угоди не відоме, тому результату немає.';
 const YES = 'Так, на цій історії';
-const toneOf = {above: 'positive', below: 'negative', zero: 'neutral', none: 'neutral'} as const;
+const toneOf = {above: 'positive', thin: 'neutral', below: 'negative', zero: 'neutral', none: 'neutral'} as const;
 /** Two different questions: whether anything is left after the spread, and whether it is more than by chance. */
 export function answers(trades: Trades): Answer[] | string {
   const {net, yearsWithoutSpread: years} = trades;
@@ -49,13 +55,15 @@ export function answers(trades: Trades): Answer[] | string {
   if (!net) return `У файлі немає спреду${years.length ? ` за роки: ${years.join(', ')}` : ''}. Результату після витрат і порівняння з випадковими входами порахувати не можна.`;
   if (net.known === 0) return unknownEnds;
   const few = (n: number, what: string) => `Для висновку замало ${unitsOf(trades)} з ${what}: ${count(n)}, потрібно щонайменше ${NEEDED}.`;
-  const told = (question: string, low: string | null, mean: string | null, high: string | null, texts: Record<ReturnType<typeof place>, () => [string, string]>): Answer => {
-    const where = place(low, high), [answer, text] = texts[where]();
+  const told = <P extends keyof typeof toneOf>(question: string, where: P, low: string | null, mean: string | null, high: string | null, texts: Record<P, () => [string, string]>): Answer => {
+    const [answer, text] = texts[where]();
     return {question, answer, text, tone: toneOf[where], range: low === null || mean === null || high === null ? null : {low, mean, high}};
   };
-  const {mean_ci_low_r: low, mean_ci_high_r: high} = net, mean = inR(net.mean_r), range = between(low, high);
-  const own = told('Чи заробляє після спреду?', low, net.mean_r, high, {
-    above: () => [YES, `У середньому ${mean} на угоду. З урахуванням випадковості середнє вище нуля: ${range}. Комісію, своп і прослизання не враховано.`],
+  const {mean_ci_low_r: low, mean_ci_high_r: high} = net, mean = inR(net.mean_r), range = between(low, high), more = net.reserve && `ще ${inPips(net.reserve.pips)} піпса витрат на кожну угоду`;
+  const own = told('Чи заробляє після спреду?', placeOfMean(net), low, net.mean_r, high, {
+    above: () => [YES, `У середньому ${mean} на угоду. З урахуванням випадковості середнє вище нуля: ${range}. ${more ?
+      `Воно лишається вище нуля, навіть якщо додати ${more}. Комісію, своп і прослизання в цих числах не враховано.` : 'Комісію, своп і прослизання не враховано.'}`],
+    thin: () => ['Не видно', `Плюс є: у середньому ${mean} на угоду, з урахуванням випадковості ${range}. Але звичайне прослизання може його забрати: якщо додати ${more}, плюсу вже не видно.`],
     below: () => ['Ні, втрачає', `У середньому ${mean} на угоду. Навіть з урахуванням випадковості середнє нижче нуля: ${range}.`],
     zero: () => {
       const units = pointUnits(net.mean_r!);
@@ -66,7 +74,7 @@ export function answers(trades: Trades): Answer[] | string {
   });
   const {against} = net, question = 'Чи кращий за випадкові входи?', apart = inR(against.difference_r), space = between(against.difference_ci_low_r, against.difference_ci_high_r);
   const chance: Answer = against.pairs === 0 ? {question, answer: 'Невідомо', text: 'Жодну угоду немає з чим порівняти.', tone: 'neutral', range: null} :
-    told(question, against.difference_ci_low_r, against.difference_r, against.difference_ci_high_r, {
+    told(question, place(against.difference_ci_low_r, against.difference_ci_high_r), against.difference_ci_low_r, against.difference_r, against.difference_ci_high_r, {
       above: () => [YES, `У середньому на ${apart} на угоду. З урахуванням випадковості різниця вище нуля: ${space}.`],
       below: () => ['Ні, гірший', `Різниця ${apart} на угоду, увесь діапазон нижче нуля: ${space}.`],
       zero: () => ['Не видно', `Різниця ${apart} на угоду, але її може дати й випадковість: вона лежить десь ${space}.`],
@@ -127,7 +135,7 @@ export function layerAnswer({groups: {match, other}, match_minus_other: {differe
   }[place(low, high)];
 }
 /** One line of the history. */
-const marks = {above: 'Заробляє', below: 'Втрачає', zero: 'Не видно', none: 'Ще не видно'} as const;
+const marks = {above: 'Заробляє', thin: 'Не видно', below: 'Втрачає', zero: 'Не видно', none: 'Ще не видно'} as const;
 /** The result of a run in one line. The mark is the answer of the result screen to «Чи заробляє після спреду?», by the same saved range. */
 export function resultShort({trades: row, candidates, reached}: Pick<HypothesisOverview, 'candidates' | 'reached'> & {trades?: TradesOverview}):
   {text: string; mark: {text: string; tone: Answer['tone']} | null} {
@@ -136,7 +144,7 @@ export function resultShort({trades: row, candidates, reached}: Pick<HypothesisO
   if (!row.trades) return {text: NO_TRADES, mark: null};
   if (row.mean_r === null) return {text: unknownEnds, mark: null};
   if (!row.after_spread) return {text: `${inR(row.mean_r)} на угоду до витрат`, mark: null};
-  const where = place(row.mean_ci_low_r, row.mean_ci_high_r);
+  const where = placeOfMean(row);
   return {text: `${inR(row.mean_r)} на угоду`, mark: {text: marks[where], tone: toneOf[where]}};
 }
 const NO_TRADES = 'Угод немає';

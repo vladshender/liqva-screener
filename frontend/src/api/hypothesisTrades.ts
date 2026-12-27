@@ -144,10 +144,10 @@ export type TradeDivision = ReturnType<typeof parseTradeDivision>;
 const overviewFields = shape({trades: count, after_spread: one(true, false), mean_r: nullable(inR), mean_ci_low_r: nullable(inR), mean_ci_high_r: nullable(inR),
   difference_r: nullable(inR), difference_ci_low_r: nullable(inR), difference_ci_high_r: nullable(inR)});
 export function parseTradesOverview(value: unknown) {
-  const t = overviewFields(value);
+  const {reserve_ci_low_r: low, ...rest} = object(value), t = {...overviewFields(rest), reserve: low === undefined ? null : {mean_ci_low_r: nullable(inR)(low)}};
   for (const [middle, low, high] of [[t.mean_r, t.mean_ci_low_r, t.mean_ci_high_r], [t.difference_r, t.difference_ci_low_r, t.difference_ci_high_r]])
     if ((low === null) !== (high === null) || low !== null && high !== null && (middle === null || pointUnits(low) > pointUnits(high))) fail();
-  if (!t.after_spread && (t.difference_r !== null || t.mean_ci_low_r !== null)) fail();
+  if (!t.after_spread && (t.difference_r !== null || t.mean_ci_low_r !== null || t.reserve) || t.reserve && (t.reserve.mean_ci_low_r === null) !== (t.mean_ci_low_r === null)) fail();
   return t;
 }
 export type TradesOverview = ReturnType<typeof parseTradesOverview>;
