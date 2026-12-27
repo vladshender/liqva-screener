@@ -254,15 +254,19 @@ def test_a_comparison_names_the_hours_of_the_level(saved):
 
 
 def test_other_hours_are_another_variant(saved):
-    jobs, _ = saved
+    jobs, runs = saved
     counted = {row["setup"]: row for row in jobs.attempts.summary()["setups"]}
-    # Three kinds of hours with a plan, one of them by years, one without a plan and an empty one.
-    assert counted[SESSION]["checks"] == 7
-    assert counted[SESSION]["variants"] == 5
+    # Two kinds of hours with a plan, one of them by years, one without a plan and an empty one.
+    # On this market the levels of London and Tokyo give the same trades, so they are one attempt.
+    london, tokyo = (jobs.read(runs[name])["trades"] for name in ("london", "tokyo"))
+    assert london["trades"] == tokyo["trades"] > 0
+    assert london["net"]["mean_r"] == tokyo["net"]["mean_r"]
+    assert counted[SESSION]["checks"] == 6
+    assert counted[SESSION]["variants"] == 4
     assert counted["session-near-test-v1"]["variants"] == 1
 
 
-def test_a_timeframe_that_changes_nothing_still_made_another_variant(euro, tmp_path, monkeypatch):
+def test_a_timeframe_that_changes_nothing_is_not_another_attempt(euro, tmp_path, monkeypatch):
     """Runs saved before the form hid it, and the same trades asked for the way it asks now."""
     monkeypatch.setitem(RULES, SESSION, EASY)
     owner = Store(tmp_path / "owner")
@@ -283,14 +287,14 @@ def test_a_timeframe_that_changes_nothing_still_made_another_variant(euro, tmp_p
         _, spec, second = ran(2, 300, reclaim_bars=48)
         assert spec["reclaim_bars"] == 48 and first["trades"] > 8
         assert {**first, "evidence_sha256": ""} == {**second, "evidence_sha256": ""}
-        # The rules keep the timeframe, so the counter tells them apart, but never a repeat.
-        assert jobs.attempts.summary()["total"]["variants"] == 2
+        # The rules keep the timeframe, but the trades are the same: one attempt.
+        assert jobs.attempts.summary()["total"]["variants"] == 1
         ran(3, 300, reclaim_bars=48)
-        assert jobs.attempts.summary()["total"]["variants"] == 2
+        assert jobs.attempts.summary()["total"]["variants"] == 1
         # Left to the server, the wait is another one, and so are the trades.
         _, spec, third = ran(4, 300)
         assert spec["reclaim_bars"] == 3 and third["trades"] != first["trades"]
-        assert jobs.attempts.summary()["total"]["variants"] == 3
+        assert jobs.attempts.summary()["total"]["variants"] == 2
     finally:
         jobs.close()
         owner.close()

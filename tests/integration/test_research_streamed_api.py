@@ -16,7 +16,8 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch, raises
 
-from liqva import backup, source_evidence, study_artifact, study_history
+from liqva import backup, hypothesis_trials as trials, source_evidence, study_artifact
+from liqva import study_history
 from liqva.api import ORIGIN, create_app
 from liqva.storage import canonical
 from liqva.study_history import StudyHistory, example_provenance, prepare_streamed_fixture
@@ -41,6 +42,10 @@ def test_fvg_native_streamed_http_in_isolated_checkout(tmp_path):
 
 def test_baseline_native_http_and_restore_in_isolated_checkout(tmp_path):
     isolated_native_checkout(tmp_path, "baseline")
+
+
+def test_crypto_of_2026_stays_open_in_isolated_checkout(tmp_path):
+    isolated_native_checkout(tmp_path, "crypto-2026")
 
 
 def isolated_native_checkout(tmp_path, rule):
@@ -797,9 +802,41 @@ def baseline_scenario(tmp, patch):
             )
 
 
+def crypto_2026_scenario(tmp, patch):
+    """The reserved year is a rule of FX: a study of BTC in 2026 is checked and saved as before."""
+    owner, market, swing, card, _, _ = fixture(tmp, patch, day="2026-03-02")
+    assert int(card["span"]["start_us"]) > trials.RESERVED.start_us
+    assert card["binding"]["identity"]["instrument"]["symbol"] == "BTCUSDT"
+    card_path = Path(source_evidence.__file__).with_name("source-qualification-v1.json")
+    resolver = card_path.with_name("source_evidence.py")
+    raw = canonical({**card, "witness": "provider-source"}).encode()
+    old_hash = hashlib.sha256(card_path.read_bytes()).hexdigest()
+    new_hash = hashlib.sha256(raw).hexdigest()
+    resolver.write_text(resolver.read_text().replace(old_hash, new_hash))
+    card_path.write_bytes(raw)
+    patch.setattr(source_evidence, "_CARD", card_path)
+    patch.setattr(source_evidence, "_CARD_SHA256", new_hash)
+    shift = int(card["span"]["start_us"]) - START
+    body = swing | {key: str(int(swing[key]) + shift) for key in ("start_us", "end_us")}
+    body["controls_us"] = [str(int(at) + shift) for at in swing["controls_us"]]
+    with client(owner, market) as (http, jobs, headers):
+        proof = http.post(BASE + "/preflight", json=body, headers=headers).json()["data"]
+        assert proof["available"], proof
+        body["quality_sha256"] = proof["quality_sha256"]
+        keyed = {**headers, "Idempotency-Key": "crypto-2026"}
+        admission = http.post(BASE + "/jobs", json=body, headers=keyed)
+        assert admission.status_code == 202, admission.text
+        job = finish(jobs, http, admission.json()["data"]["job_id"], "succeeded")
+        rows = read(http, f"{BASE}/history/{job['run_id']}/outcomes")["rows"]
+        assert rows and all(int(row["event_time_us"]) >= int(body["start_us"]) for row in rows)
+
+
 if __name__ == "__main__":
     with MonkeyPatch.context() as patch:
-        runner = {"fvg": fvg_scenario, "swing": scenario, "baseline": baseline_scenario}[
-            sys.argv[2]
-        ]
+        runner = {
+            "fvg": fvg_scenario,
+            "swing": scenario,
+            "baseline": baseline_scenario,
+            "crypto-2026": crypto_2026_scenario,
+        }[sys.argv[2]]
         runner(Path(sys.argv[1]), patch)

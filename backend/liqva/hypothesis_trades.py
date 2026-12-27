@@ -7,7 +7,7 @@ setups.
 """
 
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from typing import Any, NamedTuple
@@ -19,10 +19,10 @@ from liqva.domain.conditions.base import State
 from liqva.domain.entry_hours import EntryHours
 from liqva.domain.hypothesis_comparison import (
     HOUR,
-    PER_ENTRY,
     LongLifeMarket,
     period_identity,
-    random_order,
+    random_order_of,
+    random_places,
 )
 from liqva.domain.hypothesis_types import Transition, _wire
 from liqva.domain.long_life import LongLifeResult
@@ -31,7 +31,15 @@ from liqva.domain.plans.base import Opening, Plan
 from liqva.domain.setups.base import SetupSpec
 from liqva.domain.setups.long_life import Candle
 from liqva.domain.trade import ENDS, REASONS, RULES, Break, Limit, Minutes, Result, Tips
-from liqva.domain.trade_statistics import InR, Random, Row, Side, TradeSample
+from liqva.domain.trade_statistics import (
+    RANDOM_LEAST,
+    InR,
+    Random,
+    Row,
+    Side,
+    TradeSample,
+    needs_weeks,
+)
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import CONDITION, OUTSIDE_HOURS, Context, refusal
 from liqva.hypothesis_life import Known, Place, Quotes, Reading
@@ -39,7 +47,6 @@ from liqva.study_worker import encoded
 
 OWN_TARGET = ("tracking", "reached")  # Steps of a setup that has a target of its own.
 CONFIRMED = ("tracking", "no_target")  # Whoever entered, with a Swing for a target or without.
-DAY_S = 86_400
 
 
 def parameters(plan: Plan) -> type[BaseModel]:
@@ -106,7 +113,7 @@ class Chosen:
         )
 
     def measure(self, spec: SetupSpec, profile: fx_m1.Profile) -> InR:
-        long = spec.target_bars * spec.observation_tf_s > DAY_S
+        long = needs_weeks(spec.target_bars * spec.observation_tf_s)
         return InR(
             profile.pip_points,
             long or self.plan.through_close,
@@ -159,9 +166,9 @@ class _Pool(NamedTuple):
     """Random candles of one hour: where each would enter, and how many could stand a spread."""
 
     candles: Mapping[int, int]  # Only those that an entry of this run is allowed on.
-    utc_hours: Sequence[int]  # Which the hour falls on.
     places: Mapping[int, int]  # From a candle to its first minute; without a quote it is absent.
     spreads: Sequence[int]  # In order.
+    drawn: Sequence[int]  # The candle at every place of the calendar.
 
 
 class Trades:
@@ -364,19 +371,29 @@ class Trades:
             spreads = sorted(self.minutes.spreads[at] for at in places.values())
             hours = self.chosen.hours
             falls_on = (hour,) if hours is None else hours.utc_hours(hour, self.period)
-            self.hours[hour] = _Pool(candles, falls_on, places, spreads)
+            step = self.spec.observation_tf_s * 1_000_000
+            drawn = random_places(candles, self.period, step, falls_on)
+            self.hours[hour] = _Pool(candles, places, spreads, drawn)
         return self.hours[hour]
 
     def _random(self, bar_us: int, risk: int, reward: int) -> Random | None:
-        """The first possible trades of the same candles in the same order as without a plan."""
+        """The first possible trades of the same candles in the same order as without a plan.
+
+        All of them, when there are no more than a trade may have: then no order is needed.
+        """
         pool, minutes = self._pool(self._hour(bar_us)), self.minutes
         possible = bisect_left(pool.spreads, risk)
-        own = pool.places.get(pool.candles.get(bar_us, -1))
-        if possible - (own is not None and minutes.spreads[own] < risk) < PER_ENTRY:
+        own = pool.candles.get(bar_us, -1)
+        if (at := pool.places.get(own)) is not None and minutes.spreads[at] < risk:
+            possible -= 1
+        if possible < RANDOM_LEAST:
             return None  # Known without drawing them all.
-        ends, points, left = dict.fromkeys(ENDS, 0), 0, PER_ENTRY
-        step = self.spec.observation_tf_s * 1_000_000
-        order = random_order(self.identity, bar_us, pool.candles, self.period, step, pool.utc_hours)
+        ends, points, left = dict.fromkeys(ENDS, 0), 0, self.measure.rules.random_most
+        order: Iterable[int]
+        if possible <= left:
+            order = (index for index in pool.candles.values() if index != own)
+        else:
+            order = random_order_of(self.identity, bar_us, pool.drawn, own)
         for index in order:
             at = pool.places.get(index)
             if at is None or minutes.spreads[at] >= risk:

@@ -185,12 +185,30 @@ def verdicts(trades: dict[str, Any]) -> str | list[tuple[str, str, str]]:
             "на угоду. Але за цими угодами це не відрізнити від випадковості: середнє лежить "
             f"десь {wide}."
         )
+    above = (
+        yes,
+        f"У середньому {mean} на угоду. З урахуванням випадковості середнє вище нуля: {wide}. "
+        "Комісію, своп і прослизання не враховано.",
+    )
+    # Runs of the first rules have no reserve and keep their words.
+    if (reserve := net.get("reserve")) is not None and reserve["mean_ci_low_r"] is not None:
+        more = f"ще {in_pips(reserve['pips'])} піпса витрат на кожну угоду"
+        above = (
+            (
+                yes,
+                f"У середньому {mean} на угоду. З урахуванням випадковості середнє вище нуля: "
+                f"{wide}. Воно лишається вище нуля, навіть якщо додати {more}. Комісію, своп і "
+                "прослизання в цих числах не враховано.",
+            )
+            if Decimal(reserve["mean_ci_low_r"]) > 0
+            else (
+                unseen,
+                f"Плюс є: у середньому {mean} на угоду, з урахуванням випадковості {wide}. Але "
+                f"звичайне прослизання може його забрати: якщо додати {more}, плюсу вже не видно.",
+            )
+        )
     own = {
-        "above_zero": (
-            yes,
-            f"У середньому {mean} на угоду. З урахуванням випадковості середнє вище нуля: {wide}. "
-            "Комісію, своп і прослизання не враховано.",
-        ),
+        "above_zero": above,
         "below_zero": (
             "Ні, втрачає",
             f"У середньому {mean} на угоду. Навіть з урахуванням випадковості середнє нижче "
@@ -353,6 +371,9 @@ def main(
     lines += _table(trades)
     lines += _reserve(trades)
     if net is not None:
+        most = trades["random_per_trade"]
+        # Runs of the first rules have one number for both.
+        least = trades.get("random_at_least", most)
         against, (hour, more) = net["against_random"], _same_hour(request)
         lines += [
             f"- 95% інтервал середнього R після спреду: {between(net, 'mean')}; "
@@ -361,10 +382,10 @@ def main(
             f"- Сетап мінус випадкові, після спреду: {in_r(against['difference_r'])}; 95% інтервал: "
             f"{between(against, 'difference')}; {unit} — {against[trades['interval_unit']]}; "
             f"порівняно угод — {against['pairs']}",
-            f"- Менше {trades['random_per_trade']} можливих випадкових входів тієї самої години, "
+            f"- Менше {least} можливих випадкових входів тієї самої години, "
             f"не порівняно: {trades['few_random_candles']}",
             f"- Випадковий вхід — інша свічка тієї самої {hour}, той самий бік, план і відстані "
-            f"до стопа й цілі, спред її власної хвилини{more}; їх {trades['random_per_trade']} на "
+            f"до стопа й цілі, спред її власної хвилини{more}; їх {'до ' if least < most else ''}{most} на "
             "угоду.",
         ]
     nights = trades["nights"]

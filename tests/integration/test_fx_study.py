@@ -8,13 +8,15 @@ import sys
 
 import pytest
 
-from liqva import fx_m1, fx_study, study_artifact, study_history
+from liqva import fx_m1, fx_study, fx_ticks, fx_ticks_csv, hypothesis_trials as trials
+from liqva import study_artifact, study_history
 from liqva.domain import Coverage
 from liqva.domain.features import FX_STUDY_LAG_US
 from liqva.domain.v2 import NATIVE_TIMEFRAMES, TimeRange
 from liqva.storage import canonical
 from liqva.study_history import MAX_SOURCE, STREAM_DIRECTORY
 from liqva.study_job_contract import StreamedStudyRequest
+from tests.integration.test_hypothesis_final import refuse_prices
 from tests.integration.test_study_jobs import client_at, login
 from tests.unit.test_fx_m1 import EURUSD, MIN, WEEK, at, csv, us, write
 
@@ -214,6 +216,96 @@ def test_fx_coverage_threshold_and_volume_refusal(tmp_path, monkeypatch):
         assert service.thread is None
 
 
+def series_of(tmp_path, root, wall, count, family):
+    """Made-up minutes or ticks from a wall time of the server, as the body of a study of an hour."""
+    if family == fx_m1.FAMILY:
+        fx_m1.ingest(root, write(tmp_path, "made-up.csv", csv(wall, count, ticks=50)), EURUSD)
+    else:
+        lines = [fx_ticks_csv.HEADER]
+        for i in range(count + 1):
+            minute, bid = wall + timedelta(minutes=i), 12000 + i % 7
+            stamp = f"{minute:%Y.%m.%d\t%H:%M:%S}.000"
+            lines.append(f"{stamp}\t1.{bid:05}\t1.{bid + 3:05}\t\t\t6".encode())
+        fx_ticks.ingest(root, write(tmp_path, "made-up.csv", b"\n".join(lines) + b"\n"), EURUSD)
+    [entry] = fx_study.list_series(root)
+    pinned = ("series_family", "series_id", "revision_id", "manifest_sha256")
+    return {
+        **{key: entry[key] for key in pinned},
+        "timeframe_s": "60",
+        "horizons_us": [str(MIN)],
+        "max_delay_us": "0",
+        "controls_us": [],
+        "overlap": "allow",
+        "left": "1",
+        "right": "1",
+        "side": "high",
+    }
+
+
+FAMILIES = pytest.mark.parametrize("family", [fx_m1.FAMILY, fx_ticks.FAMILY], ids=["m1", "ticks"])
+
+
+@FAMILIES
+def test_the_reserved_year_is_refused_before_any_price_is_read(tmp_path, monkeypatch, family):
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        # The data are there, and only the rule keeps them closed.
+        body = series_of(tmp_path, service.fx_root, datetime(2026, 3, 2, 2), 120, family)
+        inside = us(2026, 3, 2, 0), us(2026, 3, 2, 2)
+        with monkeypatch.context() as patch:
+            patch.setattr(trials, "RESERVED", TimeRange(us(2027, 1, 1), us(2028, 1, 1)))
+            open_year = {**body, "start_us": str(inside[0]), "end_us": str(inside[1])}
+            answer = client.post(API + "/preflight", json=open_year, headers=headers)
+            assert answer.json()["data"]["available"], answer.text
+        refuse_prices(monkeypatch)
+        monkeypatch.setattr(fx_study, "prepare", lambda *_: pytest.fail("no price may be read"))
+        edge = trials.RESERVED.start_us
+        for number, (first, last) in enumerate(
+            (
+                inside,
+                (edge - 60 * MIN, edge + MIN),
+                (edge - 60 * MIN, edge + 60 * MIN),
+                (us(2027, 1, 4), us(2027, 1, 4, 2)),
+            )
+        ):
+            closed = {**body, "start_us": str(first), "end_us": str(last)}
+            answer = client.post(API + "/preflight", json=closed, headers=headers).json()["data"]
+            assert (answer["available"], answer["reason"]) == (False, "reserved_period")
+            assert answer["message"] == (
+                "2026 рік відкладено для фінальної перевірки. "
+                "Виберіть кінець періоду не пізніше 31.12.2025."
+            )
+            keyed = {**headers, "Idempotency-Key": f"closed-{number}"}
+            for proof in ({}, {"quality_sha256": "0" * 64}):
+                refused = client.post(API + "/jobs", json={**closed, **proof}, headers=keyed)
+                assert refused.status_code == 409, refused.text
+                assert refused.json()["error"]["code"] == "reserved_period"
+                assert refused.json()["error"]["message"] == answer["message"]
+        assert service.thread is None and not service.store.heavy.locked()
+
+
+@FAMILIES
+def test_a_study_may_end_exactly_where_the_reserved_year_begins(tmp_path, monkeypatch, family):
+    # The market closes two hours before the end of a real year, so the year here is made up:
+    # it begins at one in the morning of an ordinary Monday.
+    edge = us(2025, 1, 6, 1)
+    monkeypatch.setattr(trials, "RESERVED", TimeRange(edge, us(2026, 1, 1)))
+    with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
+        headers = login(client)
+        body = series_of(tmp_path, service.fx_root, WEEK + timedelta(hours=1), 180, family)
+        body |= {"start_us": str(edge - 60 * MIN), "end_us": str(edge)}
+        proof = client.post(API + "/preflight", json=body, headers=headers).json()["data"]
+        assert proof["available"], proof
+        body["quality_sha256"] = proof["quality_sha256"]
+        run = start(client, service, headers, body, "edge")
+        rows = client.get(f"{API}/history/{run}/outcomes", params={"limit": 100}).json()["data"]
+        assert rows["rows"]
+        assert all(ref["end_us"] <= str(edge) for row in rows["rows"] for ref in row["input_refs"])
+        later = {**body, "end_us": str(edge + MIN)}
+        answer = client.post(API + "/preflight", json=later, headers=headers).json()["data"]
+        assert answer["reason"] == "reserved_period"
+
+
 @pytest.mark.parametrize("width,tolerance", [(60, 0), (240, 1), (1440, 7)])
 @pytest.mark.parametrize("pattern", ["limit", "over", "first", "last"])
 def test_partial_fx_bar_tolerance(tmp_path, width, tolerance, pattern):
@@ -330,8 +422,6 @@ def test_fx_study_worker_publishes_on_new_york_grid_across_dst(tmp_path, monkeyp
 
 
 def test_tick_study_api_prefers_separate_pinned_series_and_retains_replay(tmp_path, monkeypatch):
-    from liqva import fx_ticks, fx_ticks_csv
-
     with client_at(tmp_path, monkeypatch, qualified=False) as (client, service):
         headers = login(client)
         m1 = payload(tmp_path, service.fx_root, skip=set(range(15, 30)))

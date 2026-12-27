@@ -4,12 +4,14 @@ import {nativeDatasets,nativePin,uuid,type NativeDataset} from '../../api/native
 import {FVG_RULE} from '../../api/research';
 import * as api from '../../api/studyJobs';
 import * as streamed from '../../api/streamedStudy';
+import {RESERVED_START} from '../../api/hypotheses';
 import {autoSource, candidates, covers, intersection, M1, seriesBounds, streamedFxSeries, TICKS,
   type FxPeriod, type FxSeries} from '../../api/fxSeries';
 import {readableUtc} from './presentation';
-import {allSeriesBounds, defaultFxPeriod, fxCoverageText, fxCoveredPercent, fxDate, fxHorizonInput, fxInput,
+import {allSeriesBounds, defaultFxPeriod, openFxBounds, fxCoverageText, fxCoveredPercent, fxDate, fxHorizonInput, fxInput,
   fxLimitations, fxSourceLabel, timeframeLabels} from './fxPresentation';
 import {requestFailure,type FailureContext} from './LoadFailure';
+import {reservedYear} from './hypothesisForm';
 import {PeriodAlert} from './PeriodAlert';
 import {horizonProblem, periodOrder, studyHorizon, studyLimit, type PeriodFix} from './studyChecks';
 import {clearIntent,readIntent,readStudySource,saveIntent,saveStudySource,studyFormat,type NativeStudyIntent,type StudyFormat,type StudyIntent,type StudySourceDraft} from './studyIntent';
@@ -122,12 +124,14 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const options=candidates(catalog??[],symbol);
   const mode=fx&&draft.symbol===symbol?draft.sourceMode:'auto';
   const manual=options.find(s=>s.series_id===mode);
-  const bounds=manual?seriesBounds(manual):allSeriesBounds(options);
-  const tickBounds=allSeriesBounds(options.filter(s=>s.series_family===TICKS));
+  const loaded=manual?seriesBounds(manual):allSeriesBounds(options);
+  const bounds=loaded&&openFxBounds(loaded);
+  const loadedTicks=allSeriesBounds(options.filter(s=>s.series_family===TICKS));
+  const tickBounds=loadedTicks&&openFxBounds(loadedTicks);
   const setDefaultPeriod=(series:FxSeries[])=>{
     const preferred=series.find(s=>s.series_family===M1)??series[0];
     if(!preferred)return;
-    const period=defaultFxPeriod(seriesBounds(preferred));
+    const period=defaultFxPeriod(openFxBounds(seriesBounds(preferred)));
     setFxFields(f=>({...f,start:fxInput(period.start),end:fxInput(period.end)}));
   };
   useEffect(()=>{
@@ -162,7 +166,8 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const source=period&&manual?(covers(manual,period)?manual:null):auto?.source??null;
   const narrow=period&&auto?.partial?intersection(seriesBounds(auto.partial),period):null;
   const canNarrow=!!(narrow&&narrow.end-narrow.start>=BigInt(fields.tf)*1_000_000n);
-  const outside=fx&&bounds&&period?(period.end>bounds.end?'end':period.start<bounds.start?'start':null):null;
+  const reserved=!!(fx&&bounds&&period&&period.end>RESERVED_START);
+  const outside=reserved?'reserved':fx&&bounds&&period?(period.end>bounds.end?'end':period.start<bounds.start?'start':null):null;
   const order=period&&periodOrder(period);
   const limit=period&&!order&&!outside?studyLimit(period,fields.tf,fx):null;
   const periodIssue=order?'order':outside??(fx&&bounds&&period&&!limit&&!source?'gap':null);
@@ -177,7 +182,7 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
   const selectedRule=frozen?('direction' in frozen?frozen.direction:frozen.side):fields.rule;
   const fvg=selectedRule==='bullish'||selectedRule==='bearish';
   let body:streamed.StreamedBody|null=null;
-  const sourceFields=fx?(source?{
+  const sourceFields=fx?(source&&!reserved?{
     series_family:source.series_family,series_id:source.series_id,revision_id:source.revision_id,
     manifest_sha256:source.manifest_sha256,
   }:null):input?{series_id:input.manifest.series_id,revision_id:input.manifest.revision_id,manifest_sha256:input.manifest_sha256}:null;
@@ -352,13 +357,16 @@ export function StudySetup({sessionLost,onResult,historyVisible,historyPanel}:{s
         {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'Від (UTC)':'До (UTC, не включно)'}
           <input ref={k==='start'?from:undefined} type="datetime-local" value={fields[k]} disabled={fx&&!bounds}
             min={fx&&bounds?fxInput(bounds.start):undefined} max={fx&&bounds?fxInput(bounds.end):undefined}
-            aria-invalid={periodIssue===k||periodIssue==='gap'||k==='end'&&(!!order||limit?.field==='end')}
+            aria-invalid={periodIssue===k||periodIssue==='gap'||k==='end'&&(!!order||reserved||limit?.field==='end')}
             aria-describedby={fx&&bounds?'fx-period-hint':undefined} onChange={e=>change(k,e.target.value)}/></label>)}
         {fx&&bounds&&<div className="study-period-note">
           <p id="fx-period-hint" className="muted">Дані {symbol} є з {fxDate(bounds.start)} до {fxDate(bounds.end-1n)} (UTC)
             {!manual&&tickBounds&&(tickBounds.start>bounds.start||tickBounds.end<bounds.end)&&
-              `; тіки — з ${fxDate(tickBounds.start,false)} до ${fxDate(tickBounds.end-1n)}`}</p>
-          {outside&&period&&<PeriodAlert title="Період поза даними" actions={outside==='end'
+              `; тіки — з ${fxDate(tickBounds.start,false)} до ${fxDate(tickBounds.end-1n)}`}{loaded&&loaded.end>RESERVED_START&&`. ${reservedYear}`}</p>
+          {outside==='reserved'&&period&&<PeriodAlert title="Період зачіпає 2026 рік" actions={bounds.end<=RESERVED_START
+            &&<button onClick={()=>usePeriod(period.start<bounds.end?{...period,end:bounds.end}:defaultFxPeriod(bounds))}>Поставити {fxDate(bounds.end-1n)}</button>}>
+            <p>{reservedYear}. Виберіть кінець не пізніше 31.12.2025.</p></PeriodAlert>}
+          {outside&&outside!=='reserved'&&period&&<PeriodAlert title="Період поза даними" actions={outside==='end'
             ?<button onClick={()=>usePeriod({...period,end:bounds.end})}>Поставити кінець даних</button>
             :<button onClick={()=>usePeriod({...period,start:bounds.start})}>Поставити початок даних</button>}>
             <p>{outside==='end'

@@ -12,7 +12,7 @@ import fvg from './fvgStudy.fixture.json';
 import { parseOutcomePage, parseStreamedDetail, parseStreamedPreflight, parseStreamedStatistics, streamedBody } from './streamedStudy';
 import { parseIntent } from '../features/research/studyIntent';
 import { fxEdges, fxReleaseTimes } from './fxGrid';
-import { barsGenitive, defaultFxPeriod, excludedBarRanges, fxCoverageText, fxCoveredPercent, fxHorizonInput, windowNoun } from '../features/research/fxPresentation';
+import { barsGenitive, defaultFxPeriod, excludedBarRanges, fxCoverageText, fxCoveredPercent, fxHorizonInput, openFxBounds, windowNoun } from '../features/research/fxPresentation';
 
 it('parses backend FX success/refusal and preserves crypto preflight', () => {
   expect(parseStreamedPreflight(tickCheck)).toEqual(tickCheck.data);
@@ -162,4 +162,13 @@ it('defaults to four complete UTC weeks and uses all available data for a shorte
   expect(defaultFxPeriod(period)).toEqual({start:us('2025-02-03'),end:us('2025-03-03')});
   const short = {...period, start:us('2025-03-01')};
   expect(defaultFxPeriod(short)).toEqual(short);
+});
+
+it('offers no period of the reserved year', () => {
+  const at = (text: string) => BigInt(Date.parse(text + 'Z')) * 1000n;
+  const open = openFxBounds({start: at('2025-06-01T00:00'), end: at('2026-07-01T00:00')});
+  expect(open).toEqual({start: at('2025-06-01T00:00'), end: at('2026-01-01T00:00')});
+  expect(defaultFxPeriod(open).end <= at('2026-01-01T00:00')).toBe(true);
+  for (const same of [{start: at('2025-01-01T00:00'), end: at('2026-01-01T00:00')}, {start: at('2026-02-01T00:00'), end: at('2026-03-01T00:00')}])
+    expect(openFxBounds(same)).toBe(same);
 });

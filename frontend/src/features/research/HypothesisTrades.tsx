@@ -77,8 +77,8 @@ function details(value: Trades, setup: Setup, plan: ChosenPlan): [string, string
   return [...rows, ['95% інтервал середнього R', between(net.mean_ci_low_r, net.mean_ci_high_r) ?? none], [`${units} із угодами`, count(net.units)],
     ['Середній R випадкових входів', inR(against.random_mean_r)], ['Сетап мінус випадкові', inR(against.difference_r)],
     ['95% інтервал різниці', between(against.difference_ci_low_r, against.difference_ci_high_r) ?? none], [`${units} у порівнянні`, count(against.units)],
-    ['Порівняно угод', count(against.pairs)], ['Випадкових входів на угоду', count(value.random_per_trade)],
-    [`Не порівняно: менше ${count(value.random_per_trade)} можливих випадкових входів`, count(value.few_random_candles)]];
+    ['Порівняно угод', count(against.pairs)], ['Випадкових входів на угоду', `${value.random_at_least < value.random_per_trade ? 'до ' : ''}${count(value.random_per_trade)}`],
+    [`Не порівняно: менше ${count(value.random_at_least)} можливих випадкових входів`, count(value.few_random_candles)]];
 }
 
 export function TradeEnds({value: {gross, net, trades}}: {value: Trades}) {

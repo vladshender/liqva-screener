@@ -134,10 +134,10 @@ class HypothesisJobs:
         if req.final_of is None:
             if req.years is not None:
                 return self._admit_years(req, req.years)
-            if int(req.end_us) > trials.RESERVED.start_us:
+            if trials.reserved(int(req.end_us)):
                 raise StorageError("reserved_period")
             return
-        if (int(req.start_us), int(req.end_us)) != (trials.FINAL.start_us, trials.FINAL.end_us):
+        if not trials.is_final(req):
             raise StorageError("reserved_period")
         try:
             value = self.read(req.final_of)
@@ -177,7 +177,7 @@ class HypothesisJobs:
                     {
                         "year": year,
                         "whole": whole,
-                        "reserved": year_range(year).end_us > trials.RESERVED.start_us,
+                        "reserved": trials.reserved(year_range(year).end_us),
                     }
                     for year, whole in trials.loaded_years(profile, loaded).items()
                 ]
@@ -189,7 +189,7 @@ class HypothesisJobs:
 
     def _admit_years(self, req: HypothesisRequest, years: list[int]) -> None:
         """Whether each year may be used and has any data; the worker checks how much of it."""
-        late = [year for year in years if year_range(year).end_us > trials.RESERVED.start_us]
+        late = [year for year in years if trials.reserved(year_range(year).end_us)]
         if late:
             raise YearsRefused("reserved_period", late)
         try:

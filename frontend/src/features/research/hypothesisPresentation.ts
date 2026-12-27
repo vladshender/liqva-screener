@@ -280,11 +280,13 @@ export const setupTrials = (tried: Tried) => tried.checks + tried.finals === 0 ?
 export const rankText = (rank: number) => rank === 1 ? 'Перша фінальна перевірка цього сетапу.' :
   `Перевірка №${count(rank)} цього сетапу. Період уже бачили, тому довіри до результату менше.`;
 /** Why the final check of a saved run cannot be started. */
+/** The same words for the same variant and for its twin: the server names the run in both cases. */
+const FINAL_DONE = 'Її вже виконано для цих правил або для інших, що дають на історії ті самі угоди';
 export function finalReason(code: string): string {
   switch (code) {
     case 'final_data_incomplete': return 'Немає даних за весь 2026 рік.';
     case 'final_no_interval': return 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.';
-    case 'final_exists': return 'Для цих правил фінальна перевірка вже є.';
+    case 'final_exists': return `${FINAL_DONE}.`;
     case 'study_unavailable': return 'Дані цього запуску змінилися або недоступні.';
     default: return 'Цей запуск не підходить для фінальної перевірки.';
   }
@@ -334,7 +336,7 @@ export function rejectedLaunch(error: unknown, m1: boolean): HypothesisProblem {
 /** A final check has no fields to correct, so it leads back to the run it came from. */
 export function rejectedFinal(error: unknown): HypothesisProblem {
   const {code} = codeOf(error);
-  if (code === 'final_exists') return problem('Фінальна перевірка вже є', 'Для цих правил її вже виконано. Новий запуск не створено.', code,
+  if (code === 'final_exists') return problem('Фінальна перевірка вже є', `${FINAL_DONE}. Новий запуск не створено.`, code,
     error instanceof ApiError && error.runId ? ['existing', 'origin'] : ['origin'], 'warning');
   if (code === 'reserved_period' || code === 'study_unavailable' || code?.startsWith('final_'))
     return problem('Фінальну перевірку не запущено', finalReason(code), code, ['origin'], 'warning');

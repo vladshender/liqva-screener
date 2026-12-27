@@ -6,6 +6,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 import hashlib
 import json
+import zlib
 from typing import Any, Literal
 
 from liqva import fx_m1
@@ -14,7 +15,8 @@ from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.trade_statistics import difference, place
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import divisions
-from liqva.hypothesis_run import ActiveSeries, year_range
+from liqva.hypothesis_run import ActiveSeries, HypothesisRequest, year_range
+from liqva.hypothesis_twins import Period, Totals, Variant, prints, totals, twins
 from liqva.ingest import contained_open
 from liqva.storage import Store
 
@@ -24,6 +26,28 @@ HOLDOUT = "fx-holdout-2026-v1"
 RESERVED = TimeRange(1_767_225_600_000_000, 1_798_761_600_000_000)  # 2026-01-01 .. 2027-01-01
 # The market and a yearly MT5 file end at 17:00 New York; the last two hours stay reserved.
 FINAL = TimeRange(RESERVED.start_us, RESERVED.end_us - 2 * fx_m1.HOUR_US)
+
+
+def reserved(end_us: int) -> bool:
+    """Whether a period that ends here reaches the reserved year or anything after it.
+
+    The one rule for FX everywhere; a period may end exactly where the year starts.
+    """
+    return end_us > RESERVED.start_us
+
+
+def reserved_message() -> str:
+    year = datetime.fromtimestamp(RESERVED.start_us // 1_000_000, timezone.utc).year
+    return (
+        f"{year} рік відкладено для фінальної перевірки. "
+        f"Виберіть кінець періоду не пізніше 31.12.{year - 1}."
+    )
+
+
+def is_final(req: HypothesisRequest) -> bool:
+    """Whether a request is a final check on its one allowed period."""
+    period = int(req.start_us), int(req.end_us)
+    return req.final_of is not None and period == (FINAL.start_us, FINAL.end_us)
 
 
 def _whole(spans: list[tuple[int, int]], sessions: tuple[TimeRange, ...]) -> bool:
@@ -98,6 +122,7 @@ class Attempt:
     direction: str
     planned: bool  # Whether it is told by trades of a plan.
     data: tuple[str, ...]  # The series and its revision.
+    totals: Totals | None = None  # Of its trades, if there are any.
 
     @property
     def symbol(self) -> str:
@@ -122,9 +147,11 @@ class Attempt:
             # The entries of the group that meets the same layers in a run that divides them.
             alone = (*alone, *names(request["context"]))
         counted = value.get("trades") or value.get("comparison")
-        shown = [(alone, "no_interval" if counted is None else main_interval(counted))]
+        planned = "plan" in request
+        shown = [(alone, "no_interval" if counted is None else main_interval(counted), counted)]
         for layers, groups in divisions(context) if context else ():
-            shown.append(((*alone, *names(layers)), main_interval(groups["match"])))
+            met = groups["match"]
+            shown.append(((*alone, *names(layers)), main_interval(met), met))
         return tuple(
             cls(
                 request.get("setup", DEFAULT),
@@ -134,10 +161,11 @@ class Attempt:
                 or (request["start_us"], request["end_us"]),
                 where,
                 request["direction"],
-                "plan" in request,
+                planned,
                 tuple(request[f.name] for f in fields(ActiveSeries)),
+                totals(told) if planned else None,
             )
-            for variant, where in shown
+            for variant, where, told in shown
         )
 
 
@@ -157,6 +185,7 @@ class Attempts:
     def __init__(self, store: Store) -> None:
         self.store = store
         self.known: dict[tuple[str, str], tuple[Attempt, ...]] = {}
+        self.trades: dict[str, tuple[str, ...]] = {}  # Read only where twins are possible.
 
     def saved(self) -> list[tuple[str, tuple[Attempt, ...] | None]]:
         """Oldest first; None is a damaged result."""
@@ -179,6 +208,40 @@ class Attempts:
             except (KeyError, OSError, TypeError, ValueError):
                 return None
         return self.known[key]
+
+    def _print(self, identifier: str, number: int) -> str | None:
+        """The trades of a run, or of one of its groups; None if they cannot be read."""
+        if identifier not in self.trades:
+            try:
+                with self.store.db() as db:
+                    [sha] = db.execute(
+                        "SELECT manifest_sha256 FROM hypothesis_runs WHERE id=?", (identifier,)
+                    ).fetchone()
+                value = history.saved_result(self.store.root, identifier, sha)
+                self.trades[identifier] = prints(self.store.root, identifier, value)
+            except (EOFError, KeyError, OSError, TypeError, ValueError, zlib.error):
+                return None
+        return self.trades[identifier][number]
+
+    def twins(self) -> dict[tuple[str, ...], tuple[str, ...]]:
+        """Every variant of a plan under the name of the first one with the same trades."""
+        standing: dict[tuple[str, str, str], dict[Variant, dict[Period, Totals | None]]] = {}
+        newest: dict[tuple[Variant, Period], tuple[str, int]] = {}
+        for identifier, shown in self.saved():
+            for number, one in enumerate(shown or ()):
+                if one.planned:
+                    idea = standing.setdefault((one.setup, one.symbol, one.direction), {})
+                    idea.setdefault(one.variant, {})[one.period] = one.totals
+                    newest[one.variant, one.period] = identifier, number
+
+        def same(one: Variant, two: Variant, period: Period) -> bool:
+            mine = self._print(*newest[one, period])
+            return mine is not None and mine == self._print(*newest[two, period])
+
+        names: dict[Variant, Variant] = {}
+        for idea in standing.values():
+            names |= twins(idea, same)
+        return names
 
     def chosen(self, setup: str | None, symbol: str | None, told: Told | None) -> set[str]:
         """The runs that fit everything asked for; the setup and the pair of a damaged one are unknown."""
@@ -203,14 +266,22 @@ class Attempts:
         }
 
     def final_run(self, wanted: tuple[Attempt, ...]) -> str | None:
-        """The final check that already showed everything a run asks for, maybe with more layers."""
+        """The final check that already showed everything a run asks for, maybe with more layers.
+
+        A variant with the same trades on the history is the same one here.
+        """
+        finals = [
+            (identifier, {attempt.variant for attempt in shown})
+            for identifier, shown in self.saved()
+            if shown and shown[0].final_of is not None
+        ]
         variants = {attempt.variant for attempt in wanted}
-        for identifier, shown in self.saved():
-            if (
-                shown
-                and shown[0].final_of is not None
-                and variants <= {attempt.variant for attempt in shown}
-            ):
+        for identifier, seen in finals:
+            if variants <= seen:
+                return identifier
+        names = self.twins() if finals else {}
+        for identifier, seen in finals:
+            if {names.get(v, v) for v in variants} <= {names.get(v, v) for v in seen}:
                 return identifier
         return None
 
@@ -219,8 +290,10 @@ class Attempts:
 
         A run with layers of context shows several intervals, and every one is a check.
         A check is a variant on a period. Repeating it, on a newer revision or on ticks too,
-        adds nothing: the newest readable result stands for it. Final checks are counted apart.
+        adds nothing: the newest readable result stands for it. Neither does another variant with
+        the same trades. Final checks are counted apart.
         """
+        names = self.twins()
         checks: dict[tuple[tuple[str, ...], tuple[str, ...]], Attempt] = {}
         finals: list[str] = []
         unreadable = 0
@@ -230,13 +303,15 @@ class Attempts:
             elif shown[0].final_of is not None:
                 finals.append(shown[0].setup)
             else:
-                checks |= {(attempt.variant, attempt.period): attempt for attempt in shown}
+                for one in shown:
+                    checks[names.get(one.variant, one.variant), one.period] = one
         found = [attempt.setup for attempt in checks.values()] + finals
 
         def count(setup: str | None) -> dict[str, int]:
-            rows = [a for a in checks.values() if setup in (None, a.setup)]
+            kept = {key: a for key, a in checks.items() if setup in (None, a.setup)}
+            rows = list(kept.values())
             return {
-                "variants": len({a.variant for a in rows}),
+                "variants": len({variant for variant, _ in kept}),
                 "checks": len(rows),
                 **{name: sum(a.interval == name for a in rows) for name in INTERVALS},
                 "finals": sum(setup in (None, name) for name in finals),

@@ -317,9 +317,15 @@ class StudyJobs:
     def _inspect_fx(
         self, body: NativeStudyRequest, control: Control
     ) -> tuple[dict[str, Any], StudyProtocol | None]:
-        from liqva import fx_study
+        from liqva import fx_study, hypothesis_trials as trials
         from liqva.fx_m1 import NO_VOLUME
 
+        if trials.reserved(body.bounds.end_us):
+            return {
+                "available": False,
+                "reason": "reserved_period",
+                "message": trials.reserved_message(),
+            }, None
         try:
             prepared = fx_study.prepare(self.fx_root, body, control.check)
         except fx_study.CoverageError as exc:

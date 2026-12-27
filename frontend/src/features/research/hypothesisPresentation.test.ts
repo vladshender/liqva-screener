@@ -104,7 +104,7 @@ describe('attempts and the final check', () => {
   it.each<[string, string, view.HypothesisAction[]]>([
     ['final_data_incomplete', 'Немає даних за весь 2026 рік.', ['origin']], ['final_no_interval', 'У цьому запуску немає інтервалу, тому фінальну перевірку не запускаємо.', ['origin']],
     ['final_origin_unavailable', 'Цей запуск не підходить для фінальної перевірки.', ['origin']], ['study_unavailable', 'Дані цього запуску змінилися або недоступні.', ['origin']],
-    ['final_exists', 'Для цих правил її вже виконано. Новий запуск не створено.', ['origin']], ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'origin']],
+    ['final_exists', 'Її вже виконано для цих правил або для інших, що дають на історії ті самі угоди. Новий запуск не створено.', ['origin']], ['job_busy', 'Запуск не створено, параметри збережено.', ['repeat', 'origin']],
     ['study_job_limit', 'Досягнуто 1 000 запусків. Нові недоступні, збережені результати відкриваються як раніше.', ['origin']],
     ['fx_study_insufficient_coverage', 'Недостатньо повних даних за період.', ['origin']], ['invalid_parameters', 'Сервер не прийняв параметри.', ['origin']],
   ])('a refused final check has nothing to correct: %s', (code, text, actions) => expect(view.rejectedFinal(refused(code))).toMatchObject({text, actions, code}));

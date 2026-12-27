@@ -15,16 +15,19 @@ from typing import Any
 from liqva.domain.hypothesis_comparison import _text
 from liqva.domain.trade_statistics import (
     DIGITS,
+    CURRENT,
     NO_SPREAD,
     SIDES,
     InR,
     Row,
+    Rules,
     TradeSample,
     _known,
     _mean,
     _pairs,
     _results,
     _Sum,
+    needs_weeks,
     place,
 )
 
@@ -47,6 +50,7 @@ class Variant:
     keys: Sequence[Key]  # Of every trade, in the same order: that of the journal.
     measure: InR
     years: Mapping[int, TradeSample] | None = None  # None for one period.
+    longest_s: int = 0  # How long a trade of the run may last by its own term.
 
 
 def _average(values: Known) -> Fraction | None:
@@ -57,12 +61,23 @@ def _r(value: Fraction | None) -> str | None:
     return _text(value, DIGITS)
 
 
+def shared_rules(one: Rules, two: Rules) -> Rules:
+    """Two runs of the same rules keep them; any other pair is compared by the current ones."""
+    return one if one == two else CURRENT
+
+
 def compare(was: Variant, became: Variant, identity: str) -> dict[str, Any]:
     """The numbers of the comparison; `identity` seeds the intervals and has no order in it."""
+    rules = shared_rules(was.measure.rules, became.measure.rules)
+    longest = max(was.longest_s, became.longest_s)
     measure = replace(
         became.measure,
         spread=was.measure.spread and became.measure.spread,
-        weeks=was.measure.weeks or became.measure.weeks,
+        # An earlier run with trades of exactly a day was counted by days.
+        weeks=was.measure.weeks
+        or became.measure.weeks
+        or (rules == CURRENT and needs_weeks(longest)),
+        rules=rules,
     )
     pick = SIDES[measure.spread]
 

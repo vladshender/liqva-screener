@@ -17,8 +17,8 @@ from liqva.domain.hypothesis_comparison import candles_identity, years_identity
 from liqva.domain.setups import DEFAULT, SETUPS
 from liqva.domain.setups.long_life import BY_SOURCE
 from liqva.domain.trade import ENDS
-from liqva.domain.trade_statistics import PROFILE, InR, Random, Row, Side, TradeSample, place
-from liqva.domain.trade_variants import Key, Variant, compare
+from liqva.domain.trade_statistics import PROFILES, InR, Random, Row, Side, TradeSample, place
+from liqva.domain.trade_variants import Key, Variant, compare, shared_rules
 from liqva.domain.v2 import TimeRange, digest
 from liqva.hypothesis_run import year_range
 from liqva.hypothesis_trades import CONFIRMED, described
@@ -151,6 +151,7 @@ def _measure(told: dict[str, Any]) -> InR:
         told["interval_unit"] == "weeks",
         told["net"] is not None,
         tuple(told["no_trade"]),
+        PROFILES[told["profile"]],
     )
 
 
@@ -209,7 +210,8 @@ def _read(root: Path, identifier: str, value: dict[str, Any]) -> Variant:
         _require(next(lines, None) is None)
     _require(checksum.hexdigest() == value["trades"]["evidence_sha256"])
     name = identity(request) if years is None else years_identity(instrument, tf, list(years))
-    return Variant(whole, keys, _check(whole, value["trades"], name), years)
+    longest = value["spec"]["target_bars"] * tf
+    return Variant(whole, keys, _check(whole, value["trades"], name), years, longest)
 
 
 # ---- the comparison
@@ -258,12 +260,13 @@ def changes(was: dict[str, Any], became: dict[str, Any]) -> list[dict[str, Any]]
     ]
 
 
-def _identity(value: dict[str, Any]) -> str:
-    """The seed of the intervals: the market and the period, which both runs share."""
+def _identity(value: dict[str, Any], other: dict[str, Any]) -> str:
+    """The seed of the intervals: the rules, the market and the period, which both runs share."""
+    rules = shared_rules(*(PROFILES[run["trades"]["profile"]] for run in (value, other)))
     parts = value.get("years") or [value["request"]]
     edges = [part[edge] for part in parts for edge in ("start_us", "end_us")]
     instrument = value["source"]["dataset"]["instrument_id"]
-    return digest("hypothesis-variants", [PROFILE, instrument, *edges])
+    return digest("hypothesis-variants", [rules.profile, instrument, *edges])
 
 
 def comparison(jobs: HypothesisJobs, one: str, two: str) -> dict[str, Any]:
@@ -288,7 +291,7 @@ def comparison(jobs: HypothesisJobs, one: str, two: str) -> dict[str, Any]:
             "was": {**_shown(jobs, rows[0]), "result": was["trades"]},
             "became": {**_shown(jobs, rows[1]), "result": became["trades"]},
             "changes": changes(was, became),
-            **compare(variants[0], variants[1], _identity(was)),
+            **compare(variants[0], variants[1], _identity(was, became)),
             # Better is not yet profitable: the later run alone, by its own interval.
             "became_interval": None
             if after is None

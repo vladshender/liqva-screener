@@ -1,12 +1,13 @@
 """Hours of entries by the clock of a city, the one rule of a refusal, and their request."""
 
-from itertools import product
+from itertools import islice, product
 from random import Random
 
 from pydantic import ValidationError
 import pytest
 
 from liqva.domain.entry_hours import CITIES, EntryHours
+from liqva.domain.hypothesis_comparison import random_order_of, random_places
 from liqva.domain.v2 import TimeRange
 from liqva.hypothesis_context import refusal
 from liqva.hypothesis_run import HypothesisRequest
@@ -180,3 +181,24 @@ def test_every_year_has_the_same_conditions():
     more = {"plan": PLAN, "hours": window(), "context": layers, "context_required": True}
     whole = HypothesisRequest.model_validate(asked([2019, 2021], setup=FVG, **more))
     assert whole.of_year(2021).chosen == whole.chosen
+
+
+@pytest.mark.parametrize("hours", [None, EntryHours("london", 480, 660)])
+@pytest.mark.parametrize("step", [5 * MIN, 15 * MIN, 60 * MIN])
+def test_random_candles_of_a_pool_come_in_the_shared_order(hours, step):
+    """Over a change of clocks, with candles that are absent and the entry's own inside or not."""
+    period, rng = TimeRange(us(2025, 2, 3), us(2025, 5, 2)), Random(step)
+    wanted = hours and {"city": "london", "start": "08:00", "end": "11:00"}
+    every = range(period.start_us, period.end_us, step)
+    for own in rng.sample(every, 4):
+        hour = entry_reference.hour_of(wanted, own)
+        same = [at for at in every if entry_reference.hour_of(wanted, at) == hour]
+        pool = {at: place for place, at in enumerate(same) if rng.random() < 0.7}
+        utc_hours = (own // HOUR % 24,) if hours is None else hours.utc_hours(hour, period)
+        for candles in (pool | {own: len(same)}, {k: v for k, v in pool.items() if k != own}):
+            places = random_places(candles, period, step, utc_hours)
+            found = list(random_order_of("seed", own, places, candles.get(own, -1)))
+            many = len(candles) - (own in candles)
+            plain = entry_reference.drawn(wanted, period, HOUR // step, step, candles, own, "seed")
+            assert found == [candles[at] for at in islice(plain, many)]
+    assert list(random_order_of("seed", 0, random_places({}, period, step, (1,)), -1)) == []
