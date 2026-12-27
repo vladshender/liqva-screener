@@ -74,7 +74,7 @@ class Rules:
     mode: Mode = "account"
     slippage: int = 0  # Points, on every order that is not a limit or a target.
     through: int = 1  # How far a price must pass a limit order, points.
-    close_buffer_us: int = 5 * MINUTE  # From the decision to leave to the closure of the market.
+    close_buffer_us: int = 10 * MINUTE  # From the decision to leave to the closure of the market.
 
     def __post_init__(self) -> None:
         if self.slippage < 0 or self.through < 0 or self.close_buffer_us < 0:

@@ -10,6 +10,7 @@ import pytest
 
 from liqva.backtest_request import AccountChoice, BacktestRequest, DayChoice
 from liqva.backtest_run import day_starts, fingerprint
+from liqva.domain.backtest.engine import Rules
 from liqva.domain.backtest.figures import EMPTY, Row, figures, told
 from liqva.domain.backtest.money import Swap
 from liqva.domain.backtest.ways import WAYS
@@ -49,13 +50,15 @@ def test_every_usual_number_is_written_into_the_request():
             "slippage_pips": "0.3",
             "swap": None,
             "limit_through_points": 1,
-            "close_buffer_minutes": 5,
+            "close_buffer_minutes": 10,
             "day": {"zone": "America/New_York", "time": "17:00"},
         },
     }
     again = BacktestRequest.model_validate_json(json.dumps(told_request))
     assert again.model_dump() == told_request
     assert request(mode="research").account is None
+    # The mechanism alone leaves before a closure as early as an account does.
+    assert AccountChoice().rules(10).close_buffer_us == Rules().close_buffer_us == 10 * MINUTE
 
 
 def test_one_number_has_one_text_and_one_fingerprint():

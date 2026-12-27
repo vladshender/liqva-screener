@@ -125,7 +125,7 @@ def drawn(seed):
         research=research,
         slippage=0 if research else rng.choice((0, 3, 7)),
         through=rng.choice((0, 1, 1, 4)),
-        buffer=rng.choice((1, 5, 5, 60)) * MIN,
+        buffer=rng.choice((1, 5, 10, 60)) * MIN,
         balance=Decimal(rng.choice(("150", "1000.55", "10000", "250000"))),
         sizing=(kind, Decimal(rng.choice(value[kind]))),
         places=rng.choice((1, 1, 1, 2, 4)),

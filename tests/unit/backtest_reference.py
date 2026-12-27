@@ -84,7 +84,7 @@ class World:
     research: bool = False
     slippage: int = 0
     through: int = 1
-    buffer: int = 5 * MIN
+    buffer: int = 10 * MIN
     balance: Decimal = Decimal(10_000)
     sizing: tuple = ("risk", Decimal(1))
     places: int = 1

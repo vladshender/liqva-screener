@@ -148,7 +148,8 @@ class AccountChoice(Strict):
     # Unknown until it is told; then it is not taken, and the result says so.
     swap: SwapChoice | None = None
     limit_through_points: Annotated[int, Field(ge=0, le=1000)] = 1
-    close_buffer_minutes: Annotated[int, Field(ge=1, le=1440)] = 5
+    # On some Fridays the last quote comes five to ten minutes before the closure.
+    close_buffer_minutes: Annotated[int, Field(ge=1, le=1440)] = 10
     day: DayChoice = DayChoice()
 
     @model_validator(mode="after")
