@@ -8,24 +8,28 @@ The order of one minute:
 
 1. nights that have passed; exits due at this opening, and stops the minute has opened beyond;
 2. entries at the opening: market orders and waiting orders the minute has opened beyond;
-3. inside the minute: stops, then orders met inside it, then targets;
-4. in `research`, the last price of a trade whose time is over.
+3. inside the minute: stops, then orders met inside it, then parts of the profit and targets;
+4. in `research`, the last price of a trade whose time is over;
+5. a stop is moved by the closed minute and works from the next one.
 
 Prices are turned as `orders` tells. What a closed trade frees inside a minute is free from the next.
 """
 
 from bisect import bisect_left
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from fractions import Fraction
 from typing import Literal, NamedTuple
 
+from liqva.domain.backtest.money import Lots
 from liqva.domain.backtest.orders import MARKET, Order, OrderKind, Quote
+from liqva.domain.backtest.ways.base import Entry, Idea, Numbers, Seen, Take, Way
 from liqva.domain.trade import MINUTE, REASONS, Limit, Minutes
 
 Mode = Literal["research", "account"]
 Moment = Literal["open", "inside", "close"]
-ExitKind = Literal["stop", "target", "time", "market_closed", "data_end", "unknown"]
+ExitKind = Literal["stop", "target", "partial", "time", "market_closed", "data_end", "unknown"]
 # Why a signal did not become a trade, besides the reasons its plan has.
 SKIPPED = {
     **REASONS,
@@ -45,6 +49,7 @@ MARKS = {
     "entry_minute": "Рівня торкнулися в хвилину входу за ордером: порядок невідомий",
     "gap": "Під час угоди або очікування був пропуск даних понад 5 хв",
     "data_end": "Закрито останньою відомою ціною: далі даних немає",
+    "small_part": "Частина менша за найменший лот: на рівні нічого не закрито",
 }
 
 
@@ -104,9 +109,11 @@ class Trade:
     quote: int  # Before the slippage, by the side it entered by.
     price: int
     spread: int
-    stop: int
+    stop: int  # Where it is now; the first one is that of the signal.
     lots: Decimal
     left: Decimal
+    best: int = 0  # The farthest price since the entry, for a way that moves its stop.
+    takes: list[Take] = field(default_factory=list)  # Parts that are not closed yet.
     limit: Limit | None = None  # Only in `research`.
     due_us: int = 0  # Only in `account`: from when it is to be closed, and as what.
     due: ExitKind = "time"
@@ -119,6 +126,11 @@ class Trade:
     @property
     def closed(self) -> bool:
         return not self.left
+
+    @property
+    def aim(self) -> int:
+        """The nearest level that takes a profit."""
+        return self.takes[0].level if self.takes else self.signal.target
 
 
 @dataclass
@@ -146,6 +158,14 @@ class Desk:
         """Lots of a trade that could be entered at a price now, or the reason to skip it."""
         return Decimal(1)
 
+    def part(self, trade: Trade, share: Fraction) -> Decimal:
+        """Lots of a partial close; zero if they are too few to be closed."""
+        return Lots().part(trade.lots, share, trade.left)
+
+    def breakeven(self, trade: Trade, spread: int) -> int:
+        """The price that returns the spread and the commission; here nobody takes one."""
+        return trade.price
+
     def entered(self, trade: Trade) -> None:
         """A trade has begun."""
 
@@ -169,10 +189,12 @@ class Engine:
         self,
         rules: Rules,
         desk: Desk,
+        way: Way,
+        numbers: Numbers,
         evenings: Sequence[Evening] = (),
-        order: Callable[[Signal], Order] = lambda signal: MARKET,
     ) -> None:
-        self.rules, self.desk, self.evenings, self.order = rules, desk, evenings, order
+        self.rules, self.desk, self.way, self.numbers = rules, desk, way, numbers
+        self.evenings = evenings
         self.evening = 0  # The place of the first one that has not come yet.
         self.trades: list[Trade] = []
         self.open: list[Trade] = []
@@ -188,7 +210,7 @@ class Engine:
         times = minutes.times
         places: list[tuple[int, Signal, Order]] = []
         for signal in sorted(signals, key=order_by_decision):
-            order = MARKET if signal.refused else self.order(signal)
+            order = MARKET if signal.refused else self._order(signal)
             place = (
                 minutes.entry(signal.decision_us)
                 if order.kind == "market"
@@ -224,6 +246,12 @@ class Engine:
         for _, signal, _ in places[next_one:]:
             self._skip(signal, "run_failed")
         self._finish(last)
+
+    def _order(self, signal: Signal) -> Order:
+        known = bisect_left(self.minutes.times, signal.decision_us) - 1
+        close = self._quote(known).close if known >= 0 else None
+        idea = Idea(signal.decision_us, signal.stop, signal.target, close)
+        return self.way.order(idea, self.numbers)
 
     def _quote(self, i: int) -> Quote:
         bid, spread = self.minutes.bid, self.minutes.spreads[i]
@@ -263,6 +291,8 @@ class Engine:
         if not self.account:
             self._time_is_over(quote)
         self.open = [trade for trade in self.open if not trade.closed]
+        if self.way.stop is not None:
+            self._move_stops(quote)
         self.before = quote
 
     # Before the opening.
@@ -403,10 +433,24 @@ class Engine:
                 trade.due_us, trade.due = closure - self.rules.close_buffer_us, "market_closed"
         else:
             trade.limit = minutes.limit(signal.decision_us, quote.place)
+        trade.takes, trade.best = self._takes(trade), price - quote.spread
         self.trades.append(trade)
         self.open.append(trade)
         self.desk.entered(trade)
         return trade
+
+    def _takes(self, trade: Trade) -> list[Take]:
+        """The parts a way wants to close, from the nearest; they lie before the target."""
+        signal = trade.signal
+        takes = self.way.takes(Entry(trade.price, signal.stop, signal.target), self.numbers)
+        edges = [trade.price, *(take.level for take in takes), signal.target]
+        if takes and (
+            any(b <= a for a, b in zip(edges, edges[1:]))
+            or any(take.share <= 0 for take in takes)
+            or sum(take.share for take in takes) > 1
+        ):
+            raise ValueError("backtest_way_takes")
+        return list(takes)
 
     # Inside the minute.
 
@@ -429,10 +473,26 @@ class Engine:
                 rest.append(waiting)
         self.waiting = rest
         for trade in self.open:
-            if trade.closed or quote.high < trade.signal.target:
-                continue
-            if trade.place == quote.place and trade.moment == "inside" and trade.order == "limit":
-                continue  # The target may have been met before the entry.
+            # In the minute of a limit order a level may have been met before the entry.
+            if not trade.closed and not self._met_unseen(trade, quote):
+                self._take_profit(trade, quote)
+
+    @staticmethod
+    def _met_unseen(trade: Trade, quote: Quote) -> bool:
+        """Whether the high of this minute may be older than the trade."""
+        return trade.order == "limit" and trade.moment == "inside" and trade.place == quote.place
+
+    def _take_profit(self, trade: Trade, quote: Quote) -> None:
+        while trade.takes and quote.high >= trade.takes[0].level:
+            take = trade.takes.pop(0)
+            lots = self.desk.part(trade, take.share)
+            if lots:
+                self._leave(trade, quote, "inside", "partial", take.level, lots)
+            else:
+                trade.marks.add("small_part")
+            if trade.closed:
+                return
+        if quote.high >= trade.signal.target:
             self._leave(trade, quote, "inside", "target", trade.signal.target)
 
     def _entry_minute(self, trade: Trade, quote: Quote) -> None:
@@ -440,24 +500,45 @@ class Engine:
         if quote.low <= trade.stop:
             trade.marks.add("entry_minute")
             self._stopped(trade, quote, "inside", trade.stop)
-        elif trade.order == "limit" and quote.high >= trade.signal.target:
+        elif trade.order == "limit" and quote.high >= trade.aim:
             trade.marks.add("entry_minute")
 
     def _stopped(self, trade: Trade, quote: Quote, moment: Moment, price: int) -> None:
-        if quote.high >= trade.signal.target:
+        if quote.high >= trade.aim:
             trade.marks.add("both")
         self._leave(trade, quote, moment, "stop", price)
 
     def _leave(
-        self, trade: Trade, quote: Quote, moment: Moment, kind: ExitKind, price: int | None
+        self,
+        trade: Trade,
+        quote: Quote,
+        moment: Moment,
+        kind: ExitKind,
+        price: int | None,
+        lots: Decimal | None = None,
     ) -> None:
+        """The whole rest is closed, or only some lots of it."""
         paid = price
-        if price is not None and kind != "target":
+        if price is not None and kind not in ("target", "partial"):
             paid = price - self.rules.slippage
-        done = Exit(quote.place, quote.time_us, moment, kind, trade.left, price, paid, quote.spread)
-        trade.left = Decimal(0)
+        lots = trade.left if lots is None else lots
+        done = Exit(quote.place, quote.time_us, moment, kind, lots, price, paid, quote.spread)
+        trade.left -= lots
         trade.exits.append(done)
         self.desk.left(trade, done)
+
+    def _move_stops(self, quote: Quote) -> None:
+        """By what is known when the minute has closed; a stop never moves away from the target."""
+        assert self.way.stop is not None
+        for trade in self.open:
+            high = quote.close if self._met_unseen(trade, quote) else quote.high
+            trade.best = max(trade.best, high)
+            entry = Entry(trade.price, trade.signal.stop, trade.signal.target)
+            breakeven = self.desk.breakeven(trade, quote.spread)
+            seen = Seen(entry, trade.stop, trade.best, quote.close, breakeven)
+            wanted = self.way.stop(seen, self.numbers)
+            if wanted is not None:
+                trade.stop = max(trade.stop, wanted)
 
     def _time_is_over(self, quote: Quote) -> None:
         """The last minute of a trade by the rules of research, which look at its last price."""

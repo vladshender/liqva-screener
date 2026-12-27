@@ -10,6 +10,7 @@ from liqva.domain.backtest.money import (
     SWAP_NIGHTS,
     Book,
     Costs,
+    Lots,
     Pair,
     Risk,
     Sizing,
@@ -74,18 +75,16 @@ def test_a_pair_without_usd_is_refused(symbol):
 
 
 @pytest.mark.parametrize(
-    "rules",
-    [
-        {"lot_min": D("0.005")},
-        {"lot_min": D("0.015"), "lot_step": D("0.01")},
-        {"lot_step": D("0.000001"), "lot_min": D("0.000001")},
-        {"lot_max": D("0.001")},
-        {"lot_step": D(0)},
-    ],
+    "rules", [("0.01", "0.005", 1), ("0.01", "0.015", 1), (0, 1, 1), (1, 1, "0.1")]
 )
 def test_lots_that_do_not_fit_together_are_refused(rules):
     with pytest.raises(ValueError, match="backtest_lot_rules"):
-        Pair("EURUSD", 5, 10, **rules)
+        Lots(*map(D, rules))
+
+
+def test_a_step_is_a_whole_number_of_units():
+    with pytest.raises(ValueError, match="backtest_lot_rules"):
+        Pair("EURUSD", 5, 10, lots=Lots(D("0.000001"), D("0.000001")))
 
 
 def test_the_lot_of_one_percent():
@@ -122,11 +121,12 @@ def test_a_lot_never_grows_by_rounding():
         risk = Risk(rng.randrange(1, 2_000), price)
         balance = D(rng.randrange(1, 10**7)) / 100
         lots = Sizing("risk", D(1)).lots(pair, costs, balance, risk)
-        assert lots % pair.lot_step == 0
+        assert lots % pair.lots.step == 0
         exact = risk.of_a_lot(pair, costs)
         assert Fraction(lots) * exact <= Fraction(balance) / 100
         assert (
-            lots == pair.lot_max or Fraction(lots + pair.lot_step) * exact > Fraction(balance) / 100
+            lots == pair.lots.most
+            or Fraction(lots + pair.lots.step) * exact > Fraction(balance) / 100
         )
 
 
@@ -146,14 +146,14 @@ def test_the_largest_lot_is_a_limit():
     ],
 )
 def test_a_part_of_a_position(lots, share, left, told):
-    assert EURUSD.part(D(lots), share, D(left)) == D(told)
+    assert Lots().part(D(lots), share, D(left)) == D(told)
 
 
 def test_a_rest_below_the_smallest_lot_goes_with_the_part():
-    pair = Pair("EURUSD", 5, 10, lot_min=D("0.10"))
-    assert pair.part(D("0.25"), Fraction(3, 4), D("0.25")) == D("0.25")  # 0.18 would leave 0.07.
-    assert pair.part(D("0.25"), Fraction(1, 3), D("0.25")) == 0  # 0.08 is too small.
-    assert pair.part(D("0.25"), Fraction(1, 2), D("0.25")) == D("0.12")
+    lots = Lots(least=D("0.10"))
+    assert lots.part(D("0.25"), Fraction(3, 4), D("0.25")) == D("0.25")  # 0.18 would leave 0.07.
+    assert lots.part(D("0.25"), Fraction(1, 3), D("0.25")) == 0  # 0.08 is too small.
+    assert lots.part(D("0.25"), Fraction(1, 2), D("0.25")) == D("0.12")
 
 
 def test_commission_is_rounded_on_each_side():

@@ -11,8 +11,6 @@ from typing import Literal, NamedTuple
 
 ACCOUNT = "USD"
 CONTRACT = 100_000  # Units of the first currency in one lot.
-LOT_STEP = LOT_MIN = Decimal("0.01")
-LOT_MAX = Decimal(100)
 # Nights of a swap by the weekday of 17:00 New York, from Monday: Wednesday pays for the weekend.
 SWAP_NIGHTS = (1, 1, 3, 1, 1, 0, 0)
 
@@ -29,6 +27,36 @@ def rounded(value: Fraction | int, over: int = 1) -> Decimal:
 
 
 @dataclass(frozen=True)
+class Lots:
+    """Which sizes a position may have."""
+
+    step: Decimal = Decimal("0.01")
+    least: Decimal = Decimal("0.01")
+    most: Decimal = Decimal(100)
+
+    def __post_init__(self) -> None:
+        if not 0 < self.step <= self.least <= self.most or (
+            self.least % self.step or self.most % self.step
+        ):
+            raise ValueError("backtest_lot_rules")
+
+    def whole(self, lots: Fraction | Decimal) -> Decimal:
+        """Down to the step, and never more than the largest lot."""
+        steps = Fraction(lots) / Fraction(self.step)
+        return min(self.most, (steps.numerator // steps.denominator) * self.step)
+
+    def part(self, lots: Decimal, share: Fraction, left: Decimal) -> Decimal:
+        """How much of a position a partial close takes: a share of its first size.
+
+        A part below the smallest lot cannot be closed at all; a rest below it goes with the part.
+        """
+        part = min(left, self.whole(Fraction(lots) * share))
+        if part < self.least:
+            return Decimal(0)
+        return left if left - part < self.least else part
+
+
+@dataclass(frozen=True)
 class Pair:
     """A pair with USD on one side; the account can convert it by its own price."""
 
@@ -36,19 +64,12 @@ class Pair:
     digits: int
     pip_points: int
     contract: int = CONTRACT
-    lot_step: Decimal = LOT_STEP
-    lot_min: Decimal = LOT_MIN
-    lot_max: Decimal = LOT_MAX
+    lots: Lots = Lots()
 
     def __post_init__(self) -> None:
         if len(self.symbol) != 6 or ACCOUNT not in (self.symbol[:3], self.symbol[3:]):
             raise ValueError("backtest_pair_without_usd")
-        if (
-            not 0 < self.lot_step <= self.lot_min <= self.lot_max
-            or (self.contract * self.lot_step) % 1
-            or self.lot_min % self.lot_step
-            or self.lot_max % self.lot_step
-        ):
+        if (self.contract * self.lots.step) % 1:
             raise ValueError("backtest_lot_rules")
 
     @property
@@ -73,21 +94,6 @@ class Pair:
         """The size of a position in USD."""
         units = self.units(lots)
         return Fraction(units * price, 10**self.digits) if self.quoted_in_usd else Fraction(units)
-
-    def whole(self, lots: Fraction | Decimal) -> Decimal:
-        """Down to the step, and never more than the largest lot."""
-        steps = Fraction(lots) / Fraction(self.lot_step)
-        return min(self.lot_max, (steps.numerator // steps.denominator) * self.lot_step)
-
-    def part(self, lots: Decimal, share: Fraction, left: Decimal) -> Decimal:
-        """How much of a position a partial close takes: a share of its first size.
-
-        A part below the smallest lot cannot be closed at all; a rest below it goes with the part.
-        """
-        part = min(left, self.whole(Fraction(lots) * share))
-        if part < self.lot_min:
-            return Decimal(0)
-        return left if left - part < self.lot_min else part
 
 
 class Swap(NamedTuple):
@@ -126,11 +132,11 @@ class Sizing:
     def lots(self, pair: Pair, costs: Costs, balance: Decimal, risk: "Risk") -> Decimal:
         """Rounded down; zero or less than the smallest lot means there is no trade."""
         if self.kind == "lot":
-            return pair.whole(self.value)
+            return pair.lots.whole(self.value)
         money = Fraction(self.value)
         if self.kind == "risk":
             money = money * Fraction(balance) / 100
-        return pair.whole(money / risk.of_a_lot(pair, costs)) if money > 0 else Decimal(0)
+        return pair.lots.whole(money / risk.of_a_lot(pair, costs)) if money > 0 else Decimal(0)
 
 
 class Risk(NamedTuple):

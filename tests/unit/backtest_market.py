@@ -7,6 +7,8 @@ down with Bid and Ask changed places, so both sides must give the same points.
 from types import SimpleNamespace
 
 from liqva.domain.backtest.engine import Desk, Engine, Rules, Signal
+from liqva.domain.backtest.ways import WAYS
+from liqva.domain.backtest.ways.base import Way
 from liqva.domain.trade import MINUTE, Minutes
 from tests.unit.test_trade import Hours
 
@@ -76,8 +78,22 @@ def told(trade, turn=0):
     return (trade.time_us // M, trade.price + turn, *done)
 
 
-def trades(bars, signals=None, *, mode="account", desk=None, order=None, last=True, **options):
-    """The engine after one piece of time, with its trades and skips told as for a long trade."""
+def trades(
+    bars,
+    signals=None,
+    *,
+    mode="account",
+    desk=None,
+    order=None,
+    way=WAYS["market-one-target-v1"],
+    numbers=None,
+    last=True,
+    **options,
+):
+    """The engine after one piece of time, with its trades and skips told as for a long trade.
+
+    `order` stands for a whole way: it only says how to enter.
+    """
     long = options.pop("long", True)
     rules = {k: options.pop(k) for k in ("slippage", "through_points", "buffer") if k in options}
     engine = Engine(
@@ -88,8 +104,9 @@ def trades(bars, signals=None, *, mode="account", desk=None, order=None, last=Tr
             rules.get("buffer", 5) * M,
         ),
         desk or Desk(),
+        way if order is None else Way("order-test-v1", "", "", lambda idea, numbers: order(idea)),
+        numbers or {},
         options.pop("evenings", ()),
-        **({} if order is None else {"order": order}),
     )
     engine.run(market(bars, long=long, **options), signals or [signal(long=long)], last)
     turn = 0 if long else TOP

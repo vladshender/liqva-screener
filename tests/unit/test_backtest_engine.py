@@ -15,11 +15,16 @@ BOTH = pytest.mark.parametrize("long", [True, False])
 def waits(kind, level, expires=None):
     """The same order for every signal; its level is written as for a long trade."""
 
-    def order(value):
-        turn = 0 if value.stop > 0 else TOP
+    def order(idea):
+        turn = 0 if idea.stop > 0 else TOP
         return Order(kind, level - turn, None if expires is None else expires * M)
 
     return order
+
+
+def only_after(minute, order):
+    """The signal decided at a minute enters by the market, later ones by an order."""
+    return lambda idea: order(idea) if idea.decision_us > minute * M else Order()
 
 
 # Orders.
@@ -170,7 +175,7 @@ def test_an_exit_at_the_opening_frees_the_place_at_once(long):
 @BOTH
 def test_an_exit_inside_a_minute_frees_the_place_from_the_next_one(long):
     bars = flat(0, 60) | {3: (100, 101, 90, 100, 0)}
-    order = lambda value: waits("limit", 96)(value) if value.id == "b" else Order()  # noqa: E731
+    order = only_after(0, waits("limit", 96))
     signals = [signal("a", 0, long=long), signal("b", 1, stop=80, long=long)]
     found = trades(bars, signals, long=long, desk=Few(), order=order)
     assert (len(found.trades), found.skipped) == (1, [("b", "position_open")])
@@ -200,7 +205,8 @@ def test_several_entries_go_by_their_decisions_and_then_by_name(long):
 def test_an_entry_at_the_opening_goes_before_an_older_order_met_later(long):
     """At the opening nobody knew that the order would be met inside this minute."""
     bars = flat(0, 60) | {3: (100, 101, 94, 100, 0)}
-    order = lambda value: waits("limit", 96)(value) if value.id == "a" else Order()  # noqa: E731
+    limit = waits("limit", 96)
+    order = lambda idea: limit(idea) if idea.decision_us == M else Order()  # noqa: E731
     signals = [signal("a", 1, stop=80, long=long), signal("b", 3, stop=80, long=long)]
     found = trades(bars, signals, long=long, desk=Few(), order=order)
     assert [trade.signal.id for trade in found.engine.trades] == ["b"]
