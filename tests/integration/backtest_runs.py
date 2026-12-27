@@ -11,7 +11,6 @@ from liqva.domain.backtest.account import Account, Terms
 from liqva.domain.backtest.engine import Engine, Rules, Signal
 from liqva.domain.backtest.money import Costs, Pair, Sizing
 from liqva.domain.backtest.ways import WAYS
-from liqva.fx_hours import TradingHours
 from liqva.hypothesis_run import pinned
 from liqva.hypothesis_years import compute_any
 from liqva.study_worker import encoded
@@ -95,7 +94,7 @@ def differences(data, identifier):
     """How many entries, trades and refusals were compared, and everything that is not equal."""
     run = backtest_source.saved_run(data, identifier)
     lines = {line["candidate"]: line for line in backtest_source.evidence(data, identifier)}
-    hours = TradingHours(run.profile, run.spans[0].start_us)
+    hours = backtest_source.trading_hours(run.profile, run.spans)
     sign, found = run.sign, []
     everyone = [asked_again(lines[signal.id], signal, sign) for signal in run.signals]
     with pinned(data / "fx-m1", run.request) as (_, quotes):

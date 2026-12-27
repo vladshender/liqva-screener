@@ -258,14 +258,14 @@ class Engine:
                 if order.kind == "market"
                 else bisect_left(times, signal.decision_us)
             )
-            if self.failed is not None:
-                self._skip(signal, "run_failed")
-            elif signal.refused is not None:
+            if signal.refused is not None:
                 self._skip(signal, signal.refused)
             elif place is None:
                 self._skip(signal, "no_quote")
             elif place == len(times):
                 self._skip(signal, "data_end")
+            elif self.failed is not None:
+                self._skip(signal, "run_failed")
             else:
                 places.append((place, signal, order))
         places.sort(key=lambda item: item[0])  # Stable: equal places keep the order of decisions.

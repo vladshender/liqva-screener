@@ -30,7 +30,6 @@ from liqva.domain.backtest.valuation import Drawdown, Fall
 from liqva.domain.trade import Minutes
 from liqva.domain.v2 import TimeRange
 from liqva.fx_calendar import zone_info
-from liqva.fx_hours import TradingHours
 from liqva.hypothesis_context import CONDITION, OUTSIDE_HOURS
 from liqva.hypothesis_run import pinned
 from liqva.hypothesis_trades import reasons
@@ -409,7 +408,7 @@ def compute(root: Path, request: BacktestRequest) -> Outcome:
     numbers = request.way.parameters.model_dump()
     engine = Engine(rules, Desk() if account is None else account, way, numbers, evenings)
     told_run = _Run(run, request, engine, account)
-    hours = TradingHours(profile, run.spans[0].start_us)
+    hours = source.trading_hours(profile, run.spans)
     parts = source.pieces(run, hours, request.mode)
     through = plan.plan.through_close or way.through_close
     with pinned(root / source.SERIES, run.request) as (_, quotes):

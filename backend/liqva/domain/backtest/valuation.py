@@ -28,8 +28,8 @@ class Drawdown:
         self.money = self.percent = Fall(value, time_us, value, time_us)
 
     def add(self, time_us: int, value: Decimal) -> None:
-        if value >= self.peak:
-            self.peak, self.peak_us = value, time_us
+        if value > self.peak:
+            self.peak, self.peak_us = value, time_us  # When it was first reached.
             return
         drop = self.peak - value
         if drop > self.money.drop:

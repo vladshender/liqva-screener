@@ -8,12 +8,11 @@ import pytest
 
 from liqva import backtest_source, fx_study, hypothesis_history as history, hypothesis_run
 from liqva.domain.v2 import TimeRange
-from liqva.fx_hours import TradingHours
 from liqva.hypothesis_trials import RESERVED
 from tests.integration.backtest_runs import differences, publish
 from tests.integration.long_market import END, FVG, START, SWEEP, store, two_files
 from tests.integration.test_trade_runs import YEARS, asked
-from tests.integration.trade_market import HOLD, READY, offer, with_spread
+from tests.integration.trade_market import EURUSD, HOLD, READY, offer, with_spread
 from tests.unit.test_fx_m1 import us
 
 
@@ -57,7 +56,7 @@ def test_reading_a_run_changes_nothing_and_knows_its_years(market, two_years, mo
     identifier = publish(market, req, 1000)
     before = shape(market)
     run = backtest_source.saved_run(market, identifier)
-    hours = TradingHours(run.profile, run.spans[0].start_us)
+    hours = backtest_source.trading_hours(run.profile, run.spans)
     assert run.spans == list(YEARS.values()) and run.sign == -1
     apart = backtest_source.pieces(run, hours, "research")
     [whole] = backtest_source.pieces(run, hours, "account")
@@ -92,6 +91,19 @@ def test_evenings_know_the_nights_of_a_swap():
         (us(2025, 3, 13, 21), 1),
         (us(2025, 3, 14, 21), 1),
     ]
+
+
+def test_a_deadline_after_a_jump_over_years_is_counted_from_its_own_day():
+    spans = [
+        TimeRange(us(2015, 1, 1), us(2015, 12, 31, 22)),
+        TimeRange(us(2023, 1, 1), us(2023, 6, 1)),
+    ]
+    hours = backtest_source.trading_hours(EURUSD, spans)
+    minute = 60_000_000
+    # A Wednesday in March: twelve candles of five minutes are an hour.
+    assert hours.end_of(us(2023, 3, 15, 10), 12, 5 * minute) == us(2023, 3, 15, 11)
+    # On a Friday the rest is counted after the weekend; summer time has begun in New York only.
+    assert hours.end_of(us(2023, 3, 17, 20, 30), 12, 5 * minute) == us(2023, 3, 19, 22, 30)
 
 
 @pytest.fixture

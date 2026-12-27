@@ -119,6 +119,17 @@ def saved_run(root: Path, identifier: str) -> SavedRun:
     return SavedRun(identifier, sha, request, profile, signals)
 
 
+def trading_hours(profile: fx_m1.Profile, spans: Sequence[TimeRange]) -> TradingHours:
+    """The calendar from the first period to the last one, before anything is asked of it.
+
+    It loads a year at a time, and a deadline that begins weeks after what it has loaded is counted
+    from the wrong candle. Whoever jumps over years, as an account does, has to load them first.
+    """
+    hours = TradingHours(profile, spans[0].start_us)
+    hours.session_end(spans[-1].end_us)
+    return hours
+
+
 @dataclass(frozen=True)
 class Piece:
     """Time without a hole between its parts, and the signals decided in it."""
