@@ -15,7 +15,7 @@ The order of one minute:
 Prices are turned as `orders` tells. What a closed trade frees inside a minute is free from the next.
 """
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -290,7 +290,8 @@ class Engine:
         self._finish(last)
 
     def _order(self, signal: Signal) -> Order:
-        known = bisect_left(self.minutes.times, signal.decision_us) - 1
+        # The last minute that has closed by then: the close of a later one is the future.
+        known = bisect_right(self.minutes.times, signal.decision_us - MINUTE) - 1
         close = self._quote(known).close if known >= 0 else None
         idea = Idea(signal.decision_us, signal.stop, signal.target, close)
         return self.way.order(idea, self.numbers)

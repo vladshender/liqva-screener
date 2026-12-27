@@ -483,6 +483,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     asked = parser.parse_args(arguments)
     try:
         given = {} if asked.parameters is None else json.loads(asked.parameters.read_bytes())
+        if not isinstance(given, dict) or given.get("run_id", asked.run) != asked.run:
+            raise ValueError("backtest_parameters")
         request = BacktestRequest.model_validate_json(encoded({**given, "run_id": asked.run}))
         outcome = compute(asked.data, request)
         write(outcome, asked.out)

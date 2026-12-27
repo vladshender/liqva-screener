@@ -290,6 +290,11 @@ def test_the_command_writes_a_folder_or_says_why_not(tmp_path):
     assert again.returncode == 1 and "backtest_folder_exists" in again.stderr
     unknown = run("10000000-0000-4000-8000-000000000000", tmp_path / "other")
     assert unknown.returncode == 1 and "backtest_unknown_run" in unknown.stderr
+    # A file for another run, or no object at all, is not silently taken for this one.
+    for text in (json.dumps({"run_id": "10000000-0000-4000-8000-000000000000"}), "[]"):
+        parameters.write_text(text, encoding="utf8")
+        wrong = run(identifier, tmp_path / "other")
+        assert (wrong.returncode, wrong.stderr.count("backtest_parameters")) == (1, 1), wrong.stderr
     assert not (tmp_path / "other").exists()
 
 

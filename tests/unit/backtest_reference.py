@@ -398,6 +398,11 @@ class Backtest:
             return None
         way = self.w.way
         kind = ("market", "limit", "stop")[way.get("order", 0)]
+        if before is not None and before + MIN > decision:
+            # Decided inside this minute, which has not closed yet: an earlier one is the last known.
+            start = max(first for first, _ in self.w.pieces if first <= decision)
+            earlier = range(before - MIN, start - 1, -MIN)
+            before = next((minute for minute in earlier if minute in self.w.quotes), None)
         if before is None:
             kind = "market"
         order = Resting(name, decision, stop, target, kind, 0, 0, "")

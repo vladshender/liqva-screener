@@ -9,7 +9,7 @@ import pytest
 from liqva.domain.backtest.engine import Desk
 from liqva.domain.backtest.ways import WAYS
 from liqva.domain.backtest.ways.base import Take
-from tests.unit.backtest_market import TOP, flat, signal, trades
+from tests.unit.backtest_market import TOP, M, flat, signal, trades
 from tests.unit.backtest_ways import ANY
 
 BOTH = pytest.mark.parametrize("long", [True, False])
@@ -179,3 +179,18 @@ def test_what_a_way_knows_at_the_decision(long):
     trades(bars, [signal(decision=d, long=long) for d in (0, 6)], long=long, way=way)
     turn = 0 if long else TOP
     assert [None if s.close is None else s.close + turn for s in seen] == [None, 97]
+
+
+@BOTH
+def test_a_minute_that_has_not_closed_is_not_known(long):
+    """A decision inside a minute: its close is the future."""
+    seen = []
+
+    def order(idea, numbers):
+        seen.append(idea)
+        return ANY.order(idea, numbers)
+
+    bars = flat(0, 5) | {5: (100, 119, 99, 118, 0)} | flat(6, 60)
+    late = replace(signal(long=long), decision_us=5 * M + M // 2)
+    trades(bars, [late], long=long, way=replace(ANY, order=order))
+    assert [s.close + (0 if long else TOP) for s in seen] == [100]
