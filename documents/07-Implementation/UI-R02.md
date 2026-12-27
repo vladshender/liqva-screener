@@ -16,14 +16,14 @@ Targeted `npm --prefix frontend run build` та `npm --prefix frontend test` —
 
 | Viewport / DPR | Дані | Inspector |
 |---|---|---|
-| 1440×900 / 1 | [PNG](ui-r02/ui-r02-data-1440-dpr1.png) | [PNG](ui-r02/ui-r02-inspector-1440-dpr1.png) |
-| 1440×900 / 2 | [PNG](ui-r02/ui-r02-data-1440-dpr2.png) | [PNG](ui-r02/ui-r02-inspector-1440-dpr2.png) |
-| 1280×900 / 1 | [PNG](ui-r02/ui-r02-data-1280-dpr1.png) | [PNG](ui-r02/ui-r02-inspector-1280-dpr1.png) |
-| 1280×900 / 2 | [PNG](ui-r02/ui-r02-data-1280-dpr2.png) | [PNG](ui-r02/ui-r02-inspector-1280-dpr2.png) |
-| 1024×900 / 1 | [PNG](ui-r02/ui-r02-data-1024-dpr1.png) | [PNG](ui-r02/ui-r02-inspector-1024-dpr1.png) |
-| 1024×900 / 2 | [PNG](ui-r02/ui-r02-data-1024-dpr2.png) | [PNG](ui-r02/ui-r02-inspector-1024-dpr2.png) |
+| 1440×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1440×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1280×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1280×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1024×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1024×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
 
-[Expanded 1024](ui-r02/ui-r02-expanded-1024-dpr1.png), [expanded 1440](ui-r02/ui-r02-expanded-1440-dpr1.png). Final Data1440, Inspector1280/1024 переглянуто: світлі charts, attribution, controls і vertical scroll; no page horizontal overflow перевірено у matrix. Full-page PNG з viewport height900; synthetic evidence не performance qualification.
+Expanded 1024 (знімок прибрано), expanded 1440 (знімок прибрано). Final Data1440, Inspector1280/1024 переглянуто: світлі charts, attribution, controls і vertical scroll; no page horizontal overflow перевірено у matrix. Full-page PNG з viewport height900; synthetic evidence не performance qualification.
 
 ##### Межі
 

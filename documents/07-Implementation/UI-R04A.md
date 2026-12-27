@@ -47,10 +47,10 @@ Final code, Chromium/DPR1, operational viewport height900; full-page captures. A
 
 | Стан |1440|1280|1024|
 |---|---|---|---|
-| Plan / manual page |[PNG](ui-r04a/plan-1440.png)|[PNG](ui-r04a/plan-1280.png)|[PNG](ui-r04a/plan-1024.png)|
-| Running |[PNG](ui-r04a/running-1440.png)|[PNG](ui-r04a/running-1280.png)|[PNG](ui-r04a/running-1024.png)|
-| Cancel requested |[PNG](ui-r04a/cancel-requested-1440.png)|[PNG](ui-r04a/cancel-requested-1280.png)|[PNG](ui-r04a/cancel-requested-1024.png)|
-| Bounded terminal / exact details |[PNG](ui-r04a/terminal-1440.png)|[PNG](ui-r04a/terminal-1280.png)|[PNG](ui-r04a/terminal-1024.png)|
+| Plan / manual page |PNG (знімок прибрано)|PNG (знімок прибрано)|PNG (знімок прибрано)|
+| Running |PNG (знімок прибрано)|PNG (знімок прибрано)|PNG (знімок прибрано)|
+| Cancel requested |PNG (знімок прибрано)|PNG (знімок прибрано)|PNG (знімок прибрано)|
+| Bounded terminal / exact details |PNG (знімок прибрано)|PNG (знімок прибрано)|PNG (знімок прибрано)|
 
 [Source/screenshot SHA256 manifest](ui-r04a/source-proof.json). Screenshots і self-tests не є PO acceptance. Exact-delivery CI results та actual PR review comments потрібно прочитати перед final disposition; не створювати docs-only повтор full runner.
 

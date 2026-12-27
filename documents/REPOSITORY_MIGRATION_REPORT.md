@@ -89,7 +89,7 @@ Internal links актуалізовані; [Archive Traceability](ARCHIVE_TRACEA
 
 [App commands/stdout](07-Implementation/repository-migration/checks.json), [standalone proof](07-Implementation/repository-migration/standalone.json), [standalone commands/stdout](07-Implementation/repository-migration/standalone-checks.json). Standalone використовував installed locked Python environment та shared browser binary cache як toolchain, не app source чи market/research data. Ні symlink, ні нового продуктового Git repo для цього не створювали.
 
-Command app: `.venv/Scripts/python scripts/check.py --receipt documents/07-Implementation/repository-migration/checks.json`, з окремим `LIQVA_E2E_EVIDENCE`. Скриншоти [Data](07-Implementation/repository-migration/browser/data-catalogue.png), [paired Lab](07-Implementation/repository-migration/browser/paired-lab.png), [1440×2 DPR2](07-Implementation/repository-migration/browser/chart-1600-dpr2.png), [stacked / unknown](07-Implementation/repository-migration/browser/stacked-1000.png). Локальний owned server після smoke завершено; production runtime не розгортали.
+Command app: `.venv/Scripts/python scripts/check.py --receipt documents/07-Implementation/repository-migration/checks.json`, з окремим `LIQVA_E2E_EVIDENCE`. Скриншоти Data (знімок прибрано), paired Lab (знімок прибрано), 1440×2 DPR2 (знімок прибрано), stacked / unknown (знімок прибрано). Локальний owned server після smoke завершено; production runtime не розгортали.
 
 #### Відкрити нові workspace
 

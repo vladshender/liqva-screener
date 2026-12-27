@@ -93,9 +93,9 @@ scratch cleanup. CI uses unchanged `scripts/smoke.py --browser` and checked-in s
 
 Paper package eventSetup/eventResults/state-research + responsive references reused, no new design edits.
 Existing system-font fallback; native datetime picker localization може відрізнятись, значення трактуються UTC.
-Actual browser: [setup1440](PR10B-evidence/setup-unknown-1440.png), [1280](PR10B-evidence/setup-unknown-1280.png),
-[1024 stacked](PR10B-evidence/setup-unknown-1024.png), [active job](PR10B-evidence/job-active.png),
-[saved result](PR10B-evidence/job-result.png). No page overflow golden widths; expandable advanced/frozen details.
+Actual browser: setup1440 (знімок прибрано), 1280 (знімок прибрано),
+1024 stacked (знімок прибрано), active job (знімок прибрано),
+saved result (знімок прибрано). No page overflow golden widths; expandable advanced/frozen details.
 Mock frames may combine unknown global readiness with an isolated qualified preflight, deliberately no public quality switch.
 No decorative optimizer/random/CI/Compare/backtest controls, no production fixture registration.
 

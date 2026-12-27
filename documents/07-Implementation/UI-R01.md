@@ -32,14 +32,14 @@ Final screenshots належать code SHA вище; [hash/size manifest](ui-r0
 
 | Viewport / DPR | Дані | Inspector |
 |---|---|---|
-| 1440×900 / 1 | [PNG](ui-r01/paper-data-1440-dpr1.png) | [PNG](ui-r01/paper-inspector-1440-dpr1.png) |
-| 1440×900 / 2 | [PNG](ui-r01/paper-data-1440-dpr2.png) | [PNG](ui-r01/paper-inspector-1440-dpr2.png) |
-| 1280×900 / 1 | [PNG](ui-r01/paper-data-1280-dpr1.png) | [PNG](ui-r01/paper-inspector-1280-dpr1.png) |
-| 1280×900 / 2 | [PNG](ui-r01/paper-data-1280-dpr2.png) | [PNG](ui-r01/paper-inspector-1280-dpr2.png) |
-| 1024×900 / 1 | [PNG](ui-r01/paper-data-1024-dpr1.png) | [PNG](ui-r01/paper-inspector-1024-dpr1.png) |
-| 1024×900 / 2 | [PNG](ui-r01/paper-data-1024-dpr2.png) | [PNG](ui-r01/paper-inspector-1024-dpr2.png) |
+| 1440×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1440×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1280×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1280×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1024×900 / 1 | PNG (знімок прибрано) | PNG (знімок прибрано) |
+| 1024×900 / 2 | PNG (знімок прибрано) | PNG (знімок прибрано) |
 
-[Expanded exact/table1024](ui-r01/paper-expanded-1024-dpr1.png), [expanded1440](ui-r01/paper-expanded-1440-dpr1.png), [session loading](ui-r01/paper-session-loading.png), [locked](ui-r01/paper-session-locked.png), [query loading](ui-r01/ui-1-loading.png), [request error](ui-r01/ui-1-request-error.png), [precision fallback](ui-r01/precision-fallback.png), [zero](ui-r01/ui-1-zero.png), [excluded](ui-r01/ui-1-excluded.png), [cancel requested](ui-r01/ui-1-import-cancel-requested.png), [committing](ui-r01/ui-1-import-committing.png). Prefix ui-1 у деяких filenames — reused assertion harness; файли в цій новій директорії є поточними UI-R01, historical UI-1 untouched.
+Expanded exact/table1024 (знімок прибрано), expanded1440 (знімок прибрано), session loading (знімок прибрано), locked (знімок прибрано), query loading (знімок прибрано), request error (знімок прибрано), precision fallback (знімок прибрано), zero (знімок прибрано), excluded (знімок прибрано), cancel requested (знімок прибрано), committing (знімок прибрано). Prefix ui-1 у деяких filenames — reused assertion harness; файли в цій новій директорії є поточними UI-R01, historical UI-1 untouched.
 
 ##### Відхилення та відкриті gates
 

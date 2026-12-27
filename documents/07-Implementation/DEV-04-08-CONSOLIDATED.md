@@ -45,11 +45,11 @@ Data → імпортувати Spot raw → Lab → UTC17.11.2026 [00:00,00:05)
 
 #### Скриншоти та контракти
 
-- [Каталог / імпорт](dev-08/data-catalogue.png).
-- [Одна панель, counterpart empty](dev-08/one-market.png).
-- [Paired Lab і exact details](dev-08/paired-lab.png).
-- [1440×2,1280px/DPR1](dev-08/chart-1280-dpr1.png), [1600px/DPR2](dev-08/chart-1600-dpr2.png).
-- [Stacked1000px / unknown ≠ zero](dev-08/stacked-1000.png).
+- Каталог / імпорт (знімок прибрано).
+- Одна панель, counterpart empty (знімок прибрано).
+- Paired Lab і exact details (знімок прибрано).
+- 1440×2,1280px/DPR1 (знімок прибрано), 1600px/DPR2 (знімок прибрано).
+- Stacked1000px / unknown ≠ zero (знімок прибрано).
 - [OpenAPI](dev-08-openapi.json), [sample pairs JSON](dev-08-pairs.json), [licence sources/hashes](dev-08-license-sources.json).
 
 #### Обмеження та наступна дія
